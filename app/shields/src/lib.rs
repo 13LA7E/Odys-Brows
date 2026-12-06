@@ -165,6 +165,12 @@ impl Shields {
             None => return false,
         };
 
+        // Human-check services (Cloudflare, captchas) are never blocked: a blocked one leaves the
+        // page stuck on "verifying" and the person cannot get in.
+        if is_challenge_url(url) {
+            return false;
+        }
+
         let req = match Request::new(url, source_url, resource_type, method) {
             Ok(r) => r,
             Err(_) => return false,
@@ -320,8 +326,48 @@ impl Shields {
     }
 }
 
+/// Addresses of "are you human" checks that must always load.
+pub fn is_challenge_url(url: &str) -> bool {
+    let host = extract_host(url).to_lowercase();
+    let host = host.trim_start_matches("www.");
+    let is = |d: &str| host == d || host.ends_with(&format!(".{d}"));
+    is("challenges.cloudflare.com")
+        || is("hcaptcha.com")
+        || is("arkoselabs.com")
+        || is("funcaptcha.com")
+        || is("geetest.com")
+        || is("recaptcha.net")
+        || ((is("google.com") || is("gstatic.com")) && url.contains("/recaptcha/"))
+        || (is("cloudflare.com") && url.contains("/cdn-cgi/challenge-platform/"))
+        || url.contains("/cdn-cgi/challenge-platform/")
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn human_checks_are_never_blocked() {
+        assert!(is_challenge_url(
+            "https://challenges.cloudflare.com/turnstile/v0/api.js"
+        ));
+        assert!(is_challenge_url(
+            "https://newassets.hcaptcha.com/captcha/v1/x/hcaptcha.js"
+        ));
+        assert!(is_challenge_url(
+            "https://www.google.com/recaptcha/api2/anchor?k=1"
+        ));
+        assert!(is_challenge_url(
+            "https://www.gstatic.com/recaptcha/releases/x/recaptcha__en.js"
+        ));
+        assert!(is_challenge_url(
+            "https://example.com/cdn-cgi/challenge-platform/h/b/orchestrate/jsch/v1"
+        ));
+        assert!(!is_challenge_url(
+            "https://www.google.com/search?q=recaptcha"
+        ));
+        assert!(!is_challenge_url("https://doubleclick.net/ads.js"));
+        assert!(!is_challenge_url("https://evilcloudflare.com/x"));
+    }
+
     use super::*;
 
     #[test]

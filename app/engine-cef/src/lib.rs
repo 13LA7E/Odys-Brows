@@ -2523,6 +2523,23 @@ wrap_app! {
                     Some(&name),
                     Some(&CefString::from(merged.as_str())),
                 );
+                // Our private DevTools pipe makes Chromium report `navigator.webdriver = true`, which
+                // anti-bot checks (Cloudflare, captchas) read as "automated browser" and refuse.
+                // Nothing automates the pages, so say so.
+                if is_browser {
+                    let blink = CefString::from("disable-blink-features");
+                    let old = if cmd.has_switch(Some(&blink)) != 0 {
+                        CefString::from(&cmd.switch_value(Some(&blink))).to_string()
+                    } else {
+                        String::new()
+                    };
+                    let all = if old.is_empty() {
+                        "AutomationControlled".to_string()
+                    } else {
+                        format!("{old},AutomationControlled")
+                    };
+                    cmd.append_switch_with_value(Some(&blink), Some(&CefString::from(all.as_str())));
+                }
                 // AUDIT-01 (found with a real screen capture, 21 Nov 2026): with DirectComposition
                 // on, Windows shows the UI window's content only where no page window sits on
                 // top, ignoring the holes cut into the page windows, so the Helm and notch were

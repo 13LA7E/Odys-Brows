@@ -111,6 +111,10 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-06: Claude Code / Sonnet 5.5: Cloudflare and captchas
+
+- See PHASES "Cloudflare checks and captchas". Windows tested only.
+
 ### 2026-11-22: Claude Code / Sonnet 5.5: extension follow-ups (no flash, real removal, layout)
 
 - See PHASES "Extension follow-ups". Windows tested only.
