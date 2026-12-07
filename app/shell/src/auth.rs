@@ -9,6 +9,8 @@
 //! thread.
 
 #[derive(Debug, PartialEq, Eq)]
+// Only the Windows check can fail so far, so elsewhere some answers are never built.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum Auth {
     Verified,
     Cancelled,
