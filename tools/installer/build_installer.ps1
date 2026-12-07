@@ -48,8 +48,19 @@ if ($cefDirs) {
         -not ($devOnly | Where-Object { $n -like $_ })
     } | ForEach-Object { Copy-Item $_.FullName -Destination $payloadDir -Recurse -Force }
 } else {
-    Write-Warning "CEF runtime files not located automatically. Ensure libcef.dll is in the payload."
+    Write-Error "CEF runtime files (libcef.dll) not found under target\. Nothing to package."
 }
+
+# The Visual C++ runtime next to the exe: a fresh Windows install may not have it.
+$crt = @("$env:ProgramFiles", "${env:ProgramFiles(x86)}") | ForEach-Object {
+    Get-ChildItem "$_\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\vcruntime140*.dll" -ErrorAction SilentlyContinue
+}
+if (-not ($crt | Where-Object Name -eq 'vcruntime140.dll')) { Write-Error "vcruntime140.dll not found in the Visual Studio redist folder." }
+$crt | Where-Object { $_.Name -in 'vcruntime140.dll', 'vcruntime140_1.dll' } |
+    Sort-Object FullName | ForEach-Object { Copy-Item $_.FullName -Destination $payloadDir -Force }
+
+# CEF's licence must travel with the binaries (Chromium's is CREDITS.html, the font's is ui\fonts\OFL.txt).
+Copy-Item (Join-Path $PSScriptRoot "CEF_LICENSE.txt") -Destination $payloadDir
 
 # 3. UI Assets
 $uiDest = Join-Path $payloadDir "ui"

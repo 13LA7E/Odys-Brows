@@ -12,7 +12,6 @@ Unicode true
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "..\..\out\installer\Constellations-Setup-${PRODUCT_VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\Constellations"
-InstallDirRegKey HKCU "${PRODUCT_DIR_REGKEY}" ""
 RequestExecutionLevel user
 
 !include "MUI2.nsh"
@@ -24,7 +23,7 @@ RequestExecutionLevel user
 
 ; Pages
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_DIRECTORY
+; No directory page: the uninstaller removes $INSTDIR whole, so it must be a folder of our own.
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\constellations.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Start Constellations now"
@@ -67,7 +66,7 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\Constellations"
 
   ; Ask user whether to remove personal profile data (EDGE_CASES §13)
-  MessageBox MB_YESNO|MB_ICONQUESTION "Do you want to delete your browsing profile, bookmarks, and settings?" IDNO keep_profile
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Do you want to delete your browsing profile, bookmarks, and settings?" /SD IDNO IDNO keep_profile
     RMDir /r "$LOCALAPPDATA\Constellations"
   keep_profile:
 

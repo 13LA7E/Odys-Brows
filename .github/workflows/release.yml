@@ -1,0 +1,72 @@
+name: Release
+
+# Push a tag such as v0.1.0 (it must match the version in Cargo.toml and installer.nsi) and this
+# builds the Windows setup program, installs it, starts it, uninstalls it and only then publishes it.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows setup
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check the tag matches the version
+        shell: powershell
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          if (-not (Select-String Cargo.toml -SimpleMatch "version = `"$version`"" -Quiet)) { throw "Cargo.toml is not at $version" }
+          if (-not (Select-String tools\installer\installer.nsi -SimpleMatch "PRODUCT_VERSION `"$version`"" -Quiet)) { throw "installer.nsi is not at $version" }
+          "VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding ascii
+
+      - name: Make sure NSIS is there
+        shell: powershell
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis -y --no-progress }
+
+      - name: Build the setup program
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File tools\installer\build_installer.ps1
+
+      - name: Install, start and uninstall it
+        shell: powershell
+        run: |
+          $setup = "out\installer\Constellations-Setup-$env:VERSION.exe"
+          $dir = "$env:LOCALAPPDATA\Programs\Constellations"
+          Start-Process $setup -ArgumentList '/S' -Wait
+          foreach ($f in 'constellations.exe', 'libcef.dll', 'vcruntime140.dll', 'ui\index.html', 'uninstall.exe') {
+            if (-not (Test-Path "$dir\$f")) { throw "Missing after install: $f" }
+          }
+          $app = Start-Process "$dir\constellations.exe" -ArgumentList '--remote-debugging-port=9333' -PassThru
+          $loaded = $false
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 1
+            try {
+              $pages = Invoke-RestMethod http://127.0.0.1:9333/json -TimeoutSec 2
+              if ($pages | Where-Object { $_.url -like 'odyssey-ui://app/index.html*' }) { $loaded = $true; break }
+            } catch {}
+          }
+          Get-Process constellations -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $loaded) { throw "The installed browser did not load its UI (exited: $($app.HasExited))." }
+          Start-Sleep -Seconds 3
+          Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait
+          foreach ($i in 1..30) { if (-not (Test-Path "$dir\constellations.exe")) { break }; Start-Sleep -Seconds 1 }
+          if (Test-Path "$dir\constellations.exe") { throw 'Uninstall left the program behind.' }
+
+      - name: Publish the release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME "out\installer\Constellations-Setup-$env:VERSION.exe" --verify-tag --title "Constellations $env:VERSION (Windows)" --notes-file tools\installer\RELEASE_NOTES.md
+          if ($LASTEXITCODE -ne 0) { exit 1 }
