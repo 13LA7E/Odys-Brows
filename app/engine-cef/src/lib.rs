@@ -189,7 +189,15 @@ mod win32 {
         pub fn GetCursorPos(p: *mut Point) -> i32;
         pub fn GetAncestor(h: isize, flags: u32) -> isize;
         pub fn ShowWindow(h: isize, cmd: i32) -> i32;
-        pub fn SetWindowPos(h: isize, after: isize, x: i32, y: i32, w: i32, hh: i32, flags: u32) -> i32;
+        pub fn SetWindowPos(
+            h: isize,
+            after: isize,
+            x: i32,
+            y: i32,
+            w: i32,
+            hh: i32,
+            flags: u32,
+        ) -> i32;
         pub fn ClientToScreen(h: isize, p: *mut Point) -> i32;
         pub fn GetClientRect(h: isize, r: *mut Rect) -> i32;
         pub fn WindowFromPoint(p: Point) -> isize;

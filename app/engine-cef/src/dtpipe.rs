@@ -33,7 +33,8 @@ pub fn setup() -> Option<String> {
     #[cfg(windows)]
     {
         use std::ptr::null;
-        let (mut cmd_read, mut cmd_write, mut ans_read, mut ans_write) = (0isize, 0isize, 0isize, 0isize);
+        let (mut cmd_read, mut cmd_write, mut ans_read, mut ans_write) =
+            (0isize, 0isize, 0isize, 0isize);
         unsafe {
             if sys::CreatePipe(&mut cmd_read, &mut cmd_write, null(), 1 << 20) == 0
                 || sys::CreatePipe(&mut ans_read, &mut ans_write, null(), 1 << 20) == 0
@@ -59,7 +60,15 @@ fn read_loop(h: isize) {
     let mut buf = vec![0u8; 65536];
     loop {
         let mut got = 0u32;
-        let ok = unsafe { sys::ReadFile(h, buf.as_mut_ptr(), buf.len() as u32, &mut got, std::ptr::null_mut()) };
+        let ok = unsafe {
+            sys::ReadFile(
+                h,
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+                &mut got,
+                std::ptr::null_mut(),
+            )
+        };
         if ok == 0 || got == 0 {
             return;
         }
@@ -105,7 +114,13 @@ pub fn call(method: &str, params: Value, cb: impl FnOnce(Result<Value, String>) 
         bytes.push(0);
         let mut put = 0u32;
         let ok = unsafe {
-            sys::WriteFile(w as isize, bytes.as_ptr(), bytes.len() as u32, &mut put, std::ptr::null_mut())
+            sys::WriteFile(
+                w as isize,
+                bytes.as_ptr(),
+                bytes.len() as u32,
+                &mut put,
+                std::ptr::null_mut(),
+            )
         };
         if ok == 0
             && let Some(cb) = PENDING.lock().unwrap().as_mut().and_then(|m| m.remove(&id))
