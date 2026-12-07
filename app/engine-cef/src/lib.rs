@@ -19,7 +19,21 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+#[cfg(windows)]
 mod dtpipe;
+/// Other systems have no private DevTools channel yet: every command says so.
+#[cfg(not(windows))]
+mod dtpipe {
+    use serde_json::Value;
+
+    pub fn setup() -> Option<String> {
+        None
+    }
+
+    pub fn call(_: &str, _: Value, cb: impl FnOnce(Result<Value, String>) + Send + 'static) {
+        cb(Err("Not available on this system yet.".into()));
+    }
+}
 mod ui_scheme;
 
 /// What the shell asks the engine to start with.

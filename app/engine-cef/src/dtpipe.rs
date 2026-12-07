@@ -17,7 +17,6 @@ static PENDING: Mutex<Option<HashMap<i64, Callback>>> = Mutex::new(None);
 static NEXT_ID: AtomicI64 = AtomicI64::new(1);
 static WRITE_END: OnceLock<usize> = OnceLock::new();
 
-#[cfg(windows)]
 mod sys {
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -30,31 +29,23 @@ mod sys {
 /// Make the pipes and start reading answers. Returns the value for `--remote-debugging-io-pipes`.
 /// Call once, before CEF starts.
 pub fn setup() -> Option<String> {
-    #[cfg(windows)]
-    {
-        use std::ptr::null;
-        let (mut cmd_read, mut cmd_write, mut ans_read, mut ans_write) =
-            (0isize, 0isize, 0isize, 0isize);
-        unsafe {
-            if sys::CreatePipe(&mut cmd_read, &mut cmd_write, null(), 1 << 20) == 0
-                || sys::CreatePipe(&mut ans_read, &mut ans_write, null(), 1 << 20) == 0
-            {
-                return None;
-            }
+    use std::ptr::null;
+    let (mut cmd_read, mut cmd_write, mut ans_read, mut ans_write) =
+        (0isize, 0isize, 0isize, 0isize);
+    unsafe {
+        if sys::CreatePipe(&mut cmd_read, &mut cmd_write, null(), 1 << 20) == 0
+            || sys::CreatePipe(&mut ans_read, &mut ans_write, null(), 1 << 20) == 0
+        {
+            return None;
         }
-        let _ = WRITE_END.set(cmd_write as usize);
-        *PENDING.lock().unwrap() = Some(HashMap::new());
-        let reader = ans_read as usize;
-        std::thread::spawn(move || read_loop(reader as isize));
-        Some(format!("{},{}", cmd_read, ans_write))
     }
-    #[cfg(not(windows))]
-    {
-        None
-    }
+    let _ = WRITE_END.set(cmd_write as usize);
+    *PENDING.lock().unwrap() = Some(HashMap::new());
+    let reader = ans_read as usize;
+    std::thread::spawn(move || read_loop(reader as isize));
+    Some(format!("{},{}", cmd_read, ans_write))
 }
 
-#[cfg(windows)]
 fn read_loop(h: isize) {
     let mut acc: Vec<u8> = Vec::new();
     let mut buf = vec![0u8; 65536];
@@ -98,39 +89,31 @@ fn read_loop(h: isize) {
 
 /// Send one command; `cb` runs on the reader thread with the result.
 pub fn call(method: &str, params: Value, cb: impl FnOnce(Result<Value, String>) + Send + 'static) {
-    #[cfg(windows)]
-    {
-        let Some(w) = WRITE_END.get().copied() else {
-            cb(Err("The browser channel is not available.".into()));
-            return;
-        };
-        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        if let Some(m) = PENDING.lock().unwrap().as_mut() {
-            m.insert(id, Box::new(cb));
-        }
-        let mut bytes = json!({ "id": id, "method": method, "params": params })
-            .to_string()
-            .into_bytes();
-        bytes.push(0);
-        let mut put = 0u32;
-        let ok = unsafe {
-            sys::WriteFile(
-                w as isize,
-                bytes.as_ptr(),
-                bytes.len() as u32,
-                &mut put,
-                std::ptr::null_mut(),
-            )
-        };
-        if ok == 0
-            && let Some(cb) = PENDING.lock().unwrap().as_mut().and_then(|m| m.remove(&id))
-        {
-            cb(Err("Could not talk to the browser.".into()));
-        }
+    let Some(w) = WRITE_END.get().copied() else {
+        cb(Err("The browser channel is not available.".into()));
+        return;
+    };
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    if let Some(m) = PENDING.lock().unwrap().as_mut() {
+        m.insert(id, Box::new(cb));
     }
-    #[cfg(not(windows))]
+    let mut bytes = json!({ "id": id, "method": method, "params": params })
+        .to_string()
+        .into_bytes();
+    bytes.push(0);
+    let mut put = 0u32;
+    let ok = unsafe {
+        sys::WriteFile(
+            w as isize,
+            bytes.as_ptr(),
+            bytes.len() as u32,
+            &mut put,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0
+        && let Some(cb) = PENDING.lock().unwrap().as_mut().and_then(|m| m.remove(&id))
     {
-        let _ = (method, params, &NEXT_ID, Ordering::Relaxed);
-        cb(Err("Not available on this system yet.".into()));
+        cb(Err("Could not talk to the browser.".into()));
     }
 }
