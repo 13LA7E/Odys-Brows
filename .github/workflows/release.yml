@@ -1,11 +1,17 @@
 name: Release
 
-# Push a tag such as v0.1.0 (it must match the version in Cargo.toml and installer.nsi) and this
-# builds the Windows setup program, installs it, starts it, uninstalls it and only then publishes it.
+# Builds the Windows setup program, installs it, starts it and uninstalls it.
+# A push to Constellations that touches the installer only rehearses that. Pushing a tag such as v0.1.1
+# (matching Cargo.toml, installer.nsi and the About page) also publishes the release.
 on:
   push:
     tags:
       - 'v*'
+    branches:
+      - Constellations
+    paths:
+      - '.github/workflows/release.yml'
+      - 'tools/installer/**'
 
 permissions:
   contents: write
@@ -21,12 +27,13 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Check the tag matches the version
+      - name: Check the versions agree
         shell: powershell
         run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          if (-not (Select-String Cargo.toml -SimpleMatch "version = `"$version`"" -Quiet)) { throw "Cargo.toml is not at $version" }
-          if (-not (Select-String tools\installer\installer.nsi -SimpleMatch "PRODUCT_VERSION `"$version`"" -Quiet)) { throw "installer.nsi is not at $version" }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { Write-Host "::error::Tag $env:GITHUB_REF_NAME does not match version $version"; exit 1 }
+          if (-not (Select-String -Path tools\installer\installer.nsi -Pattern "PRODUCT_VERSION `"$version`"" -SimpleMatch -Quiet)) { Write-Host "::error::installer.nsi is not at $version"; exit 1 }
+          if (-not (Select-String -Path ui\settings.js -Pattern "'$version (Beta)'" -SimpleMatch -Quiet)) { Write-Host "::error::the About page is not at $version"; exit 1 }
           "VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding ascii
 
       - name: Make sure NSIS is there
@@ -35,12 +42,13 @@ jobs:
           if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis -y --no-progress }
 
       - name: Build the setup program
-        shell: powershell
-        run: powershell -ExecutionPolicy Bypass -File tools\installer\build_installer.ps1
+        shell: bash
+        run: powershell -ExecutionPolicy Bypass -File 'tools\installer\build_installer.ps1' 2>&1 | tee build.log || { python tools/ci_annotate.py build.log; exit 1; }
 
       - name: Install, start and uninstall it
         shell: powershell
         run: |
+          trap { Write-Host "::error::$_"; exit 1 }
           $setup = "out\installer\Constellations-Setup-$env:VERSION.exe"
           $dir = "$env:LOCALAPPDATA\Programs\Constellations"
           Start-Process $setup -ArgumentList '/S' -Wait
@@ -64,6 +72,7 @@ jobs:
           if (Test-Path "$dir\constellations.exe") { throw 'Uninstall left the program behind.' }
 
       - name: Publish the release
+        if: github.ref_type == 'tag'
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}

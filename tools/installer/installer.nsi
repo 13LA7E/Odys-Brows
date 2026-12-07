@@ -3,7 +3,7 @@
 
 Unicode true
 !define PRODUCT_NAME "Constellations"
-!define PRODUCT_VERSION "0.1.0"
+!define PRODUCT_VERSION "0.1.1"
 !define PRODUCT_PUBLISHER "Constellations Authors"
 !define PRODUCT_WEB_SITE "https://github.com/13LA7E/Odys-Brows"
 !define PRODUCT_DIR_REGKEY "Software\Microsoft\Windows\CurrentVersion\App Paths\constellations.exe"

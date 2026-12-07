@@ -38,7 +38,7 @@ def mf(version, file_path, url, signing_key=key, size_override=None):
 
 FILES = {
     '/latest.json': (mf('9.9.9', installer, BASE + '/Setup.bat'), 'application/json'),
-    '/same.json': (mf('0.1.0', installer, BASE + '/Setup.bat'), 'application/json'),
+    '/same.json': (mf('0.1.1', installer, BASE + '/Setup.bat'), 'application/json'),
     '/forged.json': (mf('9.9.9', installer, BASE + '/Setup.bat', signing_key=other), 'application/json'),
     # signed for the real file but the server hands out a different one
     '/tampered.json': (mf('9.9.9', installer, BASE + '/Tampered.bat'), 'application/json'),

@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "ai"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "futures-util",
  "reqwest",
@@ -853,11 +853,11 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine-api"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "engine-cef"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cef",
  "engine-api",
@@ -1203,7 +1203,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "history"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rusqlite",
  "serde",
@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "segdl"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "futures-util",
  "reqwest",
@@ -2495,7 +2495,7 @@ dependencies = [
 
 [[package]]
 name = "shell"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ai",
  "base64 0.22.1",
@@ -2520,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "shields"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "adblock",
  "reqwest",
@@ -3161,7 +3161,7 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "vault"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "keyring",

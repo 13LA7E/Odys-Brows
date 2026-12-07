@@ -2,7 +2,7 @@ First release of Constellations, a desktop web browser with tabs drawn as a trai
 
 ## Install
 
-1. Download `Constellations-Setup-0.1.0.exe` below and run it.
+1. Download `Constellations-Setup-0.1.1.exe` below and run it.
 2. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**, if you downloaded it from this page.
 
 It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
