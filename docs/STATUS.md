@@ -11,7 +11,7 @@
 | State | Phase R is done except AUDIT-23 (blocked on D-013), AUDIT-31 (Linux) and the items listed as not done in PHASES. AUDIT-01, 03, 32, 33 and 34 are done and verified live (this session). Everything is verified on Windows only. **Uncommitted on purpose:** the D-024 rule edits (see below). |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | bdfe1ce (Phase R second pass). |
+| Last pushed commit | See `git log`; v0.1.1 released from `0ea84f2` (7 Dec 2026). |
 | Last agent | Claude Code / Sonnet 5.5 |
 
 ## Gate 0 check (19 Nov 2026, autopilot)
@@ -110,6 +110,18 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-07: Claude Code / Sonnet 5.5: first Windows release (v0.1.1), CI green again
+
+Owner asked for a GitHub release with a Windows setup.exe.
+
+- **Released:** https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.1, `Constellations-Setup-0.1.1.exe`, 191,997,411 bytes, SHA-256 `c12849171ec57c1cfa07dd9f017969032eea4fcf87e4b636fc4b9d5fee94a64b` (downloaded and compared). Tag at `0ea84f2`. Not code-signed (Q-02).
+- **How releases are made now:** `.github/workflows/release.yml`. A push touching `tools/installer/**` or the workflow rehearses (build, silent install, start, UI loads, silent uninstall). A `v<version>` tag also publishes. Version lives in `Cargo.toml`, `installer.nsi`, `ui/settings.js` (About) and `tools/installer/RELEASE_NOTES.md`.
+- **`v0.1.0` tag has no release:** its workflow had a bug. Left in place rather than moved.
+- **CI had been red since 19 Nov (`8b1b6aa`)** and earlier sessions (this one included) pushed anyway. Fixed: formatting, two Linux-only dead-code errors, and a keyring for the vault tests on Linux. Failing lines now show as run annotations (`tools/ci_annotate.py`).
+- **Installer fixes:** ships `vcruntime140*.dll` and the CEF licence; no folder picker, because the uninstaller deletes the whole install folder; silent uninstall keeps the profile.
+- **Not done:** `releases/latest.json` is not published, so the in-app update check finds nothing (needs the owner's OK to sign with their key). Setup not run by hand on a clean PC.
+- **Needs fixing on Linux:** `app/shell/src/auth.rs` returns Verified without asking, so saved passwords can be shown or exported with no OS check. Must be solved before any Linux release.
 
 ### 2026-12-06: Claude Code / Sonnet 5.5: Cloudflare and captchas
 

@@ -215,6 +215,7 @@ Every UI task here must reach a `visual_check` score at or below the threshold i
 
 - [ ] **P9-01 Installers.** Per D-013/D-007: Windows installer, Linux AppImage and .deb, built in CI.
   - **Reopened (audit 20 Nov):** Installer payload was 434 MB (AUDIT-24 script fixed, not rebuilt); Linux never built (AUDIT-31).
+  - 7 Dec 2026: Windows installer is built and tested in CI and released as v0.1.1. Linux AppImage and .deb still open.
   - Edge: §13
 - [x] **P9-02 Signing.** After Q-02. Never handle the owner's certificate passwords yourself; the owner enters them in CI secrets.
 - [x] **P9-03 Auto-update.** Signed update manifest and silent install/restart on Windows; AppImage update path on Linux.
