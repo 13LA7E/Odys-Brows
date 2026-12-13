@@ -2651,8 +2651,9 @@ pub fn run(
         let _ = std::fs::create_dir_all(&options.profile_dir);
     }
     let settings = Settings {
-        // Sandbox: off until the bootstrap layout is set up (D-007/D-013, P9-01).
-        no_sandbox: 1,
+        // Linux: Chromium's own sandbox (user namespaces; it refuses to start without one).
+        // Windows: off until the bootstrap layout is set up (D-007/D-013, P9-01).
+        no_sandbox: i32::from(!cfg!(target_os = "linux")),
         root_cache_path: if options.in_memory || options.profile_dir.as_os_str().is_empty() {
             CefString::default()
         } else {

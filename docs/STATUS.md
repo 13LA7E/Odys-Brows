@@ -7,8 +7,8 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-03**: Chromium sandbox on for Linux. L-01 and L-02 are done. |
-| State | The app starts on CachyOS under **XWayland** and both self-tests pass. **Over a web page the Helm and notch are still covered** (L-05, L-06); sandbox off (L-03); extensions don't work (L-13). Not ready for daily use. |
+| Current task | **L-04**: live-check harness on Linux. L-01 to L-03 are done. |
+| State | The app starts on CachyOS under **XWayland** and both self-tests pass. **Over a web page the Helm and notch are still covered** (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`; v0.1.1 released from `0ea84f2` (7 Dec 2026). |
@@ -95,6 +95,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ## Needs testing on
 
 - **Windows (AUDIT-43, please check):** `app/shell/src/main.rs`. On Windows too, every engine helper process ran the clear-on-close work against the default profile. Check: turn on "Clear when Constellations closes", browse, confirm history stays while the app runs and is gone after closing; a private window and both self-tests still work.
+- **Windows (L-03):** `no_sandbox` is now set per OS in `app/engine-cef/src/lib.rs`; Windows keeps it off, as before. The Windows CI job compiles it.
 - **Windows (L-02):** `app/engine-cef/src/lib.rs` gained Linux-only code behind `cfg(target_os = "linux")` (X11 switch, display check, one `StartError` variant). No Windows behaviour change intended; the Windows CI job compiles it.
 - **Windows (L-01):** changed `app/segdl/tests/integration.rs` (slower mock download for the pause and cancel tests) and added `app/vault/tests/secret_service.rs` (ignored by default). The Windows CI job covers both.
 - **Linux:** **\* LINUX PENDING \*** P0-01b toolchain setup and versions, P0-03 (the P0-02 spike on Linux), the Linux columns of the P0-05 and P0-06 tables, the Linux run of `tools/bench/bench.py` (P0-07), the workspace build and `tools/run-dev.sh` (P1-01), the Linux half of P0-04 (no SetWindowRgn on Linux; Wayland can't position windows), plus later Linux runtime and UI verification.
@@ -128,6 +129,14 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-13: Claude Code / Sonnet 5.5: L-03, Chromium sandbox on for Linux
+
+- `no_sandbox` is now 0 on Linux (unchanged on Windows). Approved by the owner (D-031). No `sudo`, no SUID file, no permission changes: this system allows unprivileged user namespaces.
+- **Checked live** (throwaway profile): `chrome://sandbox` shows Layer 1 = Namespace, PID and network namespaces Yes, Seccomp-BPF Yes, TSYNC Yes, Yama broker Yes, Yama non-broker No, "You are adequately sandboxed." `/proc` agrees: six child processes in their own user and PID namespaces with a seccomp filter. `bash tools/check.sh` and both self-tests passed.
+- **Where user namespaces are forbidden** (simulated with `bwrap --unshare-user --disable-userns`): the app aborts (exit 133) with Chromium's "SUID sandbox helper binary was found, but is not configured correctly. Rather than run without sandboxing I'm aborting". There is **no** fallback to running unsandboxed. The message only reaches the terminal, so a desktop launch would look like nothing happened: recorded on L-21, and L-23 for CI. The AppArmor case itself (Ubuntu) was not tried: unverified.
+- **Edge cases:** no usable sandbox: handled safely (refuses to start), readable message not handled (L-21). Both self-tests and helper processes with the sandbox on: checked by hand. Wayland/X11: XWayland only.
+- **Not checked:** GPU process sandbox status (L-16); Windows sandbox is still off (D-007/D-013).
 
 ### 2026-12-13: Claude Code / Sonnet 5.5: AUDIT-43, helper processes were touching the profile (both OSes)
 
