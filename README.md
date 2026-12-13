@@ -1,4 +1,4 @@
-# Constellation
+# Constellations
 
 A desktop browser for Windows and Linux with its own look: tabs drawn as a trail of
 stars, one floating command bar (the Helm), and optional AI that works with a local
