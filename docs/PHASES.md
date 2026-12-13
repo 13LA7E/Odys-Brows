@@ -46,7 +46,7 @@ Code goes in `spike/` and may be thrown away. The output of this phase is **know
 - [x] **P0-02 CEF window on Windows.** Minimal Rust app using `tauri-apps/cef-rs`: one window that loads https://example.com. Use the Chrome runtime (D-003).
   - Edge: §1
   - Done when: it runs, a screenshot is saved to `spike/shots/p0-02.png`, and the exact cef-rs and CEF versions are recorded.
-- [!] **P0-03 Same on Linux.** **\* LINUX PENDING \*** Needs P0-01b (L-01). Covered by L-02 with the real app instead of the spike.
+- [x] **P0-03 Same on Linux.** Done as L-02 with the real app instead of the spike (13 Dec 2026, XWayland; native Wayland crashes, D-030). Packages: STATUS → Environment.
   - Done when: as P0-02, plus the list of system packages that were needed.
 - [~] **P0-04 Our UI plus a page, and the floating Helm.** Windows part done (D-009 Proposed); awaiting Owner OK; Linux pending. One window with our own HTML UI (a 56 px rail on the left, a 560×52 bar near the bottom) and a real web page in the area to the right. The bar must sit **over** the page, page visible behind it. Try in this order and record each result on both OSes: (a) CEF off-screen rendering for the page composited under our UI, (b) a separate borderless always-on-top window for the bar that follows the main window, (c) whatever else the CEF docs suggest. Measure scrolling smoothness and input latency for each.
   - Edge: §1, §4, §12
@@ -71,7 +71,7 @@ Code goes in `spike/` and may be thrown away. The output of this phase is **know
 
 ## Phase 1: Skeleton
 
-- [~] **P1-01 Project layout.** Windows done (builds, window opens); **\* LINUX PENDING \***. Create the Cargo workspace per D-007. Suggested crates: `app/shell` (binary: windows, tabs, IPC), `app/engine-api` (the trait, D-005), `app/engine-cef`, `app/segdl`, `app/shields`, `app/vault`, `app/ai`. UI in `ui/` (`index.html`, `tokens.css`, `app.css`, `app.js` or ES modules, `fonts/`).
+- [x] **P1-01 Project layout.** Builds and opens a window on Windows and Linux (Linux: L-02, XWayland). Create the Cargo workspace per D-007. Suggested crates: `app/shell` (binary: windows, tabs, IPC), `app/engine-api` (the trait, D-005), `app/engine-cef`, `app/segdl`, `app/shields`, `app/vault`, `app/ai`. UI in `ui/` (`index.html`, `tokens.css`, `app.css`, `app.js` or ES modules, `fonts/`).
   - Done when: `cargo build` succeeds on both OSes and an empty window opens.
 - [x] **P1-02 Engine trait.** (Windows; page views as owned windows, D-017 Proposed) Define the smallest interface the browser needs: create/close a page view; set bounds and visibility; navigate, back, forward, reload, stop; events (url, title, favicon, loading, audio playing, **new window requested with the opener's view id**, download events, permission requests, certificate errors, crash); zoom; find in page; run a script in our UI view only; discard/sleep and restore; devtools.
   - Edge: §4
@@ -352,7 +352,7 @@ Order: settings storage first, then 38, 40, 41, 35, 36, 37, 39, 42. Each option 
 In order. Each has the usual implicit "Done when" (edge cases) and must not break Windows.
 
 - [x] **L-01** Toolchain installed and recorded; `cargo build` and `bash tools/check.sh` pass locally; commit and push work. (P0-01b)
-- [ ] **L-02** The app starts on XWayland: CEF libraries found, `--ozone-platform=x11`, `tools/run-dev.sh`, both self-tests pass. (P0-03, P1-01)
+- [x] **L-02** The app starts on XWayland: CEF libraries found, `--ozone-platform=x11`, `tools/run-dev.sh`, both self-tests pass. (P0-03, P1-01)
 - [ ] **L-03** Chromium sandbox on for Linux (user namespaces), checked in `chrome://sandbox`; owner OK first.
 - [ ] **L-04** Live-check harness runs on Linux (paths, profile, process control, real input, real screen capture).
 - [ ] **L-05** Page windows under KWin: stacking, following move and resize, tab switching, focus, no animations or taskbar entries. Stop for the owner if it fails.

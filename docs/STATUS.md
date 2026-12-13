@@ -7,8 +7,8 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-02**: first start of the app on Linux (XWayland). L-01 is done. |
-| State | On Linux, `cargo build` and `bash tools/check.sh` pass (13 Dec 2026). **The app has not been started on Linux yet.** |
+| Current task | **L-03**: Chromium sandbox on for Linux. L-01 and L-02 are done. |
+| State | The app starts on CachyOS under **XWayland** and both self-tests pass. **Over a web page the Helm and notch are still covered** (L-05, L-06); sandbox off (L-03); extensions don't work (L-13). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`; v0.1.1 released from `0ea84f2` (7 Dec 2026). |
@@ -94,6 +94,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-02):** `app/engine-cef/src/lib.rs` gained Linux-only code behind `cfg(target_os = "linux")` (X11 switch, display check, one `StartError` variant). No Windows behaviour change intended; the Windows CI job compiles it.
 - **Windows (L-01):** changed `app/segdl/tests/integration.rs` (slower mock download for the pause and cancel tests) and added `app/vault/tests/secret_service.rs` (ignored by default). The Windows CI job covers both.
 - **Linux:** **\* LINUX PENDING \*** P0-01b toolchain setup and versions, P0-03 (the P0-02 spike on Linux), the Linux columns of the P0-05 and P0-06 tables, the Linux run of `tools/bench/bench.py` (P0-07), the workspace build and `tools/run-dev.sh` (P1-01), the Linux half of P0-04 (no SetWindowRgn on Linux; Wayland can't position windows), plus later Linux runtime and UI verification.
 
@@ -126,6 +127,15 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-13: Claude Code / Sonnet 5.5: L-02, first start on Linux (XWayland)
+
+- **As it was, the app crashed at start** (exit 133): in this Wayland session CEF picked native Wayland and trapped in `CefWindowView::CreateWidget` creating the first page window (the one owned by the main window).
+- **Fix:** on Linux, `--ozone-platform=x11` is added unless that switch is given by hand. With no `DISPLAY` the app now says it needs XWayland and exits 2.
+- **Checked:** `--engine-selftest` and `--ipc-selftest` both PASSED (the probe page sees no bridge). Real start: a frameless 1280x800 window, new-tab page as designed: `docs/evidence/2026-12-13/L-02-first-start.png` (screen capture cropped to the window).
+- **Libraries:** found through `tools/run-dev.sh` (`LD_LIBRARY_PATH`); the binary has no rpath yet (L-20).
+- **Edge cases:** profile path with spaces and non-ASCII letters (self-test passed); no `DISPLAY` (message, checked by hand); second copy on the same profile (exit 2, "Another copy may already be open", first unaffected; hand-off is L-19).
+- **Seen, not fixed:** the window has no `WM_CLASS` and opens at the top-left corner (L-07); `GetVSyncParametersIfAvailable() failed` once in the log (L-16).
 
 ### 2026-12-13: Claude Code / Sonnet 5.5: L-01, Linux toolchain and first build
 

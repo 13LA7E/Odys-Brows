@@ -76,6 +76,9 @@ pub enum StartError {
     InitializeFailed,
     /// The command line could not be read.
     BadCommandLine,
+    /// Linux: there is no X11 or XWayland display to draw on.
+    #[cfg(target_os = "linux")]
+    NoXDisplay,
 }
 
 impl std::fmt::Display for StartError {
@@ -86,6 +89,11 @@ impl std::fmt::Display for StartError {
                 "The browser engine could not start. Another copy may already be open."
             ),
             StartError::BadCommandLine => write!(f, "The command line could not be read."),
+            #[cfg(target_os = "linux")]
+            StartError::NoXDisplay => write!(
+                f,
+                "No X display was found (DISPLAY is not set). On Wayland, Constellations needs XWayland."
+            ),
         }
     }
 }
@@ -2500,6 +2508,16 @@ wrap_app! {
         ) {
             let is_browser = process_type.map(CefString::to_string).unwrap_or_default().is_empty();
             if let Some(cmd) = command_line {
+                // Our design stacks owned page windows at screen positions, which Wayland does not
+                // allow (D-030), and CEF crashes creating such a window on Wayland. So run on X11:
+                // XWayland in a Wayland session. A switch given by hand wins (for experiments).
+                #[cfg(target_os = "linux")]
+                if is_browser && cmd.has_switch(Some(&CefString::from("ozone-platform"))) == 0 {
+                    cmd.append_switch_with_value(
+                        Some(&CefString::from("ozone-platform")),
+                        Some(&CefString::from("x11")),
+                    );
+                }
                 if is_browser
                     && let Some(paths) = EXTENSION_PATHS.get().filter(|p| !p.is_empty())
                 {
@@ -2615,6 +2633,13 @@ pub fn run(
     );
     if !is_browser {
         return Ok(Role::Helper(code.max(0)));
+    }
+
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("DISPLAY").is_none_or(|d| d.is_empty())
+        && cmd_line.has_switch(Some(&CefString::from("ozone-platform"))) != 1
+    {
+        return Err(StartError::NoXDisplay);
     }
 
     let options = options();
