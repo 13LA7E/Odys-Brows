@@ -370,6 +370,104 @@ fn refresh_holes() {
     });
 }
 
+/// Linux: the one thing CEF has no call for, done through Xlib (which libcef already loads).
+#[cfg(target_os = "linux")]
+mod x11 {
+    use std::ffi::{c_char, c_int, c_ulong, c_void};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    type Display = c_void;
+    type ErrorHandler = Option<unsafe extern "C" fn(*mut Display, *mut c_void) -> c_int>;
+
+    #[link(name = "X11")]
+    unsafe extern "C" {
+        fn XInternAtom(
+            display: *mut Display,
+            name: *const c_char,
+            only_if_exists: c_int,
+        ) -> c_ulong;
+        fn XChangeProperty(
+            display: *mut Display,
+            window: c_ulong,
+            property: c_ulong,
+            kind: c_ulong,
+            format: c_int,
+            mode: c_int,
+            data: *const u8,
+            count: c_int,
+        ) -> c_int;
+        fn XSync(display: *mut Display, discard: c_int) -> c_int;
+        fn XSetErrorHandler(handler: ErrorHandler) -> ErrorHandler;
+    }
+
+    const XA_ATOM: c_ulong = 4;
+    const PROP_MODE_REPLACE: c_int = 0;
+    static FAILED: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "C" fn note_error(_: *mut Display, _: *mut c_void) -> c_int {
+        FAILED.store(true, Ordering::SeqCst);
+        0
+    }
+
+    /// Mark a page window as a "utility" window. Chromium makes it a dialog, and window managers
+    /// animate dialogs when they appear: KWin would zoom the page in on every tab switch. A
+    /// utility window of the main window stays above it, takes the keyboard, and is not animated
+    /// or listed in the task switcher. Takes effect the next time the window is shown.
+    /// Returns false if the X server does not know the window yet.
+    pub fn make_utility_window(display: *mut Display, window: c_ulong) -> bool {
+        if display.is_null() || window == 0 {
+            return false;
+        }
+        // SAFETY: `display` is CEF's Xlib display, used on the UI thread it belongs to. The data
+        // is one atom, passed as the long Xlib expects for format 32. An X error (a window the
+        // server has not seen yet) reaches our handler during XSync instead of ending the app.
+        unsafe {
+            let name = XInternAtom(display, c"_NET_WM_WINDOW_TYPE".as_ptr(), 0);
+            let utility: c_ulong = XInternAtom(display, c"_NET_WM_WINDOW_TYPE_UTILITY".as_ptr(), 0);
+            let previous = XSetErrorHandler(Some(note_error));
+            FAILED.store(false, Ordering::SeqCst);
+            XChangeProperty(
+                display,
+                window,
+                name,
+                XA_ATOM,
+                32,
+                PROP_MODE_REPLACE,
+                (&raw const utility).cast(),
+                1,
+            );
+            XSync(display, 0);
+            XSetErrorHandler(previous);
+        }
+        !FAILED.load(Ordering::SeqCst)
+    }
+}
+
+/// Show a page window (never animated: see `x11::make_utility_window`).
+fn show_page_window(win: &Window) {
+    #[cfg(target_os = "linux")]
+    if !x11::make_utility_window(get_xdisplay().cast(), win.window_handle()) {
+        eprintln!("A page window could not be marked as a utility window; it may animate.");
+    }
+    win.show();
+}
+
+thread_local! {
+    /// The size each page window should have. Only filled on Linux: CEF pins a window that can't
+    /// be resized to its preferred size there (libcef `window_view.cc`), so the new size has to be
+    /// the preferred one before the window is moved.
+    static PAGE_SIZES: RefCell<HashMap<ViewId, (i32, i32)>> = RefCell::default();
+}
+
+/// Move and size a page window.
+fn set_window_bounds(id: ViewId, win: &Window, rect: Rect) {
+    #[cfg(target_os = "linux")]
+    PAGE_SIZES.with(|m| m.borrow_mut().insert(id, (rect.width, rect.height)));
+    #[cfg(not(target_os = "linux"))]
+    let _ = id;
+    win.set_bounds(Some(&rect));
+}
+
 /// Put a page window where the shell wants it: client-area DIP → screen DIP.
 fn place(id: ViewId) {
     STATE.with(|s| {
@@ -383,14 +481,18 @@ fn place(id: ViewId) {
         let c = main.client_area_bounds_in_screen();
         if let Some(r) = page.popup {
             // A popup is a small window of its own, not a page filling the area next to the rail.
-            win.set_bounds(Some(&Rect {
-                x: c.x + r.x,
-                y: c.y + r.y,
-                width: r.width.max(1),
-                height: r.height.max(1),
-            }));
+            set_window_bounds(
+                id,
+                win,
+                Rect {
+                    x: c.x + r.x,
+                    y: c.y + r.y,
+                    width: r.width.max(1),
+                    height: r.height.max(1),
+                },
+            );
             if page.visible {
-                win.show();
+                show_page_window(win);
             } else {
                 win.hide();
             }
@@ -399,12 +501,16 @@ fn place(id: ViewId) {
         let b = page.bounds;
         let pw = (c.width - b.x).max(1);
         let ph = c.height.max(1);
-        win.set_bounds(Some(&Rect {
-            x: c.x + b.x,
-            y: c.y + b.y,
-            width: pw,
-            height: ph,
-        }));
+        set_window_bounds(
+            id,
+            win,
+            Rect {
+                x: c.x + b.x,
+                y: c.y + b.y,
+                width: pw,
+                height: ph,
+            },
+        );
         if page.visible {
             #[cfg(windows)]
             update_page_window_region(
@@ -416,7 +522,7 @@ fn place(id: ViewId) {
                 s.notch_height,
                 s.notch_width,
             );
-            win.show();
+            show_page_window(win);
         } else {
             win.hide();
         }
@@ -783,7 +889,16 @@ wrap_window_delegate! {
         view: RefCell<Option<BrowserView>>,
     }
 
-    impl ViewDelegate {}
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            PAGE_SIZES.with(|m| {
+                m.borrow()
+                    .get(&self.id)
+                    .map(|&(width, height)| Size { width, height })
+                    .unwrap_or_default()
+            })
+        }
+    }
 
     impl PanelDelegate {}
 
@@ -821,6 +936,7 @@ wrap_window_delegate! {
             }
         }
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
+            PAGE_SIZES.with(|m| m.borrow_mut().remove(&self.id));
             *self.view.borrow_mut() = None;
         }
         fn can_close(&self, _window: Option<&mut Window>) -> i32 {

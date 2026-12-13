@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-05**: page windows under KWin. L-01 to L-04 are done. |
+| Current task | **L-06**: XShape holes so the notch, Helm and overlays show over web pages. L-01 to L-05 are done. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. **Over a web page the Helm and notch are still covered** (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -97,6 +97,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ## Needs testing on
 
 - **Windows (AUDIT-43, please check):** `app/shell/src/main.rs`. On Windows too, every engine helper process ran the clear-on-close work against the default profile. Check: turn on "Clear when Constellations closes", browse, confirm history stays while the app runs and is gone after closing; a private window and both self-tests still work.
+- **Windows (L-05):** `app/engine-cef/src/lib.rs`: page windows now go through `set_window_bounds` and `show_page_window`, and have a `preferred_size`. On Windows these do what the code did before (plain `set_bounds` and `show`, no preferred size). The Windows CI job compiles it; a quick look at tab switching would be welcome.
 - **Windows (AUDIT-44):** `privacy.rs` lists more names; missing ones are skipped. `privacy_clear.py` should still pass.
 - **Windows (L-04, please run one or two live checks):** the harness moved its OS-specific code into `tools/live_check/host.py`; captures still call `capture_seq.ps1`. `cdp.py` now uses `sendall` and `bridge()` sends compact JSON.
 - **Windows (L-03):** `no_sandbox` is now set per OS in `app/engine-cef/src/lib.rs`; Windows keeps it off, as before. The Windows CI job compiles it.
@@ -133,6 +134,14 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-13: Claude Code / Sonnet 5.5: L-05, page windows under KWin
+
+- AUDIT-44 was pushed (`475e22f`); CI for L-04 passed on Linux and Windows.
+- **Two Linux problems found and fixed.** (1) Page windows stayed at 800x600: CEF sets a fixed window's minimum and maximum to its preferred size (`window_view.cc`), so the page window now reports the size we want. (2) KWin zoomed the page in on **every tab switch** (it animates dialog windows; seen with animations slowed 20x): page windows are now `utility` windows, set through Xlib before each show. That also keeps them out of Alt+Tab.
+- **Checked:** `linux_windows.py` 30/30 in a private KWin with the desktop's effects loaded: place at start, move, bigger, smaller, the 800x600 minimum, maximise, restore, minimise, tab switches, typing into each tab, click on the rail, another program on top and back, new-tab page, closing a tab, no animation on switching or opening. With the fix switched off the four related checks fail. `bash tools/check.sh`, both self-tests and 8 other live checks passed.
+- **Taskbar:** not checked on a real panel. Plasma's task manager skips windows that have a parent (`waylandtasksmodel.cpp` v6.8.4, `SkipTaskbar`), and ours are children of the main window.
+- **Edge cases:** minimum size, maximise/restore, another window on top: handled + tested. Real desktop (your KDE session), two monitors, scaling other than 100%: **not checked**. When the main window itself animates on maximise or minimise, the page does not animate with it: not judged by eye. Native Wayland: not supported (D-030).
 
 ### 2026-12-13: Claude Code / Sonnet 5.5: AUDIT-44, cookies survived "clear site data" on Linux
 

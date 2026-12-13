@@ -30,6 +30,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Upgrading from an older version's data (schema migrations); downgrade not supported but must not crash.
 - Two copies of the app launched: single instance; a second launch opens its URL in the running app.
 - Chromium's profile layout differs per OS (Linux has no `Default/Network/`): anything that deletes or reads profile files checks both, and the live check looks at what is really on disk.
+- Linux: the desktop animates dialog windows and takes size limits from the window, not from the program's last request. Anything that adds a window of ours checks it with desktop effects on (`tools/live_check/linux_windows.py`).
 - CEF helper processes (`--type=...`) run `main` too: anything that touches the profile must skip them. Tests and self-tests never use the real profile.
 - Laptop sleep and resume; clock or time-zone change (anything with "today", "12 minutes ago" or 24-hour expiry).
 - Errors from the engine or OS: show a calm message in the interface's voice with what to do; log details for debugging; never a silent failure.

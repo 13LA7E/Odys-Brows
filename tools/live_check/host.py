@@ -16,9 +16,10 @@ _launched = []
 PRIVATE = os.environ.get('CONSTELLATIONS_PRIVATE_SESSION') == '1'
 
 
-def enter_private_session():
+def enter_private_session(extra_config=None):
     """Linux: runs the current script again inside its own headless KWin, then exits with its
-    result."""
+    result. `extra_config` adds KDE config files to that session, e.g. {'kdeglobals': '...'};
+    a script that needs it calls this before importing `scenario`."""
     if WINDOWS or PRIVATE:
         return
     for tool in ('kwin_wayland', 'dbus-run-session', 'xdotool', 'spectacle'):
@@ -30,6 +31,9 @@ def enter_private_session():
         # Only this throwaway KWin reads it: let its own XWayland programs simulate input.
         with open(os.path.join(tmp, 'config', 'kwinrc'), 'w') as f:
             f.write('[Xwayland]\nXwaylandEisNoPrompt=true\n')
+        for name, text in (extra_config or {}).items():
+            with open(os.path.join(tmp, 'config', name), 'a') as f:
+                f.write(text)
         out, status, runner = (os.path.join(tmp, n) for n in ('out', 'status', 'run.sh'))
         with open(runner, 'w') as f:
             f.write('#!/bin/sh\ncd {} && {} >{} 2>&1\necho $? >{}\n'.format(
@@ -38,7 +42,7 @@ def enter_private_session():
         os.chmod(runner, 0o700)
         env = dict(os.environ, XDG_CONFIG_HOME=os.path.join(tmp, 'config'),
                    XDG_DATA_HOME=os.path.join(tmp, 'data'), XDG_CACHE_HOME=os.path.join(tmp, 'cache'),
-                   CONSTELLATIONS_PRIVATE_SESSION='1')
+                   KWIN_EFFECTS_FORCE_ANIMATIONS='1', CONSTELLATIONS_PRIVATE_SESSION='1')
         for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY'):   # never the real desktop's
             env.pop(name, None)
         with open(os.path.join(tmp, 'kwin.log'), 'w') as log:
@@ -68,6 +72,15 @@ def enter_private_session():
             raise SystemExit('The private KWin session did not run the check.')
         with open(status) as f:
             sys.exit(int(f.read().strip()))
+
+
+def load_desktop_effects():
+    """A virtual screen leaves KWin's window animations unloaded; a real desktop has them. Loading
+    one scripted effect brings in the whole default set."""
+    _private_only()
+    subprocess.run(['busctl', '--user', 'call', 'org.kde.KWin', '/Effects', 'org.kde.kwin.Effects',
+                    'loadEffect', 's', 'scale'], capture_output=True, check=True, timeout=30)
+    time.sleep(1)
 
 
 def _private_only():

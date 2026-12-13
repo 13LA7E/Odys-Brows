@@ -357,7 +357,7 @@ In order. Each has the usual implicit "Done when" (edge cases) and must not brea
 - [x] **L-02** The app starts on XWayland: CEF libraries found, `--ozone-platform=x11`, `tools/run-dev.sh`, both self-tests pass. (P0-03, P1-01)
 - [x] **L-03** Chromium sandbox on for Linux (user namespaces), checked in `chrome://sandbox`; owner OK first.
 - [x] **L-04** Live-check harness runs on Linux (paths, profile, process control, real input, real screen capture).
-- [ ] **L-05** Page windows under KWin: stacking, following move and resize, tab switching, focus, no animations or taskbar entries. Stop for the owner if it fails.
+- [x] **L-05** Page windows under KWin: stacking, following move and resize, tab switching, focus, no animations or taskbar entries. Stop for the owner if it fails.
 - [ ] **L-06** XShape holes (drawing and input) for the notch, Helm and every overlay, rounded corners, checked on the real screen. (AUDIT-31, AUDIT-01, AUDIT-06)
 - [ ] **L-07** Frameless window: drag, double-click maximise, resize edges, minimise/maximise/close, window class and icon. (P2-02, EDGE §12)
 - [ ] **L-08** Pointer position for the auto-hidden notch and Helm (`cursor_in_main`).
