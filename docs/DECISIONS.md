@@ -239,6 +239,27 @@ The assistant may run small scripts in the tab being shown to read it and to cli
 
 Extensions are added, turned on and off and removed while the browser runs (no restart). The shell talks to Chromium over two anonymous pipes (`--remote-debugging-pipe` with `--remote-debugging-io-pipes`, plus `--enable-unsafe-extension-debugging`), only this process holds the ends, and uses `Extensions.loadUnpacked` and `Extensions.uninstall`. There is no network port in a normal run. Windows only so far (the pipe code is `app/engine-cef/src/dtpipe.rs`). Windows opened by Chromium itself (an extension's welcome page, `chrome.tabs.create`) are taken over as tabs and closed (`default_client`).
 
+## D-029 Linux is tested on real hardware running CachyOS. Accepted (owner, 13 Dec 2026)
+
+- Local Linux testing uses the owner's laptop with CachyOS (Arch-based, rolling), KDE Plasma on Wayland. Details in STATUS → Environment.
+- Replaces the earlier assumption of an Ubuntu 24.04 dual boot or VM (P0-01, P0-01b, AUDIT-31). CI may stay on an Ubuntu runner.
+- Install with `pacman`. Ask the owner before using anything from the AUR.
+- D-013 (AppImage and `.deb`) stands. A `.deb` is no use on this machine, so a `PKGBUILD` is to be proposed (L-21).
+
+## D-030 Linux window design: XWayland first, holes with XShape. Accepted (owner, 13 Dec 2026)
+
+- The Windows design (AUDIT-01, D-017) stacks owned page windows over the UI window and cuts holes in them. On X11 the same calls exist: CEF sets `WM_TRANSIENT_FOR` on child windows, and the SHAPE extension replaces `SetWindowRgn`. So Linux starts with `--ozone-platform=x11` (XWayland in a Wayland session). Not yet run; L-05 and L-06 prove or disprove it.
+- **Native Wayland is not possible with this design:** an application can't position its own top-level windows there. It would need the pages inside one window (CEF allows one Chrome-style BrowserView per window, see D-017) or upstream work. Reported in L-24.
+
+## D-031 Linux: approvals for Phase L. Accepted (owner, 13 Dec 2026)
+
+- Phase L as written in PHASES.md.
+- Install with pacman: `rustup cmake ninja nodejs python-playwright python-pillow xdotool xorg-xwininfo`, the stable Rust toolchain with clippy and rustfmt, and Playwright's Chromium.
+- L-03: turn the Chromium sandbox on for Linux (user namespaces; no SUID helper, no permission changes).
+- L-04: live checks may capture the real screen, cropped at once to the browser window; the full capture is deleted.
+- L-10: Reveal and Export are refused on Linux until an OS identity check (polkit) is built. Building it still needs its own OK (policy file, `dbus` crate).
+- Still to ask first: PKGBUILD, `.desktop` file, icon and default-browser registration (L-21); anything from the AUR.
+
 ## Open questions for the owner
 
 | ID | Question | Needed by |

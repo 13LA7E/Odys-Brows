@@ -35,7 +35,7 @@ fn start_mock_server() -> (String, Arc<AtomicUsize>) {
                 if req_text.starts_with("GET /small") {
                     let total = 4 * 1024 * 1024; // 4 MiB (< 8 MiB)
                     if let Some(range_header) = extract_range(&req_text) {
-                        handle_range_response(&mut stream, &range_header, total, false);
+                        handle_range_response(&mut stream, &range_header, total, None);
                     } else {
                         let header = format!(
                             "HTTP/1.1 200 OK\r\nContent-Length: {total}\r\nAccept-Ranges: bytes\r\n\r\n"
@@ -49,8 +49,15 @@ fn start_mock_server() -> (String, Arc<AtomicUsize>) {
                 } else if req_text.starts_with("GET /200mb") {
                     let total = TOTAL_200MB;
                     if let Some(range_header) = extract_range(&req_text) {
-                        // Add slight pacing (1ms per chunk) so progress reporter captures multi-connection metrics
-                        handle_range_response(&mut stream, &range_header, total, true);
+                        // Pacing per chunk so the progress reporter captures multi-connection metrics.
+                        // "/200mb-slow" lasts several seconds even on a fast machine, so a test can
+                        // still pause or cancel it (at 1ms it finishes in about a second).
+                        let pace = if req_text.starts_with("GET /200mb-slow") {
+                            20
+                        } else {
+                            1
+                        };
+                        handle_range_response(&mut stream, &range_header, total, Some(pace));
                     } else {
                         let header = format!(
                             "HTTP/1.1 200 OK\r\nContent-Length: {total}\r\nAccept-Ranges: bytes\r\n\r\n"
@@ -75,7 +82,12 @@ fn extract_range(req: &str) -> Option<String> {
     None
 }
 
-fn handle_range_response(stream: &mut std::net::TcpStream, range: &str, total: u64, paced: bool) {
+fn handle_range_response(
+    stream: &mut std::net::TcpStream,
+    range: &str,
+    total: u64,
+    pace_ms: Option<u64>,
+) {
     if !range.starts_with("bytes=") {
         return;
     }
@@ -105,8 +117,10 @@ fn handle_range_response(stream: &mut std::net::TcpStream, range: &str, total: u
             break;
         }
         sent += to_send as u64;
-        if paced && sent.is_multiple_of(128 * 1024) {
-            thread::sleep(Duration::from_millis(1));
+        if let Some(ms) = pace_ms
+            && sent.is_multiple_of(128 * 1024)
+        {
+            thread::sleep(Duration::from_millis(ms));
         }
     }
 }
@@ -183,7 +197,7 @@ async fn test_200mb_segmented_download_with_speed_and_no_leftover_files() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn test_pause_and_resume_download() {
     let (base_url, _) = start_mock_server();
-    let url = format!("{base_url}/200mb");
+    let url = format!("{base_url}/200mb-slow");
 
     let tmp_dir = std::env::temp_dir().join(format!("segdl_pause_test_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp_dir);
@@ -230,8 +244,10 @@ async fn test_pause_and_resume_download() {
         control(&target_key_clone, "pause"),
         "control(pause) should succeed"
     );
+    // Progress is reported every 400ms: let one report arrive after the pause before measuring.
+    tokio::time::sleep(Duration::from_millis(600)).await;
     let paused_bytes = bytes_received.load(Ordering::Relaxed);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_millis(900)).await;
 
     // Verify progress halted while paused
     let paused_bytes_after = bytes_received.load(Ordering::Relaxed);
@@ -261,7 +277,7 @@ async fn test_pause_and_resume_download() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn test_cancel_removes_odypart_immediately() {
     let (base_url, _) = start_mock_server();
-    let url = format!("{base_url}/200mb");
+    let url = format!("{base_url}/200mb-slow");
 
     let tmp_dir = std::env::temp_dir().join(format!("segdl_cancel_test_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp_dir);

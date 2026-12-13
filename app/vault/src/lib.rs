@@ -247,6 +247,9 @@ pub mod secrets {
     const SERVICE: &str = "constellations-browser";
 
     fn entry(name: &str) -> Result<keyring::Entry, String> {
+        // Unit tests never touch the user's own keyring (tests/secret_service.rs does, on purpose).
+        #[cfg(all(test, not(windows)))]
+        super::test_store::install();
         keyring::Entry::new(SERVICE, name).map_err(|e| format!("Secure store unavailable: {e}"))
     }
 
@@ -548,6 +551,63 @@ impl VaultStore {
         let pass = String::from_utf8(plain)
             .map_err(|_| "Decrypted password is not valid text.".to_string())?;
         Ok((entry.username.clone(), pass))
+    }
+}
+
+/// An in-memory stand-in for the Secret Service in unit tests: without it `cargo test` leaves test
+/// passwords in the developer's own keyring.
+#[cfg(all(test, not(windows)))]
+mod test_store {
+    use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
+    use std::any::Any;
+    use std::collections::HashMap;
+    use std::sync::{Mutex, Once};
+
+    static ITEMS: Mutex<Option<HashMap<String, Vec<u8>>>> = Mutex::new(None);
+
+    fn with_items<T>(f: impl FnOnce(&mut HashMap<String, Vec<u8>>) -> T) -> T {
+        f(ITEMS.lock().unwrap().get_or_insert_default())
+    }
+
+    struct Item(String);
+
+    impl CredentialApi for Item {
+        fn set_secret(&self, secret: &[u8]) -> keyring::Result<()> {
+            with_items(|m| m.insert(self.0.clone(), secret.to_vec()));
+            Ok(())
+        }
+        fn get_secret(&self) -> keyring::Result<Vec<u8>> {
+            with_items(|m| m.get(&self.0).cloned()).ok_or(keyring::Error::NoEntry)
+        }
+        fn delete_credential(&self) -> keyring::Result<()> {
+            with_items(|m| m.remove(&self.0))
+                .map(|_| ())
+                .ok_or(keyring::Error::NoEntry)
+        }
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    struct Builder;
+
+    impl CredentialBuilderApi for Builder {
+        fn build(
+            &self,
+            _target: Option<&str>,
+            service: &str,
+            user: &str,
+        ) -> keyring::Result<Box<Credential>> {
+            Ok(Box::new(Item(format!("{service}/{user}"))))
+        }
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    pub fn install() {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(|| keyring::set_default_credential_builder(Box::new(Builder)));
     }
 }
 

@@ -72,6 +72,6 @@ jobs:
 
       - name: Run check script
         shell: bash
-        # The password vault tests need a Secret Service: a throwaway keyring in its own D-Bus session.
+        # The keyring test needs a Secret Service: a throwaway keyring in its own D-Bus session.
         run: |
-          dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1; bash tools/check.sh' 2>&1 | tee check.log || { python3 tools/ci_annotate.py check.log; exit 1; }
+          dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1; bash tools/check.sh && cargo test -p vault --test secret_service -- --ignored' 2>&1 | tee check.log || { python3 tools/ci_annotate.py check.log; exit 1; }

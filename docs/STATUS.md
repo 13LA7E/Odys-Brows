@@ -6,13 +6,14 @@
 
 | | |
 |---|---|
-| Phase | **Phase R: repairs** (see docs/AUDIT-2026-11-20.md). Phases 0 to 9 are **not** finished. |
-| Current task | **Stage F finished** (STORE, 38, 40, 41, 35, 36, 37, 39, 42). Open: AUDIT-23 (needs owner decision D-013), AUDIT-31 (Linux), D-026 to approve. |
-| State | Phase R is done except AUDIT-23 (blocked on D-013), AUDIT-31 (Linux) and the items listed as not done in PHASES. AUDIT-01, 03, 32, 33 and 34 are done and verified live (this session). Everything is verified on Windows only. **Uncommitted on purpose:** the D-024 rule edits (see below). |
+| Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
+| Current task | **L-02**: first start of the app on Linux (XWayland). L-01 is done. |
+| State | On Linux, `cargo build` and `bash tools/check.sh` pass (13 Dec 2026). **The app has not been started on Linux yet.** |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`; v0.1.1 released from `0ea84f2` (7 Dec 2026). |
 | Last agent | Claude Code / Sonnet 5.5 |
+| Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
@@ -27,7 +28,8 @@ Gate 0 is **not met**. Following the autopilot instructions, Phase 1 continues o
 
 ## Blockers
 
-- **\* LINUX PENDING \*** P0-01b needs the deferred Ubuntu toolchain setup and version record. P0-03 (P0-02 on Linux) also waits for it. Windows work can continue, but the full P0-01 task and Phase 0 gate remain open.
+- None.
+
 
 ## Handover: P1-04 in progress (19 Nov 2026, Claude Code stopped here on the owner's request)
 
@@ -73,11 +75,14 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 - D-009 (Proposed in P0-04): may we build the Helm and popovers as off-screen Alloy views in a layered window? If P0-04b fails, is a square-cornered Helm (overlay views) acceptable for now (Q-06)? Chosen meanwhile: continue with P0-04b, the option that keeps the design exact.
 
-- Linux test setup: the owner will use an Ubuntu dual boot later; Linux setup and testing are deferred for P0-01b and P0-03.
+- ~~Linux test setup: VM or dual boot?~~ **Answered (13 Dec 2026): real hardware running CachyOS** (D-029).
+- ~~Linux: install command, sandbox, screen captures, Reveal/Export, D-030?~~ **All approved (13 Dec 2026, D-031).**
+- Can you still boot Windows to check shared changes? If not, only the Windows CI job covers them.
 - Open decisions Q-01 to Q-07 are listed in `docs/DECISIONS.md`. None blocks Phase 0.
 
 ## Known gaps (edge cases not handled yet)
 
+- **Linux audit (13 Dec 2026), found in code, not yet run:** Reveal/Export skip verification (`auth.rs`); the keyring is read on the UI thread at every start (`load_ai_config`), so a locked KWallet would freeze start-up; `XDG_DOWNLOAD_DIR` is read from the environment, where it is normally not set; the updater starts the file through `sh -c` with the path inside the string; `tools/installer/build_linux.sh` copies no CEF files, so its `.deb` cannot start; no URL argument is opened on either OS (needed for default-browser use).
 - **P0-01b — \* LINUX PENDING \*** Linux toolchain installation, versions and CEF build packages are not verified.
 - **P0-02:** single-instance hand-off not built (a second copy on the same profile exits with a message; the real app must forward its URL, P1 or later). Running from a path with spaces or a non-ASCII user name not tested. Sandbox off in the spike (decide with P0-08).
 - **P0-07:** Chrome, Brave, Firefox not measured (not installed); Linux bench path untested; spike opens windows, not tabs.
@@ -89,19 +94,30 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-01):** changed `app/segdl/tests/integration.rs` (slower mock download for the pause and cancel tests) and added `app/vault/tests/secret_service.rs` (ignored by default). The Windows CI job covers both.
 - **Linux:** **\* LINUX PENDING \*** P0-01b toolchain setup and versions, P0-03 (the P0-02 spike on Linux), the Linux columns of the P0-05 and P0-06 tables, the Linux run of `tools/bench/bench.py` (P0-07), the workspace build and `tools/run-dev.sh` (P1-01), the Linux half of P0-04 (no SetWindowRgn on Linux; Wayland can't position windows), plus later Linux runtime and UI verification.
 
-## Environment (Windows recorded during P0-01a; **\* LINUX PENDING \***)
+## Environment (Windows recorded during P0-01a; Linux recorded 13 Dec 2026, tools still to install)
 
 | Tool | Windows | Linux |
 |---|---|---|
-| OS version | Windows 11 Home Single Language 26H2, build 26300.9974, 64-bit | Pending; Ubuntu 24.04 LTS required |
-| Rust (rustc --version) | rustc/cargo 1.100.0; stable-x86_64-pc-windows-msvc | Pending |
-| C/C++ toolchain | VS Build Tools 2022 17.14.37906.3; MSVC 19.44.35230 x64; Windows 11 SDK 10.0.26100.0 | Pending |
-| CMake / Ninja | 3.31.6-msvc6 / 1.12.1 (VS Build Tools copies added to user PATH) | Pending |
-| Python | 3.14.6 | Pending |
-| Node | Node 26.13.1 LTS; npm 11.20.0 via `npm.cmd` | Pending |
-| CEF / cef-rs version | CEF 156.0.31+ge603d97+chromium-156.0.8078.100 (minimal distribution); `cef` crate =156.7.0+156.0.31 | Pending (P0-03) |
+| OS version | Windows 11 Home Single Language 26H2, build 26300.9974, 64-bit | CachyOS (Arch-based, rolling), kernel 7.3.8-1-cachyos, 64-bit; real hardware (D-029) |
+| Rust (rustc --version) | rustc/cargo 1.100.0; stable-x86_64-pc-windows-msvc | rustc/cargo 1.100.1, clippy 0.1.100; stable-x86_64-unknown-linux-gnu (rustup 1.29.3 from pacman) |
+| C/C++ toolchain | VS Build Tools 2022 17.14.37906.3; MSVC 19.44.35230 x64; Windows 11 SDK 10.0.26100.0 | GCC 16.2.1; clang 23.1.7; pkg-config 3.0.11 |
+| CMake / Ninja | 3.31.6-msvc6 / 1.12.1 (VS Build Tools copies added to user PATH) | 4.5.1 / 1.13.2 |
+| Python | 3.14.6 | 3.14.10; Playwright 1.66.0 and Pillow 13.0.0 (pacman); Playwright's Chromium in `~/.cache/ms-playwright` |
+| Node | Node 26.13.1 LTS; npm 11.20.0 via `npm.cmd` | Node 26.15.0 (no npm needed) |
+| CEF / cef-rs version | CEF 156.0.31+ge603d97+chromium-156.0.8078.100 (minimal distribution); `cef` crate =156.7.0+156.0.31 | same versions, linux64 minimal (archive sha1 `0adb813f...`); `libcef.so` 1,480,586,408 bytes, unstripped |
+
+**Linux session and hardware** (`XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=KDE`):
+- KDE Plasma 6.8.4 (KWin), XWayland 24.1.15, X SHAPE extension 1.1 available.
+- i7-13620H, 31 GiB RAM. GPUs: Intel UHD (`i915`) and NVIDIA RTX 4060 Max-Q (`nvidia` 620.85.02); Mesa 26.3.2; `intel-media-driver` and `libva-nvidia-driver` installed.
+- One display, 1920x1080, scale 1.
+- Secret Service: `ksecretd` owns `org.freedesktop.secrets` (KWallet). XDG portals: KDE and GTK.
+- Unprivileged user namespaces allowed (`unshare -Ur` works, `user.max_user_namespaces` 127036).
+- Present: git 2.56.1, `xdg-open` 1.2.1, `secret-tool`, `makepkg` 7.1.0, `spectacle`, GTK3, NSS, ALSA, `gh` 2.107.0, `xdotool`, `xwininfo` 1.1.7.
+- Packages that provide `libcef.so`'s system libraries here (nothing missing; all were on the desktop already): alsa-lib at-spi2-core avahi brotli bzip2 cairo dbus expat fontconfig freetype2 fribidi glib2 glibc gmp gnutls graphite harfbuzz leancrypto libcups libdatrie libdrm libffi libgcc libidn2 libp11-kit libpng libtasn1 libthai libunistring libx11 libxau libxcb libxcomposite libxdamage libxdmcp libxext libxfixes libxi libxkbcommon libxrandr libxrender mesa nettle nspr nss pango pcre2 pixman systemd-libs util-linux-libs zlib-ng-compat.
+- No AUR packages are used. Ask the owner before using any.
 
 ---
 
@@ -110,6 +126,25 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-13: Claude Code / Sonnet 5.5: L-01, Linux toolchain and first build
+
+- **Installed** (owner ran pacman; rustup toolchain and Playwright's Chromium by the agent): see Environment.
+- **First Linux build:** `cargo build` finished in 2m 21s with no warnings.
+- **Fixed: the pause test failed here.** The mock 200 MB download ended in about a second, before the test paused it. Pause and cancel now use a slower mock; `-p segdl --test integration` passed 15 of 15.
+- **Fixed: `cargo test` would have left test passwords in KWallet.** Vault unit tests now use an in-memory store (not on Windows, which uses DPAPI there). The real Secret Service has its own ignored test, run by CI; run once here by hand, nothing left behind (`secret-tool search`: 0 before, 0 after).
+- **`bash tools/check.sh`: all passed.** 75 shell tests among them; visual check Main 0.7, Browsing 1.5, Settings 3.1, HelmAnswer 0.5, ClosedTabs 1.3, Private 0.2, History 0.8 (limit 5).
+- **Edge cases:** clean build from an empty target (checked); missing system libraries (`ldd`: none, checked); tests and the user's keyring (handled + tested). Not handled: a clone path with spaces or non-ASCII letters (this one has neither); a machine without a Secret Service fails the ignored test only.
+
+### 2026-12-13: Claude Code / Sonnet 5.5: Linux audit and plan (no code changed)
+
+- **Machine:** recorded under Environment; D-029 (Accepted: CachyOS on real hardware), D-030 (Proposed: XWayland + XShape). Added Phase L to PHASES; ticked AUDIT-30.
+- **Repo:** `626faeb`, even with `origin/Constellations`, tree clean at start. CI run 47938443189: Linux and Windows green.
+- **AUDIT-01 on Windows:** not D-009. Each tab is an owned frameless Chrome-style window over the UI window; `SetWindowRgn` cuts holes for the notch and every overlay; `--disable-direct-composition` and `CalculateNativeWinOcclusion` off make the holes show the UI.
+- **Checked in source:** CEF 156 (branch 8078) sets `WM_TRANSIENT_FOR` and the dialog window type for child windows on X11, and removes the Windows frame only for `IS_WIN`; CEF issue #4273 (open) says frameless windows get a KWin title bar on native Wayland; #2804 (Wayland embedding) is open. Chromium 156 takes the DevTools pipe on fds 3 and 4 on Linux, and uses the user-namespace sandbox when it can.
+- **Not verified:** anything that needs a running build.
+- **Not committed:** no git identity or sign-in on this machine.
+- **Later the same day:** the owner said "go" (D-031). L-01 is blocked: `sudo` asks for a password, and the identity and sign-in are still missing.
 
 ### 2026-12-07: Claude Code / Sonnet 5.5: first Windows release (v0.1.1), CI green again
 
