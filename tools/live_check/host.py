@@ -240,6 +240,22 @@ def type_text(text):
     _x('type', '--delay', '30', text)
 
 
+def shape_rects(window):
+    """How many rectangles the X server holds as a window's visible shape (1: not shaped)."""
+    import ctypes
+    x11, ext = ctypes.CDLL('libX11.so.6'), ctypes.CDLL('libXext.so.6')
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    ext.XShapeGetRectangles.restype = ctypes.c_void_p
+    ext.XShapeGetRectangles.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
+                                        ctypes.c_void_p, ctypes.c_void_p]
+    display = x11.XOpenDisplay(None)
+    count, order = ctypes.c_int(), ctypes.c_int()
+    ext.XShapeGetRectangles(display, int(window), 0, ctypes.byref(count), ctypes.byref(order))
+    x11.XCloseDisplay(display)
+    return count.value
+
+
 # ---- screen capture -----------------------------------------------------------------------------
 
 def capture(prefix, count=1, interval_ms=120):

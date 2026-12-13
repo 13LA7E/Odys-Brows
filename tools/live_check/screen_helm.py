@@ -19,14 +19,33 @@ def mouse(x, y):
     s.close()
 
 
+def over(selector):
+    """Point at the middle of an element of our UI (the guide lines are only 2 px tall)."""
+    x, y = json.loads(ui(f"JSON.stringify((r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector('{selector}').getBoundingClientRect()))"))
+    mouse(x, y)
+
+
 def shot(name):
     prefix = os.path.join(OUT, name)
     host.capture(prefix, 1, 10)
-    return Image.open(prefix + '-00.png').convert('L')
+    return Image.open(prefix + '-00.png').convert('RGB')
 
 
-def bright(im, box):
-    return sum(1 for v in im.crop(box).getdata() if v > 120)
+def drawn(im, selector):
+    """How much of the element's place on the screen is its own background colour, and how many bright
+    pixels (text and icons) are in it. Brightness alone proves nothing: the page has bright pixels too."""
+    x, y, w, h, view, colour = json.loads(ui(f"JSON.stringify((e=>(r=>[r.x,r.y,r.width,r.height,innerWidth,"
+                                              f"getComputedStyle(e).backgroundColor])(e.getBoundingClientRect()))"
+                                              f"(document.querySelector('{selector}')))"))
+    want = [int(v) for v in colour[colour.index('(') + 1:-1].split(',')[:3]]
+    scale = im.width / view
+    box = (max(0, int((x + 6) * scale)), max(0, int((y + 4) * scale)),
+           min(im.width, int((x + w - 6) * scale)), min(im.height, int((y + h - 4) * scale)))
+    if box[2] <= box[0] or box[3] <= box[1]:
+        return 0.0, 0
+    px = list(im.crop(box).getdata())
+    own = sum(1 for p in px if all(abs(a - b) <= 4 for a, b in zip(p, want))) / len(px)
+    return own, sum(1 for p in px if max(p) > 120)
 
 
 prof = tempfile.mkdtemp(prefix='cons-prof-')
@@ -37,15 +56,13 @@ ok = True
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     time.sleep(9)   # the page is up and both bars have slid away
-    iw = ui('window.innerWidth')
-    mouse(iw - 100, 2); time.sleep(1.6)                                                       # the notch's strip
-    b = shot('screen_helm_notch'); W, H = b.size
-    notch = bright(b, (W - 260, 3, W - 5, 40))
-    mouse(iw // 2, 1000); mouse(iw // 2 + 5, ui('window.innerHeight') - 2); time.sleep(1.6)   # the Helm's strip
-    a = shot('screen_helm_helm')
-    helm = bright(a, (int(W * .30), H - 95, int(W * .72), H - 30))
-    print('helm bright pixels', helm, '| notch bright pixels', notch)
-    ok = helm > 200 and notch > 80
+    over('.notch-grip'); time.sleep(1.6)                                                      # the notch's line
+    notch = drawn(shot('screen_helm_notch'), '.notch')
+    over('.helm-grip'); time.sleep(1.6)                                                       # the Helm's line
+    helm = drawn(shot('screen_helm_helm'), '.helm')
+    print('helm own colour %.0f%%, bright pixels %d | notch own colour %.0f%%, bright pixels %d'
+          % (helm[0] * 100, helm[1], notch[0] * 100, notch[1]))
+    ok = all(own > 0.6 and ink > 40 for own, ink in (helm, notch))
 finally:
     kill(p)
 print('PASS Helm and notch are visible on screen over a web page (AUDIT-01)' if ok else 'FAIL Helm or notch is blank on screen (AUDIT-01)')

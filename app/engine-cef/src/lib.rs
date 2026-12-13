@@ -21,6 +21,10 @@ use std::sync::Arc;
 
 #[cfg(windows)]
 mod dtpipe;
+#[cfg(any(target_os = "linux", test))]
+mod shape;
+#[cfg(target_os = "linux")]
+mod x11;
 /// Other systems have no private DevTools channel yet: every command says so.
 #[cfg(not(windows))]
 mod dtpipe {
@@ -345,8 +349,64 @@ fn update_page_window_region(
     }
 }
 
+/// Linux: the same shape as on Windows, applied with the X SHAPE extension (D-030).
+#[cfg(target_os = "linux")]
+fn update_page_window_region(
+    win: &Window,
+    width: i32,
+    height: i32,
+    origin_x: i32,
+    holes: &[(ViewRect, i32)],
+    notch_height: f32,
+    notch_width: f32,
+) {
+    let scale = win
+        .display()
+        .map_or(1.0, |d| d.device_scale_factor())
+        .max(1.0);
+    let w = (width as f32 * scale).round() as i32;
+    let h = (height as f32 * scale).round() as i32;
+    let mut cuts = Vec::with_capacity(holes.len() + 1);
+    // The notch (see the Windows version for the numbers): 224 DIP wide unless the UI says it
+    // grew, as tall as it currently shows, only its bottom left corner rounded.
+    let shown = if notch_height > 0.0 {
+        notch_height.clamp(0.0, 34.0)
+    } else {
+        34.0
+    };
+    if shown > 0.05 {
+        let notch = if notch_width > 0.0 {
+            notch_width
+        } else {
+            224.0
+        };
+        cuts.push(shape::Cut {
+            left: w as f32 - (notch * scale).round(),
+            top: 0.0,
+            right: w as f32,
+            bottom: (shown * scale).round(),
+            radius: [0.0, 0.0, 14.0 * scale, 0.0],
+        });
+    }
+    // Our UI's open overlays (Helm, popovers, cards, find bar).
+    cuts.extend(holes.iter().map(|(r, radius)| {
+        let left = (r.x - origin_x) as f32 * scale;
+        let top = r.y as f32 * scale;
+        shape::Cut {
+            left,
+            top,
+            right: left + r.width as f32 * scale,
+            bottom: top + r.height as f32 * scale,
+            radius: [*radius as f32 * scale; 4],
+        }
+    }));
+    let bands = shape::visible(w, h, 16.0 * scale, &cuts);
+    if !x11::set_shape(get_xdisplay().cast(), win.window_handle(), &bands) {
+        eprintln!("A page window could not be shaped; it may cover the toolbar.");
+    }
+}
+
 /// Re-cut the holes in every visible page window (overlays moved or appeared).
-#[cfg(windows)]
 fn refresh_holes() {
     STATE.with(|s| {
         let s = s.borrow();
@@ -370,84 +430,18 @@ fn refresh_holes() {
     });
 }
 
-/// Linux: the one thing CEF has no call for, done through Xlib (which libcef already loads).
-#[cfg(target_os = "linux")]
-mod x11 {
-    use std::ffi::{c_char, c_int, c_ulong, c_void};
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    type Display = c_void;
-    type ErrorHandler = Option<unsafe extern "C" fn(*mut Display, *mut c_void) -> c_int>;
-
-    #[link(name = "X11")]
-    unsafe extern "C" {
-        fn XInternAtom(
-            display: *mut Display,
-            name: *const c_char,
-            only_if_exists: c_int,
-        ) -> c_ulong;
-        fn XChangeProperty(
-            display: *mut Display,
-            window: c_ulong,
-            property: c_ulong,
-            kind: c_ulong,
-            format: c_int,
-            mode: c_int,
-            data: *const u8,
-            count: c_int,
-        ) -> c_int;
-        fn XSync(display: *mut Display, discard: c_int) -> c_int;
-        fn XSetErrorHandler(handler: ErrorHandler) -> ErrorHandler;
-    }
-
-    const XA_ATOM: c_ulong = 4;
-    const PROP_MODE_REPLACE: c_int = 0;
-    static FAILED: AtomicBool = AtomicBool::new(false);
-
-    unsafe extern "C" fn note_error(_: *mut Display, _: *mut c_void) -> c_int {
-        FAILED.store(true, Ordering::SeqCst);
-        0
-    }
-
-    /// Mark a page window as a "utility" window. Chromium makes it a dialog, and window managers
-    /// animate dialogs when they appear: KWin would zoom the page in on every tab switch. A
-    /// utility window of the main window stays above it, takes the keyboard, and is not animated
-    /// or listed in the task switcher. Takes effect the next time the window is shown.
-    /// Returns false if the X server does not know the window yet.
-    pub fn make_utility_window(display: *mut Display, window: c_ulong) -> bool {
-        if display.is_null() || window == 0 {
-            return false;
-        }
-        // SAFETY: `display` is CEF's Xlib display, used on the UI thread it belongs to. The data
-        // is one atom, passed as the long Xlib expects for format 32. An X error (a window the
-        // server has not seen yet) reaches our handler during XSync instead of ending the app.
-        unsafe {
-            let name = XInternAtom(display, c"_NET_WM_WINDOW_TYPE".as_ptr(), 0);
-            let utility: c_ulong = XInternAtom(display, c"_NET_WM_WINDOW_TYPE_UTILITY".as_ptr(), 0);
-            let previous = XSetErrorHandler(Some(note_error));
-            FAILED.store(false, Ordering::SeqCst);
-            XChangeProperty(
-                display,
-                window,
-                name,
-                XA_ATOM,
-                32,
-                PROP_MODE_REPLACE,
-                (&raw const utility).cast(),
-                1,
-            );
-            XSync(display, 0);
-            XSetErrorHandler(previous);
-        }
-        !FAILED.load(Ordering::SeqCst)
-    }
-}
-
-/// Show a page window (never animated: see `x11::make_utility_window`).
+/// Show a page window (on Linux never animated: see `x11::make_utility_window`).
 fn show_page_window(win: &Window) {
     #[cfg(target_os = "linux")]
-    if !x11::make_utility_window(get_xdisplay().cast(), win.window_handle()) {
-        eprintln!("A page window could not be marked as a utility window; it may animate.");
+    {
+        // On X11 `show` also activates. Placing runs on every layout change, so showing a page
+        // that is already up would take the keyboard away from our UI (typing in the Helm).
+        if win.is_visible() != 0 {
+            return;
+        }
+        if !x11::make_utility_window(get_xdisplay().cast(), win.window_handle()) {
+            eprintln!("A page window could not be marked as a utility window; it may animate.");
+        }
     }
     win.show();
 }
@@ -512,7 +506,6 @@ fn place(id: ViewId) {
             },
         );
         if page.visible {
-            #[cfg(windows)]
             update_page_window_region(
                 win,
                 pw,
@@ -2029,11 +2022,8 @@ impl CefEngine {
         });
         if changed {
             // Only the hole shapes change: don't re-place the page windows for this.
-            #[cfg(windows)]
             refresh_holes();
         }
-        #[cfg(not(windows))]
-        let _ = changed;
     }
 
     /// Fill the login form the user clicked in this page (autofill). The site was already checked
@@ -2145,7 +2135,6 @@ impl CefEngine {
             changed
         });
         if changed {
-            #[cfg(windows)]
             refresh_holes();
         }
     }

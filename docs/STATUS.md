@@ -7,8 +7,8 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-06**: XShape holes so the notch, Helm and overlays show over web pages. L-01 to L-05 are done. |
-| State | The app starts on CachyOS under **XWayland** and both self-tests pass. **Over a web page the Helm and notch are still covered** (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
+| Current task | **L-07**: frameless window (drag, double-click maximise, resize edges, window class, icon). L-01 to L-06 are done. |
+| State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`; v0.1.1 released from `0ea84f2` (7 Dec 2026). |
@@ -97,6 +97,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ## Needs testing on
 
 - **Windows (AUDIT-43, please check):** `app/shell/src/main.rs`. On Windows too, every engine helper process ran the clear-on-close work against the default profile. Check: turn on "Clear when Constellations closes", browse, confirm history stays while the app runs and is gone after closing; a private window and both self-tests still work.
+- **Windows (L-06):** the calls that re-cut page-window holes no longer have `cfg(windows)` around them; on Windows they run the same Windows code as before. New files `shape.rs` and `x11.rs` are Linux-only (the shape tests also run on Windows).
+- **Windows (L-06, please run):** `tools/live_check/screen_helm.py` was rewritten (see the L-06 log entry); it has only run on Linux.
 - **Windows (L-05):** `app/engine-cef/src/lib.rs`: page windows now go through `set_window_bounds` and `show_page_window`, and have a `preferred_size`. On Windows these do what the code did before (plain `set_bounds` and `show`, no preferred size). The Windows CI job compiles it; a quick look at tab switching would be welcome.
 - **Windows (AUDIT-44):** `privacy.rs` lists more names; missing ones are skipped. `privacy_clear.py` should still pass.
 - **Windows (L-04, please run one or two live checks):** the harness moved its OS-specific code into `tools/live_check/host.py`; captures still call `capture_seq.ps1`. `cdp.py` now uses `sendall` and `bridge()` sends compact JSON.
@@ -134,6 +136,15 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-13: Claude Code / Sonnet 5.5: L-06, the notch, Helm and cards show over web pages on Linux
+
+- **Built:** `shape.rs` turns "rounded left corners, minus the notch, minus each open overlay" into rectangles (same numbers as the Windows code); `x11.rs` applies them with the X SHAPE extension. Clicks in a hole reach our UI.
+- **Two more Linux problems found and fixed.** (1) Chromium removes the shape whenever a window's size or focus changes (CEF keeps the "native frame" flag on Linux): a small thread on its own X connection puts it back; it uses no CPU when nothing changes. (2) Every layout change called `show()` on the page already on screen, which on X11 also activates it, so typing in the Helm lost the keyboard: not shown again when already visible.
+- **Checked:** `linux_holes.py` 30/30 in a private KWin with real pointer, clicks and typing: corners, the guide lines, Helm (appear, type, hide), notch (appear, maximise), shields card, a permission request (answered by click), maximise, tab switches and resize, watcher idle. One look on the real desktop (cropped picture, 1920x1080 at 100%): corners, notch and Helm over the page. 6 unit tests for the shape; `bash tools/check.sh`, both self-tests and 15 other live checks passed.
+- **`screen_helm.py` changed.** It pointed at where the guide lines used to be, and counted bright pixels anywhere in a box: the page's own text passed for the Helm (441 pixels with no Helm at all), and a light page would have passed with no notch. It now looks for each bar's own background colour in the bar's own place, plus its icons. On Linux: Helm 92%, notch 94%, PASS; with the hole cutting switched off: 0% and 0%, FAIL.
+- **Edge cases:** shape lost on focus, resize, re-show: handled + tested. Window closed while being shaped: X errors are caught, not tested on purpose. Scaling other than 100% and two monitors: the code multiplies by the display's scale factor, **not checked**.
+- **Known limits:** corners are aliased (a window shape is 1-bit, as on Windows). A hole can flicker for one frame when Chromium removes the shape; not seen, not ruled out. The guide-line hover case is noted on L-08.
 
 ### 2026-12-13: Claude Code / Sonnet 5.5: L-05, page windows under KWin
 

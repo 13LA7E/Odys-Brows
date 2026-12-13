@@ -1,0 +1,364 @@
+//! Linux: what CEF has no call for, done through Xlib and the SHAPE extension (both already
+//! loaded by libcef).
+//!
+//! Page windows get two things: the "utility" window type, and a shape with holes where our UI
+//! shows through (D-030). Chromium treats a CEF window on Linux as having a native frame, so it
+//! clears the shape whenever the window's size or window-manager state (focus, for one) changes.
+//! A small thread with its own connection is told by the X server each time that happens and puts
+//! the shape back. It sleeps in `XNextEvent` otherwise.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock, mpsc};
+
+use crate::shape::Band;
+
+type Display = c_void;
+type ErrorHandler = Option<unsafe extern "C" fn(*mut Display, *mut c_void) -> c_int>;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct XRectangle {
+    x: i16,
+    y: i16,
+    width: u16,
+    height: u16,
+}
+
+/// An `XEvent` is a union of 24 longs; the first field is always its type.
+#[repr(C)]
+struct XEvent {
+    words: [c_long; 24],
+}
+
+#[repr(C)]
+struct XClientMessageEvent {
+    kind: c_int,
+    serial: c_ulong,
+    send_event: c_int,
+    display: *mut Display,
+    window: c_ulong,
+    message_type: c_ulong,
+    format: c_int,
+    data: [c_long; 5],
+}
+
+#[repr(C)]
+struct XDestroyWindowEvent {
+    kind: c_int,
+    serial: c_ulong,
+    send_event: c_int,
+    display: *mut Display,
+    event: c_ulong,
+    window: c_ulong,
+}
+
+#[repr(C)]
+struct XShapeEvent {
+    kind: c_int,
+    serial: c_ulong,
+    send_event: c_int,
+    display: *mut Display,
+    window: c_ulong,
+    shape_kind: c_int,
+    x: c_int,
+    y: c_int,
+    width: c_uint,
+    height: c_uint,
+    time: c_ulong,
+    shaped: c_int,
+}
+
+#[link(name = "X11")]
+unsafe extern "C" {
+    fn XOpenDisplay(name: *const c_char) -> *mut Display;
+    fn XDefaultRootWindow(display: *mut Display) -> c_ulong;
+    #[allow(clippy::too_many_arguments)]
+    fn XCreateSimpleWindow(
+        display: *mut Display,
+        parent: c_ulong,
+        x: c_int,
+        y: c_int,
+        width: c_uint,
+        height: c_uint,
+        border_width: c_uint,
+        border: c_ulong,
+        background: c_ulong,
+    ) -> c_ulong;
+    fn XNextEvent(display: *mut Display, event: *mut XEvent) -> c_int;
+    fn XSendEvent(
+        display: *mut Display,
+        window: c_ulong,
+        propagate: c_int,
+        mask: c_long,
+        event: *mut XEvent,
+    ) -> c_int;
+    fn XSelectInput(display: *mut Display, window: c_ulong, mask: c_long) -> c_int;
+    fn XInternAtom(display: *mut Display, name: *const c_char, only_if_exists: c_int) -> c_ulong;
+    #[allow(clippy::too_many_arguments)]
+    fn XChangeProperty(
+        display: *mut Display,
+        window: c_ulong,
+        property: c_ulong,
+        kind: c_ulong,
+        format: c_int,
+        mode: c_int,
+        data: *const u8,
+        count: c_int,
+    ) -> c_int;
+    fn XSync(display: *mut Display, discard: c_int) -> c_int;
+    fn XFlush(display: *mut Display) -> c_int;
+    fn XSetErrorHandler(handler: ErrorHandler) -> ErrorHandler;
+}
+
+#[link(name = "Xext")]
+unsafe extern "C" {
+    fn XShapeQueryExtension(
+        display: *mut Display,
+        event_base: *mut c_int,
+        error_base: *mut c_int,
+    ) -> c_int;
+    fn XShapeSelectInput(display: *mut Display, window: c_ulong, mask: c_ulong);
+    #[allow(clippy::too_many_arguments)]
+    fn XShapeCombineRectangles(
+        display: *mut Display,
+        window: c_ulong,
+        kind: c_int,
+        x_offset: c_int,
+        y_offset: c_int,
+        rectangles: *const XRectangle,
+        count: c_int,
+        operation: c_int,
+        ordering: c_int,
+    );
+}
+
+const XA_ATOM: c_ulong = 4;
+const PROP_MODE_REPLACE: c_int = 0;
+const SHAPE_BOUNDING: c_int = 0;
+const SHAPE_SET: c_int = 0;
+const YX_BANDED: c_int = 3;
+const SHAPE_NOTIFY_MASK: c_ulong = 1;
+const STRUCTURE_NOTIFY_MASK: c_long = 1 << 17;
+const DESTROY_NOTIFY: c_int = 17;
+const CLIENT_MESSAGE: c_int = 33;
+
+// ---- errors -----------------------------------------------------------------------------------
+
+thread_local! {
+    static FAILED: Cell<bool> = const { Cell::new(false) };
+}
+/// The two connections whose errors are ours to handle, and the handler that was there before.
+static OUR_DISPLAYS: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+static PREVIOUS: OnceLock<ErrorHandler> = OnceLock::new();
+
+/// Xlib's default ends the process on any error, such as a window that has just been closed.
+unsafe extern "C" fn on_error(display: *mut Display, event: *mut c_void) -> c_int {
+    if OUR_DISPLAYS
+        .iter()
+        .any(|d| d.load(Ordering::SeqCst) == display as usize)
+    {
+        FAILED.set(true);
+        return 0;
+    }
+    match PREVIOUS.get() {
+        // SAFETY: the handler Xlib had before, called with what Xlib gave us.
+        Some(Some(previous)) => unsafe { previous(display, event) },
+        _ => 0,
+    }
+}
+
+fn handle_errors_of(slot: usize, display: *mut Display) {
+    OUR_DISPLAYS[slot].store(display as usize, Ordering::SeqCst);
+    // SAFETY: installing a handler function; kept for the life of the process.
+    PREVIOUS.get_or_init(|| unsafe { XSetErrorHandler(Some(on_error)) });
+}
+
+/// Send requests and wait for the server's answer. Returns false if one of them failed.
+///
+/// # Safety
+/// `display` is an open Xlib display used on this thread.
+unsafe fn checked(display: *mut Display, requests: impl FnOnce()) -> bool {
+    FAILED.set(false);
+    requests();
+    // SAFETY: as above.
+    unsafe { XSync(display, 0) };
+    !FAILED.get()
+}
+
+/// # Safety
+/// `display` is an open Xlib display used on this thread.
+unsafe fn apply(display: *mut Display, window: c_ulong, rectangles: &[XRectangle]) -> bool {
+    // SAFETY: the pointer and count describe `rectangles`.
+    unsafe {
+        checked(display, || {
+            XShapeCombineRectangles(
+                display,
+                window,
+                SHAPE_BOUNDING,
+                0,
+                0,
+                rectangles.as_ptr(),
+                rectangles.len() as c_int,
+                SHAPE_SET,
+                YX_BANDED,
+            );
+        })
+    }
+}
+
+// ---- the watcher ------------------------------------------------------------------------------
+
+/// The shape each page window should have, by window id.
+static WANTED: Mutex<Option<HashMap<c_ulong, Vec<XRectangle>>>> = Mutex::new(None);
+/// Windows the watcher has not subscribed to yet.
+static NEW_WINDOWS: Mutex<Vec<c_ulong>> = Mutex::new(Vec::new());
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The watcher's wake-up window (0 if it could not start).
+fn watcher() -> c_ulong {
+    static WAKE: OnceLock<c_ulong> = OnceLock::new();
+    *WAKE.get_or_init(|| {
+        let (send, receive) = mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("x11-shapes".into())
+            .spawn(move || watch(send));
+        match spawned {
+            Ok(_) => receive.recv().unwrap_or(0),
+            Err(_) => 0,
+        }
+    })
+}
+
+fn watch(ready: mpsc::Sender<c_ulong>) {
+    // SAFETY: a connection of this thread's own, used only here; the event structs match Xlib's.
+    unsafe {
+        let display = XOpenDisplay(std::ptr::null());
+        let (mut shape_events, mut shape_errors) = (0, 0);
+        if display.is_null()
+            || XShapeQueryExtension(display, &mut shape_events, &mut shape_errors) == 0
+        {
+            let _ = ready.send(0);
+            return;
+        }
+        handle_errors_of(1, display);
+        // Never shown: the UI thread sends it a message to say there are new windows.
+        let wake = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0);
+        XSync(display, 0);
+        let _ = ready.send(wake);
+        let mut event = XEvent { words: [0; 24] };
+        loop {
+            XNextEvent(display, &mut event);
+            let kind = *(&raw const event).cast::<c_int>();
+            if kind == CLIENT_MESSAGE {
+                let new = std::mem::take(&mut *lock(&NEW_WINDOWS));
+                for window in new {
+                    checked(display, || {
+                        XShapeSelectInput(display, window, SHAPE_NOTIFY_MASK);
+                        XSelectInput(display, window, STRUCTURE_NOTIFY_MASK);
+                    });
+                    restore(display, window);
+                }
+            } else if kind == shape_events {
+                let e = &*(&raw const event).cast::<XShapeEvent>();
+                // `shaped` is false only when the shape was removed: our own changes set one.
+                if e.shape_kind == SHAPE_BOUNDING && e.shaped == 0 {
+                    restore(display, e.window);
+                }
+            } else if kind == DESTROY_NOTIFY {
+                let e = &*(&raw const event).cast::<XDestroyWindowEvent>();
+                if let Some(wanted) = lock(&WANTED).as_mut() {
+                    wanted.remove(&e.window);
+                }
+            }
+        }
+    }
+}
+
+/// # Safety
+/// `display` is the watcher's connection, on the watcher's thread.
+unsafe fn restore(display: *mut Display, window: c_ulong) {
+    let rectangles = lock(&WANTED).as_ref().and_then(|w| w.get(&window).cloned());
+    if let Some(rectangles) = rectangles {
+        // SAFETY: as above.
+        unsafe { apply(display, window, &rectangles) };
+    }
+}
+
+// ---- called on the UI thread ------------------------------------------------------------------
+
+/// Limit a window to these rectangles, and keep it that way: elsewhere it is not drawn, and
+/// clicks go to what is underneath. `bands` must be ordered top to bottom, then left to right.
+/// `display` is CEF's Xlib display. Returns false if the X server refused.
+pub fn set_shape(display: *mut Display, window: c_ulong, bands: &[Band]) -> bool {
+    if display.is_null() || window == 0 {
+        return false;
+    }
+    handle_errors_of(0, display);
+    let clamp = |v: i32| v.clamp(0, i32::from(i16::MAX)) as i16;
+    let rectangles: Vec<XRectangle> = bands
+        .iter()
+        .map(|b| XRectangle {
+            x: clamp(b.x),
+            y: clamp(b.y),
+            width: clamp(b.width) as u16,
+            height: clamp(b.height) as u16,
+        })
+        .collect();
+    let new = lock(&WANTED)
+        .get_or_insert_default()
+        .insert(window, rectangles.clone())
+        .is_none();
+    // SAFETY: CEF's display on the UI thread.
+    let applied = unsafe { apply(display, window, &rectangles) };
+    let wake = watcher();
+    if new && wake != 0 {
+        lock(&NEW_WINDOWS).push(window);
+        let mut event = XEvent { words: [0; 24] };
+        // SAFETY: a ClientMessage written into an event-sized buffer and sent to our own window.
+        unsafe {
+            let message = (&raw mut event).cast::<XClientMessageEvent>();
+            (*message).kind = CLIENT_MESSAGE;
+            (*message).window = wake;
+            (*message).format = 32;
+            XSendEvent(display, wake, 0, 0, &mut event);
+            XFlush(display);
+        }
+    }
+    applied && wake != 0
+}
+
+/// Mark a page window as a "utility" window. Chromium makes it a dialog, and window managers
+/// animate dialogs when they appear: KWin would zoom the page in on every tab switch. A utility
+/// window of the main window stays above it, takes the keyboard, and is not animated or listed
+/// in the task switcher. Takes effect the next time the window is shown.
+/// Returns false if the X server does not know the window yet.
+pub fn make_utility_window(display: *mut Display, window: c_ulong) -> bool {
+    if display.is_null() || window == 0 {
+        return false;
+    }
+    handle_errors_of(0, display);
+    // SAFETY: CEF's display on the UI thread. The data is one atom, passed as the long Xlib
+    // expects for format 32.
+    unsafe {
+        let name = XInternAtom(display, c"_NET_WM_WINDOW_TYPE".as_ptr(), 0);
+        let utility: c_ulong = XInternAtom(display, c"_NET_WM_WINDOW_TYPE_UTILITY".as_ptr(), 0);
+        checked(display, || {
+            XChangeProperty(
+                display,
+                window,
+                name,
+                XA_ATOM,
+                32,
+                PROP_MODE_REPLACE,
+                (&raw const utility).cast(),
+                1,
+            );
+        })
+    }
+}
