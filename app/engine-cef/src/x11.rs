@@ -2,7 +2,8 @@
 //! loaded by libcef).
 //!
 //! Page windows get two things: the "utility" window type, and a shape with holes where our UI
-//! shows through (D-030). Chromium treats a CEF window on Linux as having a native frame, so it
+//! shows through (D-030). The shape has a second, smaller part for the pointer, which leaves the
+//! main window's resize edges free. Chromium treats a CEF window on Linux as having a native frame, so it
 //! clears the shape whenever the window's size or window-manager state (focus, for one) changes.
 //! A small thread with its own connection is told by the X server each time that happens and puts
 //! the shape back. It sleeps in `XNextEvent` otherwise.
@@ -138,6 +139,7 @@ unsafe extern "C" {
 const XA_ATOM: c_ulong = 4;
 const PROP_MODE_REPLACE: c_int = 0;
 const SHAPE_BOUNDING: c_int = 0;
+const SHAPE_INPUT: c_int = 2;
 const SHAPE_SET: c_int = 0;
 const YX_BANDED: c_int = 3;
 const SHAPE_NOTIFY_MASK: c_ulong = 1;
@@ -188,23 +190,35 @@ unsafe fn checked(display: *mut Display, requests: impl FnOnce()) -> bool {
     !FAILED.get()
 }
 
+/// Where a window is drawn, and where it takes the pointer.
+#[derive(Clone)]
+struct Shape {
+    drawn: Vec<XRectangle>,
+    pointer: Vec<XRectangle>,
+}
+
 /// # Safety
 /// `display` is an open Xlib display used on this thread.
-unsafe fn apply(display: *mut Display, window: c_ulong, rectangles: &[XRectangle]) -> bool {
-    // SAFETY: the pointer and count describe `rectangles`.
+unsafe fn apply(display: *mut Display, window: c_ulong, shape: &Shape) -> bool {
+    // SAFETY: each pointer and count describe the same vector.
     unsafe {
         checked(display, || {
-            XShapeCombineRectangles(
-                display,
-                window,
-                SHAPE_BOUNDING,
-                0,
-                0,
-                rectangles.as_ptr(),
-                rectangles.len() as c_int,
-                SHAPE_SET,
-                YX_BANDED,
-            );
+            for (kind, rectangles) in [
+                (SHAPE_BOUNDING, &shape.drawn),
+                (SHAPE_INPUT, &shape.pointer),
+            ] {
+                XShapeCombineRectangles(
+                    display,
+                    window,
+                    kind,
+                    0,
+                    0,
+                    rectangles.as_ptr(),
+                    rectangles.len() as c_int,
+                    SHAPE_SET,
+                    YX_BANDED,
+                );
+            }
         })
     }
 }
@@ -212,7 +226,7 @@ unsafe fn apply(display: *mut Display, window: c_ulong, rectangles: &[XRectangle
 // ---- the watcher ------------------------------------------------------------------------------
 
 /// The shape each page window should have, by window id.
-static WANTED: Mutex<Option<HashMap<c_ulong, Vec<XRectangle>>>> = Mutex::new(None);
+static WANTED: Mutex<Option<HashMap<c_ulong, Shape>>> = Mutex::new(None);
 /// Windows the watcher has not subscribed to yet.
 static NEW_WINDOWS: Mutex<Vec<c_ulong>> = Mutex::new(Vec::new());
 
@@ -267,7 +281,7 @@ fn watch(ready: mpsc::Sender<c_ulong>) {
             } else if kind == shape_events {
                 let e = &*(&raw const event).cast::<XShapeEvent>();
                 // `shaped` is false only when the shape was removed: our own changes set one.
-                if e.shape_kind == SHAPE_BOUNDING && e.shaped == 0 {
+                if matches!(e.shape_kind, SHAPE_BOUNDING | SHAPE_INPUT) && e.shaped == 0 {
                     restore(display, e.window);
                 }
             } else if kind == DESTROY_NOTIFY {
@@ -283,39 +297,46 @@ fn watch(ready: mpsc::Sender<c_ulong>) {
 /// # Safety
 /// `display` is the watcher's connection, on the watcher's thread.
 unsafe fn restore(display: *mut Display, window: c_ulong) {
-    let rectangles = lock(&WANTED).as_ref().and_then(|w| w.get(&window).cloned());
-    if let Some(rectangles) = rectangles {
+    let shape = lock(&WANTED).as_ref().and_then(|w| w.get(&window).cloned());
+    if let Some(shape) = shape {
         // SAFETY: as above.
-        unsafe { apply(display, window, &rectangles) };
+        unsafe { apply(display, window, &shape) };
     }
 }
 
 // ---- called on the UI thread ------------------------------------------------------------------
 
-/// Limit a window to these rectangles, and keep it that way: elsewhere it is not drawn, and
-/// clicks go to what is underneath. `bands` must be ordered top to bottom, then left to right.
-/// `display` is CEF's Xlib display. Returns false if the X server refused.
-pub fn set_shape(display: *mut Display, window: c_ulong, bands: &[Band]) -> bool {
+/// Limit a window to these rectangles, and keep it that way. Outside `drawn` it is not there at
+/// all; outside `pointer` it is seen but the pointer goes to what is underneath. Both must be
+/// ordered top to bottom, then left to right. `display` is CEF's Xlib display. Returns false if
+/// the X server refused.
+pub fn set_shape(display: *mut Display, window: c_ulong, drawn: &[Band], pointer: &[Band]) -> bool {
     if display.is_null() || window == 0 {
         return false;
     }
     handle_errors_of(0, display);
     let clamp = |v: i32| v.clamp(0, i32::from(i16::MAX)) as i16;
-    let rectangles: Vec<XRectangle> = bands
-        .iter()
-        .map(|b| XRectangle {
-            x: clamp(b.x),
-            y: clamp(b.y),
-            width: clamp(b.width) as u16,
-            height: clamp(b.height) as u16,
-        })
-        .collect();
+    let rectangles = |bands: &[Band]| -> Vec<XRectangle> {
+        bands
+            .iter()
+            .map(|b| XRectangle {
+                x: clamp(b.x),
+                y: clamp(b.y),
+                width: clamp(b.width) as u16,
+                height: clamp(b.height) as u16,
+            })
+            .collect()
+    };
+    let shape = Shape {
+        drawn: rectangles(drawn),
+        pointer: rectangles(pointer),
+    };
     let new = lock(&WANTED)
         .get_or_insert_default()
-        .insert(window, rectangles.clone())
+        .insert(window, shape.clone())
         .is_none();
     // SAFETY: CEF's display on the UI thread.
-    let applied = unsafe { apply(display, window, &rectangles) };
+    let applied = unsafe { apply(display, window, &shape) };
     let wake = watcher();
     if new && wake != 0 {
         lock(&NEW_WINDOWS).push(window);

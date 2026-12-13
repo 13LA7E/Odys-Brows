@@ -133,6 +133,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - Frameless window: dragging, double-click to maximise, snap layouts on Windows 11, resize edges; on Linux Wayland, moving the window must go through the compositor (no manual positioning).
 - Restoring the window position when that monitor is gone.
+- Page windows lie on top of the frameless window's resize border: every edge and corner must still resize, and a maximised window must leave no border (Linux: the page's X input shape; `linux_frame.py`).
 - Default-browser registration and opening links from other apps (later phase, but don't block it in the design).
 
 ## §13 Install and update

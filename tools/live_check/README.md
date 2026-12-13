@@ -27,6 +27,7 @@ Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen 
     python3 tools/live_check/linux_harness.py   # checks the harness itself
     python3 tools/live_check/linux_windows.py   # page windows: move, resize, tabs, stacking, no animation (L-05)
     python3 tools/live_check/linux_holes.py     # notch, Helm and cards over pages, clicked and typed into (L-06)
+    python3 tools/live_check/linux_frame.py     # drag, maximise, resize edges, window buttons, class and icon (L-07)
 
 Needs KDE's `kwin_wayland`, `spectacle`, `xdotool`, `dbus-run-session` and Python Pillow. Every
 script re-runs itself in a private headless KWin (virtual 1920x1080 screen with XWayland), so it

@@ -22,6 +22,8 @@ use std::sync::Arc;
 #[cfg(windows)]
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
+mod ico;
+#[cfg(any(target_os = "linux", test))]
 mod shape;
 #[cfg(target_os = "linux")]
 mod x11;
@@ -261,6 +263,7 @@ mod win32 {
     pub const LWA_ALPHA: u32 = 2;
 }
 
+#[allow(clippy::too_many_arguments)]
 #[cfg(windows)]
 fn update_page_window_region(
     win: &Window,
@@ -270,6 +273,7 @@ fn update_page_window_region(
     holes: &[(ViewRect, i32)],
     notch_height: f32,
     notch_width: f32,
+    _resizable: bool, // Windows resizes from a border outside the window
 ) {
     unsafe {
         let h = win.window_handle().0 as isize;
@@ -350,6 +354,7 @@ fn update_page_window_region(
 }
 
 /// Linux: the same shape as on Windows, applied with the X SHAPE extension (D-030).
+#[allow(clippy::too_many_arguments)]
 #[cfg(target_os = "linux")]
 fn update_page_window_region(
     win: &Window,
@@ -359,6 +364,7 @@ fn update_page_window_region(
     holes: &[(ViewRect, i32)],
     notch_height: f32,
     notch_width: f32,
+    resizable: bool,
 ) {
     let scale = win
         .display()
@@ -401,9 +407,22 @@ fn update_page_window_region(
         }
     }));
     let bands = shape::visible(w, h, 16.0 * scale, &cuts);
-    if !x11::set_shape(get_xdisplay().cast(), win.window_handle(), &bands) {
+    // CEF resizes a frameless window from a border inside it, which the page window would cover
+    // on three sides: let the pointer through there (4 DIP, `kResizeBorderThickness` in libcef).
+    let edge = if resizable {
+        (4.0 * scale).round() as i32
+    } else {
+        0
+    };
+    let pointer = shape::inside(&bands, 0, edge, w - edge, h - edge);
+    if !x11::set_shape(get_xdisplay().cast(), win.window_handle(), &bands, &pointer) {
         eprintln!("A page window could not be shaped; it may cover the toolbar.");
     }
+}
+
+/// Whether the main window can be resized by its edges right now.
+fn is_resizable(main: &Window) -> bool {
+    main.is_maximized() == 0 && main.is_fullscreen() == 0
 }
 
 /// Re-cut the holes in every visible page window (overlays moved or appeared).
@@ -412,7 +431,8 @@ fn refresh_holes() {
         let s = s.borrow();
         let Some(main) = s.main.as_ref() else { return };
         let c = main.client_area_bounds_in_screen();
-        for page in s.pages.values().filter(|p| p.visible) {
+        // Popups are whole little windows of their own, with nothing of ours showing through.
+        for page in s.pages.values().filter(|p| p.visible && p.popup.is_none()) {
             let Some(win) = page.window.as_ref() else {
                 continue;
             };
@@ -425,6 +445,7 @@ fn refresh_holes() {
                 &s.overlay_holes,
                 s.notch_height,
                 s.notch_width,
+                is_resizable(main),
             );
         }
     });
@@ -514,6 +535,7 @@ fn place(id: ViewId) {
                 &s.overlay_holes,
                 s.notch_height,
                 s.notch_width,
+                is_resizable(main),
             );
             show_page_window(win);
         } else {
@@ -575,6 +597,59 @@ fn with_browser(id: ViewId, f: impl FnOnce(&Browser)) {
 
 // ---- main window ----------------------------------------------------------------------------
 
+/// What Linux desktops group our windows by (WM_CLASS, and the Wayland app id). The `.desktop`
+/// file has to use the same name (L-21). Only Linux asks.
+fn name_window(properties: Option<&mut LinuxWindowProperties>) -> i32 {
+    let Some(properties) = properties else {
+        return 0;
+    };
+    static NAME: [u16; 14] = wide(b"constellations");
+    static CLASS: [u16; 14] = wide(b"Constellations");
+    // The binding only hands a borrowed string back to CEF (an owned one arrives empty), so
+    // these point at static text that nothing frees.
+    let borrowed = |text: &'static [u16]| {
+        CefString::from(sys::_cef_string_utf16_t {
+            str_: text.as_ptr().cast_mut().cast(),
+            length: text.len(),
+            dtor: None,
+        })
+    };
+    properties.wayland_app_id = borrowed(&NAME);
+    properties.wm_class_name = borrowed(&NAME);
+    properties.wm_class_class = borrowed(&CLASS);
+    1
+}
+
+/// ASCII text as the UTF-16 CEF uses.
+const fn wide<const N: usize>(text: &[u8; N]) -> [u16; N] {
+    let mut out = [0; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = text[i] as u16;
+        i += 1;
+    }
+    out
+}
+
+/// Linux: the taskbar and task switcher icon (on Windows it is a resource in the exe).
+#[cfg(target_os = "linux")]
+fn set_window_icons(window: &Window) {
+    const ICON: &[u8] = include_bytes!("../../shell/constellations.ico");
+    // One picture per screen scale: (scale, pixels).
+    let image = |pictures: &[(f32, u32)]| {
+        let image = image_create()?;
+        for &(scale, size) in pictures {
+            if image.add_png(scale, Some(ico::png(ICON, size)?)) == 0 {
+                return None;
+            }
+        }
+        Some(image)
+    };
+    // CEF takes a window icon only if it is 16 DIP.
+    window.set_window_icon(image(&[(1.0, 16), (2.0, 32)]).as_mut());
+    window.set_window_app_icon(image(&[(1.0, 256)]).as_mut());
+}
+
 wrap_window_delegate! {
     struct MainWindow {
         ui: RefCell<Option<BrowserView>>,
@@ -601,6 +676,8 @@ wrap_window_delegate! {
             let Some(window) = window else { return };
             window.set_background_color(0xFF000000);
             window.set_title(Some(&CefString::from(self.title.as_str())));
+            #[cfg(target_os = "linux")]
+            set_window_icons(window);
             window.set_to_fill_layout();
             if let Some(ui) = self.ui.borrow().as_ref() {
                 window.add_child_view(Some(&mut View::from(ui)));
@@ -657,6 +734,14 @@ wrap_window_delegate! {
         }
         fn can_minimize(&self, _window: Option<&mut Window>) -> i32 {
             1
+        }
+
+        fn linux_window_properties(
+            &self,
+            _window: Option<&mut Window>,
+            properties: Option<&mut LinuxWindowProperties>,
+        ) -> i32 {
+            name_window(properties)
         }
 
         fn window_runtime_style(&self) -> RuntimeStyle {
@@ -961,6 +1046,14 @@ wrap_window_delegate! {
             }
             STATE.with(|s| s.borrow().main.clone())
         }
+        fn linux_window_properties(
+            &self,
+            _window: Option<&mut Window>,
+            properties: Option<&mut LinuxWindowProperties>,
+        ) -> i32 {
+            name_window(properties)
+        }
+
         fn window_runtime_style(&self) -> RuntimeStyle {
             RuntimeStyle::CHROME
         }

@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-07**: frameless window (drag, double-click maximise, resize edges, window class, icon). L-01 to L-06 are done. |
+| Current task | **L-08**: pointer position for the auto-hidden notch and Helm (`cursor_in_main`). L-01 to L-07 are done. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -84,6 +84,9 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Known gaps (edge cases not handled yet)
 
+- **Page edges ignore clicks (found in L-07, older than it):** the outer 4 px of a page window never reach the page, because CEF counts them as the border of a frameless window even when it can't be resized (`cef_window_view.cc`, `ShouldDescendIntoChildForEventHandling`). Seen on Linux; probably the same on Windows (**unverified**). It touches the scrollbar at the screen edge. Fixing it means building page windows differently.
+- **Window position and size are not remembered** on either OS, and CEF opens the window at the top-left corner.
+- **Extension popups on Linux** can't be tried until extensions work (L-13), including that they are left unshaped (L-07).
 - **Linux audit (13 Dec 2026), found in code, not yet run:** Reveal/Export skip verification (`auth.rs`); the keyring is read on the UI thread at every start (`load_ai_config`), so a locked KWallet would freeze start-up; `XDG_DOWNLOAD_DIR` is read from the environment, where it is normally not set; the updater starts the file through `sh -c` with the path inside the string; `tools/installer/build_linux.sh` copies no CEF files, so its `.deb` cannot start; no URL argument is opened on either OS (needed for default-browser use).
 - **P0-01b — \* LINUX PENDING \*** Linux toolchain installation, versions and CEF build packages are not verified.
 - **P0-02:** single-instance hand-off not built (a second copy on the same profile exits with a message; the real app must forward its URL, P1 or later). Running from a path with spaces or a non-ASCII user name not tested. Sandbox off in the spike (decide with P0-08).
@@ -96,6 +99,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-07):** `app/engine-cef/src/lib.rs`. (1) Both window delegates now answer `linux_window_properties`; Windows never asks. (2) `refresh_holes` now skips popup windows, on Windows too: before, opening an overlay cut holes and rounded corners into an extension popup. Please check: open an extension's popup, then bring up the Helm; the popup stays whole.
 - **Windows (AUDIT-43, please check):** `app/shell/src/main.rs`. On Windows too, every engine helper process ran the clear-on-close work against the default profile. Check: turn on "Clear when Constellations closes", browse, confirm history stays while the app runs and is gone after closing; a private window and both self-tests still work.
 - **Windows (L-06):** the calls that re-cut page-window holes no longer have `cfg(windows)` around them; on Windows they run the same Windows code as before. New files `shape.rs` and `x11.rs` are Linux-only (the shape tests also run on Windows).
 - **Windows (L-06, please run):** `tools/live_check/screen_helm.py` was rewritten (see the L-06 log entry); it has only run on Linux.
@@ -136,6 +140,14 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-13: Claude Code / Sonnet 5.5: L-07, the window frame on Linux
+
+- L-05 and L-06 were pushed (`83d7342`), rebased over two README title commits; `check.sh` passed again after the rebase and CI was green on the remote head first.
+- **Already worked:** dragging by the notch, double-click to maximise, the three buttons, and resizing from the left edge and the rail's top and bottom.
+- **Fixed:** (1) the right edge, the page's top and bottom and both right corners could not resize, because the page window covers the main window's 4 px border: the page now lets the pointer through there (X input shape), only while the window can be resized. (2) No `WM_CLASS`: now `constellations` / `Constellations` (the `.desktop` file in L-21 must match). The Rust binding passes only borrowed strings back to CEF; owned ones arrive empty. (3) No icon of ours: the window now uses the Windows `constellations.ico` (16 DIP and 256 px). (4) My L-06 change also cut holes into popup windows; popups are skipped now.
+- **Checked:** new `linux_frame.py` 30/30 in a private KWin with real pointer and clicks: class, icon, drag, all eight edges and corners, 800x600 minimum, double-click maximise and restore, maximised click near the screen edge, the three buttons, dragging a maximised window, clean exit. `linux_holes.py` 30/30, `linux_windows.py` 30/30, 14 other live checks, both self-tests and `bash tools/check.sh` passed; 2 new unit tests for the icon file and 1 for the edges.
+- **Edge cases (§12):** minimum size, maximised, restore by drag, resize over the page: handled + tested. Moving goes through the window manager: handled + tested. Window position when a monitor is gone: nothing is remembered, so nothing to restore. Real desktop, scaling other than 100%, two monitors, full screen: **not checked**. Snap layouts are Windows only; KWin's own edge tiling was not tried.
 
 ### 2026-12-13: Claude Code / Sonnet 5.5: L-06, the notch, Helm and cards show over web pages on Linux
 

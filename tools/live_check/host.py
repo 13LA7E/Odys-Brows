@@ -240,20 +240,35 @@ def type_text(text):
     _x('type', '--delay', '30', text)
 
 
-def shape_rects(window):
-    """How many rectangles the X server holds as a window's visible shape (1: not shaped)."""
+def shape(window, kind=0):
+    """The rectangles (x, y, width, height) the X server holds for a window. Kind 0 is what is
+    drawn, kind 2 is where it takes the pointer."""
     import ctypes
     x11, ext = ctypes.CDLL('libX11.so.6'), ctypes.CDLL('libXext.so.6')
+
+    class Rect(ctypes.Structure):
+        _fields_ = [('x', ctypes.c_short), ('y', ctypes.c_short),
+                    ('width', ctypes.c_ushort), ('height', ctypes.c_ushort)]
+
     x11.XOpenDisplay.restype = ctypes.c_void_p
     x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
-    ext.XShapeGetRectangles.restype = ctypes.c_void_p
+    x11.XFree.argtypes = [ctypes.c_void_p]
+    ext.XShapeGetRectangles.restype = ctypes.POINTER(Rect)
     ext.XShapeGetRectangles.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
                                         ctypes.c_void_p, ctypes.c_void_p]
     display = x11.XOpenDisplay(None)
     count, order = ctypes.c_int(), ctypes.c_int()
-    ext.XShapeGetRectangles(display, int(window), 0, ctypes.byref(count), ctypes.byref(order))
+    got = ext.XShapeGetRectangles(display, int(window), kind, ctypes.byref(count), ctypes.byref(order))
+    out = [(r.x, r.y, r.width, r.height) for r in (got[i] for i in range(count.value))]
+    if got:
+        x11.XFree(got)
     x11.XCloseDisplay(display)
-    return count.value
+    return out
+
+
+def shape_rects(window):
+    """How many rectangles make up a window's visible shape (1: not shaped)."""
+    return len(shape(window))
 
 
 # ---- screen capture -----------------------------------------------------------------------------

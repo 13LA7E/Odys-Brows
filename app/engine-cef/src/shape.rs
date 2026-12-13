@@ -84,6 +84,24 @@ pub fn visible(width: i32, height: i32, corner: f32, cuts: &[Cut]) -> Vec<Band> 
     out
 }
 
+/// The parts of `bands` inside the rectangle from (`left`, `top`) to (`right`, `bottom`).
+pub fn inside(bands: &[Band], left: i32, top: i32, right: i32, bottom: i32) -> Vec<Band> {
+    bands
+        .iter()
+        .filter_map(|b| {
+            let (x, y) = (b.x.max(left), b.y.max(top));
+            let width = (b.x + b.width).min(right) - x;
+            let height = (b.y + b.height).min(bottom) - y;
+            (width > 0 && height > 0).then_some(Band {
+                x,
+                y,
+                width,
+                height,
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,5 +204,17 @@ mod tests {
             let same_band = a.y == b.y && a.height == b.height && a.x + a.width <= b.x;
             assert!(same_band || b.y >= a.y + a.height, "{a:?} then {b:?}");
         }
+    }
+
+    #[test]
+    fn edges_can_be_left_to_the_window_underneath() {
+        let bands = visible(100, 60, 0.0, &[cut(60.0, 0.0, 100.0, 10.0, 0.0)]);
+        let inner = inside(&bands, 0, 4, 96, 56);
+        assert!(covered(&inner, 0, 4) && covered(&inner, 95, 55));
+        for (x, y) in [(96, 30), (30, 3), (30, 56), (70, 5)] {
+            assert!(!covered(&inner, x, y), "({x}, {y})");
+        }
+        assert!(inner.iter().all(|b| b.width > 0 && b.height > 0));
+        assert_eq!(inside(&bands, 0, 0, 100, 60), bands);
     }
 }

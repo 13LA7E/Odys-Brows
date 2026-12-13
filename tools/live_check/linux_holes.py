@@ -179,7 +179,7 @@ try:
                 pass
         return None
 
-    time.sleep(2)
+    time.sleep(8)   # the bars slide away a few seconds after a change: let that finish
     before = watcher_ticks(); time.sleep(10); after = watcher_ticks()
     check('the shape watcher sleeps when nothing changes', before is not None and after - before <= 1, [before, after])
     errors = open(os.path.join(prof, 'stderr.txt')).read()
