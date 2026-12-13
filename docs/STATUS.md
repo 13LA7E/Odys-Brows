@@ -67,6 +67,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
+- AUDIT-44: should "Clear when Constellations closes" also delete Chromium's `Network Persistent State` and `TransportSecurity` files? They keep server names you visited. Chosen meanwhile: left as they were.
+
 - P0-07: Chrome, Brave and Firefox are not installed on this PC, so they are missing from `docs/BENCHMARKS.md`. Install them (or say which) and run `python tools/bench/bench.py chrome brave firefox --out out/bench/p0-07.jsonl`? Chosen meanwhile: nothing installed; Edge and the spike measured.
 
 - Q-08 (from P0-06): the stock CEF build plays no H.264/AAC, so H.264-only video (with or without DRM) fails. Build CEF with proprietary codecs (patent licensing to check), or accept VP9/AV1-only? Chosen meanwhile: stock CEF, decide before P9.
@@ -95,6 +97,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ## Needs testing on
 
 - **Windows (AUDIT-43, please check):** `app/shell/src/main.rs`. On Windows too, every engine helper process ran the clear-on-close work against the default profile. Check: turn on "Clear when Constellations closes", browse, confirm history stays while the app runs and is gone after closing; a private window and both self-tests still work.
+- **Windows (AUDIT-44):** `privacy.rs` lists more names; missing ones are skipped. `privacy_clear.py` should still pass.
 - **Windows (L-04, please run one or two live checks):** the harness moved its OS-specific code into `tools/live_check/host.py`; captures still call `capture_seq.ps1`. `cdp.py` now uses `sendall` and `bridge()` sends compact JSON.
 - **Windows (L-03):** `no_sandbox` is now set per OS in `app/engine-cef/src/lib.rs`; Windows keeps it off, as before. The Windows CI job compiles it.
 - **Windows (L-02):** `app/engine-cef/src/lib.rs` gained Linux-only code behind `cfg(target_os = "linux")` (X11 switch, display check, one `StartError` variant). No Windows behaviour change intended; the Windows CI job compiles it.
@@ -130,6 +133,14 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-13: Claude Code / Sonnet 5.5: AUDIT-44, cookies survived "clear site data" on Linux
+
+- L-04 was pushed (`4df177e`).
+- **Bug (found by `privacy_clear.py`):** Chromium keeps its network files in `Default/Network/` on Windows but straight in `Default/` on Linux. The clearing only listed the Windows places, so on Linux cookies (and reporting data) stayed. The check's "cookie database is gone" line passed because it looked at the same wrong place; fixed too.
+- **Fix:** `privacy.rs` lists both places, plus `WebStorage`.
+- **Checked:** file names taken from a real Linux profile written by this build; `privacy_clear.py` 17/17 on Linux (15/17 before); new unit test; `bash tools/check.sh` passed.
+- **Known gap (both OSes, not changed):** `Network Persistent State` and `TransportSecurity` record server names and are not removed by either switch. See Questions.
 
 ### 2026-12-13: Claude Code / Sonnet 5.5: L-04, live checks run on Linux
 

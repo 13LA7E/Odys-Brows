@@ -28,8 +28,16 @@ const CHROMIUM_HISTORY: &[&str] = &[
     "Network Action Predictor-journal",
 ];
 
-/// Cookies, site storage and caches (under `Default/`).
+/// Cookies, site storage and caches (under `Default/`). Chromium keeps its network files in
+/// `Network/` on Windows and straight in `Default/` on Linux, so both places are listed (AUDIT-44).
 const SITE_DATA: &[&str] = &[
+    "Cookies",
+    "Cookies-journal",
+    "Reporting and NEL",
+    "Reporting and NEL-journal",
+    "Device Bound Sessions",
+    "Device Bound Sessions-journal",
+    "WebStorage",
     "Network/Cookies",
     "Network/Cookies-journal",
     "Network/Reporting and NEL",
@@ -250,6 +258,36 @@ mod tests {
             "closed tabs are history"
         );
         assert_eq!(s["tabs"].as_array().unwrap().len(), 1, "open tabs stay");
+    }
+
+    #[test]
+    fn site_data_is_found_where_each_os_keeps_it() {
+        let d = std::env::temp_dir().join(format!("privacy-layout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let files = [
+            "Default/Cookies",
+            "Default/Cookies-journal",
+            "Default/Reporting and NEL",
+            "Default/Network/Cookies",
+            "Default/Preferences",
+        ];
+        for f in files {
+            std::fs::create_dir_all(d.join(f).parent().unwrap()).unwrap();
+            std::fs::write(d.join(f), b"x").unwrap();
+        }
+        let r = clear(
+            &d,
+            Flags {
+                history: false,
+                site_data: true,
+            },
+        );
+        assert!(r.failed.is_empty());
+        for f in &files[..4] {
+            assert!(!d.join(f).exists(), "{f} should be gone");
+        }
+        assert!(d.join("Default/Preferences").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
