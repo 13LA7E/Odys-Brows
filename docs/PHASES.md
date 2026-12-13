@@ -307,6 +307,7 @@ Order: settings storage first, then 38, 40, 41, 35, 36, 37, 39, 42. Each option 
 - [x] **AUDIT-37** New-tab page options.
 - [x] **AUDIT-39** Interface options (density, radius, scale, rail side, Helm buttons, answer card).
 - [x] **AUDIT-42** Motion options (Reduce motion control; speed multiplier only if wanted).
+- [x] **AUDIT-43** (13 Dec 2026, both OSes) Engine helper processes must not touch the profile; tests and self-tests must not write into the real one. Done when: with "Clear when Constellations closes" on, history survives while the app runs and is still cleared by a normal close; `cargo test` and both self-tests leave the default profile alone.
 
 **Stage F progress (21 Nov): owner answers are in D-025 (dark only; rail left; new tab = clock options and wallpapers only; no window blur/opacity).**
 

@@ -94,6 +94,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (AUDIT-43, please check):** `app/shell/src/main.rs`. On Windows too, every engine helper process ran the clear-on-close work against the default profile. Check: turn on "Clear when Constellations closes", browse, confirm history stays while the app runs and is gone after closing; a private window and both self-tests still work.
 - **Windows (L-02):** `app/engine-cef/src/lib.rs` gained Linux-only code behind `cfg(target_os = "linux")` (X11 switch, display check, one `StartError` variant). No Windows behaviour change intended; the Windows CI job compiles it.
 - **Windows (L-01):** changed `app/segdl/tests/integration.rs` (slower mock download for the pause and cancel tests) and added `app/vault/tests/secret_service.rs` (ignored by default). The Windows CI job covers both.
 - **Linux:** **\* LINUX PENDING \*** P0-01b toolchain setup and versions, P0-03 (the P0-02 spike on Linux), the Linux columns of the P0-05 and P0-06 tables, the Linux run of `tools/bench/bench.py` (P0-07), the workspace build and `tools/run-dev.sh` (P1-01), the Linux half of P0-04 (no SetWindowRgn on Linux; Wayland can't position windows), plus later Linux runtime and UI verification.
@@ -127,6 +128,15 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-13: Claude Code / Sonnet 5.5: AUDIT-43, helper processes were touching the profile (both OSes)
+
+- **Bug:** CEF starts its renderer, GPU and utility processes from the same program, and `main()` ran the profile code in each of them before `engine_cef::run` recognised them. Helpers don't get `--profile-dir`, so they used the **default** profile: they saw the running browser's `running.lock`, took it for a crashed run and ran the clear-on-close work. With "Clear when Constellations closes" on, history (and cookies and site data, if that switch was on) could be deleted **while browsing**. Introduced with AUDIT-40 (21 Nov). The v0.1.1 Windows release was built after that, so it very likely has the bug (not run on Windows to confirm).
+- **Reproduced on Linux** before the fix (isolated profile, history clearing on): history file gone while the app was running. **After the fix:** still there while running, cleared and exit 0 after a normal close.
+- **Second bug, same area:** `cargo test` and `--ipc-selftest`/`--engine-selftest` wrote the shell's `session.json` and `history.db` into the real default profile (only the engine's folder was temporary). On a developer's PC that could overwrite the saved tabs. Both now use temporary folders.
+- **Checked:** `bash tools/check.sh` passed; both self-tests passed; afterwards `~/.local/share/Constellations` did not exist. The junk profile my earlier runs had made (test pages only) was moved to the session scratchpad.
+- **Edge cases:** helper vs browser process: handled + tested (unit test). Test/self-test profile isolation: handled + tested for unit tests, checked by hand for self-tests. Private window: unchanged (never managed). Real crash still clears at the next start: unchanged code path, not re-run live on Linux (the live-check harness is Windows-only until L-04).
+- **Not handled:** shell unit tests still read the real keyring through `load_ai_config` (read-only; L-10 moves that).
 
 ### 2026-12-13: Claude Code / Sonnet 5.5: L-02, first start on Linux (XWayland)
 

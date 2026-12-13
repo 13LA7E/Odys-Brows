@@ -78,6 +78,14 @@ fn profile_dir() -> PathBuf {
     if let Some(p) = PROFILE_OVERRIDE.get() {
         return p.clone();
     }
+    // Unit tests must never write into the real profile.
+    if cfg!(test) {
+        return std::env::temp_dir().join(format!(
+            "{}-unit-test-{}",
+            brand::DATA_DIR,
+            std::process::id()
+        ));
+    }
     let base = if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
     } else {
@@ -3422,7 +3430,15 @@ fn connect(engine: CefEngine, is_private: bool, any_selftest: bool, urls_file: O
     schedule_sleep_timer(shell);
 }
 
+/// CEF starts its helper processes (renderer, GPU, ...) from this same program, so they run
+/// `main` too. They must never touch the profile: the clear-on-close work would otherwise run
+/// while the browser is in use (AUDIT-43).
+fn is_helper_process(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|a| a.starts_with("--type="))
+}
+
 fn main() {
+    let is_helper = is_helper_process(std::env::args());
     let engine_selftest = std::env::args().any(|a| a == "--engine-selftest");
     let ipc_selftest = std::env::args().any(|a| a == "--ipc-selftest");
     let is_private =
@@ -3434,11 +3450,18 @@ fn main() {
         std::env::args().find_map(|a| a.strip_prefix("--urls-file=").map(PathBuf::from));
     if let Some(p) = &profile_arg {
         let _ = PROFILE_OVERRIDE.set(p.clone());
+    } else if any_selftest {
+        // A fresh throwaway folder for the shell's own files as well as the engine's.
+        let dir = std::env::temp_dir().join(format!("{}-selftest", brand::DATA_DIR));
+        if !is_helper {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        let _ = PROFILE_OVERRIDE.set(dir);
     }
     let start_profile = profile_arg.clone();
     // "Clear when Constellations closes" (AUDIT-40): the clearing runs once the engine has shut
     // down, and again here at the next start when the last run didn't end cleanly.
-    let managed = !is_private && !any_selftest;
+    let managed = !is_helper && !is_private && !any_selftest;
     if managed {
         let profile = profile_dir();
         if privacy::mark_running(&profile) {
@@ -3457,8 +3480,6 @@ fn main() {
                 p
             } else if is_private {
                 PathBuf::new()
-            } else if any_selftest {
-                std::env::temp_dir().join(format!("{}-selftest", brand::DATA_DIR))
             } else {
                 profile_dir()
             },
@@ -3834,6 +3855,24 @@ mod tests {
         shell.tabs.push(Tab::with_details(3, None, 0, false));
         shell.active_space = 0;
         assert_eq!(shell.space_tabs(), vec![1, 3]);
+    }
+
+    #[test]
+    fn helper_processes_are_told_apart_and_tests_keep_off_the_real_profile() {
+        let args = |a: &[&str]| {
+            a.iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+                .into_iter()
+        };
+        assert!(is_helper_process(args(&["app", "--type=renderer"])));
+        assert!(is_helper_process(args(&[
+            "app",
+            "--type=gpu-process",
+            "--x"
+        ])));
+        assert!(!is_helper_process(args(&["app", "--private"])));
+        assert!(profile_dir().starts_with(std::env::temp_dir()));
     }
 
     #[test]
