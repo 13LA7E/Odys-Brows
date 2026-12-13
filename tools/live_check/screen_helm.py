@@ -10,7 +10,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
 from PIL import Image
 
-PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1')
 OUT = os.path.join(ROOT, 'out', 'live'); os.makedirs(OUT, exist_ok=True)
 
 
@@ -22,7 +21,7 @@ def mouse(x, y):
 
 def shot(name):
     prefix = os.path.join(OUT, name)
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', PS, '-Prefix', prefix, '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(prefix, 1, 10)
     return Image.open(prefix + '-00.png').convert('L')
 
 

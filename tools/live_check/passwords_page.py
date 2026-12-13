@@ -5,7 +5,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
 
 S = lambda e: ui('JSON.stringify(%s)' % e)
-PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1')
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 p = launch([], prof)
 csv_path = os.path.join(tempfile.mkdtemp(prefix='cons-csv-'), 'pw.csv')
@@ -51,7 +50,7 @@ try:
     txt = ui("document.querySelector('.settings-content').innerText")
     check('the page shows the imported logins and a short result', 'example.com' in txt and 'Imported 2' in txt, txt)
     out = os.path.join(ROOT, 'out', 'live', 'passwords-page')
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', PS, '-Prefix', out, '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(out, 1, 10)
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

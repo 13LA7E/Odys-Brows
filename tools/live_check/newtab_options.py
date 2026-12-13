@@ -107,10 +107,9 @@ try:
     bridge({'type': 'open', 'url': ''}); time.sleep(1.5)
     check('on a fresh new tab it is drawn again', wp_present() is True)
     ui("window.scrollTo(0,0); 1")
-    PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1')
     save({'wallpaperDim': '40%', 'wallpaperBlur': 'Off', 'greetingName': 'Sam', 'clockFormat': '24-hour'})
     time.sleep(0.5)
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', PS, '-Prefix', os.path.join(ROOT, 'out', 'live', 'newtab-wallpaper'), '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(os.path.join(ROOT, 'out', 'live', 'newtab-wallpaper'), 1, 10)
 finally:
     kill(p)
 

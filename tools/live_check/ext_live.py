@@ -17,7 +17,7 @@ with zipfile.ZipFile(z, 'w') as f:
 open(os.path.join(site, 'packed.crx'), 'wb').write(b'Cr24' + struct.pack('<II', 3, 4) + b'\0' * 4 + z.getvalue())
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 open(os.path.join(prof, 'urls.txt'), 'w').write('http://127.0.0.1:%d/a.html\n' % SRV)
-dl_dir = os.path.join(os.environ['USERPROFILE'], 'Downloads')
+dl_dir = downloads_dir(prof)
 before = set(os.listdir(dl_dir))
 p = launch(['--urls-file=' + os.path.join(prof, 'urls.txt')], prof)
 

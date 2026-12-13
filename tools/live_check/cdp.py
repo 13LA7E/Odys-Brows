@@ -6,7 +6,7 @@ def ws_connect(url):
     h, p = host.split(':')
     s = socket.create_connection((h, int(p)), timeout=10)
     key = base64.b64encode(os.urandom(16)).decode()
-    s.send((f"GET /{rest} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+    s.sendall((f"GET /{rest} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
     buf = b''
     while b'\r\n\r\n' not in buf:
         buf += s.recv(1024)
@@ -20,7 +20,7 @@ def send(s, obj):
     if n < 126: hdr.append(0x80 | n)
     elif n < 65536: hdr.append(0x80 | 126); hdr += struct.pack('>H', n)
     else: hdr.append(0x80 | 127); hdr += struct.pack('>Q', n)
-    s.send(bytes(hdr) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+    s.sendall(bytes(hdr) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
 
 def recv(s):
     def rn(n):

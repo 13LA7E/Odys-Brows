@@ -5,7 +5,7 @@ from scenario import *
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 open(os.path.join(prof, 'urls.txt'), 'w').write(f'http://127.0.0.1:{SRV}/a.html\n')
 p = launch([f'--urls-file={os.path.join(prof, "urls.txt")}'], prof)
-dl_dir = os.path.join(os.environ['USERPROFILE'], 'Downloads')
+dl_dir = downloads_dir(prof)
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     time.sleep(3)

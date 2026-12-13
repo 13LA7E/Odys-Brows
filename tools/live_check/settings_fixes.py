@@ -78,11 +78,11 @@ try:
     msg = json.loads(S('window.__uiState.vaultAuth'))
     check('Reveal without Windows verification shows no password', msg and msg['message'] and 'pw0' not in dump and 'pw1' not in dump, msg)
     # Export denied -> no file
-    before = set(os.listdir(os.path.join(os.environ['USERPROFILE'], 'Downloads')))
+    before = set(os.listdir(downloads_dir(prof)))
     bridge({'type': 'vault-export'})
     time.sleep(1.5)
     ex = json.loads(S('window.__uiState.vaultExport'))
-    after = set(os.listdir(os.path.join(os.environ['USERPROFILE'], 'Downloads')))
+    after = set(os.listdir(downloads_dir(prof)))
     check('Export without verification writes nothing', ex and ex['ok'] is False and not [f for f in after - before if f.startswith('constellations-passwords')], ex)
 finally:
     kill(p)

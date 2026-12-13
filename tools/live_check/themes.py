@@ -114,7 +114,7 @@ try:
     open_appearance()
     ui("[...document.querySelectorAll('.settings-content button')].find(b=>b.textContent==='Edit').click(); 1"); time.sleep(0.5)
     ui("document.querySelector('.settings-content').scrollTop=0; 1")
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1'), '-Prefix', os.path.join(ROOT, 'out', 'live', 'settings-themes'), '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(os.path.join(ROOT, 'out', 'live', 'settings-themes'), 1, 10)
 finally:
     kill(p)
 

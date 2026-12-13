@@ -1,0 +1,266 @@
+"""The OS-specific half of the live checks: paths, processes, windows, real input, screen capture.
+
+Linux notes (L-04). Each script re-runs itself inside a private, headless KWin (the same window
+manager as the desktop, on a virtual 1920x1080 screen with its own XWayland). Real input and
+screen capture only work there, so the checks never touch your pointer, keyboard focus or screen.
+The app runs under XWayland, so windows and input go through `xdotool`; pictures are taken with
+`spectacle` and cropped to the app's window.
+"""
+import atexit, os, shlex, shutil, signal, subprocess, sys, tempfile, time
+
+WINDOWS = os.name == 'nt'
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+EXE = os.path.join(ROOT, 'target', 'debug', 'constellations.exe' if WINDOWS else 'constellations')
+_launched = []
+PRIVATE = os.environ.get('CONSTELLATIONS_PRIVATE_SESSION') == '1'
+
+
+def enter_private_session():
+    """Linux: runs the current script again inside its own headless KWin, then exits with its
+    result."""
+    if WINDOWS or PRIVATE:
+        return
+    for tool in ('kwin_wayland', 'dbus-run-session', 'xdotool', 'spectacle'):
+        if not shutil.which(tool):
+            raise SystemExit(f'The Linux live checks need `{tool}`.')
+    with tempfile.TemporaryDirectory(prefix='cons-session-') as tmp:
+        for name in ('config', 'data', 'cache'):
+            os.mkdir(os.path.join(tmp, name))
+        # Only this throwaway KWin reads it: let its own XWayland programs simulate input.
+        with open(os.path.join(tmp, 'config', 'kwinrc'), 'w') as f:
+            f.write('[Xwayland]\nXwaylandEisNoPrompt=true\n')
+        out, status, runner = (os.path.join(tmp, n) for n in ('out', 'status', 'run.sh'))
+        with open(runner, 'w') as f:
+            f.write('#!/bin/sh\ncd {} && {} >{} 2>&1\necho $? >{}\n'.format(
+                shlex.quote(os.getcwd()), shlex.join([sys.executable, '-u'] + sys.argv),
+                shlex.quote(out), shlex.quote(status)))
+        os.chmod(runner, 0o700)
+        env = dict(os.environ, XDG_CONFIG_HOME=os.path.join(tmp, 'config'),
+                   XDG_DATA_HOME=os.path.join(tmp, 'data'), XDG_CACHE_HOME=os.path.join(tmp, 'cache'),
+                   CONSTELLATIONS_PRIVATE_SESSION='1')
+        for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY'):   # never the real desktop's
+            env.pop(name, None)
+        with open(os.path.join(tmp, 'kwin.log'), 'w') as log:
+            kwin = subprocess.Popen(
+                ['dbus-run-session', '--', 'kwin_wayland', '--virtual', '--xwayland',
+                 '--width', '1920', '--height', '1080', '--no-lockscreen', '--no-global-shortcuts',
+                 '-s', f'constellations-check-{os.getpid()}', '--exit-with-session', runner],
+                env=env, stdout=log, stderr=log, start_new_session=True)
+        seen = 0
+        try:
+            while True:
+                done = kwin.poll() is not None
+                if os.path.exists(out):
+                    with open(out, 'rb') as f:
+                        f.seek(seen)
+                        new = f.read()
+                    seen += len(new)
+                    sys.stdout.write(new.decode(errors='replace'))
+                    sys.stdout.flush()
+                if done:
+                    break
+                time.sleep(0.3)
+        finally:
+            if kwin.poll() is None:
+                os.killpg(kwin.pid, signal.SIGKILL)
+        if not os.path.exists(status):
+            raise SystemExit('The private KWin session did not run the check.')
+        with open(status) as f:
+            sys.exit(int(f.read().strip()))
+
+
+def _private_only():
+    if not PRIVATE:
+        raise RuntimeError('real input and screen capture are only used in the private session')
+
+
+def cef_dir(build='debug'):
+    want, mark = ('libcef.dll', 'cef_windows') if WINDOWS else ('libcef.so', 'cef_linux')
+    for dp, _dn, fn in os.walk(os.path.join(ROOT, 'target', build, 'build')):
+        if want in fn and mark in dp:
+            return dp
+    raise SystemExit('CEF runtime not found. Run: cargo build')
+
+
+def app_env(profile):
+    """Environment for a run that only ever sees the throwaway folder `profile`."""
+    env = dict(os.environ)
+    if WINDOWS:
+        env['LOCALAPPDATA'] = profile
+        env['PATH'] = cef_dir() + os.pathsep + env['PATH']
+        return env
+    env['XDG_DATA_HOME'] = profile
+    env['XDG_CACHE_HOME'] = os.path.join(profile, 'cache')
+    env['XDG_DOWNLOAD_DIR'] = downloads_dir(profile)
+    os.makedirs(env['XDG_DOWNLOAD_DIR'], exist_ok=True)
+    # A throwaway profile does not isolate the system keyring, and some checks save and delete AI
+    # keys. With no session bus the app cannot reach the real wallet; it reports "no keyring".
+    env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=/nonexistent'
+    env['LD_LIBRARY_PATH'] = cef_dir() + os.pathsep + env.get('LD_LIBRARY_PATH', '')
+    return env
+
+
+def downloads_dir(profile):
+    if WINDOWS:
+        return os.path.join(os.environ['USERPROFILE'], 'Downloads')
+    return os.path.join(profile, 'downloads')
+
+
+def launch(args, profile):
+    p = subprocess.Popen([EXE] + args, env=app_env(profile), stdout=subprocess.DEVNULL,
+                         stderr=open(os.path.join(profile, 'stderr.txt'), 'w'),
+                         start_new_session=not WINDOWS)
+    _launched.append(p)
+    return p
+
+
+def _group(leader):
+    """Pids in the process group of `leader` (Linux)."""
+    out = []
+    for name in os.listdir('/proc'):
+        if not name.isdigit():
+            continue
+        try:
+            with open(f'/proc/{name}/stat') as f:
+                fields = f.read().rsplit(')', 1)[1].split()
+        except OSError:
+            continue
+        if int(fields[2]) == leader and fields[0] != 'Z':
+            out.append(int(name))
+    return out
+
+
+def app_pids():
+    """Every process of the app."""
+    if WINDOWS:
+        out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq constellations.exe', '/FO', 'CSV', '/NH'],
+                             capture_output=True, text=True).stdout
+        return set(int(l.split(',')[1].strip('"')) for l in out.splitlines() if l.startswith('"'))
+    return set(pid for p in _launched for pid in _group(p.pid))
+
+
+def kill_all():
+    """Ends what this run started. (On Windows: every constellations.exe, as before.)"""
+    if WINDOWS:
+        subprocess.run(['taskkill', '/F', '/IM', 'constellations.exe'], capture_output=True)
+        return
+    for p in _launched:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+if not WINDOWS:
+    atexit.register(kill_all)   # a check that fails half way must not leave the app running
+
+
+# ---- windows and real input (Linux; the Windows scripts still call user32 themselves) ------------
+
+def _x(*args):
+    r = subprocess.run(['xdotool', *args], capture_output=True, text=True, timeout=30)
+    return r.stdout.strip()
+
+
+def windows():
+    """Visible X11 windows of the app as (id, x, y, width, height), largest first."""
+    found = []
+    for p in _launched:
+        if p.poll() is not None:
+            continue
+        for wid in _x('search', '--onlyvisible', '--pid', str(p.pid)).split():
+            geo = dict(l.split('=') for l in _x('getwindowgeometry', '--shell', wid).splitlines() if '=' in l)
+            if geo:
+                found.append((wid, int(geo['X']), int(geo['Y']), int(geo['WIDTH']), int(geo['HEIGHT'])))
+    return sorted(found, key=lambda w: -w[3] * w[4])
+
+
+def main_window():
+    all_ = windows()
+    if not all_:
+        raise RuntimeError('the app has no visible window')
+    return all_[0]
+
+
+def has_focus():
+    active = _x('getactivewindow')
+    return bool(active) and any(w[0] == active for w in windows())
+
+
+def focus():
+    """Brings the main window to the front. Raises if the desktop would not give it the focus."""
+    _private_only()
+    if not has_focus():
+        _x('windowactivate', '--sync', main_window()[0])
+        time.sleep(0.4)
+    if not has_focus():
+        raise RuntimeError('our window could not get the focus: not sending input')
+
+
+def pointer_to(x, y):
+    """Moves the pointer to a screen position."""
+    _private_only()
+    _x('mousemove', '--sync', str(int(x)), str(int(y)))
+
+
+def click_at(x, y):
+    focus()
+    pointer_to(x, y)
+    _x('click', '1')
+
+
+def press(combo):
+    """A real key press, in xdotool's notation: 'ctrl+l', 'F6', 'alt+F4'."""
+    if not has_focus():
+        focus()
+    _x('key', '--clearmodifiers', combo)
+
+
+def type_text(text):
+    if not has_focus():
+        focus()
+    _x('type', '--delay', '30', text)
+
+
+# ---- screen capture -----------------------------------------------------------------------------
+
+def capture(prefix, count=1, interval_ms=120):
+    """Saves `count` pictures of the app's own window as `<prefix>-00.png`, ..."""
+    os.makedirs(os.path.dirname(os.path.abspath(prefix)), exist_ok=True)
+    if WINDOWS:
+        subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(HERE, 'capture_seq.ps1'),
+                        '-Prefix', prefix, '-Count', str(count), '-IntervalMs', str(interval_ms)],
+                       capture_output=True, text=True)
+        return
+    from PIL import Image
+    _private_only()
+    focus()
+    time.sleep(0.4)
+    with tempfile.TemporaryDirectory(prefix='cons-shot-') as tmp:
+        for i in range(count):
+            _wid, x, y, w, h = main_window()
+            if not has_focus():
+                raise RuntimeError('another window took the focus: not saving a picture of it')
+            full = os.path.join(tmp, f'full-{i}.png')
+            subprocess.run(['spectacle', '-b', '-n', '-f', '-o', full], check=True, timeout=40,
+                           capture_output=True)
+            for _ in range(80):   # spectacle can return before the file is complete
+                try:
+                    with Image.open(full) as im:
+                        im.crop((x, y, x + w, y + h)).save(f'{prefix}-{i:02d}.png')
+                    break
+                except (OSError, SyntaxError):
+                    time.sleep(0.25)
+            else:
+                raise RuntimeError('spectacle did not write a picture')
+            os.remove(full)
+            time.sleep(interval_ms / 1000)
+
+
+if __name__ == '__main__':
+    sys.exit('host.py is used by the live checks; run linux_harness.py to check it.')

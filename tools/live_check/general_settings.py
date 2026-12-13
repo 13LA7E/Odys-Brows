@@ -95,10 +95,9 @@ try:
     disk = json.load(open(settings_file(prof)))
     check('...and written to settings.json', disk['linkTarget'] == 'Same tab' and disk['searchEngine'] == 'Custom' and disk['customEngine']['url'].startswith('https://example.com/find'), disk)
     # screenshot for the owner
-    PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1')
     ui("window.__uiState.settingsSection='General'; 1")
     open_general()
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', PS, '-Prefix', os.path.join(ROOT, 'out', 'live', 'settings-general'), '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(os.path.join(ROOT, 'out', 'live', 'settings-general'), 1, 10)
 finally:
     kill(p)
 

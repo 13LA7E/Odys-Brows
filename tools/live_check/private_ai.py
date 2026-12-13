@@ -72,8 +72,9 @@ try:
     print('last request model:', O.last and O.last.get('model'))
 finally:
     kill(p)
-    subprocess.run(['cmdkey', '/delete:ai-api-key.constellations-browser'], capture_output=True)
-    subprocess.run(['cmdkey', '/delete:LegacyGeneric:target=ai-api-key.constellations-browser'], capture_output=True)
+    if WINDOWS:
+        subprocess.run(['cmdkey', '/delete:ai-api-key.constellations-browser'], capture_output=True)
+        subprocess.run(['cmdkey', '/delete:LegacyGeneric:target=ai-api-key.constellations-browser'], capture_output=True)
 
 # restart: key survives
 p = launch([], prof)

@@ -53,8 +53,7 @@ try:
     bridge({'type': 'toggle-extension', 'id': eid, 'enabled': False}); time.sleep(1.2)
     check('a disabled extension leaves the notch', V("document.querySelectorAll('.notch-pinned').length") == 0)
     bridge({'type': 'toggle-extension', 'id': eid, 'enabled': True}); time.sleep(1.2)
-    PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1')
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', PS, '-Prefix', os.path.join(ROOT, 'out', 'live', 'ext-pinned'), '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(os.path.join(ROOT, 'out', 'live', 'ext-pinned'), 1, 10)
 finally:
     kill(p)
 p = launch([], prof)

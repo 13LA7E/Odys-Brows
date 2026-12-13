@@ -244,11 +244,10 @@ try:
     imgs_dir = os.path.join(prof, 'Constellations', 'chat-images')
     left = os.listdir(imgs_dir) if os.path.exists(imgs_dir) else []
     check('deleting the conversation with the picture deletes the picture file', left == [], left)
-    PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1')
     ui("document.querySelector('.chat-new').click(); 1"); time.sleep(0.4)
     type_send('table please'); wait_idle()
     ui("document.querySelector('.chat-scroll').scrollTop=0; 1"); time.sleep(0.4)
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', PS, '-Prefix', os.path.join(ROOT, 'out', 'live', 'chat-page2'), '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(os.path.join(ROOT, 'out', 'live', 'chat-page2'), 1, 10)
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

@@ -44,7 +44,7 @@ def clean_exit(p):
         p.wait(timeout=40)
     except Exception:
         pass
-    subprocess.run(['taskkill', '/F', '/IM', 'constellations.exe'], capture_output=True)
+    host.kill_all()
     time.sleep(2)
 
 
@@ -109,7 +109,7 @@ kill(p)
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 p = start(prof)
 write_data(True, True)
-subprocess.run(['taskkill', '/F', '/IM', 'constellations.exe'], capture_output=True)
+host.kill_all()
 time.sleep(2)
 check('after a crash the lock file is left behind', os.path.exists(os.path.join(root(prof), 'running.lock')))
 p = start(prof)

@@ -76,9 +76,8 @@ try:
     t = ui("document.querySelector('.settings-content').textContent")
     check('Settings lists the interface options', all(x in t for x in ['Corner roundness', 'Interface size', 'Reload button', 'Answer font', 'Answer width']))
     save({'radius': 'Round', 'uiScale': '110%'})
-    PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1')
     ui("[...document.querySelectorAll('.settings-content *')].find(e=>e.textContent==='Interface'&&e.children.length===0).scrollIntoView(); 1"); time.sleep(0.5)
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', PS, '-Prefix', os.path.join(ROOT, 'out', 'live', 'settings-interface'), '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(os.path.join(ROOT, 'out', 'live', 'settings-interface'), 1, 10)
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

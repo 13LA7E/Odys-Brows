@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-04**: live-check harness on Linux. L-01 to L-03 are done. |
+| Current task | **L-05**: page windows under KWin. L-01 to L-04 are done. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. **Over a web page the Helm and notch are still covered** (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -95,6 +95,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ## Needs testing on
 
 - **Windows (AUDIT-43, please check):** `app/shell/src/main.rs`. On Windows too, every engine helper process ran the clear-on-close work against the default profile. Check: turn on "Clear when Constellations closes", browse, confirm history stays while the app runs and is gone after closing; a private window and both self-tests still work.
+- **Windows (L-04, please run one or two live checks):** the harness moved its OS-specific code into `tools/live_check/host.py`; captures still call `capture_seq.ps1`. `cdp.py` now uses `sendall` and `bridge()` sends compact JSON.
 - **Windows (L-03):** `no_sandbox` is now set per OS in `app/engine-cef/src/lib.rs`; Windows keeps it off, as before. The Windows CI job compiles it.
 - **Windows (L-02):** `app/engine-cef/src/lib.rs` gained Linux-only code behind `cfg(target_os = "linux")` (X11 switch, display check, one `StartError` variant). No Windows behaviour change intended; the Windows CI job compiles it.
 - **Windows (L-01):** changed `app/segdl/tests/integration.rs` (slower mock download for the pause and cancel tests) and added `app/vault/tests/secret_service.rs` (ignored by default). The Windows CI job covers both.
@@ -129,6 +130,18 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-13: Claude Code / Sonnet 5.5: L-04, live checks run on Linux
+
+- L-01, L-02, AUDIT-43 and L-03 were pushed (`533947c`); CI passed on Linux and Windows.
+- New `tools/live_check/host.py`. On Linux every check re-runs itself in a **private headless KWin** (virtual 1920x1080, its own XWayland and session bus), so it never touches the real pointer, focus or screen. This replaces the "screenshot the real screen and crop" approach approved in D-031 (stricter).
+- **Why:** XWayland on this desktop does not allow simulated input without a KWin permission prompt. My first attempt made that prompt start (18:37); I did not answer it or change any desktop setting. The private KWin gets `XwaylandEisNoPrompt=true` in its own throwaway config only.
+- Isolation on Linux: own data, cache and download folders; its own process group (only our processes are ended); no session bus for the app, so the real keyring is unreachable.
+- **Checked:** `linux_harness.py` 12/12 (window, real pointer, click, typing, cropped picture, process clean-up, default profile untouched). Of 29 other checks, **22 pass**. Not passing: `privacy_clear` 15/17 (real bug, AUDIT-44), `screen_helm` (the Helm is still covered over web pages, L-06), and `data_pages`, `settings_fixes`, `private_ai`, `passwords`, `passwords_page` (no keyring in that session; **not verified** that they pass with one, L-10).
+- Harness bugs fixed: partial websocket sends (large messages never answered), bridge messages written unlike the UI's (the "wallpaper too big" case passed for the wrong reason, on both OSes).
+- `ai_chat` and `ai_control` print a traceback from their fake server but pass all their checks; not investigated on either OS.
+- **Not ported:** `user32` scripts (L-06, L-09, L-13), `evidence_motion.py`, `cpu_idle.py` (L-18), `update_flow.py` (L-12).
+- **Edge cases:** a check that fails half way leaves nothing running: handled, checked by hand. Missing tools: message, not tested. Paths with spaces: quoted, not tested.
 
 ### 2026-12-13: Claude Code / Sonnet 5.5: L-03, Chromium sandbox on for Linux
 

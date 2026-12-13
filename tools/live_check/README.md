@@ -2,7 +2,8 @@
 
 Drive the real debug build over Chromium's remote debugging port (no screen capture) and assert
 on the UI state (`window.__uiState`) and the page targets. Each run uses an isolated profile
-(`LOCALAPPDATA` override) and a local test site.
+(`LOCALAPPDATA` override on Windows, `XDG_DATA_HOME` on Linux) and a local test site. The
+OS-specific half is `host.py`.
 
     cargo build --bin constellations
     python tools/live_check/popups_history.py   # new tabs, popup blocking, history, settings tab reuse
@@ -16,6 +17,23 @@ on the UI state (`window.__uiState`) and the page targets. Each run uses an isol
     python tools/live_check/prompts_overlays.py  # permission + certificate cards, holes in page windows
     python tools/live_check/sky_idle.py          # sky stops when idle
 
-Windows only for now. Ports 9333 and 8765 must be free. `private_ai.py` writes and deletes a
-Credential Manager entry named `ai-api-key.constellations-browser`.
+Ports 9333 and 8765 must be free. `private_ai.py` writes and deletes a Credential Manager entry
+named `ai-api-key.constellations-browser` (Windows).
 Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen (AUDIT-01).
+
+## Linux
+
+    cargo build --bin constellations
+    python3 tools/live_check/linux_harness.py   # checks the harness itself
+
+Needs KDE's `kwin_wayland`, `spectacle`, `xdotool`, `dbus-run-session` and Python Pillow. Every
+script re-runs itself in a private headless KWin (virtual 1920x1080 screen with XWayland), so it
+never moves your pointer, takes your focus or photographs your screen. Inside it the app has no
+session bus, so it cannot reach the system keyring: checks that save AI keys or passwords cannot
+run fully on Linux until L-10. No desktop shortcuts or panels exist in that session.
+
+Not ported: scripts that call `user32` directly (window regions, key presses: `shortcuts.py`,
+`helm_autohide.py`, `helm_typing.py`, `notch_autohide.py`, `prompts_overlays.py`,
+`settings_scroll.py`, `interface_options.py`, `ext_flash.py`, `ext_popup.py`; ported with L-06,
+L-09 and L-13), `evidence_motion.py` and `cpu_idle.py` (PowerShell; L-18), and the window count
+in `ext_live.py`. `update_flow.py` waits for L-12, because Linux starts installers differently.

@@ -1,9 +1,10 @@
 import json, os, subprocess, sys, time, threading, http.server, socketserver, urllib.request, shutil, tempfile
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cdp
+import host
+from host import ROOT, EXE, WINDOWS, downloads_dir
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-EXE = os.path.join(ROOT, 'target', 'debug', 'constellations.exe')
+host.enter_private_session()   # Linux only; returns at once on Windows
 PORT = 9333
 SRV = 8765
 
@@ -56,7 +57,8 @@ def ev(ws, expr, gesture=False):
         if m.get('id') == 1:
             s.close(); r = m.get('result', {}); return r.get('result', {}).get('value', r)
 def ui(expr): return ev(ui_ws(), expr)
-def bridge(obj): return ui(f"window.odysseyBridge({json.dumps(json.dumps(obj))}); 1")
+# compact, as the UI's JSON.stringify writes it (the bridge picks a size limit from the first bytes)
+def bridge(obj): return ui(f"window.odysseyBridge({json.dumps(json.dumps(obj, separators=(',', ':')))}); 1")
 def wait(fn, t=15, step=0.5):
     end = time.time() + t
     while time.time() < end:
@@ -68,21 +70,24 @@ def wait(fn, t=15, step=0.5):
     return None
 
 def launch(args, profile):
-    env = dict(os.environ); env['LOCALAPPDATA'] = profile
-    libdir = None
-    for dp, dn, fn in os.walk(os.path.join(ROOT, 'target', 'debug', 'build')):
-        if 'libcef.dll' in fn and 'cef_windows' in dp: libdir = dp; break
-    env['PATH'] = libdir + os.pathsep + env['PATH']
-    return subprocess.Popen([EXE, f'--remote-debugging-port={PORT}'] + args, env=env, stdout=subprocess.DEVNULL, stderr=open(os.path.join(profile, 'stderr.txt'), 'w'))
+    return host.launch([f'--remote-debugging-port={PORT}'] + args, profile)
 
 def kill(p):
-    p.kill(); subprocess.run(['taskkill', '/F', '/IM', 'constellations.exe'], capture_output=True); time.sleep(2)
+    p.kill(); host.kill_all(); time.sleep(2)
 
 STATE = "(()=>{const t=[...document.querySelectorAll('*')];return 0})()"
 
 
-# ---- real pointer at a point of the main window (client DIP), for edge-hover tests (Windows)
+# ---- real pointer at a point of the main window (client DIP), for edge-hover tests
 def real_cursor(x_dip, y_dip):
+    if not WINDOWS:
+        host.focus()
+        _wid, wx, wy, ww, wh = host.main_window()
+        dpi = ui('window.devicePixelRatio')
+        x = wx + (ww + x_dip * dpi if x_dip < 0 else x_dip * dpi)
+        y = wy + (wh + y_dip * dpi if y_dip < 0 else y_dip * dpi)
+        host.pointer_to(x, y); time.sleep(0.05); host.pointer_to(x + 1, y); time.sleep(0.6)
+        return
     import ctypes, ctypes.wintypes as wt
     u32 = ctypes.windll.user32; u32.SetProcessDPIAware()
     pids = set(int(l.split(',')[1].strip('"')) for l in subprocess.run(['tasklist', '/FI', 'IMAGENAME eq constellations.exe', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout.splitlines() if l.strip())

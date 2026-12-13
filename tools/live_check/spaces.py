@@ -43,7 +43,7 @@ try:
     try: p.wait(timeout=40)
     except Exception: pass
 finally:
-    subprocess.run(['taskkill', '/F', '/IM', 'constellations.exe'], capture_output=True); time.sleep(2)
+    host.kill_all(); time.sleep(2)
 p = launch([], prof)
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(4)

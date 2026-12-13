@@ -124,9 +124,8 @@ try:
     check('deleting removes it from the list and the disk', V("document.querySelectorAll('.chat-item').length") == 1 and len(json.load(open(cf))['chats']) == 1)
     ui("document.querySelector('.chat-clear').click(); document.querySelector('.chat-clear').click(); 1"); time.sleep(1)
     check('Clear all history empties it', V("document.querySelectorAll('.chat-item').length") == 0 and not os.path.exists(cf))
-    PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1')
     type_send('show me a list'); wait(lambda: V("document.querySelector('.chat-send').getAttribute('aria-label')") == 'Send', 10); time.sleep(1.5)
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', PS, '-Prefix', os.path.join(ROOT, 'out', 'live', 'chat-page'), '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(os.path.join(ROOT, 'out', 'live', 'chat-page'), 1, 10)
 finally:
     kill(p)
 

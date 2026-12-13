@@ -50,8 +50,7 @@ try:
     text = ui("document.querySelector('.settings-content').textContent")
     check('with Stars off no sky options are offered', 'Star density' not in text and 'Low power' not in text)
     save({'stars': 'Drifting', 'lowPower': False, 'shootingStars': False, 'skyDensity': '75%'}); time.sleep(0.5)
-    PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capture_seq.ps1')
-    subprocess.run(['powershell', '-ExecutionPolicy', 'Bypass', '-File', PS, '-Prefix', os.path.join(ROOT, 'out', 'live', 'settings-sky'), '-Count', '1', '-IntervalMs', '10'], capture_output=True)
+    host.capture(os.path.join(ROOT, 'out', 'live', 'settings-sky'), 1, 10)
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

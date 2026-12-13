@@ -355,13 +355,13 @@ In order. Each has the usual implicit "Done when" (edge cases) and must not brea
 - [x] **L-01** Toolchain installed and recorded; `cargo build` and `bash tools/check.sh` pass locally; commit and push work. (P0-01b)
 - [x] **L-02** The app starts on XWayland: CEF libraries found, `--ozone-platform=x11`, `tools/run-dev.sh`, both self-tests pass. (P0-03, P1-01)
 - [x] **L-03** Chromium sandbox on for Linux (user namespaces), checked in `chrome://sandbox`; owner OK first.
-- [ ] **L-04** Live-check harness runs on Linux (paths, profile, process control, real input, real screen capture).
+- [x] **L-04** Live-check harness runs on Linux (paths, profile, process control, real input, real screen capture).
 - [ ] **L-05** Page windows under KWin: stacking, following move and resize, tab switching, focus, no animations or taskbar entries. Stop for the owner if it fails.
 - [ ] **L-06** XShape holes (drawing and input) for the notch, Helm and every overlay, rounded corners, checked on the real screen. (AUDIT-31, AUDIT-01, AUDIT-06)
 - [ ] **L-07** Frameless window: drag, double-click maximise, resize edges, minimise/maximise/close, window class and icon. (P2-02, EDGE §12)
 - [ ] **L-08** Pointer position for the auto-hidden notch and Helm (`cursor_in_main`).
-- [ ] **L-09** Shortcuts in page windows and our window, Ctrl+L and F6, window-manager close of a page window (KDE takes Alt+F4), Meta key. (AUDIT-08, AUDIT-41)
-- [ ] **L-10** Secrets: Secret Service off the UI thread, no unlock prompt unless needed, clear error without a keyring; Reveal and Export never skip verification. (AUDIT-10, AUDIT-13, P8-02)
+- [ ] **L-09** Shortcuts in page windows and our window, Ctrl+L and F6, window-manager close of a page window (KDE takes Alt+F4), Meta key. (AUDIT-08, AUDIT-41) The private test session has no desktop shortcuts, so KWin's Alt+F4 needs a check on the real desktop.
+- [ ] **L-10** Secrets: Secret Service off the UI thread, no unlock prompt unless needed, clear error without a keyring; Reveal and Export never skip verification. (AUDIT-10, AUDIT-13, P8-02) Today a failed password save shows nothing (`main.rs`, `FromUi::VaultAdd`). The live checks need a throwaway Secret Service to run `passwords.py`, `passwords_page.py`, `data_pages.py`, `private_ai.py` and `settings_fixes.py`.
 - [ ] **L-11** XDG folders for config, data and cache; download folder from `user-dirs.dirs`; typed `/absolute/paths`.
 - [ ] **L-12** Downloads and programs: open and show in folder, no shell string in the updater, no self-update for package installs. (AUDIT-12, P4-01)
 - [ ] **L-13** Extensions: DevTools pipe on fds 3 and 4, hide stray Chromium windows, ignore external extension folders; results for Linux under D-003. (P0-05)
