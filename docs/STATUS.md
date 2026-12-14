@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-12**: downloads and programs. L-01 to L-11 are done; L-14, L-19 and L-21 partly. |
+| Current task | **L-13**: extensions on Linux. L-01 to L-12 are done; L-14, L-19 and L-21 partly. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -87,12 +87,13 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Known gaps (edge cases not handled yet)
 
+- **Refusing to open a download says nothing** (both OSes): a program or script just doesn't open; the reason only reaches the log. Needs a message in the downloads card (not designed).
 - **`tools/test_helm.py` fails at its last step** ("Navigation event was not fired"), with and without L-11. The input classification part passes. Not looked into.
 - **Only one private window at a time:** asking again brings the open one forward instead of opening a second (seen on Linux; older than AUDIT-45).
 - **Page edges ignore clicks (found in L-07, older than it):** the outer 4 px of a page window never reach the page, because CEF counts them as the border of a frameless window even when it can't be resized (`cef_window_view.cc`, `ShouldDescendIntoChildForEventHandling`). Seen on Linux; probably the same on Windows (**unverified**). It touches the scrollbar at the screen edge. Fixing it means building page windows differently.
 - **Window position and size are not remembered** on either OS, and CEF opens the window at the top-left corner.
 - **Extension popups on Linux** can't be tried until extensions work (L-13), including that they are left unshaped (L-07).
-- **Linux audit (13 Dec 2026), found in code, not yet run:** Reveal/Export skip verification (`auth.rs`); the keyring is read on the UI thread at every start (`load_ai_config`), so a locked KWallet would freeze start-up (fixed, L-10); the updater starts the file through `sh -c` with the path inside the string; `tools/installer/build_linux.sh` copies no CEF files, so its `.deb` cannot start; no URL argument is opened on either OS (needed for default-browser use).
+- **Linux audit (13 Dec 2026), found in code, not yet run:** Reveal/Export skip verification (`auth.rs`); the keyring is read on the UI thread at every start (`load_ai_config`), so a locked KWallet would freeze start-up (fixed, L-10); the updater starts the file through `sh -c` with the path inside the string (fixed, L-12); `tools/installer/build_linux.sh` copies no CEF files, so its `.deb` cannot start; no URL argument is opened on either OS (needed for default-browser use).
 - **P0-01b — \* LINUX PENDING \*** Linux toolchain installation, versions and CEF build packages are not verified.
 - **P0-02:** single-instance hand-off not built (a second copy on the same profile exits with a message; the real app must forward its URL, P1 or later). Running from a path with spaces or a non-ASCII user name not tested. Sandbox off in the spike (decide with P0-08).
 - **P0-07:** Chrome, Brave, Firefox not measured (not installed); Linux bench path untested; spike opens windows, not tabs.
@@ -104,6 +105,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-12):** `open_file` and `show_in_folder` moved to `app/shell/src/files.rs` (same `explorer` calls; the refused types now also include deb, rpm, flatpak and snap). Updates: the version in the file name keeps only letters, digits, `.` and `-`; the installer start is unchanged. Please run `update_flow.py` and open a download once.
 - **Windows (AUDIT-45, please run `private_disk.py` and `private_ai.py`):** private windows changed on both OSes: their pages use their own off-the-record context, and the engine's root folder is `%LOCALAPPDATA%\Constellations-private`, removed on close. Also check by hand that sites, popups, downloads and permission questions still work in a private window.
 - **Windows (L-11):** all three folders are still `%LOCALAPPDATA%\Constellations`, so nothing should move. `shields::Shields::new` and `privacy::clear` take a second folder. `ui/helm.js` treats a typed `/path` as a file on Linux only (`tools/test_helm.py`).
 - **Windows (L-14 part, please check):** on Linux every page was transparent where it painted nothing, so plain pages showed black text on dark grey. The cause (CEF hides Chrome's content background) is not Linux code, so Windows in dark mode may do the same: **unverified**. Open a page with no background colour with Windows set to dark. If it isn't white, `paint_backing` in `engine-cef` can be turned on there.
@@ -152,6 +154,14 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-14: Claude Code / Sonnet 5.5: L-12, downloads and programs on Linux
+
+- **Open:** `xdg-open` with the path as one argument. Programs and install packages are refused, and on Linux also scripts and programs without an extension. Started programs are collected, so none stay behind dead.
+- **Show in folder:** asks the file manager (`dbus-send` to `org.freedesktop.FileManager1`) to select the file; opens the folder if none answers. No new library.
+- **Updater:** no shell string any more; only a copy running from an AppImage replaces itself, in one step, from our own cache folder; every other install says "Version X is available. Update it the way you installed it." (Settings > About; the second sentence sits under the description: not designed, owner OK wanted).
+- **Checked:** `linux_programs.py` 16/16 (a file named with `&`, `$( )`, `;`, `#`, `%`; scripts refused; a test file manager and handler; update by a stand-in AppImage, package install and inherited variables), 4 unit tests, `bash tools/check.sh`. **Not tried:** Dolphin itself, the real desktop, a real AppImage.
+- **Edge cases:** update folder not writable or copy fails: old program kept: handled + tested (unit). No file manager: handled + tested. File deleted before Open: handled (message only in the log). Sandboxed (Flatpak) paths: not handled, no Flatpak build.
 
 ### 2026-12-14: Claude Code / Sonnet 5.5: AUDIT-45, private windows wrote pages to disk (both OSes)
 

@@ -43,7 +43,16 @@ changed version all fail.
 5. The download must be exactly the signed size and hash; redirects must stay on allowed addresses. A file
    that does not match is **deleted** and the running browser is untouched.
 6. Only then **Restart and install** starts the installer (Windows: NSIS setup with `/S`, started after the
-   browser has closed; Linux: the AppImage). If the file is gone, nothing happens.
+   browser has closed; Linux: see below). If the file is gone, nothing happens.
+
+## Linux: who updates what
+
+Only a copy running from an **AppImage** updates itself: the download (kept in our own cache folder, not
+the shared `/tmp`) replaces that AppImage in one step and the new one is started. It counts as one only
+when `APPIMAGE` names a file and the program runs from inside `APPDIR`, so variables inherited from another
+AppImage are ignored. Every other copy (a package, `install_local.sh`, a build from source) just says that
+a new version exists and to update it the way it was installed. Tested with `linux_programs.py` standing in
+for an AppImage; **not yet with a real one** (L-22).
 
 ## Making a release (the owner)
 
@@ -66,5 +75,5 @@ make a new key, ship a build with the new public key, and tell people to reinsta
 
 - The installer is not code-signed yet (Q-02), so Windows SmartScreen may warn on first run. This is separate
   from our own signature, which is what protects the update channel.
-- Linux: the AppImage path is written but untested (no Linux machine).
+- Linux: no real AppImage has been built or updated yet (L-22).
 - Delta updates are not done; every update is the full installer.

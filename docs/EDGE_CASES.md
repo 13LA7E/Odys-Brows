@@ -79,6 +79,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Downloads that need the page's cookies or auth headers, signed URLs that expire, redirects: the segmented downloader must send the same credentials as the engine would, or fall back to the engine's download.
 - Private-window downloads: the file is kept, nothing is written to history.
 - No leftover `.odypart` files after cancel, failure or crash cleanup.
+- Opening: the path is one argument, never through a shell (names with `&`, `;`, `$( )`, `#`, `%`, spaces); programs and scripts are refused, on Linux also without an extension (content decides there).
+- Linux Show in folder: ask `org.freedesktop.FileManager1`, fall back to opening the folder; neither may block the window or leave dead processes.
 
 ## §6 History, closed tabs and sessions
 
@@ -150,6 +152,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 ## §13 Install and update
 
+- Linux: only an AppImage replaces itself; a package or source install is updated the way it was installed. `APPIMAGE`/`APPDIR` are inherited from whatever started us, so check we really run from inside. Programs we start must not get the AppImage's library folders.
+- A downloaded update never sits in a folder other users can write to.
 - Installing without admin rights; upgrading keeps the profile; uninstall asks whether to remove the profile (ask the owner what the default should be).
 - An update interrupted halfway; no network when checking for updates; a failed update must leave the old version working.
 - AppImage on a system without FUSE: document the workaround.

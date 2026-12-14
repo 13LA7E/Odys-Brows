@@ -1130,6 +1130,7 @@ export function renderSettings(container, state, onUpdate) {
       checking: 'Looking for updates…',
       uptodate: 'You have the latest version.',
       available: `Version ${up.version} is available.`,
+      manual: `Version ${up.version} is available.`,
       downloading: `Downloading version ${up.version}… ${Math.round((up.progress || 0) * 100)}%`,
       ready: `Version ${up.version} is ready.`,
       error: up.message || 'Something went wrong.',
@@ -1140,8 +1141,11 @@ export function renderSettings(container, state, onUpdate) {
     else if (up.state === 'ready') upBox.append(makeButton('Restart and install', true, () => send({ type: 'apply-update' })));
     else if (up.state !== 'checking' && up.state !== 'downloading') upBox.append(makeButton('Check for updates', false, () => send({ type: 'check-updates' })));
     const updRow = makeRow('Updates', 'Updates are signed by us and checked before they are installed.', upBox);
-    if (up.state === 'available' && up.notes) {
-      const n = el('div', 'update-notes', up.notes);
+    // A copy that doesn't update itself says how to (under the description: it has no room beside the button).
+    const more = up.state === 'manual' ? [up.notes, 'Update it the way you installed it.'].filter(Boolean)
+      : up.state === 'available' && up.notes ? [up.notes] : [];
+    for (const line of more) {
+      const n = el('div', 'update-notes', line);
       n.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-top:6px;line-height:1.45;';
       updRow.firstChild.append(n);
     }

@@ -222,10 +222,20 @@ pub async fn download(
     } else {
         "AppImage"
     };
-    let final_path = dir.join(format!(
-        "Constellations-Update-{}.{ext}",
-        a.version.replace(['/', '\\', ' '], "_")
-    ));
+    // Only plain characters from the version end up in the file name (and so in the command that
+    // starts the installer).
+    let version: String = a
+        .version
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let final_path = dir.join(format!("Constellations-Update-{version}.{ext}"));
     let part = final_path.with_extension("part");
     let _ = std::fs::remove_file(&part);
     let client = reqwest::Client::builder()
@@ -296,8 +306,47 @@ pub async fn download(
     Ok(final_path)
 }
 
+/// Linux: the AppImage this program is running from, which an update replaces. `None` for a
+/// package or a build from source. The variables are only believed when this program really is
+/// inside that AppImage: they are inherited by whatever another AppImage starts.
+#[cfg(not(windows))]
+fn running_appimage() -> Option<PathBuf> {
+    let file = PathBuf::from(std::env::var_os("APPIMAGE")?);
+    let mounted = PathBuf::from(std::env::var_os("APPDIR")?);
+    let exe = std::env::current_exe().ok()?;
+    (mounted.is_absolute() && exe.starts_with(&mounted) && file.is_file()).then_some(file)
+}
+
+/// Whether this copy installs updates itself. On Linux a package manager owns any other install.
+pub fn can_self_update() -> bool {
+    #[cfg(windows)]
+    {
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        running_appimage().is_some()
+    }
+}
+
+/// Puts `new` where `old` is, in one step: a failed update leaves the old program working.
+#[cfg(not(windows))]
+fn replace_program(new: &Path, old: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut name = old.as_os_str().to_owned();
+    name.push(".new");
+    let staged = PathBuf::from(name);
+    let done = std::fs::copy(new, &staged)
+        .and_then(|_| std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755)))
+        .and_then(|()| std::fs::rename(&staged, old));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&staged);
+    }
+    done
+}
+
 /// Starts the installer after this program has had a moment to close, then the caller quits.
-/// Windows: the NSIS setup with `/S` (silent). Linux: the AppImage is made executable and run.
+/// Windows: the NSIS setup with `/S` (silent). Linux: the new AppImage replaces the old and starts.
 pub fn start_installer(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -312,14 +361,17 @@ pub fn start_installer(path: &Path) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755));
-        std::process::Command::new("sh")
-            .arg("-c")
-            .arg(format!("sleep 3; \"{}\"", path.display()))
+        let program = running_appimage().ok_or("This copy is updated the way it was installed.")?;
+        replace_program(path, &program)
+            .map_err(|e| format!("Could not replace {}: {e}", program.display()))?;
+        let _ = std::fs::remove_file(path);
+        // The shell only waits: the path is its argument, never part of the script.
+        crate::files::system_command("sh")
+            .args(["-c", "sleep 3; exec \"$0\""])
+            .arg(&program)
             .spawn()
             .map(|_| ())
-            .map_err(|e| format!("Could not start the installer: {e}"))
+            .map_err(|e| format!("Could not start the new version: {e}"))
     }
 }
 
@@ -491,5 +543,29 @@ mod tests {
         let sig =
             base64::engine::general_purpose::STANDARD.encode(test_key().sign(b"hello").to_bytes());
         assert!(!verify_signature(&key, "hello", &sig));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_new_program_replaces_the_old_one_or_nothing_changes() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("updater-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (old, new) = (dir.join("My App.AppImage"), dir.join("downloaded"));
+        std::fs::write(&old, "old").unwrap();
+        assert!(
+            replace_program(&new, &old).is_err(),
+            "nothing was downloaded"
+        );
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
+        std::fs::write(&new, "new").unwrap();
+        replace_program(&new, &old).unwrap();
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "new");
+        assert_eq!(
+            std::fs::metadata(&old).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        assert!(!dir.join("My App.AppImage.new").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

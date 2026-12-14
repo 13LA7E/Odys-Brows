@@ -16,6 +16,7 @@ mod bridge;
 mod chats;
 mod dirs;
 mod extensions;
+mod files;
 mod privacy;
 mod selftest;
 mod settings;
@@ -820,9 +821,14 @@ impl Shell {
 
     fn on_update_checked(&mut self, res: Result<Option<updater::Available>, String>, silent: bool) {
         match res {
-            Ok(Some(a)) => {
+            Ok(Some(a)) if updater::can_self_update() => {
                 self.send_update("available", &a.version, &a.notes, "", 0.0);
                 self.update_available = Some(a);
+            }
+            // Installed by a package or from source: that is what updates it (L-12).
+            Ok(Some(a)) => {
+                self.update_available = None;
+                self.send_update("manual", &a.version, &a.notes, "", 0.0);
             }
             Ok(None) => {
                 self.update_available = None;
@@ -849,7 +855,13 @@ impl Shell {
                 .enable_all()
                 .build()
                 .unwrap();
-            let dir = std::env::temp_dir().join("Constellations-Updates");
+            // Linux's temporary folder is shared between users: someone else could swap the file
+            // after it was checked.
+            let dir = if cfg!(windows) {
+                std::env::temp_dir().join("Constellations-Updates")
+            } else {
+                dirs::cache().join("updates")
+            };
             let last = std::sync::atomic::AtomicU64::new(0);
             let version = a.version.clone();
             let notes = a.notes.clone();
@@ -2279,13 +2291,13 @@ impl Shell {
             }
             FromUi::OpenDownload { path } => {
                 let p = PathBuf::from(&path);
-                if let Err(e) = open_file(&p) {
+                if let Err(e) = files::open_file(&p) {
                     eprintln!("Failed to open file {path}: {e}");
                 }
             }
             FromUi::ShowInFolder { path } => {
                 let p = PathBuf::from(&path);
-                if let Err(e) = show_in_folder(&p) {
+                if let Err(e) = files::show_in_folder(&p) {
                     eprintln!("Failed to show in folder {path}: {e}");
                 }
             }
@@ -3833,70 +3845,6 @@ fn open_private_window() {
     }
 }
 
-/// Reveal a downloaded file in the system file explorer (EDGE_CASES §5).
-pub fn show_in_folder(path: &Path) -> Result<(), String> {
-    if !path.exists() {
-        return Err("File does not exist".into());
-    }
-    #[cfg(windows)]
-    {
-        std::process::Command::new("explorer")
-            .arg(format!("/select,{}", path.display()))
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        let parent = path.parent().unwrap_or(path);
-        std::process::Command::new("xdg-open")
-            .arg(parent)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-}
-
-/// File types that run code when opened. These are never opened from the Downloads list
-/// (EDGE_CASES §4 external programs): the user can use Show in folder instead.
-pub fn is_executable_name(path: &Path) -> bool {
-    const RISKY: &[&str] = &[
-        "exe", "com", "bat", "cmd", "msi", "scr", "pif", "lnk", "vbs", "vbe", "js", "jse", "wsf",
-        "wsh", "ps1", "psm1", "reg", "hta", "cpl", "jar", "sh", "desktop", "appimage", "run",
-        "dll", "msc", "gadget",
-    ];
-    path.extension()
-        .and_then(|e| e.to_str())
-        .map(|e| RISKY.contains(&e.to_ascii_lowercase().as_str()))
-        .unwrap_or(false)
-}
-
-/// The program and argument used to open a file. The path is passed as one argument and never
-/// goes through a shell, so `&`, `^` or `%` in a file name can't start anything else.
-pub fn open_command(path: &Path) -> (&'static str, std::ffi::OsString) {
-    if cfg!(windows) {
-        ("explorer.exe", path.as_os_str().to_owned())
-    } else {
-        ("xdg-open", path.as_os_str().to_owned())
-    }
-}
-
-/// Open a downloaded file with the default associated application (EDGE_CASES §5).
-pub fn open_file(path: &Path) -> Result<(), String> {
-    if !path.exists() {
-        return Err("File does not exist".into());
-    }
-    if is_executable_name(path) {
-        return Err("Programs aren't opened from Downloads. Use Show in folder instead.".into());
-    }
-    let (program, arg) = open_command(path);
-    std::process::Command::new(program)
-        .arg(arg)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3948,17 +3896,6 @@ mod tests {
         assert_eq!(shell.zoom_step(1, -1), 1.1);
         assert_eq!(shell.zoom_step(1, 0), 1.0);
         assert_eq!(shell.zoom_step(2, -1), 0.9);
-    }
-
-    #[test]
-    fn filename_with_ampersand_is_one_argument_and_programs_are_refused() {
-        let p = Path::new("C:\\Downloads\\a&calc.exe&.txt");
-        let (program, arg) = open_command(p);
-        assert!(program == "explorer.exe" || program == "xdg-open");
-        assert_eq!(arg, p.as_os_str());
-        assert!(!is_executable_name(p));
-        assert!(is_executable_name(Path::new("setup.EXE")));
-        assert!(is_executable_name(Path::new("run.bat")));
     }
 
     #[test]
