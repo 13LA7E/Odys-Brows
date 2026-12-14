@@ -367,7 +367,7 @@ In order. Each has the usual implicit "Done when" (edge cases) and must not brea
 - [x] **L-11** XDG folders for config, data and cache; download folder from `user-dirs.dirs`; typed `/absolute/paths`. (`linux_folders.py`, D-033)
 - [x] **L-12** Downloads and programs: open and show in folder, no shell string in the updater, no self-update for package installs. (AUDIT-12, P4-01) Done: `linux_programs.py`; opening with Dolphin and a real AppImage are not tried.
 - [x] **L-13** Extensions: DevTools pipe on fds 3 and 4, hide stray Chromium windows, ignore external extension folders; results for Linux under D-003. (P0-05) Done: `linux_extensions.py`, `linux_webstore.py`; table under D-003. uBOL and Bitwarden not tried.
-- [ ] **L-14** Page basics on Linux: print (needs a CEF print handler), file chooser, context menu, full screen, permissions, IME, assistant screenshots and microphone. Part done: pages without a background of their own are white, dark-scheme pages dark (`linux_page_colours.py`).
+- [ ] **L-14** Page basics on Linux: print (needs a CEF print handler), file chooser, context menu, full screen, permissions, IME, assistant screenshots and microphone. Done and checked (`linux_page_basics.py`, `chat_page.py`, `linux_page_colours.py`): print, file chooser, context menu, full screen, permissions, assistant screenshots, microphone with a fake device. **Left:** typing with an IME (needs one installed) and a real microphone.
 - [ ] **L-15** `visual_check.py` passes on Linux in fixture mode and has a live-app mode that passes too.
 - [ ] **L-16** GPU acceleration on Intel and NVIDIA (`chrome://gpu`), recorded.
 - [ ] **L-17** Widevine and H.264 results for Linux under D-015. (P0-06)

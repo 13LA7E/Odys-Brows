@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-14**: page basics on Linux. L-01 to L-13 are done; L-14, L-19 and L-21 partly. |
+| Current task | **L-15** next. L-01 to L-13 are done. L-14 is built and checked except **IME** and a **real microphone** (see the log); L-19 and L-21 partly. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -88,6 +88,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Known gaps (edge cases not handled yet)
 
+- **Linux, file dialog without a desktop portal:** in the GTK dialog Chromium then shows, Enter closes it with nothing chosen; the Open and Save buttons work. Cause **unverified** (we have no dialog code). With a portal (KDE, GNOME) the desktop's own dialog is used; that one is **untested** (the test session can't run a portal).
+- **Linux, not tried:** IME (neither fcitx5 nor ibus is installed), a real microphone, a real printer (no CUPS).
 - **Refusing to open a download says nothing** (both OSes): a program or script just doesn't open; the reason only reaches the log. Needs a message in the downloads card (not designed).
 - **`tools/test_helm.py` fails at its last step** ("Navigation event was not fired"), with and without L-11. The input classification part passes. Not looked into.
 - **Only one private window at a time:** asking again brings the open one forward instead of opening a second (seen on Linux; older than AUDIT-45).
@@ -105,6 +107,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-14):** changes shared with Windows. (1) Page full screen is new: play a video full screen (window covers the screen, nothing of ours on top), press Esc, also from a maximised window; open a new tab while full screen; press Ctrl+F while full screen (it ends full screen). (2) A permission question ends full screen. (3) Switching to a tab while the assistant or the camera button is screenshotting it used to leave it invisible: check it is shown. (4) Enter that confirms IME text no longer acts in the ask box, find bar, chat rename and extension path. Please run `chat_page.py`.
 - **Windows (L-13, please run `extensions.py`, `ext_live.py`, `ext_flash.py`):** `--disable-default-apps` is now passed on both OSes (no external extensions, so also none from the registry: check `chrome://extensions` for one). "Add to Chrome" no longer leaves two copies (Chromium's download is cancelled): install one from the Web Store and check that it runs once. `dtpipe.rs` was split per OS; the Windows calls are the same, and the pipes are now made earlier in `run`.
 - **Windows (L-12):** `open_file` and `show_in_folder` moved to `app/shell/src/files.rs` (same `explorer` calls; the refused types now also include deb, rpm, flatpak and snap). Updates: the version in the file name keeps only letters, digits, `.` and `-`; the installer start is unchanged. Please run `update_flow.py` and open a download once.
 - **Windows (AUDIT-45, please run `private_disk.py` and `private_ai.py`):** private windows changed on both OSes: their pages use their own off-the-record context, and the engine's root folder is `%LOCALAPPDATA%\Constellations-private`, removed on close. Also check by hand that sites, popups, downloads and permission questions still work in a private window.
@@ -155,6 +158,17 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-14: Claude Code / Sonnet 5.5: L-14, page basics on Linux
+
+- **Already worked:** the right-click menu, choosing a file, printing (Chromium's preview, Save as PDF, and the system dialog; CEF falls back to Chromium's own printing when an app has no print handler, so none was written), permission cards, the microphone for voice input.
+- **Full screen (both OSes) did nothing** beyond Chromium's "press Esc" note: the video stayed in its place beside the rail. Now the window goes full screen and the page covers all of it. Esc, switching or closing the tab, a permission question and any shortcut that opens our UI end it; a maximised window comes back maximised.
+- **Assistant screenshots of a background tab** flashed that page over what you were looking at (Linux had no see-through "ghost" window). It is now 1/255 opaque, takes no pointer and no keyboard.
+- **Switching to a tab while it was being screenshotted** left it invisible (both OSes): fixed.
+- **IME:** four Enter handlers acted on an Enter that only confirms composed text: guarded.
+- **Checked:** `linux_page_basics.py` 27/27 (new), `chat_page.py` 48/48, `ai_control.py` 22/22, `chat_more.py` 26/26, `linux_holes.py` 30/30, `linux_windows.py` 30/30, `linux_keys.py` 11/11, `linux_extensions.py` 11/11, `linux_page_colours.py` 8/8, `popups_history.py` 11/11, `downloads_card.py` 13/13, `restore.py` 8/8, `bash tools/check.sh`, `cargo test`.
+- **Not done:** IME typing itself (no input method installed), a real microphone (a fake one was used), a real printer, the desktop's own file dialog.
+- **Edge cases:** tab switched, closed or new tab while full screen: handled + tested. Permission question or find bar while full screen: handled + tested. Pointer at an edge while full screen: handled + tested. Tab switched during a screenshot: handled + tested. A page that closes itself while full screen: handled, **not tested**. IME: see above.
 
 ### 2026-12-14: Claude Code / Sonnet 5.5: L-13, extensions on Linux
 

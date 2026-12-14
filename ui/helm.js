@@ -204,6 +204,7 @@ export function renderHelm(state, handlers = {}) {
     h.append(askBtn);
 
     qInput.addEventListener('keydown', (e) => {
+      if (e.isComposing) return; // IME active
       if (e.key === 'Enter') {
         if (qInput.value.trim() && handlers.onAsk) { const q = qInput.value.trim(); qInput.value = ''; handlers.onAsk(q); }
       } else if (e.key === 'Escape') {

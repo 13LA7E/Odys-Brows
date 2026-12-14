@@ -547,7 +547,7 @@ export function renderChatPage(container, state, actions) {
     input.maxLength = 80;
     input.style.cssText = 'flex:1;min-width:0;font:inherit;font-size:15px;font-weight:500;color:var(--text-strong);background:var(--w-field);border:1px solid var(--accent);outline:0;border-radius:var(--r-row);padding:3px 8px;';
     const done = (save) => { if (save && input.value.trim() && input.value.trim() !== state.chat.title) actions.rename(state.chat.id, input.value.trim()); input.replaceWith(title); };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') { e.stopPropagation(); done(false); } });
+    input.addEventListener('keydown', (e) => { if (e.isComposing) return; if (e.key === 'Enter') done(true); if (e.key === 'Escape') { e.stopPropagation(); done(false); } });
     input.addEventListener('blur', () => done(true));
     title.replaceWith(input);
     input.focus(); input.select();

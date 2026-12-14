@@ -32,10 +32,11 @@ Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen 
     python3 tools/live_check/linux_keys.py      # F6, Ctrl+L, the Super key, closing from the window manager (L-09)
     python3 tools/live_check/linux_altf4.py     # KWin's own Alt+F4 (L-09)
     python3 tools/live_check/linux_page_colours.py  # what shows behind a page (L-14)
+    python3 tools/live_check/linux_page_basics.py   # menu, file dialog, print, full screen, permissions, mic (L-14)
     python3 tools/live_check/linux_relaunch.py  # starting the app again while it runs (L-19)
     python3 tools/live_check/linux_keyring.py   # passwords and AI keys: no, locked and slow keyring (L-10)
 
-Needs KDE's `kwin_wayland`, `spectacle`, `xdotool`, `dbus-run-session` and Python Pillow. Every
+Needs KDE's `kwin_wayland`, `spectacle`, `xdotool`, `xprop`, `dbus-run-session` and Python Pillow. Every
 script re-runs itself in a private headless KWin (virtual 1920x1080 screen with XWayland), so it
 never moves your pointer, takes your focus or photographs your screen. Inside it the app has no
 session bus, so it cannot reach the system keyring. A check that saves passwords or AI keys calls

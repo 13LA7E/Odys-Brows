@@ -98,6 +98,11 @@ unsafe extern "C" {
     ) -> c_int;
     fn XSelectInput(display: *mut Display, window: c_ulong, mask: c_long) -> c_int;
     fn XInternAtom(display: *mut Display, name: *const c_char, only_if_exists: c_int) -> c_ulong;
+    fn XFree(data: *mut c_void) -> c_int;
+    fn XGetWMHints(display: *mut Display, window: c_ulong) -> *mut XWMHints;
+    fn XAllocWMHints() -> *mut XWMHints;
+    fn XSetWMHints(display: *mut Display, window: c_ulong, hints: *mut XWMHints) -> c_int;
+    fn XDeleteProperty(display: *mut Display, window: c_ulong, property: c_ulong) -> c_int;
     #[allow(clippy::too_many_arguments)]
     fn XChangeProperty(
         display: *mut Display,
@@ -431,6 +436,75 @@ pub fn make_utility_window(display: *mut Display, window: c_ulong) -> bool {
                 (&raw const utility).cast(),
                 1,
             );
+        })
+    }
+}
+
+#[repr(C)]
+struct XWMHints {
+    flags: c_long,
+    input: c_int,
+    initial_state: c_int,
+    icon_pixmap: c_ulong,
+    icon_window: c_ulong,
+    icon_x: c_int,
+    icon_y: c_int,
+    icon_mask: c_ulong,
+    window_group: c_ulong,
+}
+
+const INPUT_HINT: c_long = 1;
+
+/// Whether the window manager may give this window the keyboard (ICCCM `WM_HINTS`).
+///
+/// # Safety
+/// `display` is a live connection and `window` a window of it.
+unsafe fn accept_keyboard(display: *mut Display, window: c_ulong, accept: bool) {
+    // SAFETY: Xlib returns null or a structure of its own, freed once; `XSetWMHints` only reads it.
+    unsafe {
+        let mut hints = XGetWMHints(display, window);
+        if hints.is_null() {
+            hints = XAllocWMHints();
+        }
+        if hints.is_null() {
+            return;
+        }
+        (*hints).flags |= INPUT_HINT;
+        (*hints).input = accept as c_int;
+        XSetWMHints(display, window, hints);
+        XFree(hints.cast());
+    }
+}
+
+/// Make a page window all but invisible (opacity 1/255, as on Windows) so that it can draw for a
+/// screenshot, or solid again. An invisible one must not get the keyboard when it is shown, which
+/// the window's `WM_HINTS` say. Returns false if the X server refused.
+pub fn set_ghost(display: *mut Display, window: c_ulong, on: bool) -> bool {
+    if display.is_null() || window == 0 {
+        return false;
+    }
+    handle_errors_of(0, display);
+    // SAFETY: CEF's display on the UI thread. The data is one number, passed as the long Xlib
+    // expects for format 32.
+    unsafe {
+        let opacity = XInternAtom(display, c"_NET_WM_WINDOW_OPACITY".as_ptr(), 0);
+        checked(display, || {
+            accept_keyboard(display, window, !on);
+            if on {
+                let barely: c_ulong = 0x0101_0101;
+                XChangeProperty(
+                    display,
+                    window,
+                    opacity,
+                    XA_CARDINAL,
+                    32,
+                    PROP_MODE_REPLACE,
+                    (&raw const barely).cast(),
+                    1,
+                );
+            } else {
+                XDeleteProperty(display, window, opacity);
+            }
         })
     }
 }

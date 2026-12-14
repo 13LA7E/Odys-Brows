@@ -68,6 +68,7 @@ export function toggleFindBar(root, activeViewId) {
 
   input.addEventListener('input', () => sendFind(true, false));
   input.addEventListener('keydown', (e) => {
+    if (e.isComposing) return; // IME active
     if (e.key === 'Enter') {
       e.preventDefault();
       sendFind(!e.shiftKey, true);

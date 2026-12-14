@@ -1858,6 +1858,10 @@ impl Shell {
         if let Some(old) = self.shown.filter(|v| *v != view) {
             engine.set_visible(old, false);
         }
+        // Switching to a page while it is being screenshotted: it has to be seen again.
+        if self.shot_hidden.values().any(|v| *v == view) {
+            engine.set_ghost(view, false);
+        }
         let url = self
             .tab_urls
             .get(&view)

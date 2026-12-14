@@ -200,11 +200,39 @@ try:
     ui("window.__lastCapture = null; 1")
     ui("document.querySelector('.chat-capture-btn').click(); 1"); time.sleep(0.3)
     ui("[...document.querySelectorAll('.chat-cap-item')].find(b=>b.textContent.startsWith('The whole')).click(); 1")
+    if not WINDOWS:   # the page is brought up to draw: it must not be seen or take anything
+        main = host.main_window()
+        ghost = wait(lambda: [w for w in host.windows() if w[0] != main[0]], 5, 0.05)
+        if ghost:
+            opacity = subprocess.run(['xprop', '-id', ghost[0][0], '_NET_WM_WINDOW_OPACITY'],
+                                     capture_output=True, text=True).stdout.split('=')[-1].strip()
+            check('while it is captured the page is 1/255 opaque and takes no pointer',
+                  opacity == str(0x01010101) and not host.shape(ghost[0][0], 2), (opacity, host.shape(ghost[0][0], 2)))
+            check('and the keyboard stays with our window', host._x('getactivewindow') == main[0],
+                  host._x('getactivewindow', 'getwindowname'))
+        else:
+            check('a window for the captured page appeared', False)
     wait(lambda: isinstance(ui('window.__lastCapture'), list), 40)
     wh = V('window.__lastCapture')
     check('Whole page, even from the chat tab: the picture is much taller than the screen', wh[1] > wh[0] * 1.2, wh)
     check('the page you were on is hidden again afterwards', V("window.__uiState.page") == 'internal' and V("document.activeElement && document.activeElement.className") is not None)
     ui("[...document.querySelectorAll('.chat-attach .chat-thumb-x')].forEach(b=>b.click()); 1"); time.sleep(0.3)
+
+    if not WINDOWS:   # going to that very tab while it is being captured
+        chat_tab = V('window.__uiState.activeTab')
+        web_tab = [t for t in V('window.__uiState.tabs.map(t => ({id: t.id, url: t.url || ""}))') if 'tall.html' in t['url']][0]['id']
+        ui("document.querySelector('.chat-capture-btn').click(); 1"); time.sleep(0.3)
+        ui("[...document.querySelectorAll('.chat-cap-item')].find(b=>b.textContent.startsWith('The whole')).click(); 1")
+        time.sleep(0.4)
+        bridge({'type': 'show', 'view': web_tab}); time.sleep(9)
+        main = host.main_window()
+        up = [w for w in host.windows() if w[0] != main[0]]
+        opacity = up and subprocess.run(['xprop', '-id', up[0][0], '_NET_WM_WINDOW_OPACITY'],
+                                        capture_output=True, text=True).stdout
+        check('switching to the page while it is captured shows it solid, taking the pointer',
+              bool(up) and 'not found' in opacity and bool(host.shape(up[0][0], 2)), (up, opacity))
+        bridge({'type': 'show', 'view': chat_tab}); time.sleep(1.5)
+        ui("[...document.querySelectorAll('.chat-attach .chat-thumb-x')].forEach(b=>b.click()); 1"); time.sleep(0.3)
 
     # ---- "this page" as reference
     ui("document.querySelector('.chat-page-chip').click(); 1"); time.sleep(0.2)

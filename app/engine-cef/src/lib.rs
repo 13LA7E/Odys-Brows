@@ -131,6 +131,8 @@ struct Page {
     popup: Option<ViewRect>,
     /// We are closing this window (a tab is closed, or the app), not the window manager.
     closing: bool,
+    /// Linux: on screen only so that it draws for a screenshot; unseen and click-through.
+    ghost: bool,
     /// The document asked for a dark colour scheme: see `paint_backing` (Linux).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     dark: bool,
@@ -146,6 +148,10 @@ struct State {
     ui_closed: bool,
     pages: HashMap<ViewId, Page>,
     next_id: ViewId,
+    /// The page that asked for full screen (a video, a slideshow): it fills the whole window.
+    full_page: Option<ViewId>,
+    /// The window was already full screen when that page asked, so it stays so afterwards.
+    was_full_screen: bool,
     cef_downloads: HashMap<u32, DownloadItemCallback>,
     /// URL prefix of our UI folder; only frames under it get the bridge (P1-03).
     ui_prefix: String,
@@ -432,6 +438,75 @@ fn update_page_window_region(
     }
 }
 
+/// The whole page window: no rounded corners and nothing of ours showing through. A
+/// `click_through` one (Linux) lets the pointer pass.
+#[cfg(windows)]
+fn shape_whole_page(win: &Window, _width: i32, _height: i32, _click_through: bool) {
+    let h = win.window_handle().0 as isize;
+    if h != 0 {
+        unsafe {
+            win32::SetWindowRgn(h, 0, 1);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn shape_whole_page(win: &Window, width: i32, height: i32, click_through: bool) {
+    let scale = win
+        .display()
+        .map_or(1.0, |d| d.device_scale_factor())
+        .max(1.0);
+    let w = (width as f32 * scale).round() as i32;
+    let h = (height as f32 * scale).round() as i32;
+    let bands = shape::visible(w, h, 0.0, &[]);
+    let pointer: &[shape::Band] = if click_through { &[] } else { &bands };
+    if !x11::set_shape(get_xdisplay().cast(), win.window_handle(), &bands, pointer) {
+        eprintln!("A page window could not be shaped.");
+    }
+}
+
+/// A page asked for full screen, or gave it up: the window goes full screen and the page covers
+/// all of it, our UI included (EDGE_CASES §4). Esc is Chromium's and ends it.
+fn set_full_page(id: ViewId, on: bool) {
+    let change = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let showing = s
+            .pages
+            .get(&id)
+            .is_some_and(|p| p.visible && p.popup.is_none());
+        let main = s.main.clone()?;
+        if on && showing && s.full_page.is_none() {
+            s.full_page = Some(id);
+            s.was_full_screen = main.is_fullscreen() != 0;
+            Some((main, true))
+        } else if !on && s.full_page == Some(id) {
+            s.full_page = None;
+            let stay = s.was_full_screen;
+            Some((main, stay))
+        } else {
+            None
+        }
+    });
+    // Outside the borrow: the window reports its new size from inside these calls.
+    if let Some((main, full)) = change {
+        main.set_fullscreen(full as i32);
+        place(id);
+    }
+}
+
+/// The full-screen page is being hidden or closed: end it, in the page too.
+fn leave_full_page(id: ViewId) {
+    if STATE.with(|s| s.borrow().full_page) != Some(id) {
+        return;
+    }
+    with_browser(id, |b| {
+        if let Some(host) = b.host() {
+            host.exit_fullscreen(1);
+        }
+    });
+    set_full_page(id, false);
+}
+
 /// Whether the main window can be resized by its edges right now.
 fn is_resizable(main: &Window) -> bool {
     main.is_maximized() == 0 && main.is_fullscreen() == 0
@@ -444,7 +519,11 @@ fn refresh_holes() {
         let Some(main) = s.main.as_ref() else { return };
         let c = main.client_area_bounds_in_screen();
         // Popups are whole little windows of their own, with nothing of ours showing through.
-        for page in s.pages.values().filter(|p| p.visible && p.popup.is_none()) {
+        // A full-screen page has no holes, and a ghost is not seen at all: `place` shapes both.
+        let plain = |(id, p): &(&ViewId, &Page)| {
+            p.visible && p.popup.is_none() && !p.ghost && s.full_page != Some(**id)
+        };
+        for (_, page) in s.pages.iter().filter(plain) {
             let Some(win) = page.window.as_ref() else {
                 continue;
             };
@@ -525,7 +604,17 @@ fn place(id: ViewId) {
             }
             return;
         }
-        let b = page.bounds;
+        let full = s.full_page == Some(id);
+        let b = if full {
+            ViewRect {
+                x: 0,
+                y: 0,
+                width: c.width,
+                height: c.height,
+            }
+        } else {
+            page.bounds
+        };
         let pw = (c.width - b.x).max(1);
         let ph = c.height.max(1);
         set_window_bounds(
@@ -539,16 +628,20 @@ fn place(id: ViewId) {
             },
         );
         if page.visible {
-            update_page_window_region(
-                win,
-                pw,
-                ph,
-                b.x,
-                &s.overlay_holes,
-                s.notch_height,
-                s.notch_width,
-                is_resizable(main),
-            );
+            if full || page.ghost {
+                shape_whole_page(win, pw, ph, page.ghost);
+            } else {
+                update_page_window_region(
+                    win,
+                    pw,
+                    ph,
+                    b.x,
+                    &s.overlay_holes,
+                    s.notch_height,
+                    s.notch_width,
+                    is_resizable(main),
+                );
+            }
             show_page_window(win);
         } else {
             win.hide();
@@ -1270,6 +1363,7 @@ wrap_life_span_handler! {
         }
 
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
+            set_full_page(self.id, false);
             let window = STATE.with(|s| s.borrow_mut().pages.remove(&self.id).and_then(|p| p.window));
             if let Some(w) = window {
                 w.close();
@@ -1284,6 +1378,10 @@ wrap_display_handler! {
     struct PageDisplay { id: ViewId }
 
     impl DisplayHandler {
+        fn on_fullscreen_mode_change(&self, _browser: Option<&mut Browser>, fullscreen: ::std::os::raw::c_int) {
+            set_full_page(self.id, fullscreen != 0);
+        }
+
         fn on_address_change(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
             if frame.map(|f| f.is_main() != 0) != Some(true) {
                 return;
@@ -1851,6 +1949,8 @@ wrap_permission_handler! {
         ) -> ::std::os::raw::c_int {
             let Some(cb) = callback else { return 0 };
             let cb = cb.clone();
+            // Our card asks; a full-screen page would cover it.
+            leave_full_page(self.id);
             STATE.with(|s| s.borrow_mut().perm_callbacks.insert(prompt_id, cb));
             emit(Event::PermissionRequested {
                 view: self.id,
@@ -2039,6 +2139,15 @@ wrap_keyboard_handler! {
             });
             if let Some(id) = command {
                 if !id.is_empty() {
+                    // These work on the page itself; the others bring up our UI, which a
+                    // full-screen page would cover.
+                    const ON_PAGE: [&str; 8] = [
+                        "reload", "back", "forward", "zoomIn", "zoomOut", "zoomReset", "print",
+                        "devtools",
+                    ];
+                    if !ON_PAGE.contains(&id.as_str()) {
+                        leave_full_page(self.id);
+                    }
                     emit(Event::Command { view: self.id, id });
                 }
                 if let Some(s) = is_keyboard_shortcut { *s = 1; }
@@ -2336,7 +2445,7 @@ impl CefEngine {
 
     /// Make a page window effectively invisible (1/255 opaque), click-through and never focused, so a
     /// page that is not being shown can be put on screen for a moment to draw a frame for a
-    /// screenshot without the user seeing or touching it. Windows only; elsewhere this does nothing.
+    /// screenshot without the user seeing or touching it.
     pub fn set_ghost(&self, view: ViewId, on: bool) {
         #[cfg(windows)]
         {
@@ -2364,7 +2473,20 @@ impl CefEngine {
                 }
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        {
+            // Set before the window is shown (`set_visible` follows), so it is never seen.
+            let win = STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                let page = s.pages.get_mut(&view)?;
+                page.ghost = on;
+                page.window.clone()
+            });
+            if let Some(win) = win {
+                x11::set_ghost(get_xdisplay().cast(), win.window_handle(), on);
+            }
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         let _ = (view, on);
     }
 
@@ -2551,6 +2673,7 @@ impl Engine for CefEngine {
                     scroll_y: 0.0,
                     restore_scroll: None,
                     popup: None,
+                    ghost: false,
                     closing: false,
                     dark: false,
                 },
@@ -2577,6 +2700,7 @@ impl Engine for CefEngine {
     }
 
     fn close_view(&mut self, view: ViewId) {
+        leave_full_page(view);
         let window = STATE.with(|s| {
             s.borrow_mut().pages.get_mut(&view).and_then(|p| {
                 p.closing = true;
@@ -2600,6 +2724,8 @@ impl Engine for CefEngine {
     fn set_visible(&mut self, view: ViewId, visible: bool) {
         if visible {
             self.wake(view);
+        } else {
+            leave_full_page(view);
         }
         STATE.with(|s| {
             if let Some(p) = s.borrow_mut().pages.get_mut(&view) {

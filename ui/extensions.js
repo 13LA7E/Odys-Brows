@@ -62,7 +62,7 @@ export function renderExtensionsPage(container, extensions = [], actions = {}) {
     if (path && actions.onLoadUnpacked) actions.onLoadUnpacked(path);
   };
   goBtn.addEventListener('click', submit);
-  pathInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  pathInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) submit(); });
   loadRow.append(pathInput, goBtn);
   loadUnpackedBtn.addEventListener('click', () => {
     loadRow.style.display = loadRow.style.display === 'none' ? 'flex' : 'none';
