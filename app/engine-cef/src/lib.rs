@@ -126,6 +126,9 @@ struct Page {
     popup: Option<ViewRect>,
     /// We are closing this window (a tab is closed, or the app), not the window manager.
     closing: bool,
+    /// The document asked for a dark colour scheme: see `paint_backing` (Linux).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    dark: bool,
 }
 
 #[derive(Default)]
@@ -1020,7 +1023,20 @@ wrap_window_delegate! {
                     p.window = Some(window.clone());
                 }
             });
+            #[cfg(target_os = "linux")]
+            {
+                paint_backing(window, false);
+                window.theme_changed();
+            }
             place(self.id);
+        }
+        #[cfg(target_os = "linux")]
+        fn on_theme_colors_changed(&self, window: Option<&mut Window>, _chrome_theme: ::std::os::raw::c_int) {
+            // A theme change puts the standard colours back.
+            let dark = STATE.with(|s| s.borrow().pages.get(&self.id).is_some_and(|p| p.dark));
+            if let Some(window) = window {
+                paint_backing(window, dark);
+            }
         }
         fn on_window_bounds_changed(&self, window: Option<&mut Window>, _bounds: Option<&Rect>) {
             if let (Some(w), Some(v)) = (window, self.view.borrow().as_ref()) {
@@ -1309,6 +1325,11 @@ wrap_display_handler! {
                 }
                 return 1;
             }
+            #[cfg(target_os = "linux")]
+            if let Some(v) = text.strip_prefix("__ody_dark__:") {
+                set_page_dark(self.id, v == "1");
+                return 1;
+            }
             if text == "__ody_fill__:1" {
                 emit(Event::LoginFieldClicked { view: self.id });
                 return 1;
@@ -1367,6 +1388,40 @@ set(user,u);set(pw,p);
 /// (media elements or a running AudioContext created after load). Used to keep tabs awake.
 const FORM_WATCH_JS: &str = "(function(){try{var f=false,au=false,ctxs=[];function r(k,v){console.debug('__ody_'+k+'__:'+(v?1:0));}document.addEventListener('input',function(e){var t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)&&!f){f=true;r('form',true);}},true);document.addEventListener('submit',function(){if(f){f=false;r('form',false);}},true);var AC=window.AudioContext||window.webkitAudioContext;if(AC){var P=function(){var c=new (Function.prototype.bind.apply(AC,[null].concat([].slice.call(arguments))))();ctxs.push(c);return c;};P.prototype=AC.prototype;window.AudioContext=P;}setInterval(function(){var on=false;var m=document.querySelectorAll('audio,video');for(var i=0;i<m.length;i++){var e=m[i];if(!e.paused&&!e.ended&&!e.muted&&e.volume>0&&e.readyState>2){on=true;break;}}if(!on){for(var j=0;j<ctxs.length;j++){if(ctxs[j].state==='running'){on=true;break;}}}if(on!==au){au=on;r('audio',on);}},2000);var st;addEventListener('scroll',function(){clearTimeout(st);st=setTimeout(function(){console.debug('__ody_scroll__:'+Math.round(window.scrollY));},400);},{passive:true,capture:true});}catch(e){}})();";
 
+/// Chrome hides the background of its content view when CEF hosts it, which leaves every page
+/// transparent where it paints nothing itself. The page window's primary background is what shows
+/// there: white, or Chrome's dark canvas for a document with a dark colour scheme.
+#[cfg(target_os = "linux")]
+fn paint_backing(window: &Window, dark: bool) {
+    let color = if dark { 0xFF12_1212 } else { 0xFFFF_FFFF };
+    window.set_theme_color(
+        sys::cef_color_id_t::CEF_ColorPrimaryBackground as i32,
+        color,
+    );
+}
+
+#[cfg(target_os = "linux")]
+fn set_page_dark(id: ViewId, dark: bool) {
+    let window = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let page = s.pages.get_mut(&id)?;
+        if page.dark == dark {
+            return None;
+        }
+        page.dark = dark;
+        page.window.clone()
+    });
+    if let Some(window) = window {
+        paint_backing(&window, dark);
+        window.theme_changed();
+    }
+}
+
+/// Reports whether the document uses a dark colour scheme (`color-scheme` on the root element or
+/// in a meta tag). A page could fake it, which would only change what shows behind that page.
+#[cfg(target_os = "linux")]
+const SCHEME_WATCH_JS: &str = "(function(){try{function r(){var e=document.documentElement;if(!e)return;var s=getComputedStyle(e).colorScheme;var m=document.querySelector('meta[name=\"color-scheme\" i]');if(s==='normal'&&m)s=m.content;var d=/\\bdark\\b/.test(s)&&(!/\\blight\\b/.test(s)||matchMedia('(prefers-color-scheme: dark)').matches);console.debug('__ody_dark__:'+(d?1:0));}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',r);else r();}catch(e){}})();";
+
 wrap_load_handler! {
     struct PageLoad { id: ViewId }
 
@@ -1380,11 +1435,27 @@ wrap_load_handler! {
             });
         }
 
+        fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
+            #[cfg(target_os = "linux")]
+            if let Some(f) = frame
+                && f.is_main() != 0
+            {
+                set_page_dark(self.id, false);
+                // Early, so a dark page isn't white while it loads.
+                f.execute_java_script(Some(&CefString::from(SCHEME_WATCH_JS)), None, 0);
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = frame;
+        }
+
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _http_status_code: i32) {
             let Some(f) = frame else { return };
             if f.is_main() == 0 {
                 return;
             }
+            // Again with the whole document and its style sheets there.
+            #[cfg(target_os = "linux")]
+            f.execute_java_script(Some(&CefString::from(SCHEME_WATCH_JS)), None, 0);
             let url_str = CefString::from(&f.url()).to_string();
             // A new document starts with no typed input.
             emit(Event::FormInputChanged { view: self.id, has_input: false });
@@ -2427,6 +2498,7 @@ impl Engine for CefEngine {
                     restore_scroll: None,
                     popup: None,
                     closing: false,
+                    dark: false,
                 },
             );
             id

@@ -31,6 +31,7 @@ Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen 
     python3 tools/live_check/linux_edges.py     # hidden bars brought back by pointer position (L-08)
     python3 tools/live_check/linux_keys.py      # F6, Ctrl+L, the Super key, closing from the window manager (L-09)
     python3 tools/live_check/linux_altf4.py     # KWin's own Alt+F4 (L-09)
+    python3 tools/live_check/linux_page_colours.py  # what shows behind a page (L-14)
     python3 tools/live_check/linux_relaunch.py  # starting the app again while it runs (L-19)
     python3 tools/live_check/linux_keyring.py   # passwords and AI keys: no, locked and slow keyring (L-10)
 

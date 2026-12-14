@@ -99,6 +99,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-14 part, please check):** on Linux every page was transparent where it painted nothing, so plain pages showed black text on dark grey. The cause (CEF hides Chrome's content background) is not Linux code, so Windows in dark mode may do the same: **unverified**. Open a page with no background colour with Windows set to dark. If it isn't white, `paint_backing` in `engine-cef` can be turned on there.
 - **Windows (L-19 part):** starting the app while it is running now raises its window (`on_already_running_app_relaunch`), also from minimised. Check with the Start menu entry, with and without the window minimised.
 - **Windows (L-10):** saved logins and the AI key moved to a background thread, and the key is now read only when a request needs it. Please run `passwords.py`, `passwords_page.py`, `data_pages.py`, `private_ai.py`, `settings_fixes.py` and `prompts_overlays.py`. By hand: with an AI key already saved, start the app: Settings still shows "(Saved)" and the assistant works; Reveal shows the Windows prompt before the password.
 - **Windows (L-09):** (1) The Windows key is no longer treated as Ctrl (engine key hook, `ui/shortcuts.js`, `ui/helm.js`). (2) The window-manager close handling is Linux only. Please run `shortcuts.py` once: it was changed to run on Linux too.
@@ -145,13 +146,20 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-14: Claude Code / Sonnet 5.5: page backgrounds on Linux (part of L-14)
+
+- **Cause:** CEF switches off the background of Chrome's content view (`SetBackgroundVisible(false)`), and Chrome then makes every page view transparent. Read in CEF's source (branch 8078) and Chromium's `contents_web_view.cc` (main branch, not the exact 156 tag). Neither the CEF background settings nor a DevTools override changes it.
+- **Fix (Linux only):** the page window's "primary background" theme colour shows through: white, or `#121212` when the document's `color-scheme` is dark (reported by a small injected script).
+- **Checked:** `linux_page_colours.py` 8/8 (screen pixels); right-click menu and drop-down looked at by eye; `linux_holes.py` 30/30, `linux_windows.py` 30/30, `linux_frame.py` 30/30, `popups_history.py` 11/11, `ui_downloads.py` 14/14, `check.sh`, both self-tests.
+- **Gaps:** a page that switches its `color-scheme` by script after loading keeps the first backing until reload. Popups an extension opens were not checked (extensions are L-13).
+
 ### 2026-12-14: Claude Code / Sonnet 5.5: app-menu entry on the owner's PC (parts of L-21 and L-19)
 
 - L-10 was pushed (`a22871a`).
 - **Installed** for the owner with `bash tools/installer/install_local.sh`: release build in `~/.local/opt/constellations` (388 MB, `libcef.so` stripped, found by rpath), entry "Constellations" with the Windows installer's icon. Remove with `uninstall.sh` there. Run the script again to update.
 - **Fixed:** clicking the entry while the app was open did nothing, so a minimised window stayed hidden.
 - **Checked:** the entry's command starts it and loads a page from the installed files; window class matches the entry; `linux_relaunch.py` 5/5 (3/5 before). Not clicked in the owner's real menu.
-- **Found, not fixed yet:** pages with no background colour of their own show black text on dark grey on Linux (the renderer paints them transparent).
+- **Found:** pages with no background colour of their own showed black text on dark grey on Linux. Fixed below.
 
 ### 2026-12-14: Claude Code / Sonnet 5.5: L-10, passwords and AI keys on Linux
 
