@@ -124,6 +124,8 @@ struct Page {
     restore_scroll: Option<f64>,
     /// A popup (an extension's button popup): where it sits in the main window, in DIP.
     popup: Option<ViewRect>,
+    /// We are closing this window (a tab is closed, or the app), not the window manager.
+    closing: bool,
 }
 
 #[derive(Default)]
@@ -605,6 +607,19 @@ pub struct Pointer {
     pub on_page: bool,
 }
 
+/// Whether a close of this page window was started by neither us nor the page (`window.close()`
+/// marks the browser ready to be closed first).
+#[cfg(target_os = "linux")]
+fn asked_by_window_manager(id: ViewId, host: &BrowserHost) -> bool {
+    host.is_ready_to_be_closed() == 0
+        && STATE.with(|s| {
+            s.borrow()
+                .pages
+                .get(&id)
+                .is_some_and(|p| !p.closing && p.popup.is_none())
+        })
+}
+
 // ---- main window ----------------------------------------------------------------------------
 
 /// What Linux desktops group our windows by (WM_CLASS, and the Wayland app id). The `.desktop`
@@ -721,7 +736,9 @@ wrap_window_delegate! {
             // Tell the shell first (it saves the session), then close every page with the window.
             emit(Event::AppClosing);
             let windows: Vec<Window> = STATE.with(|s| {
-                s.borrow().pages.values().filter_map(|p| p.window.clone()).collect()
+                let mut s = s.borrow_mut();
+                s.pages.values_mut().for_each(|p| p.closing = true);
+                s.pages.values().filter_map(|p| p.window.clone()).collect()
             });
             for w in windows {
                 w.close();
@@ -1030,7 +1047,16 @@ wrap_window_delegate! {
         fn can_close(&self, _window: Option<&mut Window>) -> i32 {
             let view = self.view.borrow();
             match view.as_ref().and_then(|v| v.browser()).and_then(|b| b.host()) {
-                Some(host) => host.try_close_browser(),
+                Some(host) => {
+                    #[cfg(target_os = "linux")]
+                    if asked_by_window_manager(self.id, &host) {
+                        // Alt+F4 and the like act on the window in front, which is this page:
+                        // the person means the browser. Posted: closing it closes this too.
+                        CefEngine.after(0, || emit(Event::ShortcutQuit));
+                        return 0;
+                    }
+                    host.try_close_browser()
+                }
                 None => 1,
             }
         }
@@ -1884,7 +1910,11 @@ wrap_keyboard_handler! {
             }
 
             // SHIFT = 2, CONTROL = 4, ALT = 8, COMMAND = 128
-            let ctrl = (ev.modifiers & 4) != 0 || (ev.modifiers & 128) != 0;
+            // COMMAND is the Super (Windows) key: the desktop's, never one of ours.
+            if (ev.modifiers & 128) != 0 {
+                return 0;
+            }
+            let ctrl = (ev.modifiers & 4) != 0;
             let shift = (ev.modifiers & 2) != 0;
             let alt = (ev.modifiers & 8) != 0;
             let key = ev.windows_key_code;
@@ -2396,6 +2426,7 @@ impl Engine for CefEngine {
                     scroll_y: 0.0,
                     restore_scroll: None,
                     popup: None,
+                    closing: false,
                 },
             );
             id
@@ -2419,7 +2450,12 @@ impl Engine for CefEngine {
     }
 
     fn close_view(&mut self, view: ViewId) {
-        let window = STATE.with(|s| s.borrow().pages.get(&view).and_then(|p| p.window.clone()));
+        let window = STATE.with(|s| {
+            s.borrow_mut().pages.get_mut(&view).and_then(|p| {
+                p.closing = true;
+                p.window.clone()
+            })
+        });
         if let Some(w) = window {
             w.close();
         }

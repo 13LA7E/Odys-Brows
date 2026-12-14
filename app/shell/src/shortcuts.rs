@@ -346,9 +346,11 @@ pub fn check_binding(c: &Combo) -> Result<(), &'static str> {
         return Err("Use Ctrl or Alt with a key, or a function key.");
     }
     if reserved(c) {
-        return Err(
-            "That combination is used for editing or by Windows, so it can't be a shortcut.",
-        );
+        return Err(if cfg!(windows) {
+            "That combination is used for editing or by Windows, so it can't be a shortcut."
+        } else {
+            "That combination is used for editing or by the system, so it can't be a shortcut."
+        });
     }
     Ok(())
 }

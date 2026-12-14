@@ -1,13 +1,15 @@
 """AUDIT-41: keyboard shortcuts. Real key presses (SendInput) in a page window go through the engine's
 key hook; presses in our own window go through ui/shortcuts.js. Checks defaults, rebinding, the
 rules (conflicts, reserved keys), Reset, and that changes survive a restart."""
-import os, sys, ctypes
-from ctypes import wintypes
+import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
+if WINDOWS:
+    import ctypes
+    from ctypes import wintypes
 
 S = lambda e: ui('JSON.stringify(%s)' % e)
-user32 = ctypes.windll.user32
+user32 = ctypes.windll.user32 if WINDOWS else None
 VK = {'CTRL': 0x11, 'SHIFT': 0x10, 'ALT': 0x12, 'T': 0x54, 'W': 0x57, 'K': 0x4B, 'F5': 0x74, 'R': 0x52, 'F9': 0x78, 'C': 0x43}
 
 
@@ -39,6 +41,24 @@ def press(combo):
     for k in reversed(keys):
         user32.keybd_event(k, 0, 2, 0); time.sleep(0.03)
     time.sleep(0.8)
+
+
+if not WINDOWS:   # the same three steps with X11 windows and real keys (host.py)
+    XKEY = {'CTRL': 'ctrl', 'SHIFT': 'shift', 'ALT': 'alt', 'T': 't', 'W': 'w', 'K': 'k', 'F5': 'F5',
+            'R': 'r', 'F9': 'F9', 'C': 'c'}
+
+    def page_hwnd():
+        all_ = host.windows()
+        return all_[1][0] if len(all_) > 1 else None
+
+    def focus(h):
+        host._private_only()
+        host._x('windowactivate', '--sync', h)
+        time.sleep(0.5)
+
+    def press(combo):
+        host.press('+'.join(XKEY[k] for k in combo))
+        time.sleep(0.8)
 
 
 hits = []

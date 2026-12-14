@@ -29,6 +29,8 @@ Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen 
     python3 tools/live_check/linux_holes.py     # notch, Helm and cards over pages, clicked and typed into (L-06)
     python3 tools/live_check/linux_frame.py     # drag, maximise, resize edges, window buttons, class and icon (L-07)
     python3 tools/live_check/linux_edges.py     # hidden bars brought back by pointer position (L-08)
+    python3 tools/live_check/linux_keys.py      # F6, Ctrl+L, the Super key, closing from the window manager (L-09)
+    python3 tools/live_check/linux_altf4.py     # KWin's own Alt+F4 (L-09)
 
 Needs KDE's `kwin_wayland`, `spectacle`, `xdotool`, `dbus-run-session` and Python Pillow. Every
 script re-runs itself in a private headless KWin (virtual 1920x1080 screen with XWayland), so it
@@ -36,7 +38,7 @@ never moves your pointer, takes your focus or photographs your screen. Inside it
 session bus, so it cannot reach the system keyring: checks that save AI keys or passwords cannot
 run fully on Linux until L-10. No desktop shortcuts or panels exist in that session.
 
-Not ported: scripts that call `user32` directly (window regions, key presses: `shortcuts.py`,
+Not ported: scripts that call `user32` directly (window regions, key presses:
 `helm_typing.py`, `prompts_overlays.py`,
 `settings_scroll.py`, `interface_options.py`, `ext_flash.py`, `ext_popup.py`; ported with L-06,
 L-09 and L-13), `evidence_motion.py` and `cpu_idle.py` (PowerShell; L-18), and the window count

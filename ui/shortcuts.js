@@ -31,9 +31,10 @@ function keyName(e) {
 /** "Ctrl+Alt+Shift+K" for a key press, or '' for a lone modifier or an unknown key. */
 export function comboFromEvent(e) {
   const key = keyName(e);
-  if (!key) return '';
+  // The Super (Windows) key belongs to the desktop: nothing with it is ours.
+  if (!key || e.metaKey) return '';
   let s = '';
-  if (e.ctrlKey || e.metaKey) s += 'Ctrl+';
+  if (e.ctrlKey) s += 'Ctrl+';
   if (e.altKey) s += 'Alt+';
   if (e.shiftKey) s += 'Shift+';
   return s + key;

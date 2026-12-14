@@ -16,10 +16,11 @@ _launched = []
 PRIVATE = os.environ.get('CONSTELLATIONS_PRIVATE_SESSION') == '1'
 
 
-def enter_private_session(extra_config=None):
+def enter_private_session(extra_config=None, desktop_keys=False):
     """Linux: runs the current script again inside its own headless KWin, then exits with its
     result. `extra_config` adds KDE config files to that session, e.g. {'kdeglobals': '...'};
-    a script that needs it calls this before importing `scenario`."""
+    a script that needs it calls this before importing `scenario`. `desktop_keys` turns on KWin's
+    own shortcuts (Alt+F4 and the like) in that session."""
     if WINDOWS or PRIVATE:
         return
     for tool in ('kwin_wayland', 'dbus-run-session', 'xdotool', 'spectacle'):
@@ -48,8 +49,8 @@ def enter_private_session(extra_config=None):
         with open(os.path.join(tmp, 'kwin.log'), 'w') as log:
             kwin = subprocess.Popen(
                 ['dbus-run-session', '--', 'kwin_wayland', '--virtual', '--xwayland',
-                 '--width', '1920', '--height', '1080', '--no-lockscreen', '--no-global-shortcuts',
-                 '-s', f'constellations-check-{os.getpid()}', '--exit-with-session', runner],
+                 '--width', '1920', '--height', '1080', '--no-lockscreen',
+                 *([] if desktop_keys else ['--no-global-shortcuts']), '-s', f'constellations-check-{os.getpid()}', '--exit-with-session', runner],
                 env=env, stdout=log, stderr=log, start_new_session=True)
         seen = 0
         try:
@@ -269,6 +270,41 @@ def shape(window, kind=0):
 def shape_rects(window):
     """How many rectangles make up a window's visible shape (1: not shaped)."""
     return len(shape(window))
+
+
+def close_request(window):
+    """Asks the window manager to close a window, as a taskbar or window menu does
+    (_NET_CLOSE_WINDOW); the window manager then asks the window itself."""
+    _private_only()
+    import ctypes
+
+    class Message(ctypes.Structure):
+        _fields_ = [('kind', ctypes.c_int), ('serial', ctypes.c_ulong), ('send_event', ctypes.c_int),
+                    ('display', ctypes.c_void_p), ('window', ctypes.c_ulong),
+                    ('message_type', ctypes.c_ulong), ('format', ctypes.c_int),
+                    ('data', ctypes.c_long * 5)]
+
+    class Event(ctypes.Union):
+        _fields_ = [('message', Message), ('pad', ctypes.c_long * 24)]
+
+    x11 = ctypes.CDLL('libX11.so.6')
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+    x11.XDefaultRootWindow.restype = ctypes.c_ulong
+    x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+    x11.XInternAtom.restype = ctypes.c_ulong
+    x11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long,
+                               ctypes.c_void_p]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    display = x11.XOpenDisplay(None)
+    event = Event()
+    event.message.kind, event.message.format = 33, 32   # ClientMessage
+    event.message.window = int(window)
+    event.message.message_type = x11.XInternAtom(display, b'_NET_CLOSE_WINDOW', 0)
+    event.message.data[1] = 2                           # asked by a taskbar
+    x11.XSendEvent(display, x11.XDefaultRootWindow(display), 0, (1 << 19) | (1 << 20),
+                   ctypes.byref(event))
+    x11.XCloseDisplay(display)
 
 
 def covered(x, y):

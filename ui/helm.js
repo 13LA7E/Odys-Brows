@@ -700,7 +700,7 @@ export function renderAnswerCard(answer, onOpenSource, onContinue) {
 
 // Global keyboard handler for Ctrl+L
 window.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'l' || e.key === 'L')) {
+  if (e.ctrlKey && !e.metaKey && (e.key === 'l' || e.key === 'L')) {
     e.preventDefault();
     if (typeof window._focusHelm === 'function') {
       window._focusHelm();
