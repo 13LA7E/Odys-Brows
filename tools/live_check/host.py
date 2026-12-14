@@ -271,6 +271,19 @@ def shape_rects(window):
     return len(shape(window))
 
 
+def covered(x, y):
+    """Linux: True if a page window is drawn over this point of the main window (screen pixels from
+    its top left). None: no page is up."""
+    _private_only()
+    main = main_window()
+    pages = [w for w in windows() if w[0] != main[0]]
+    if not pages:
+        return None
+    wid, px, py = pages[0][:3]
+    sx, sy = main[1] + x - px, main[2] + y - py
+    return any(a <= sx < a + c and b <= sy < b + d for a, b, c, d in shape(wid))
+
+
 # ---- screen capture -----------------------------------------------------------------------------
 
 def capture(prefix, count=1, interval_ms=120):

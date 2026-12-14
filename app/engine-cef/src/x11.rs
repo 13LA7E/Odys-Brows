@@ -109,6 +109,18 @@ unsafe extern "C" {
         data: *const u8,
         count: c_int,
     ) -> c_int;
+    #[allow(clippy::too_many_arguments)]
+    fn XQueryPointer(
+        display: *mut Display,
+        window: c_ulong,
+        root: *mut c_ulong,
+        child: *mut c_ulong,
+        root_x: *mut c_int,
+        root_y: *mut c_int,
+        window_x: *mut c_int,
+        window_y: *mut c_int,
+        mask: *mut c_uint,
+    ) -> c_int;
     fn XSync(display: *mut Display, discard: c_int) -> c_int;
     fn XFlush(display: *mut Display) -> c_int;
     fn XSetErrorHandler(handler: ErrorHandler) -> ErrorHandler;
@@ -352,6 +364,44 @@ pub fn set_shape(display: *mut Display, window: c_ulong, drawn: &[Band], pointer
         }
     }
     applied && wake != 0
+}
+
+/// Which of `ours` is under the pointer, and where the pointer is on the screen (pixels). None if
+/// it is over something else. Under XWayland the position stops changing once the pointer is over
+/// a Wayland window, but then the X server finds no window under it either.
+pub fn pointer_over(display: *mut Display, ours: &[c_ulong]) -> Option<(c_ulong, i32, i32)> {
+    if display.is_null() {
+        return None;
+    }
+    handle_errors_of(0, display);
+    // SAFETY: CEF's display on the UI thread; every out pointer is a local of the right type.
+    unsafe {
+        let mut window = XDefaultRootWindow(display);
+        // Down from the root to the deepest window under the pointer (a few levels at most).
+        for _ in 0..16 {
+            let (mut root, mut child, mut mask) = (0, 0, 0);
+            let (mut x, mut y, mut window_x, mut window_y) = (0, 0, 0, 0);
+            let answered = XQueryPointer(
+                display,
+                window,
+                &mut root,
+                &mut child,
+                &mut x,
+                &mut y,
+                &mut window_x,
+                &mut window_y,
+                &mut mask,
+            );
+            if answered == 0 || child == 0 {
+                return None;
+            }
+            if ours.contains(&child) {
+                return Some((child, x, y));
+            }
+            window = child;
+        }
+        None
+    }
 }
 
 /// Mark a page window as a "utility" window. Chromium makes it a dialog, and window managers

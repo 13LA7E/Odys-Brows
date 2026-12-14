@@ -456,7 +456,8 @@ pub enum ToUi {
         view: ViewId,
     },
     HelmFocus,
-    /// The pointer is at the top-right corner ("top"), the bottom edge ("bottom") or neither ("").
+    /// The pointer is at the top-right corner ("top"), the bottom edge ("bottom"), on a page
+    /// away from our UI ("page", Linux only) or none of these ("").
     EdgeHover {
         zone: String,
     },

@@ -1033,12 +1033,18 @@ function scheduleHide(name, ms) {
   }, ms);
 }
 
-/** The pointer is at the top-right corner ("top"), the bottom edge ("bottom") or neither (""): from Rust. */
+/** The pointer is at the top-right corner ("top"), the bottom edge ("bottom"), on the page ("page",
+ * Linux only) or none of these (""): from Rust. */
 export function edgeHover(zone) {
   if (!shellRoot) return;
   const want = { notch: zone === 'top', helm: zone === 'bottom' };
   for (const name of Object.keys(HIDERS)) {
     const h = HIDERS[name];
+    // Linux: Chromium can miss the pointer leaving a guide line for the page, so Rust says it.
+    if (zone === 'page' && h.hover) {
+      h.hover = false;
+      if (autoHideOn) scheduleHide(name, h.hideAfterMs);
+    }
     if (want[name] === h.edge) continue;
     h.edge = want[name];
     if (!autoHideOn) continue;
@@ -1070,11 +1076,19 @@ function syncNotch(root, state) {
     for (const name of Object.keys(HIDERS)) {
       const h = HIDERS[name];
       const near = (n) => n && n.closest && n.closest(h.sel);
-      root.addEventListener('pointerover', (e) => {
-        if (!near(e.target)) return;
+      const enter = () => {
         h.hover = true;
         clearTimeout(h.timer);
         if (autoHideOn) setHidden(name, false);
+      };
+      // A bar that is away comes back for its guide line, or for a pointer that moves onto it.
+      // Sliding down, it can pass under a resting pointer; Chromium reports that as `pointerover`
+      // and a `pointermove` without movement, and it would come back up again and again.
+      root.addEventListener('pointerover', (e) => {
+        if (near(e.target) && (!h.hidden || e.target.closest(`.${name}-grip`))) enter();
+      });
+      root.addEventListener('pointermove', (e) => {
+        if (h.hidden && (e.movementX || e.movementY) && near(e.target)) enter();
       });
       root.addEventListener('pointerout', (e) => {
         if (!near(e.target) || near(e.relatedTarget)) return;

@@ -1,10 +1,14 @@
-import os, sys, ctypes, ctypes.wintypes as wt
+import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
-u32 = ctypes.windll.user32; g32 = ctypes.windll.gdi32; u32.SetProcessDPIAware()
+if WINDOWS:
+    import ctypes, ctypes.wintypes as wt
+    u32 = ctypes.windll.user32; g32 = ctypes.windll.gdi32; u32.SetProcessDPIAware()
 
 def covered(x_dip, y_dip, dpi):
     """True if a page window covers this main-window DIP point (no hole there)."""
+    if not WINDOWS:
+        return host.covered(x_dip * dpi, y_dip * dpi)
     pids = set(int(l.split(',')[1].strip('"')) for l in subprocess.run(['tasklist', '/FI', 'IMAGENAME eq constellations.exe', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout.splitlines() if l.strip())
     res = []
     @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)

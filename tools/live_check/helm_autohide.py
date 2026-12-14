@@ -1,11 +1,15 @@
-import os, sys, ctypes, ctypes.wintypes as wt
+import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
-u32 = ctypes.windll.user32; g32 = ctypes.windll.gdi32; u32.SetProcessDPIAware()
+if WINDOWS:
+    import ctypes, ctypes.wintypes as wt
+    u32 = ctypes.windll.user32; g32 = ctypes.windll.gdi32; u32.SetProcessDPIAware()
 
 
 def covered(x_dip, y_dip, dpi):
     """True if a page window covers this main-window DIP point (no hole there)."""
+    if not WINDOWS:
+        return host.covered(x_dip * dpi, y_dip * dpi)
     pids = set(int(l.split(',')[1].strip('"')) for l in subprocess.run(['tasklist', '/FI', 'IMAGENAME eq constellations.exe', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout.splitlines() if l.strip())
     res = []
 
@@ -40,7 +44,7 @@ try:
     dpi = ui('window.devicePixelRatio'); iw = ui('window.innerWidth'); ih = ui('window.innerHeight')
     hx, hy = iw // 2, ih - 28 - 26      # centre of the Helm
     check('Helm shows for a moment when the page appears', D('helm') == 'shown')
-    check('...its hole is in the page window', covered(hx, hy, dpi) is False)
+    check('...its hole is in the page window', wait(lambda: covered(hx, hy, dpi) is False, 3, 0.1))
 
     # watch the slide inside the page, one sample per frame: the transform must pass through in-between values
     ui("window.__ty=[];window.__nh=[];(()=>{const t0=performance.now();(function f(){const m=getComputedStyle(document.querySelector('.helm')).transform;window.__ty.push(m==='none'?0:Math.round(parseFloat(m.split(',')[5])));const n=document.querySelector('.notch');if(n)window.__nh.push(Math.round(n.getBoundingClientRect().bottom));if(performance.now()-t0<9000)requestAnimationFrame(f)})()})(); 1")
@@ -73,7 +77,10 @@ try:
     check('moving away hides it again', D('helm') == 'hidden', D('helm'))
 
     # Ctrl+L (the shell sends helm-focus): reveals the Helm and keeps it while typing
-    ui("window.odysseyReceive({type:'helm-focus'}); 1")
+    if WINDOWS:
+        ui("window.odysseyReceive({type:'helm-focus'}); 1")
+    else:
+        host.press('ctrl+l')   # a message alone gives the window no keyboard, so no focus event
     time.sleep(0.8)
     check('Ctrl+L brings the Helm back and focuses the address', D('helm') == 'shown' and ui("document.activeElement && document.activeElement.className") == 'helm-input', (D('helm'), ui("document.activeElement && document.activeElement.className")))
     time.sleep(6)

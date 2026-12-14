@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-08**: pointer position for the auto-hidden notch and Helm (`cursor_in_main`). L-01 to L-07 are done. |
+| Current task | **L-09**: keyboard shortcuts and closing a page window from the window manager. L-01 to L-08 are done. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -99,6 +99,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-08, please run `notch_autohide.py` and `helm_autohide.py`):** (1) `ui/shell.js`: a hidden bar now comes back only for its guide line or real pointer movement, not because it slid under a resting pointer (please also rest the pointer just below the Helm and watch that it goes once and stays away). (2) `cursor_in_main` returns a struct; the Windows values are unchanged.
 - **Windows (L-07):** `app/engine-cef/src/lib.rs`. (1) Both window delegates now answer `linux_window_properties`; Windows never asks. (2) `refresh_holes` now skips popup windows, on Windows too: before, opening an overlay cut holes and rounded corners into an extension popup. Please check: open an extension's popup, then bring up the Helm; the popup stays whole.
 - **Windows (AUDIT-43, please check):** `app/shell/src/main.rs`. On Windows too, every engine helper process ran the clear-on-close work against the default profile. Check: turn on "Clear when Constellations closes", browse, confirm history stays while the app runs and is gone after closing; a private window and both self-tests still work.
 - **Windows (L-06):** the calls that re-cut page-window holes no longer have `cfg(windows)` around them; on Windows they run the same Windows code as before. New files `shape.rs` and `x11.rs` are Linux-only (the shape tests also run on Windows).
@@ -141,11 +142,20 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-14: Claude Code / Sonnet 5.5: L-08, the pointer at the window edge on Linux
+
+- **Built:** `cursor_in_main` on Linux asks the X server which window is under the pointer (`XQueryPointer`), so the bottom edge brings the Helm back and the top right corner the notch. Checked first: with a Wayland window on top, X finds no window under the pointer, although the position it reports is out of date. So another program over ours is not mistaken for our edge.
+- **The stuck guide line (from L-06):** reproduced 6 of 6, then fixed. Rust now also says "page" (the pointer is over a page, away from our UI), and the UI drops a hover it recorded.
+- **A second bug, older than this task:** with the pointer resting just below the Helm, the Helm slid down under it, took that for a hover, came up, and went down again, for ever (6 flips in 6 s; about 9 hole updates a second). Chromium sends `pointerover` and a `pointermove` without movement in that case. Fixed in `ui/shell.js`; very likely the same on Windows (**unverified**).
+- **Checked:** new `linux_edges.py` 19/19 (7/18 before the fix). `notch_autohide.py` 9/9 and `helm_autohide.py` 15/15 now run on Linux (Ctrl+L as real keys there: a faked message gives the window no keyboard). `screen_helm.py` moves the real pointer on Linux. `linux_holes.py` 30/30 (its idle check now counts wake-ups), `linux_frame.py` 30/30, `linux_windows.py` 30/30, `check.sh`, both self-tests.
+- **Seen once each:** `helm_autohide.py` failed on timing twice in about six runs (3 in-between frames where 4 are wanted; the first hole test before the page window existed, which now waits).
+- **Edge cases:** other program on top, stuck hover, bouncing bar: handled + tested. A bare patch of screen with nothing on it: XWayland keeps the old answer (a real desktop always has Plasma's desktop there). Two monitors, scaling other than 100%: **not checked**.
+
 ### 2026-12-13: Claude Code / Sonnet 5.5: L-07, the window frame on Linux
 
 - L-05 and L-06 were pushed (`83d7342`), rebased over two README title commits; `check.sh` passed again after the rebase and CI was green on the remote head first.
 - **That push turned the Linux CI job red** (`unable to find library -lX11`, `-lXext`). The runner is now Ubuntu 26.04, which has no `libgdk-pixbuf2.0-dev`; the whole `apt-get install` failed and `|| true` hid it. Fixed in `.github/workflows`: the package is `libgdk-pixbuf-2.0-dev` and the `|| true` is gone.
-- **The owner asked to stop after L-07.** L-08 is not started.
+- The owner asked to stop after L-07, and later asked for the next seven tasks (L-08 to L-14).
 - **Already worked:** dragging by the notch, double-click to maximise, the three buttons, and resizing from the left edge and the rail's top and bottom.
 - **Fixed:** (1) the right edge, the page's top and bottom and both right corners could not resize, because the page window covers the main window's 4 px border: the page now lets the pointer through there (X input shape), only while the window can be resized. (2) No `WM_CLASS`: now `constellations` / `Constellations` (the `.desktop` file in L-21 must match). The Rust binding passes only borrowed strings back to CEF; owned ones arrive empty. (3) No icon of ours: the window now uses the Windows `constellations.ico` (16 DIP and 256 px). (4) My L-06 change also cut holes into popup windows; popups are skipped now.
 - **Checked:** new `linux_frame.py` 30/30 in a private KWin with real pointer and clicks: class, icon, drag, all eight edges and corners, 800x600 minimum, double-click maximise and restore, maximised click near the screen edge, the three buttons, dragging a maximised window, clean exit. `linux_holes.py` 30/30, `linux_windows.py` 30/30, 14 other live checks, both self-tests and `bash tools/check.sh` passed; 2 new unit tests for the icon file and 1 for the edges.

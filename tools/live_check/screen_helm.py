@@ -22,7 +22,12 @@ def mouse(x, y):
 def over(selector):
     """Point at the middle of an element of our UI (the guide lines are only 2 px tall)."""
     x, y = json.loads(ui(f"JSON.stringify((r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector('{selector}').getBoundingClientRect()))"))
-    mouse(x, y)
+    if WINDOWS:
+        mouse(x, y)
+    else:   # the app also reads where the real pointer is, so a made-up one would be overruled
+        _wid, wx, wy, _ww, _wh = host.main_window()
+        host.focus()
+        host.pointer_to(wx + x, wy + y)
 
 
 def shot(name):

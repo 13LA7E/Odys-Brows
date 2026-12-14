@@ -167,21 +167,21 @@ try:
     host._x('windowsize', host.main_window()[0], '1000', '700'); time.sleep(0.8)
     check('a resized window is shaped', page_shape() > 1, page_shape())
     def watcher_ticks():
-        """CPU time (clock ticks) of the thread that keeps the shapes (see x11.rs)."""
+        """How often the thread that keeps the shapes (see x11.rs) has woken up."""
         for pid in host.app_pids():
             try:
                 for tid in os.listdir(f'/proc/{pid}/task'):
                     base = f'/proc/{pid}/task/{tid}/'
                     if open(base + 'comm').read().strip() == 'x11-shapes':
-                        f = open(base + 'stat').read().rsplit(')', 1)[1].split()
-                        return int(f[11]) + int(f[12])
+                        status = open(base + 'status').read()
+                        return int(status.split('voluntary_ctxt_switches:')[1].split()[0])
             except OSError:
                 pass
         return None
 
     time.sleep(8)   # the bars slide away a few seconds after a change: let that finish
     before = watcher_ticks(); time.sleep(10); after = watcher_ticks()
-    check('the shape watcher sleeps when nothing changes', before is not None and after - before <= 1, [before, after])
+    check('the shape watcher sleeps when nothing changes', before is not None and after == before, [before, after])
     errors = open(os.path.join(prof, 'stderr.txt')).read()
     check('no page window failed to be shaped or marked', 'could not be' not in errors)
 finally:

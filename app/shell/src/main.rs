@@ -45,7 +45,7 @@ static EDGE_LOOP: AtomicBool = AtomicBool::new(false);
 /// Looks at the pointer ~20 times a second while the notch/Helm hide over a page. The hidden bars
 /// have no strip over the page any more: touching the window's top-right corner or bottom edge
 /// brings them back, found here by position.
-fn edge_poll(last: &'static str) {
+fn edge_poll(last: &'static str, tick: u32) {
     if !EDGE_WATCH.load(Ordering::Relaxed) {
         EDGE_LOOP.store(false, Ordering::Relaxed);
         if !last.is_empty() {
@@ -56,14 +56,18 @@ fn edge_poll(last: &'static str) {
         return;
     }
     let zone = match CefEngine.cursor_in_main() {
-        Some((x, y, w, _)) if y <= 8.0 && x >= w - 260.0 => "top",
-        Some((x, y, w, h)) if y >= h - 8.0 && x >= w * 0.25 && x <= w * 0.75 => "bottom",
+        Some(p) if p.y <= 8.0 && p.x >= p.width - 260.0 => "top",
+        Some(p) if p.y >= p.height - 8.0 && p.x >= p.width * 0.25 && p.x <= p.width * 0.75 => {
+            "bottom"
+        }
+        Some(p) if p.on_page => "page",
         _ => "",
     };
-    if zone != last {
+    // "page" is repeated twice a second: it corrects a hover the UI may have just recorded.
+    if zone != last || (zone == "page" && tick.is_multiple_of(10)) {
         CefEngine.send_to_ui(&bridge::to_json(&ToUi::EdgeHover { zone: zone.into() }));
     }
-    CefEngine.after(50, move || edge_poll(zone));
+    CefEngine.after(50, move || edge_poll(zone, tick.wrapping_add(1)));
 }
 
 static PROFILE_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -2155,7 +2159,7 @@ impl Shell {
             FromUi::EdgeWatch { on } => {
                 EDGE_WATCH.store(on, Ordering::Relaxed);
                 if on && !EDGE_LOOP.swap(true, Ordering::Relaxed) {
-                    edge_poll("");
+                    edge_poll("", 0);
                 }
             }
             FromUi::Suggest { query } => {

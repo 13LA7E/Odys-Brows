@@ -595,6 +595,16 @@ fn with_browser(id: ViewId, f: impl FnOnce(&Browser)) {
     }
 }
 
+/// The pointer while it is over our window: DIP from the window's top left, and the window's size.
+pub struct Pointer {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    /// Linux: it is over a page, not over our UI.
+    pub on_page: bool,
+}
+
 // ---- main window ----------------------------------------------------------------------------
 
 /// What Linux desktops group our windows by (WM_CLASS, and the Wayland app id). The `.desktop`
@@ -2036,10 +2046,10 @@ impl CefEngine {
         CefEngine.run_ui_script(&script);
     }
 
-    /// Where the pointer is inside our main window (client DIP: x, y, width, height), or None when
-    /// it is elsewhere (another program's window on top, outside, no window yet). Used to bring the
-    /// hidden notch and Helm back from the window edge without a visible strip over the page.
-    pub fn cursor_in_main(&self) -> Option<(f32, f32, f32, f32)> {
+    /// Where the pointer is inside our main window, or None when it is elsewhere (another
+    /// program's window on top, outside, no window yet). Used to bring the hidden notch and Helm
+    /// back from the window edge without a visible strip over the page.
+    pub fn cursor_in_main(&self) -> Option<Pointer> {
         #[cfg(windows)]
         {
             let win = STATE.with(|s| s.borrow().main.clone())?;
@@ -2067,15 +2077,45 @@ impl CefEngine {
                 win32::ClientToScreen(h, &mut origin);
                 win32::GetClientRect(h, &mut r);
                 let dpi = win32::GetDpiForWindow(h).max(96) as f32 / 96.0;
-                Some((
-                    (p.x - origin.x) as f32 / dpi,
-                    (p.y - origin.y) as f32 / dpi,
-                    r.right as f32 / dpi,
-                    r.bottom as f32 / dpi,
-                ))
+                Some(Pointer {
+                    x: (p.x - origin.x) as f32 / dpi,
+                    y: (p.y - origin.y) as f32 / dpi,
+                    width: r.right as f32 / dpi,
+                    height: r.bottom as f32 / dpi,
+                    on_page: false, // Windows tells our UI itself when the pointer leaves it
+                })
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        {
+            let (main, pages) = STATE.with(|s| {
+                let s = s.borrow();
+                let pages: Vec<Window> =
+                    s.pages.values().filter_map(|p| p.window.clone()).collect();
+                (s.main.clone(), pages)
+            });
+            let main = main?;
+            let main_window = main.window_handle();
+            let ours: Vec<_> = pages
+                .iter()
+                .map(|w| w.window_handle())
+                .chain([main_window])
+                .collect();
+            let (under, x, y) = x11::pointer_over(get_xdisplay().cast(), &ours)?;
+            let scale = main
+                .display()
+                .map_or(1.0, |d| d.device_scale_factor())
+                .max(1.0);
+            let client = main.client_area_bounds_in_screen();
+            Some(Pointer {
+                x: x as f32 / scale - client.x as f32,
+                y: y as f32 / scale - client.y as f32,
+                width: client.width as f32,
+                height: client.height as f32,
+                on_page: under != main_window,
+            })
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             None
         }
