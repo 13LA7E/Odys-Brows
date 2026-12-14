@@ -143,6 +143,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - The window manager closes the window in front, which may be a page window: that quits the app and keeps the session; a tab closing itself or being closed does not (`linux_keys.py`, `linux_altf4.py`). The Super/Windows key is never treated as Ctrl.
 - Hidden notch and Helm: a pointer resting where a bar slides past must not bring it back and start a loop; a pointer that leaves a guide line straight onto a page must still be noticed; a window of another program on top of ours must not count (`linux_edges.py`).
 - Page windows lie on top of the frameless window's resize border: every edge and corner must still resize, and a maximised window must leave no border (Linux: the page's X input shape; `linux_frame.py`).
+- Starting the app while it is running (its menu entry clicked again) brings the window forward, also when minimised, and opens nothing else (`linux_relaunch.py`).
 - Default-browser registration and opening links from other apps (later phase, but don't block it in the design).
 
 ## §13 Install and update

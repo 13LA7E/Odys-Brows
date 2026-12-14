@@ -2726,6 +2726,23 @@ wrap_browser_process_handler! {
             Some(StrayClient::new())
         }
 
+        /// The app was started again while it is running. CEF's default is to open a plain
+        /// Chrome window; bring ours forward instead.
+        fn on_already_running_app_relaunch(
+            &self,
+            _command_line: Option<&mut CommandLine>,
+            _current_directory: Option<&CefString>,
+        ) -> i32 {
+            if let Some(window) = STATE.with(|s| s.borrow().main.clone()) {
+                if window.is_minimized() != 0 {
+                    window.restore();
+                }
+                window.show();
+                window.activate();
+            }
+            1
+        }
+
         fn on_before_child_process_launch(&self, command_line: Option<&mut CommandLine>) {
             let prefix = STATE.with(|s| s.borrow().ui_prefix.clone());
             if let Some(c) = command_line {
