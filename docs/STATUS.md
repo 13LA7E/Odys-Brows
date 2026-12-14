@@ -99,6 +99,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-19 part):** starting the app while it is running now raises its window (`on_already_running_app_relaunch`), also from minimised. Check with the Start menu entry, with and without the window minimised.
 - **Windows (L-10):** saved logins and the AI key moved to a background thread, and the key is now read only when a request needs it. Please run `passwords.py`, `passwords_page.py`, `data_pages.py`, `private_ai.py`, `settings_fixes.py` and `prompts_overlays.py`. By hand: with an AI key already saved, start the app: Settings still shows "(Saved)" and the assistant works; Reveal shows the Windows prompt before the password.
 - **Windows (L-09):** (1) The Windows key is no longer treated as Ctrl (engine key hook, `ui/shortcuts.js`, `ui/helm.js`). (2) The window-manager close handling is Linux only. Please run `shortcuts.py` once: it was changed to run on Linux too.
 - **Windows (L-08, please run `notch_autohide.py` and `helm_autohide.py`):** (1) `ui/shell.js`: a hidden bar now comes back only for its guide line or real pointer movement, not because it slid under a resting pointer (please also rest the pointer just below the Helm and watch that it goes once and stays away). (2) `cursor_in_main` returns a struct; the Windows values are unchanged.
@@ -143,6 +144,14 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-14: Claude Code / Sonnet 5.5: app-menu entry on the owner's PC (parts of L-21 and L-19)
+
+- L-10 was pushed (`a22871a`).
+- **Installed** for the owner with `bash tools/installer/install_local.sh`: release build in `~/.local/opt/constellations` (388 MB, `libcef.so` stripped, found by rpath), entry "Constellations" with the Windows installer's icon. Remove with `uninstall.sh` there. Run the script again to update.
+- **Fixed:** clicking the entry while the app was open did nothing, so a minimised window stayed hidden.
+- **Checked:** the entry's command starts it and loads a page from the installed files; window class matches the entry; `linux_relaunch.py` 5/5 (3/5 before). Not clicked in the owner's real menu.
+- **Found, not fixed yet:** pages with no background colour of their own show black text on dark grey on Linux (the renderer paints them transparent).
 
 ### 2026-12-14: Claude Code / Sonnet 5.5: L-10, passwords and AI keys on Linux
 

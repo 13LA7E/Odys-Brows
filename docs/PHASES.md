@@ -371,9 +371,9 @@ In order. Each has the usual implicit "Done when" (edge cases) and must not brea
 - [ ] **L-16** GPU acceleration on Intel and NVIDIA (`chrome://gpu`), recorded.
 - [ ] **L-17** Widevine and H.264 results for Linux under D-015. (P0-06)
 - [ ] **L-18** Memory benchmark on Linux (PSS) in BENCHMARKS.md. (P0-07)
-- [ ] **L-19** Open URLs from the command line and hand them to the running copy (both OSes; needed for default-browser use).
+- [ ] **L-19** Open URLs from the command line and hand them to the running copy (both OSes; needed for default-browser use). Part done: starting the app again brings its window forward (`linux_relaunch.py`); addresses are still ignored.
 - [ ] **L-20** Runtime file list: strip `libcef.so`, set rpath, record the size.
-- [ ] **L-21** `PKGBUILD`, `.desktop` file, icon, default-browser registration; owner OK before adding. (D-013) Must also cover systems that restrict user namespaces (Ubuntu 23.10+): without an AppArmor profile or a SUID `chrome-sandbox` (both need owner OK) the app aborts at start (L-03); show a readable message.
+- [ ] **L-21** `PKGBUILD`, `.desktop` file, icon, default-browser registration; owner OK before adding. (D-013) Part done (owner asked, 14 Dec): `tools/installer/install_local.sh` adds an app-menu entry and icon for one user. No PKGBUILD or default-browser registration yet. Must also cover systems that restrict user namespaces (Ubuntu 23.10+): without an AppArmor profile or a SUID `chrome-sandbox` (both need owner OK) the app aborts at start (L-03); show a readable message.
 - [ ] **L-22** AppImage and `.deb` that really start, built in CI. (P9-01)
 - [ ] **L-23** The Linux CI job starts the app (self-tests under a virtual display). Ubuntu runners restrict user namespaces (AppArmor), so the sandbox needs setting up there (L-03).
 - [ ] **L-24** Report what native Wayland would need.
