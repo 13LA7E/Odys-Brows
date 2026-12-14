@@ -36,7 +36,8 @@ try:
     bridge({'type': 'open', 'url': f'http://127.0.0.1:{SRV}/b.html'}); time.sleep(3)
     bridge({'type': 'save-settings', 'settings': {'accent': 'Rose'}}); time.sleep(1)
     files = [os.path.join(dp, f) for dp, dn, fn in os.walk(profp) for f in fn if f != 'stderr.txt']
-    check('private window leaves no profile files on disk', not any(('session.json' in f or 'history' in f or 'settings.json' in f) for f in files), [os.path.relpath(f, profp) for f in files][:10])
+    ours = [os.path.relpath(f, profp) for f in files if os.path.basename(f).startswith(('session.json', 'history.db', 'settings.json'))]
+    check('private window leaves no profile files of ours on disk', not ours, ours[:10])   # private_disk.py: nothing of the visit
 finally:
     kill(p)
 

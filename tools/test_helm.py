@@ -45,6 +45,8 @@ def test_helm_classification_and_interaction():
                     unknown: classifyInput('odyssey://foobar'),
                     winPath: classifyInput('C:\\\\Projects\\\\doc.html'),
                     fileUrl: classifyInput('file:///C:/test.html'),
+                    unixPath: classifyInput('/tmp/My notes #1?.html'),
+                    protocolRelative: classifyInput('//example.com/a'),
                     localhost: classifyInput('localhost:3000'),
                     ip: classifyInput('127.0.0.1:8080'),
                     ipv6: classifyInput('[::1]:8080'),
@@ -64,6 +66,11 @@ def test_helm_classification_and_interaction():
             assert results['unknown']['kind'] == 'internal-404'
             assert results['winPath']['kind'] == 'url' and results['winPath']['url'].startswith('file:///')
             assert results['fileUrl']['kind'] == 'url' and results['fileUrl']['url'] == 'file:///C:/test.html'
+            if sys.platform.startswith('linux'):
+                assert results['unixPath'] == {'kind': 'url', 'url': 'file:///tmp/My%20notes%20%231%3F.html'}, results['unixPath']
+            else:
+                assert results['unixPath']['kind'] == 'search', results['unixPath']
+            assert results['protocolRelative']['kind'] == 'search', results['protocolRelative']
             assert results['localhost']['kind'] == 'url' and results['localhost']['url'] == 'http://localhost:3000'
             assert results['ip']['kind'] == 'url' and results['ip']['url'] == 'http://127.0.0.1:8080'
             assert results['ipv6']['kind'] == 'url' and results['ipv6']['url'] == 'http://[::1]:8080'

@@ -14,6 +14,7 @@ mod auth;
 mod brand;
 mod bridge;
 mod chats;
+mod dirs;
 mod extensions;
 mod privacy;
 mod selftest;
@@ -71,8 +72,6 @@ fn edge_poll(last: &'static str, tick: u32) {
     CefEngine.after(50, move || edge_poll(zone, tick.wrapping_add(1)));
 }
 
-static PROFILE_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
 thread_local! {
     /// The shell, reachable from tasks posted to the UI thread (the assistant's page control).
     static SHELL_REF: RefCell<Option<Rc<RefCell<Shell>>>> = const { RefCell::new(None) };
@@ -123,30 +122,9 @@ fn vault_loaded(v: &vault::VaultStore) -> ToUi {
     }
 }
 
+/// Browsing data, saved logins and open tabs (`dirs` has the settings and cache folders).
 fn profile_dir() -> PathBuf {
-    // `--profile-dir=` moves the shell's own files (settings, session, history, vault) too.
-    if let Some(p) = PROFILE_OVERRIDE.get() {
-        return p.clone();
-    }
-    // Unit tests must never write into the real profile.
-    if cfg!(test) {
-        return std::env::temp_dir().join(format!(
-            "{}-unit-test-{}",
-            brand::DATA_DIR,
-            std::process::id()
-        ));
-    }
-    let base = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
-    } else {
-        std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|h| Path::new(&h).join(".local").join("share"))
-            })
-    };
-    base.unwrap_or_else(std::env::temp_dir)
-        .join(brand::DATA_DIR)
+    dirs::data()
 }
 
 fn ui_dir() -> Option<PathBuf> {
@@ -373,7 +351,7 @@ fn autofill_allowed(url: &str) -> bool {
 }
 
 fn setting_on(name: &str) -> bool {
-    load_settings_or_default(&profile_dir())
+    load_settings_or_default(&dirs::config())
         .get(name)
         .and_then(|v| v.as_bool())
         .unwrap_or(true)
@@ -388,7 +366,7 @@ const ZOOM_DEFAULT: usize = 7;
 impl Default for Shell {
     fn default() -> Self {
         let dir = profile_dir();
-        let ai_cfg = load_ai_config(&dir);
+        let ai_cfg = load_ai_config(&dirs::config());
         let vault = vault_worker::Worker::start(dir.join("vault.json"));
         Self {
             tabs: Vec::new(),
@@ -501,7 +479,7 @@ impl Shell {
                     s.ai_config.key_stored = Some(key.is_some());
                     s.ai_config.api_key = key;
                     if !s.is_private {
-                        save_ai_config(&profile_dir(), &s.ai_config);
+                        save_ai_config(&dirs::config(), &s.ai_config);
                     }
                     s.send_ai_config();
                 }
@@ -533,7 +511,7 @@ impl Shell {
                     to_ui(ToUi::VaultError { message });
                 }
                 if !s.is_private {
-                    save_ai_config(&profile_dir(), &s.ai_config);
+                    save_ai_config(&dirs::config(), &s.ai_config);
                 }
                 s.send_ai_config();
             });
@@ -805,7 +783,7 @@ impl Shell {
         if self.is_private {
             return;
         }
-        let settings = load_settings_or_default(&profile_dir());
+        let settings = load_settings_or_default(&dirs::config());
         if silent && settings["autoUpdateCheck"] == false {
             return;
         }
@@ -1352,7 +1330,7 @@ impl Shell {
         if self.is_private {
             return serde_json::json!({});
         }
-        load_settings_or_default(&profile_dir())
+        load_settings_or_default(&dirs::config())
             .get("shortcuts")
             .cloned()
             .unwrap_or_default()
@@ -1373,7 +1351,7 @@ impl Shell {
         };
         let msg = match shortcuts_value {
             Ok(new) => {
-                let dir = profile_dir();
+                let dir = dirs::config();
                 let mut settings = load_settings_or_default(&dir);
                 settings["shortcuts"] = new.clone();
                 match save_settings_atomic(&dir, &settings) {
@@ -2233,7 +2211,7 @@ impl Shell {
                     segdl::set_connections(c as usize);
                 }
                 if !self.is_private {
-                    let dir = profile_dir();
+                    let dir = dirs::config();
                     if let Err(e) = save_settings_atomic(&dir, &settings) {
                         eprintln!("Failed to save settings: {e}");
                     }
@@ -2243,7 +2221,7 @@ impl Shell {
                 let settings = if self.is_private {
                     default_settings()
                 } else {
-                    let dir = profile_dir();
+                    let dir = dirs::config();
                     load_settings_or_default(&dir)
                 };
                 if let Some(c) = settings.get("connections").and_then(|v| v.as_u64()) {
@@ -2557,7 +2535,7 @@ impl Shell {
                 let (cfg, change) = apply_ai_config(&self.ai_config, config);
                 self.ai_config = cfg;
                 if !self.is_private {
-                    save_ai_config(&profile_dir(), &self.ai_config);
+                    save_ai_config(&dirs::config(), &self.ai_config);
                 }
                 if change == KeyChange::Keep {
                     self.send_ai_config();
@@ -2620,7 +2598,7 @@ impl Shell {
                 let config = self.ai_config.clone();
                 let dir = profile_dir();
                 let save = !self.is_private;
-                let settings_now = load_settings_or_default(&dir);
+                let settings_now = load_settings_or_default(&dirs::config());
                 let tools = save && settings_now["aiTools"] != false;
                 let control = tools && settings_now["aiControl"] != false;
                 // The browser handle: page control, and reading the page you pointed at.
@@ -3133,7 +3111,7 @@ impl Shell {
                 if !model.trim().is_empty() {
                     self.ai_config.model = model.trim().to_string();
                     if !self.is_private {
-                        save_ai_config(&profile_dir(), &self.ai_config);
+                        save_ai_config(&dirs::config(), &self.ai_config);
                     }
                 }
                 let ui_cfg = ai::AiSettingsUi::from(&self.ai_config);
@@ -3216,7 +3194,7 @@ fn connect(engine: CefEngine, is_private: bool, any_selftest: bool, urls_file: O
     };
     // Settings > General > On startup: "New tab" opens without the last session's tabs (the
     // recently closed list is kept).
-    if !is_private && load_settings_or_default(&profile_dir())["startup"] == "New tab" {
+    if !is_private && load_settings_or_default(&dirs::config())["startup"] == "New tab" {
         saved_session.tabs.clear();
         saved_session.active_tab_index = None;
     }
@@ -3233,7 +3211,7 @@ fn connect(engine: CefEngine, is_private: bool, any_selftest: bool, urls_file: O
     // Page windows get the shortcuts straight away (the UI asks for them a moment later).
     shell
         .borrow()
-        .publish_shortcuts(&load_settings_or_default(&profile_dir()), &mut CefEngine);
+        .publish_shortcuts(&load_settings_or_default(&dirs::config()), &mut CefEngine);
 
     if let Some(path) = urls_file {
         if let Ok(content) = std::fs::read_to_string(path) {
@@ -3434,7 +3412,7 @@ fn connect(engine: CefEngine, is_private: bool, any_selftest: bool, urls_file: O
                     // Clear history on exit: let go of the database so its file can be removed
                     // once the engine has shut down (Windows can't delete a file that's open).
                     if !s.is_private
-                        && privacy::Flags::from_settings(&load_settings_or_default(&profile_dir()))
+                        && privacy::Flags::from_settings(&load_settings_or_default(&dirs::config()))
                             .history
                     {
                         s.history = None;
@@ -3587,24 +3565,28 @@ fn main() {
     let urls_file_arg =
         std::env::args().find_map(|a| a.strip_prefix("--urls-file=").map(PathBuf::from));
     if let Some(p) = &profile_arg {
-        let _ = PROFILE_OVERRIDE.set(p.clone());
+        dirs::set_override(p.clone());
     } else if any_selftest {
         // A fresh throwaway folder for the shell's own files as well as the engine's.
         let dir = std::env::temp_dir().join(format!("{}-selftest", brand::DATA_DIR));
         if !is_helper {
             let _ = std::fs::remove_dir_all(&dir);
         }
-        let _ = PROFILE_OVERRIDE.set(dir);
+        dirs::set_override(dir);
     }
     let start_profile = profile_arg.clone();
     // "Clear when Constellations closes" (AUDIT-40): the clearing runs once the engine has shut
     // down, and again here at the next start when the last run didn't end cleanly.
     let managed = !is_helper && !is_private && !any_selftest;
+    // Linux: settings and caches used to sit with the data (L-11).
+    if cfg!(target_os = "linux") && !is_helper && !any_selftest {
+        dirs::migrate(&dirs::config(), &dirs::data(), &dirs::cache());
+    }
     if managed {
         let profile = profile_dir();
         if privacy::mark_running(&profile) {
-            let flags = privacy::Flags::from_settings(&load_settings_or_default(&profile));
-            let report = privacy::clear(&profile, flags);
+            let flags = privacy::Flags::from_settings(&load_settings_or_default(&dirs::config()));
+            let report = privacy::clear(&profile, &dirs::cache(), flags);
             if !report.failed.is_empty() {
                 eprintln!("Couldn't clear everything: {:?}", report.failed);
             }
@@ -3622,6 +3604,7 @@ fn main() {
                 profile_dir()
             },
             in_memory: is_private,
+            cache_dir: dirs::cache(),
             ui_dir: ui_dir(),
             ui_suffix: if ipc_selftest {
                 "#ipc-selftest".into()
@@ -3656,8 +3639,9 @@ fn main() {
             finish_vault_work();
             if managed {
                 let profile = profile_dir();
-                let flags = privacy::Flags::from_settings(&load_settings_or_default(&profile));
-                let report = privacy::on_clean_exit(&profile, flags);
+                let flags =
+                    privacy::Flags::from_settings(&load_settings_or_default(&dirs::config()));
+                let report = privacy::on_clean_exit(&profile, &dirs::cache(), flags);
                 if !report.failed.is_empty() {
                     eprintln!("Couldn't clear everything: {:?}", report.failed);
                 }
@@ -3811,7 +3795,7 @@ fn sleep_timeout_secs(is_private: bool) -> Option<i64> {
     let settings = if is_private {
         default_settings()
     } else {
-        load_settings_or_default(&profile_dir())
+        load_settings_or_default(&dirs::config())
     };
     let minutes = settings
         .get("sleepMinutes")

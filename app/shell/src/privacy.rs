@@ -101,9 +101,12 @@ fn remove(path: &Path, report: &mut Report) {
     }
 }
 
-/// Removes what the flags ask for from `profile`. Never touches settings, saved logins, open
-/// tabs or the shell's other files.
-pub fn clear(profile: &Path, flags: Flags) -> Report {
+/// Chromium's web and code caches, where they live outside the profile (Linux, L-11).
+const CACHES: &[&str] = &["Cache", "Code Cache"];
+
+/// Removes what the flags ask for from `profile` and its cache folder (the same folder on
+/// Windows). Never touches settings, saved logins, open tabs or the shell's other files.
+pub fn clear(profile: &Path, cache: &Path, flags: Flags) -> Report {
     let mut report = Report::default();
     if flags.history {
         for suffix in ["", "-wal", "-shm"] {
@@ -120,6 +123,9 @@ pub fn clear(profile: &Path, flags: Flags) -> Report {
     if flags.site_data {
         for name in SITE_DATA {
             remove(&profile.join("Default").join(name), &mut report);
+        }
+        for name in CACHES {
+            remove(&cache.join("Default").join(name), &mut report);
         }
     }
     report
@@ -163,9 +169,9 @@ pub fn mark_running(profile: &Path) -> bool {
 /// After a clean exit (the engine has shut down): clear per the settings and, if that fully
 /// worked, remove the lock. If something couldn't be removed the lock stays, so the next start
 /// tries again.
-pub fn on_clean_exit(profile: &Path, flags: Flags) -> Report {
+pub fn on_clean_exit(profile: &Path, cache: &Path, flags: Flags) -> Report {
     let report = if flags.any() {
-        clear(profile, flags)
+        clear(profile, cache, flags)
     } else {
         Report::default()
     };
@@ -225,7 +231,7 @@ mod tests {
     #[test]
     fn nothing_is_cleared_when_the_switches_are_off() {
         let p = fake_profile();
-        let r = on_clean_exit(&p, Flags::default());
+        let r = on_clean_exit(&p, &p, Flags::default());
         assert_eq!(r, Report::default());
         assert!(p.join("history.db").exists() && p.join("Default/Network/Cookies").exists());
         assert!(!p.join(LOCK).exists(), "a clean exit removes the lock");
@@ -235,6 +241,7 @@ mod tests {
     fn history_switch_clears_history_but_not_site_data_or_other_files() {
         let p = fake_profile();
         let r = clear(
+            &p,
             &p,
             Flags {
                 history: true,
@@ -277,6 +284,7 @@ mod tests {
         }
         let r = clear(
             &d,
+            &d,
             Flags {
                 history: false,
                 site_data: true,
@@ -294,6 +302,7 @@ mod tests {
     fn site_data_switch_clears_cookies_storage_and_caches_only() {
         let p = fake_profile();
         let r = clear(
+            &p,
             &p,
             Flags {
                 history: false,
@@ -323,6 +332,7 @@ mod tests {
         // clean exit with clearing on
         let r = on_clean_exit(
             &p,
+            &p,
             Flags {
                 history: true,
                 site_data: true,
@@ -337,10 +347,30 @@ mod tests {
     }
 
     #[test]
+    fn a_cache_folder_outside_the_profile_is_cleared_with_the_site_data() {
+        let p = fake_profile();
+        let cache = fake_profile(); // any second folder with Default/Cache in it
+        std::fs::create_dir_all(cache.join("Default/Code Cache")).unwrap();
+        let flags = Flags {
+            history: false,
+            site_data: true,
+        };
+        let r = clear(&p, &cache, flags);
+        assert!(r.failed.is_empty(), "{:?}", r.failed);
+        assert!(!cache.join("Default/Cache").exists());
+        assert!(!cache.join("Default/Code Cache").exists());
+        assert!(
+            cache.join("Default/Network/Cookies").exists(),
+            "only the caches are removed there"
+        );
+    }
+
+    #[test]
     fn a_missing_profile_is_fine() {
         let p = std::env::temp_dir().join("privacy-test-does-not-exist-xyz");
         assert_eq!(
             clear(
+                &p,
                 &p,
                 Flags {
                     history: true,

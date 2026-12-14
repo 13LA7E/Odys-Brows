@@ -96,6 +96,11 @@ export function classifyInput(raw) {
     return { kind: 'url', url: `file:///${encodeURI(norm)}` };
   }
 
+  // Linux: an absolute path is a file. Each part is encoded, so `#` and `?` stay in the name.
+  if (/Linux/.test(navigator.userAgent) && /^\/(?!\/)/.test(trimmed)) {
+    return { kind: 'url', url: `file://${trimmed.split('/').map(encodeURIComponent).join('/')}` };
+  }
+
   // file:/// URLs
   if (lower.startsWith('file:///')) {
     return { kind: 'url', url: trimmed };

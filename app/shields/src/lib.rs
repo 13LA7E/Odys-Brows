@@ -81,17 +81,21 @@ pub struct Shields {
     allowlist: RwLock<HashSet<String>>,
     total_blocked: AtomicU64,
     per_tab: Mutex<HashMap<u64, u64>>,
-    cache_dir: PathBuf,
+    /// Holds the list of allowed sites.
+    data_dir: PathBuf,
+    /// Holds the downloaded filter lists.
+    lists_dir: PathBuf,
 }
 
 impl Default for Shields {
     fn default() -> Self {
-        Self::new(std::env::temp_dir().join("constellations-shields"))
+        let dir = std::env::temp_dir().join("constellations-shields");
+        Self::new(dir.clone(), dir)
     }
 }
 
 impl Shields {
-    pub fn new(cache_dir: PathBuf) -> Self {
+    pub fn new(data_dir: PathBuf, lists_dir: PathBuf) -> Self {
         let mut filter_set = FilterSet::new(false);
         filter_set.add_filter_list(DEFAULT_FILTER_RULES.to_string(), ParseOptions::default());
         let engine = Engine::new_with_filter_set(filter_set);
@@ -102,7 +106,8 @@ impl Shields {
             allowlist: RwLock::new(HashSet::new()),
             total_blocked: AtomicU64::new(0),
             per_tab: Mutex::new(HashMap::new()),
-            cache_dir,
+            data_dir,
+            lists_dir,
         };
         shields.load_allowlist();
         shields
@@ -226,7 +231,7 @@ impl Shields {
     }
 
     fn allowlist_file(&self) -> PathBuf {
-        self.cache_dir.join("shields_allowlist.json")
+        self.data_dir.join("shields_allowlist.json")
     }
 
     fn load_allowlist(&self) {
@@ -242,13 +247,13 @@ impl Shields {
     }
 
     fn save_allowlist(&self) {
-        let _ = std::fs::create_dir_all(&self.cache_dir);
+        let _ = std::fs::create_dir_all(&self.data_dir);
         let data = ShieldsData {
             enabled: self.enabled.load(Ordering::Relaxed),
             allowlist: self.allowlist.read().unwrap().clone(),
         };
         if let Ok(json) = serde_json::to_string_pretty(&data) {
-            let tmp = self.cache_dir.join("shields_allowlist.tmp");
+            let tmp = self.data_dir.join("shields_allowlist.tmp");
             if std::fs::write(&tmp, json).is_ok() {
                 let _ = std::fs::rename(tmp, self.allowlist_file());
             }
@@ -265,7 +270,7 @@ impl Shields {
                 return;
             };
             rt.block_on(async move {
-                let _ = std::fs::create_dir_all(&self.cache_dir);
+                let _ = std::fs::create_dir_all(&self.lists_dir);
                 let client = match reqwest::Client::builder()
                     .timeout(Duration::from_secs(30))
                     .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Constellations/0.1")
@@ -277,7 +282,7 @@ impl Shields {
 
                 let mut filter_texts = Vec::new();
                 for (name, url) in LIST_SOURCES {
-                    let cache_file = self.cache_dir.join(format!("{name}.txt"));
+                    let cache_file = self.lists_dir.join(format!("{name}.txt"));
                     let is_fresh = std::fs::metadata(&cache_file)
                         .and_then(|m| m.modified())
                         .ok()
@@ -414,7 +419,7 @@ mod tests {
     #[test]
     fn site_exception_toggles_and_persists() {
         let tmp = std::env::temp_dir().join(format!("shields-test-{}", std::process::id()));
-        let shields = Shields::new(tmp.clone());
+        let shields = Shields::new(tmp.clone(), tmp.clone());
 
         assert!(shields.is_enabled_for_url("https://example.com/"));
         assert!(!shields.is_host_exempt("example.com"));

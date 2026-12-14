@@ -267,11 +267,51 @@ pub fn default_download_dir() -> PathBuf {
             .map(|p| PathBuf::from(p).join("Downloads"))
             .unwrap_or_else(std::env::temp_dir)
     } else {
+        let home = std::env::var_os("HOME").map(PathBuf::from);
         std::env::var_os("XDG_DOWNLOAD_DIR")
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join("Downloads")))
+            .filter(|p| p.is_absolute())
+            .or_else(|| {
+                // Where the desktop keeps the folder's (possibly translated) name.
+                let home = home.as_deref()?;
+                let config = std::env::var_os("XDG_CONFIG_HOME")
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute())
+                    .unwrap_or_else(|| home.join(".config"));
+                let text = std::fs::read_to_string(config.join("user-dirs.dirs")).ok()?;
+                user_dirs_download(&text, home)
+            })
+            .or_else(|| home.as_deref().map(|h| h.join("Downloads")))
             .unwrap_or_else(std::env::temp_dir)
     }
+}
+
+/// The download folder named in `user-dirs.dirs`: lines like `XDG_DOWNLOAD_DIR="$HOME/Downloads"`,
+/// absolute or relative to home, with backslash escapes. Home itself means "none".
+fn user_dirs_download(text: &str, home: &Path) -> Option<PathBuf> {
+    let value = text
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("XDG_DOWNLOAD_DIR="))
+        .next_back()?
+        .strip_prefix('"')?
+        .strip_suffix('"')?;
+    let (base, rest) = match value.strip_prefix("$HOME") {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            (home.to_path_buf(), rest.trim_start_matches('/'))
+        }
+        _ => (PathBuf::new(), value),
+    };
+    let mut plain = String::new();
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        plain.push(if c == '\\' { chars.next()? } else { c });
+    }
+    let path = if plain.is_empty() {
+        base
+    } else {
+        base.join(plain)
+    };
+    (path.is_absolute() && path != home).then_some(path)
 }
 
 fn runtime() -> &'static tokio::runtime::Runtime {
@@ -609,6 +649,38 @@ async fn worker(req: &Request, p: &Probe, part: &Path, origin: &str, ctx: Arc<Wo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn download_folder_is_read_from_user_dirs() {
+        let home = Path::new("/home/u");
+        let read = |t: &str| user_dirs_download(t, home);
+        assert_eq!(
+            read(
+                "# comment\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_DOWNLOAD_DIR=\"$HOME/Téléchargements\"\n"
+            ),
+            Some(home.join("Téléchargements"))
+        );
+        assert_eq!(
+            read("XDG_DOWNLOAD_DIR=\"/mnt/big disk/dl\"\n"),
+            Some(PathBuf::from("/mnt/big disk/dl"))
+        );
+        assert_eq!(
+            read("XDG_DOWNLOAD_DIR=\"$HOME/a \\\"b\\\"\"\n"),
+            Some(home.join("a \"b\""))
+        );
+        // Turned off (home itself), relative, unquoted or missing: not used.
+        for bad in [
+            "XDG_DOWNLOAD_DIR=\"$HOME/\"",
+            "XDG_DOWNLOAD_DIR=\"$HOME\"",
+            "XDG_DOWNLOAD_DIR=\"Downloads\"",
+            "XDG_DOWNLOAD_DIR=\"$HOMEX/dl\"",
+            "XDG_DOWNLOAD_DIR=$HOME/Downloads",
+            "",
+        ] {
+            assert_eq!(read(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn connection_clamping_and_toggling() {

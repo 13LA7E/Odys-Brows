@@ -48,6 +48,9 @@ pub struct StartOptions {
     pub profile_dir: PathBuf,
     /// When true, use an in-memory profile: no cookies, cache or storage written to disk (P3-02).
     pub in_memory: bool,
+    /// Folder for what can be fetched again: the web cache and filter lists. The profile folder
+    /// itself on Windows; `XDG_CACHE_HOME` on Linux (L-11).
+    pub cache_dir: PathBuf,
     /// Folder with our UI (`ui/`). `None` when it's missing: the window then says so.
     pub ui_dir: Option<PathBuf>,
     /// Appended to the UI URL, e.g. `#ipc-selftest` or `?fixture=Main`.
@@ -74,6 +77,8 @@ static GPC_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 
 static DTPIPE_SWITCH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 static EXTENSION_PATHS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+/// Where the web cache goes when that isn't inside the profile folder.
+static DISK_CACHE_DIR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// Why the engine could not start, in words we can show the user.
 #[derive(Debug)]
@@ -2898,6 +2903,13 @@ wrap_app! {
                     );
                     cmd.append_switch(Some(&CefString::from("enable-unsafe-extension-debugging")));
                 }
+                // Linux keeps the web cache in the cache folder, not with the profile (L-11).
+                if is_browser && let Some(dir) = DISK_CACHE_DIR.get() {
+                    cmd.append_switch_with_value(
+                        Some(&CefString::from("disk-cache-dir")),
+                        Some(&CefString::from(dir.as_str())),
+                    );
+                }
                 // P5-03: Process and cache tuning (documented Chromium flags)
                 cmd.append_switch_with_value(
                     Some(&CefString::from("disk-cache-size")),
@@ -3007,6 +3019,9 @@ pub fn run(
 
     let options = options();
     let _ = EXTENSION_PATHS.set(options.extension_paths.clone());
+    if !options.in_memory && options.cache_dir != options.profile_dir {
+        let _ = DISK_CACHE_DIR.set(options.cache_dir.to_string_lossy().into_owned());
+    }
     if let Some(pipes) = dtpipe::setup() {
         let _ = DTPIPE_SWITCH.set(pipes);
     }
@@ -3029,7 +3044,12 @@ pub fn run(
     } else {
         options.profile_dir.join("shields")
     };
-    let shields = Arc::new(shields::Shields::new(shields_dir));
+    let lists_dir = if options.in_memory || options.cache_dir == options.profile_dir {
+        shields_dir.clone()
+    } else {
+        options.cache_dir.join("shields")
+    };
+    let shields = Arc::new(shields::Shields::new(shields_dir, lists_dir));
     shields.clone().update_filters_background();
 
     STATE.with(|s| {

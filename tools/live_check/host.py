@@ -104,6 +104,9 @@ def app_env(profile):
         env['LOCALAPPDATA'] = profile
         env['PATH'] = cef_dir() + os.pathsep + env['PATH']
         return env
+    # Settings and data in one place, so a check finds both under its profile. `linux_folders.py`
+    # keeps them apart.
+    env['XDG_CONFIG_HOME'] = profile
     env['XDG_DATA_HOME'] = profile
     env['XDG_CACHE_HOME'] = os.path.join(profile, 'cache')
     env['XDG_DOWNLOAD_DIR'] = downloads_dir(profile)
