@@ -684,6 +684,10 @@ pub enum ToUi {
         #[serde(skip_serializing_if = "Option::is_none")]
         notice: Option<String>,
     },
+    /// Saving, filling or deleting a password (or storing an AI key) failed: shown as a card.
+    VaultError {
+        message: String,
+    },
     /// Revealed login credentials (P8-02).
     VaultCredentials {
         id: String,

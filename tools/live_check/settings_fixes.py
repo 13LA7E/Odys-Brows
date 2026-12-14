@@ -4,6 +4,7 @@ debug builds honour CONSTELLATIONS_TEST_AUTH=allow|deny (release builds never do
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
+host.fake_keyring()
 
 S = lambda e: ui('JSON.stringify(%s)' % e)
 
@@ -17,7 +18,13 @@ def start(auth=None):
     p = launch([], prof)
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     time.sleep(3)
+    p.profile = prof
     return p
+
+
+def answer(name):
+    """Waits for Rust's answer: reading many passwords from a keyring takes a moment."""
+    return wait(lambda: json.loads(S('window.__uiState.%s||null' % name)), 40, 0.2)
 
 
 def type_in_helm(text):
@@ -73,16 +80,14 @@ try:
 
     # Reveal denied -> no password in the UI
     ui("[...document.querySelectorAll('.settings-content button')].find(b=>b.textContent==='Reveal').click(); 1")
-    time.sleep(1.5)
+    msg = answer('vaultAuth')
     dump = ui('JSON.stringify(window.__uiState)')
-    msg = json.loads(S('window.__uiState.vaultAuth'))
     check('Reveal without Windows verification shows no password', msg and msg['message'] and 'pw0' not in dump and 'pw1' not in dump, msg)
     # Export denied -> no file
-    before = set(os.listdir(downloads_dir(prof)))
+    before = set(os.listdir(downloads_dir(p.profile)))
     bridge({'type': 'vault-export'})
-    time.sleep(1.5)
-    ex = json.loads(S('window.__uiState.vaultExport'))
-    after = set(os.listdir(downloads_dir(prof)))
+    ex = answer('vaultExport')
+    after = set(os.listdir(downloads_dir(p.profile)))
     check('Export without verification writes nothing', ex and ex['ok'] is False and not [f for f in after - before if f.startswith('constellations-passwords')], ex)
 finally:
     kill(p)
@@ -93,16 +98,16 @@ try:
     time.sleep(1.5)
     open_passwords()
     ui("[...document.querySelectorAll('.settings-content button')].find(b=>b.textContent==='Reveal').click(); 1")
-    time.sleep(1.5)
-    rp = json.loads(S('window.__uiState.revealedPassword'))
+    rp = answer('revealedPassword')
     check('Reveal after verification shows the password', bool(rp) and rp['password'].startswith('pw'), rp and rp['username'])
     check('...and the button now says Hide', ui("[...document.querySelectorAll('.settings-content button')].some(b=>b.textContent==='Hide')") is True)
     ui("[...document.querySelectorAll('.settings-content button')].find(b=>b.textContent==='Hide').click(); 1")
     time.sleep(0.5)
     check('Hide removes it again', json.loads(S('window.__uiState.revealedPassword')) is None)
+    began = time.time()
     bridge({'type': 'vault-export'})
-    time.sleep(1.5)
-    ex = json.loads(S('window.__uiState.vaultExport'))
+    ex = answer('vaultExport')
+    print('exporting 40 logins took %.1f s' % (time.time() - began))
     check('Export after verification writes the file', ex and ex['ok'] and os.path.exists(ex['path']), ex)
     try:
         os.remove(ex['path'])

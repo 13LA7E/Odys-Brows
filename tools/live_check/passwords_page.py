@@ -3,6 +3,7 @@ file input (DOM.setFileInputFiles stands in for the native file dialog)."""
 import os, sys, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
+host.fake_keyring()
 
 S = lambda e: ui('JSON.stringify(%s)' % e)
 prof = tempfile.mkdtemp(prefix='cons-prof-')

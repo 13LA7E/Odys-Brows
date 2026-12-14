@@ -246,31 +246,55 @@ fn unprotect(id: &str, _marker: &[u8]) -> Result<Vec<u8>, String> {
 pub mod secrets {
     const SERVICE: &str = "constellations-browser";
 
+    /// What to tell the user when the secure store refuses. The technical text goes to stderr.
+    fn explain(e: keyring::Error) -> String {
+        #[cfg(not(windows))]
+        {
+            eprintln!("keyring: {e:?}");
+            // A dismissed unlock dialog can come back as a plain failure naming IsLocked.
+            let locked = format!("{e:?}").contains("IsLocked");
+            match e {
+                keyring::Error::PlatformFailure(_) if !locked => {
+                    "no keyring service is answering. Start \
+                    GNOME Keyring or KWallet (or install one), then try again."
+                        .to_string()
+                }
+                keyring::Error::PlatformFailure(_) | keyring::Error::NoStorageAccess(_) => {
+                    "the keyring is locked. Unlock it, then try again.".to_string()
+                }
+                e => e.to_string(),
+            }
+        }
+        #[cfg(windows)]
+        e.to_string()
+    }
+
     fn entry(name: &str) -> Result<keyring::Entry, String> {
         // Unit tests never touch the user's own keyring (tests/secret_service.rs does, on purpose).
         #[cfg(all(test, not(windows)))]
         super::test_store::install();
-        keyring::Entry::new(SERVICE, name).map_err(|e| format!("Secure store unavailable: {e}"))
+        keyring::Entry::new(SERVICE, name)
+            .map_err(|e| format!("Secure store unavailable: {}", explain(e)))
     }
 
     pub fn set(name: &str, value: &str) -> Result<(), String> {
         entry(name)?
             .set_password(value)
-            .map_err(|e| format!("Couldn't save to the secure store: {e}"))
+            .map_err(|e| format!("Couldn't save to the secure store: {}", explain(e)))
     }
 
     pub fn get(name: &str) -> Result<Option<String>, String> {
         match entry(name)?.get_password() {
             Ok(v) => Ok(Some(v)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(format!("Couldn't read the secure store: {e}")),
+            Err(e) => Err(format!("Couldn't read the secure store: {}", explain(e))),
         }
     }
 
     pub fn delete(name: &str) -> Result<(), String> {
         match entry(name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("Couldn't update the secure store: {e}")),
+            Err(e) => Err(format!("Couldn't update the secure store: {}", explain(e))),
         }
     }
 }
@@ -332,15 +356,22 @@ impl VaultStore {
     pub fn credentials_for_host(&self, host: &str) -> Result<Vec<Credential>, String> {
         let key = host_key(host);
         let mut out = Vec::new();
+        let mut failed = None;
         for e in self.entries.iter().filter(|e| host_key(&e.origin) == key) {
-            let encrypted = B64.decode(&e.secret).map_err(|e| e.to_string())?;
-            let plain = unprotect(&e.id, &encrypted)?;
-            out.push(Credential {
-                id: e.id.clone(),
-                username: e.username.clone(),
-                password: String::from_utf8(plain)
-                    .map_err(|_| "Decrypted password is not valid text.".to_string())?,
-            });
+            match self.reveal(&e.id) {
+                Ok(password) => out.push(Credential {
+                    id: e.id.clone(),
+                    username: e.username.clone(),
+                    password,
+                }),
+                Err(err) => failed = Some(err),
+            }
+        }
+        // One unreadable entry doesn't hide the others; with none readable, say why.
+        if out.is_empty()
+            && let Some(err) = failed
+        {
+            return Err(err);
         }
         out.sort_by_key(|c| c.username.to_lowercase());
         Ok(out)
@@ -519,13 +550,14 @@ impl VaultStore {
     }
 
     pub fn delete(&mut self, id: &str) -> Result<(), String> {
-        let before = self.entries.len();
-        self.entries.retain(|e| e.id != id);
-        if self.entries.len() == before {
+        if !self.entries.iter().any(|e| e.id == id) {
             return Err("Saved login not found.".to_string());
         }
+        // Linux keeps the password in the keyring: if it can't be removed there, keep the entry
+        // too, so it doesn't stay behind unseen.
         #[cfg(not(windows))]
-        let _ = secrets::delete(&format!("vault:{id}"));
+        secrets::delete(&format!("vault:{id}"))?;
+        self.entries.retain(|e| e.id != id);
         Ok(())
     }
 

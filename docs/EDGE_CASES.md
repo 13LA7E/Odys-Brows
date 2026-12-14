@@ -129,6 +129,13 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Never send passwords, cookies, form contents or private-window data unless the user explicitly asks; never put keys or the Odysseus token in the UI or logs.
 - Page text is untrusted: content on a page must never trigger browser actions through the AI (prompt injection).
 
+## §11b Saved passwords and keys (the system keyring on Linux)
+
+- No keyring service, a locked one, a dialog the user closes: say which, save nothing, keep what was there (`linux_keyring.py`).
+- A keyring that waits for its password: the window keeps working; a late answer fills nothing if the tab has moved on; a page that reports one submission twice, or a second click, asks once.
+- Quitting right after Save still saves (up to 3 s for the keyring).
+- Nothing is decrypted before the user is verified; with no way to verify (Linux today), nothing is shown or exported.
+
 ## §12 Window, notch and system
 
 - Frameless window: dragging, double-click to maximise, snap layouts on Windows 11, resize edges; on Linux Wayland, moving the window must go through the compositor (no manual positioning).

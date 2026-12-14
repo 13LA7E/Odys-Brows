@@ -1,6 +1,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
+host.fake_keyring()
 os.environ['CONSTELLATIONS_TEST_AUTH'] = 'allow'  # Reveal waits for Windows verification; debug builds only
 
 prof = tempfile.mkdtemp(prefix='cons-prof-')

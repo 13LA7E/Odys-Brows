@@ -31,12 +31,14 @@ Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen 
     python3 tools/live_check/linux_edges.py     # hidden bars brought back by pointer position (L-08)
     python3 tools/live_check/linux_keys.py      # F6, Ctrl+L, the Super key, closing from the window manager (L-09)
     python3 tools/live_check/linux_altf4.py     # KWin's own Alt+F4 (L-09)
+    python3 tools/live_check/linux_keyring.py   # passwords and AI keys: no, locked and slow keyring (L-10)
 
 Needs KDE's `kwin_wayland`, `spectacle`, `xdotool`, `dbus-run-session` and Python Pillow. Every
 script re-runs itself in a private headless KWin (virtual 1920x1080 screen with XWayland), so it
 never moves your pointer, takes your focus or photographs your screen. Inside it the app has no
-session bus, so it cannot reach the system keyring: checks that save AI keys or passwords cannot
-run fully on Linux until L-10. No desktop shortcuts or panels exist in that session.
+session bus, so it cannot reach the system keyring. A check that saves passwords or AI keys calls
+`host.fake_keyring()` to get `fake_secrets.py`, a test-only Secret Service on the private session's
+bus (needs `python-gobject` and `openssl`). No desktop shortcuts or panels exist in that session.
 
 Not ported: scripts that call `user32` directly (window regions, key presses:
 `helm_typing.py`, `prompts_overlays.py`,

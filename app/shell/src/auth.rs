@@ -1,4 +1,6 @@
-//! Asks Windows to verify the user before saved passwords are shown or exported.
+//! Asks the system to verify the user before saved passwords are shown or exported.
+//!
+//! On Linux there is no such check yet, so showing and exporting are refused (D-031, L-10).
 //!
 //! First choice is Windows Hello's consent dialog (PIN, fingerprint, face or password, the same
 //! one Chrome uses). When Hello isn't set up it falls back to the classic "enter your Windows
@@ -9,7 +11,7 @@
 //! thread.
 
 #[derive(Debug, PartialEq, Eq)]
-// Only the Windows check can fail so far, so elsewhere some answers are never built.
+// Elsewhere only the refusal is built (and, in debug builds, the live checks' answers).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub enum Auth {
     Verified,
@@ -32,9 +34,13 @@ pub fn verify(hwnd: isize, reason: &str) -> Auth {
     }
     #[cfg(not(windows))]
     {
-        // Needs testing on Linux: no OS verification is wired up there yet.
+        // Never say "verified" without a check: anyone at the keyboard could read every password.
         let _ = (hwnd, reason);
-        Auth::Verified
+        Auth::Unavailable(
+            "This version can't check that it's you on Linux yet, so saved passwords can't be \
+             shown or exported. Filling them in on sites still works."
+                .into(),
+        )
     }
 }
 

@@ -936,7 +936,7 @@ export function renderSettings(container, state, onUpdate) {
             rerender();
           } else {
             state.vaultAuth = null;
-            send({ type: 'vault-reveal', id: e.id }); // Windows asks for verification first
+            send({ type: 'vault-reveal', id: e.id }); // Rust checks it's you before decrypting anything
           }
         }),
         makeButton('Delete', false, () => send({ type: 'vault-delete', id: e.id })),

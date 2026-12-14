@@ -352,6 +352,10 @@ export async function startLive() {
       state.prompts = (state.prompts || []).filter((p) => !(p.kind === 'fill-choice' && p.view === msg.view));
       state.prompts.push({ kind: 'fill-choice', view: msg.view, request: msg.request, host: msg.host, logins: msg.logins });
       renderShellLive();
+    } else if (msg.type === 'vault-error') {
+      state.prompts = (state.prompts || []).filter((p) => p.kind !== 'vault-error');
+      state.prompts.push({ kind: 'vault-error', text: msg.message });
+      renderShellLive();
     } else if (msg.type === 'vault-exported') {
       state.vaultExport = { ok: msg.ok, path: msg.path, message: msg.message };
       renderShell(app, state);

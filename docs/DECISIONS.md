@@ -263,6 +263,14 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - L-10: Reveal and Export are refused on Linux until an OS identity check (polkit) is built. Building it still needs its own OK (policy file, `dbus` crate).
 - Still to ask first: PKGBUILD, `.desktop` file, icon and default-browser registration (L-21); anything from the AUR.
 
+## D-032 Keyring work on one background thread; AI key read only when needed. Proposed (needs the owner's OK)
+
+- Saved logins belong to one worker thread (`app/shell/src/vault_worker.rs`); every secure-store call runs there or in a request thread, never on the UI thread (both OSes).
+- `ai.json` gets `key_stored` (true or false, never the key), so Settings can show "Saved" without opening the keyring. The key is read by the request that sends it.
+- A failed save, fill, delete or key change shows a card with an OK button (not in the design).
+- Linux refuses Reveal and Export until an identity check exists (D-031).
+- Why: the Secret Service can take seconds or wait for a password dialog; before this the window froze and failures were silent.
+
 ## Open questions for the owner
 
 | ID | Question | Needed by |

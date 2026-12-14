@@ -20,6 +20,7 @@ mod selftest;
 mod settings;
 mod shortcuts;
 mod updater;
+mod vault_worker;
 mod wallpaper;
 
 use bridge::{FromUi, ToUi};
@@ -75,6 +76,51 @@ static PROFILE_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new
 thread_local! {
     /// The shell, reachable from tasks posted to the UI thread (the assistant's page control).
     static SHELL_REF: RefCell<Option<Rc<RefCell<Shell>>>> = const { RefCell::new(None) };
+}
+
+/// Set once the app is closing: the engine is gone, so nothing may be posted to it any more.
+static CLOSING: AtomicBool = AtomicBool::new(false);
+
+/// From a worker thread: sends a message to our UI.
+fn to_ui(msg: ToUi) {
+    if !CLOSING.load(Ordering::Relaxed) {
+        CefEngine.post_ui(move || CefEngine.send_to_ui(&bridge::to_json(&msg)));
+    }
+}
+
+/// From a worker thread: runs `f` on the UI thread with the shell.
+fn on_shell(f: impl FnOnce(&mut Shell) + Send + 'static) {
+    if CLOSING.load(Ordering::Relaxed) {
+        return;
+    }
+    CefEngine.post_ui(move || {
+        SHELL_REF.with(|r| {
+            if let Some(sh) = r.borrow().as_ref()
+                && let Ok(mut s) = sh.try_borrow_mut()
+            {
+                f(&mut s);
+            }
+        });
+    });
+}
+
+/// Lets a password or key that is still being stored get there before the process ends.
+fn finish_vault_work() {
+    CLOSING.store(true, Ordering::Relaxed);
+    let vault = SHELL_REF.with(|r| r.borrow().as_ref().map(|s| s.borrow().vault.clone()));
+    if let Some(vault) = vault
+        && !vault.finish(std::time::Duration::from_secs(3))
+    {
+        eprintln!("Gave up waiting for the secure store.");
+    }
+}
+
+fn vault_loaded(v: &vault::VaultStore) -> ToUi {
+    ToUi::VaultLoaded {
+        entries: v.list(),
+        notice: v.load_notice.clone(),
+        never: v.never.clone(),
+    }
 }
 
 fn profile_dir() -> PathBuf {
@@ -183,34 +229,50 @@ fn load_ai_config(dir: &Path) -> ai::AiConfig {
         .ok()
         .and_then(|data| serde_json::from_str(&data).ok())
         .unwrap_or_default();
-    // The key lives in the OS secure store, never in ai.json (D-014).
-    config.api_key = vault::secrets::get(AI_KEY_NAME).ok().flatten();
+    // The key lives in the OS secure store, never in ai.json (D-014). It is read when needed,
+    // off the UI thread.
+    config.api_key = None;
     config
 }
 
-/// Applies a config sent by the UI. A save with no key keeps the stored key; an explicit
-/// empty string clears it. Returns an error text if the secure store failed.
+/// Cloud providers and Odysseus are the ones that send a key.
+fn uses_key(config: &ai::AiConfig) -> bool {
+    matches!(
+        config.provider,
+        ai::ProviderKind::Cloud | ai::ProviderKind::Odysseus
+    )
+}
+
+/// For request threads: puts the stored key into the config. The secure store can be slow or
+/// waiting for its password there without freezing the window.
+fn with_key(mut config: ai::AiConfig) -> Result<ai::AiConfig, String> {
+    if uses_key(&config) && config.api_key.is_none() && config.key_stored != Some(false) {
+        config.api_key = vault::secrets::get(AI_KEY_NAME)?;
+    }
+    Ok(config)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum KeyChange {
+    Keep,
+    Clear,
+    Set(String),
+}
+
+/// Splits a config sent by the UI into the settings and what to do with the stored key. A save
+/// with no key keeps it; an explicit empty string clears it.
 fn apply_ai_config(
     current: &ai::AiConfig,
     mut incoming: ai::AiConfig,
-) -> (ai::AiConfig, Option<String>) {
-    let mut error = None;
-    match incoming.api_key.take() {
-        None => incoming.api_key = current.api_key.clone(),
-        Some(k) if k.trim().is_empty() => {
-            if let Err(e) = vault::secrets::delete(AI_KEY_NAME) {
-                error = Some(e);
-            }
-        }
-        Some(k) => match vault::secrets::set(AI_KEY_NAME, k.trim()) {
-            Ok(()) => incoming.api_key = Some(k.trim().to_string()),
-            Err(e) => {
-                error = Some(e);
-                incoming.api_key = current.api_key.clone();
-            }
-        },
-    }
-    (incoming, error)
+) -> (ai::AiConfig, KeyChange) {
+    let change = match incoming.api_key.take() {
+        None => KeyChange::Keep,
+        Some(k) if k.trim().is_empty() => KeyChange::Clear,
+        Some(k) => KeyChange::Set(k.trim().to_string()),
+    };
+    incoming.api_key = current.api_key.clone();
+    incoming.key_stored = current.key_stored;
+    (incoming, change)
 }
 
 fn save_ai_config(dir: &Path, config: &ai::AiConfig) {
@@ -258,7 +320,8 @@ struct Shell {
     extensions: extensions::ExtensionsStore,
     /// Store ids of extensions running in this browser right now (no restart needed for these).
     live_ext: std::collections::HashSet<String>,
-    vault: vault::VaultStore,
+    /// Owns the saved logins; all secure-store work runs on its thread.
+    vault: vault_worker::Worker,
     ai_client: Arc<ai::AiClient>,
     ai_config: ai::AiConfig,
     ai_cancel: Arc<AtomicBool>,
@@ -277,6 +340,10 @@ struct Shell {
     pending_logins: HashMap<u64, PendingLogin>,
     /// "Which login?" questions: request -> (tab, site key).
     pending_fills: HashMap<u64, (ViewId, String)>,
+    /// Lookups the secure store is still working on, so a page that reports the same thing twice
+    /// (or a second click while you type the keyring's password) doesn't ask twice.
+    login_lookups: HashMap<ViewId, (String, String)>,
+    fill_lookups: std::collections::HashSet<ViewId>,
     next_request: u64,
     last_persist: std::cell::Cell<Option<std::time::Instant>>,
     persist_dirty: std::cell::Cell<bool>,
@@ -322,7 +389,7 @@ impl Default for Shell {
     fn default() -> Self {
         let dir = profile_dir();
         let ai_cfg = load_ai_config(&dir);
-        let vault_store = vault::VaultStore::load(&dir.join("vault.json"));
+        let vault = vault_worker::Worker::start(dir.join("vault.json"));
         Self {
             tabs: Vec::new(),
             shown: None,
@@ -348,7 +415,7 @@ impl Default for Shell {
             next_closed_id: 1,
             extensions: extensions::ExtensionsStore::default(),
             live_ext: std::collections::HashSet::new(),
-            vault: vault_store,
+            vault,
             ai_client: Arc::new(ai::AiClient::new()),
             ai_config: ai_cfg,
             ai_cancel: Arc::new(AtomicBool::new(false)),
@@ -360,6 +427,8 @@ impl Default for Shell {
             quitting: false,
             pending_logins: HashMap::new(),
             pending_fills: HashMap::new(),
+            login_lookups: HashMap::new(),
+            fill_lookups: std::collections::HashSet::new(),
             next_request: 0,
             last_persist: std::cell::Cell::new(None),
             persist_dirty: std::cell::Cell::new(false),
@@ -393,11 +462,82 @@ impl Shell {
     }
 
     fn send_vault(&self) {
-        CefEngine.send_to_ui(&bridge::to_json(&ToUi::VaultLoaded {
-            entries: self.vault.list(),
-            notice: self.vault.load_notice.clone(),
-            never: self.vault.never.clone(),
+        self.vault.run(|v| to_ui(vault_loaded(v)));
+    }
+
+    /// Runs a change to the saved logins, writes them out and shows the result. A failure is
+    /// told to the user, never swallowed.
+    fn change_vault(
+        &self,
+        change: impl FnOnce(&mut vault::VaultStore) -> Result<(), String> + Send + 'static,
+    ) {
+        let path = Self::vault_path();
+        self.vault.run(move |v| {
+            if let Err(message) = change(v).and_then(|()| v.save(&path)) {
+                to_ui(ToUi::VaultError { message });
+            }
+            to_ui(vault_loaded(v));
+        });
+    }
+
+    fn send_ai_config(&self) {
+        CefEngine.send_to_ui(&bridge::to_json(&ToUi::AiConfigLoaded {
+            config: ai::AiSettingsUi::from(&self.ai_config),
         }));
+    }
+
+    /// For a config from before `key_stored`: asks the secure store once whether there is a key.
+    fn look_up_ai_key(&self) {
+        if !uses_key(&self.ai_config)
+            || self.ai_config.key_stored.is_some()
+            || self.ai_config.api_key.is_some()
+        {
+            return;
+        }
+        self.vault.run(|_| match vault::secrets::get(AI_KEY_NAME) {
+            Ok(key) => on_shell(move |s| {
+                // Unless a key was typed in meanwhile.
+                if s.ai_config.api_key.is_none() && s.ai_config.key_stored.is_none() {
+                    s.ai_config.key_stored = Some(key.is_some());
+                    s.ai_config.api_key = key;
+                    if !s.is_private {
+                        save_ai_config(&profile_dir(), &s.ai_config);
+                    }
+                    s.send_ai_config();
+                }
+            }),
+            Err(e) => eprintln!("AI key: {e}"),
+        });
+    }
+
+    /// Stores or removes the AI key, then tells the UI what is now saved.
+    fn change_ai_key(&mut self, change: KeyChange) {
+        let before = (self.ai_config.api_key.clone(), self.ai_config.key_stored);
+        // Requests made while the store is working already use the new key.
+        let new = match &change {
+            KeyChange::Keep => return,
+            KeyChange::Clear => None,
+            KeyChange::Set(k) => Some(k.clone()),
+        };
+        self.ai_config.key_stored = Some(new.is_some());
+        self.ai_config.api_key = new.clone();
+        self.vault.run(move |_| {
+            let result = match &new {
+                Some(k) => vault::secrets::set(AI_KEY_NAME, k),
+                None => vault::secrets::delete(AI_KEY_NAME),
+            };
+            on_shell(move |s| {
+                if let Err(message) = result {
+                    // Nothing was stored: go back to what there was.
+                    (s.ai_config.api_key, s.ai_config.key_stored) = before;
+                    to_ui(ToUi::VaultError { message });
+                }
+                if !s.is_private {
+                    save_ai_config(&profile_dir(), &s.ai_config);
+                }
+                s.send_ai_config();
+            });
+        });
     }
 
     /// The page reported a submitted login. Offer to save or update it (Brave/Chrome style).
@@ -418,34 +558,55 @@ impl Shell {
             return;
         }
         let host = vault::host_key(&url);
-        if host.is_empty() || self.vault.is_never(&host) {
+        if host.is_empty() {
             return;
         }
-        let update_id = match self.vault.find_login(&host, username) {
-            Some(c) if c.password == password => return,
-            Some(c) => Some(c.id),
-            None => None,
-        };
+        let (username, password) = (username.to_string(), password.to_string());
+        let asked = (username.clone(), password.clone());
+        if self.login_lookups.get(&view) == Some(&asked) {
+            return;
+        }
+        self.login_lookups.insert(view, asked.clone());
+        self.vault.run(move |v| {
+            // `None`: nothing to offer (a "Never" site, or already saved as it is).
+            let offer = if v.is_never(&host) {
+                None
+            } else {
+                match v.find_login(&host, &username) {
+                    Some(c) if c.password == password => None,
+                    found => Some(PendingLogin {
+                        view,
+                        host,
+                        username,
+                        password,
+                        update_id: found.map(|c| c.id),
+                    }),
+                }
+            };
+            on_shell(move |s| {
+                if s.login_lookups.get(&view) == Some(&asked) {
+                    s.login_lookups.remove(&view);
+                }
+                if let Some(login) = offer {
+                    s.offer_to_save(login);
+                }
+            });
+        });
+    }
+
+    fn offer_to_save(&mut self, login: PendingLogin) {
+        let view = login.view;
         self.pending_logins.retain(|_, p| p.view != view);
         self.next_request += 1;
         let request = self.next_request;
-        self.pending_logins.insert(
-            request,
-            PendingLogin {
-                view,
-                host: host.clone(),
-                username: username.to_string(),
-                password: password.to_string(),
-                update_id: update_id.clone(),
-            },
-        );
         CefEngine.send_to_ui(&bridge::to_json(&ToUi::SaveLoginPrompt {
             view,
             request,
-            host,
-            username: username.to_string(),
-            update: update_id.is_some(),
+            host: login.host.clone(),
+            username: login.username.clone(),
+            update: login.update_id.is_some(),
         }));
+        self.pending_logins.insert(request, login);
     }
 
     fn answer_save_login(&mut self, request: u64, action: &str) {
@@ -453,26 +614,16 @@ impl Shell {
             return;
         };
         match action {
-            "save" => {
-                let result = match &p.update_id {
-                    Some(id) => self.vault.update(id, None, None, Some(p.password.clone())),
-                    None => self
-                        .vault
-                        .add(&p.host, &p.username, &p.password)
-                        .map(|_| ()),
-                };
-                if let Err(e) = result {
-                    eprintln!("Couldn't save the login: {e}");
-                    return;
-                }
-            }
-            "never" => self.vault.add_never(&p.host),
-            _ => return,
+            "save" => self.change_vault(move |v| match &p.update_id {
+                Some(id) => v.update(id, None, None, Some(p.password)),
+                None => v.add(&p.host, &p.username, &p.password).map(|_| ()),
+            }),
+            "never" => self.change_vault(move |v| {
+                v.add_never(&p.host);
+                Ok(())
+            }),
+            _ => {}
         }
-        if let Err(e) = self.vault.save(&Self::vault_path()) {
-            eprintln!("Couldn't write saved logins: {e}");
-        }
-        self.send_vault();
     }
 
     /// The user clicked a login field: fill the saved login, or ask which one.
@@ -487,49 +638,74 @@ impl Shell {
             return;
         }
         let host = vault::host_key(&url);
-        let creds = self.vault.credentials_for_host(&host).unwrap_or_default();
-        match creds.len() {
-            0 => {}
-            1 => CefEngine.fill_login(view, &creds[0].username, &creds[0].password),
-            _ => {
-                self.next_request += 1;
-                let request = self.next_request;
-                self.pending_fills.retain(|_, (v, _)| *v != view);
-                self.pending_fills.insert(request, (view, host.clone()));
-                CefEngine.send_to_ui(&bridge::to_json(&ToUi::FillChoices {
-                    view,
-                    request,
-                    host,
-                    logins: creds
-                        .iter()
-                        .map(|c| bridge::FillChoice {
-                            id: c.id.clone(),
-                            username: c.username.clone(),
-                        })
-                        .collect(),
-                }));
-            }
+        if !self.fill_lookups.insert(view) {
+            return;
         }
+        self.vault.run(move |v| {
+            let found = v.credentials_for_host(&host);
+            on_shell(move |s| {
+                s.fill_lookups.remove(&view);
+                match found {
+                    Ok(creds) if creds.is_empty() => {}
+                    Ok(creds) => s.offer_fill(view, host, creds),
+                    Err(message) => to_ui(ToUi::VaultError { message }),
+                }
+            });
+        });
+    }
+
+    /// The tab must still be on the site the passwords were read for (the secure store can take
+    /// as long as you take to type its password).
+    fn still_on(&self, view: ViewId, host: &str) -> bool {
+        self.tab_urls
+            .get(&view)
+            .is_some_and(|u| vault::host_key(u) == host && autofill_allowed(u))
+    }
+
+    fn offer_fill(&mut self, view: ViewId, host: String, creds: Vec<vault::Credential>) {
+        if !self.still_on(view, &host) {
+            return;
+        }
+        if let [only] = creds.as_slice() {
+            CefEngine.fill_login(view, &only.username, &only.password);
+            return;
+        }
+        self.next_request += 1;
+        let request = self.next_request;
+        self.pending_fills.retain(|_, (v, _)| *v != view);
+        self.pending_fills.insert(request, (view, host.clone()));
+        CefEngine.send_to_ui(&bridge::to_json(&ToUi::FillChoices {
+            view,
+            request,
+            host,
+            logins: creds
+                .iter()
+                .map(|c| bridge::FillChoice {
+                    id: c.id.clone(),
+                    username: c.username.clone(),
+                })
+                .collect(),
+        }));
     }
 
     fn answer_fill(&mut self, request: u64, id: Option<&str>) {
         let Some((view, host)) = self.pending_fills.remove(&request) else {
             return;
         };
-        let Some(id) = id else { return };
-        // The tab must still be on the same site as when the question was asked.
-        let still = self
-            .tab_urls
-            .get(&view)
-            .is_some_and(|u| vault::host_key(u) == host && autofill_allowed(u));
-        if !still {
+        let Some(id) = id.map(str::to_string) else {
+            return;
+        };
+        if !self.still_on(view, &host) {
             return;
         }
-        if let Ok(creds) = self.vault.credentials_for_host(&host)
-            && let Some(c) = creds.iter().find(|c| c.id == id)
-        {
-            CefEngine.fill_login(view, &c.username, &c.password);
-        }
+        self.vault.run(move |v| match v.get_credentials(&id) {
+            Ok((username, password)) => on_shell(move |s| {
+                if s.still_on(view, &host) {
+                    CefEngine.fill_login(view, &username, &password);
+                }
+            }),
+            Err(message) => to_ui(ToUi::VaultError { message }),
+        });
     }
 
     /// Runs a shortcut's command. The same code serves a key pressed in a page window (the
@@ -1950,77 +2126,64 @@ impl Shell {
             FromUi::AnswerSaveLogin { request, action } => self.answer_save_login(request, &action),
             FromUi::AnswerFill { request, id } => self.answer_fill(request, id.as_deref()),
             FromUi::VaultRemoveNever { host } => {
-                self.vault.remove_never(&host);
-                let _ = self.vault.save(&Self::vault_path());
-                self.send_vault();
+                self.change_vault(move |v| {
+                    v.remove_never(&host);
+                    Ok(())
+                });
             }
             FromUi::VaultExport => {
-                let csv = match self.vault.export_csv() {
-                    Ok(c) => c,
-                    Err(e) => {
-                        engine.send_to_ui(&bridge::to_json(&ToUi::VaultExported {
-                            ok: false,
-                            message: e,
-                            path: String::new(),
-                        }));
-                        return;
-                    }
-                };
                 let hwnd = engine.main_window_handle();
+                let vault = self.vault.clone();
                 std::thread::spawn(move || {
-                    let result = auth::verify(hwnd, "Export saved passwords");
-                    let msg = match result {
-                        auth::Auth::Verified => {
-                            let dir = segdl::default_download_dir();
-                            let name = format!("constellations-passwords-{}.csv", unix_now());
-                            let path = segdl::unique_path(&dir, &name);
-                            match std::fs::write(&path, csv) {
-                                Ok(()) => ToUi::VaultExported {
+                    let refuse = |message: String| ToUi::VaultExported {
+                        ok: false,
+                        message,
+                        path: String::new(),
+                    };
+                    // Nothing is decrypted before you are verified.
+                    match auth::verify(hwnd, "Export saved passwords") {
+                        auth::Auth::Verified => vault.run(move |v| {
+                            let written = v.export_csv().and_then(|csv| {
+                                let dir = segdl::default_download_dir();
+                                let name = format!("constellations-passwords-{}.csv", unix_now());
+                                let path = segdl::unique_path(&dir, &name);
+                                std::fs::write(&path, csv).map_err(|e| e.to_string())?;
+                                Ok(path.to_string_lossy().to_string())
+                            });
+                            to_ui(match written {
+                                Ok(path) => ToUi::VaultExported {
                                     ok: true,
                                     message: String::new(),
-                                    path: path.to_string_lossy().to_string(),
+                                    path,
                                 },
-                                Err(e) => ToUi::VaultExported {
-                                    ok: false,
-                                    message: e.to_string(),
-                                    path: String::new(),
-                                },
-                            }
-                        }
-                        auth::Auth::Cancelled => ToUi::VaultExported {
-                            ok: false,
-                            message: "Not verified".to_string(),
-                            path: String::new(),
-                        },
-                        auth::Auth::Unavailable(m) => ToUi::VaultExported {
-                            ok: false,
-                            message: m,
-                            path: String::new(),
-                        },
-                    };
-                    CefEngine.post_ui(move || CefEngine.send_to_ui(&bridge::to_json(&msg)));
+                                Err(e) => refuse(e),
+                            });
+                        }),
+                        auth::Auth::Cancelled => to_ui(refuse("Not verified".to_string())),
+                        auth::Auth::Unavailable(m) => to_ui(refuse(m)),
+                    }
                 });
             }
             FromUi::VaultImport { csv } => {
-                let msg = match self.vault.import_csv(&csv) {
-                    Ok(summary) => {
-                        if let Err(e) = self.vault.save(&Self::vault_path()) {
-                            eprintln!("Couldn't write saved logins: {e}");
-                        }
-                        ToUi::VaultImported {
+                let path = Self::vault_path();
+                self.vault.run(move |v| {
+                    let imported = v.import_csv(&csv);
+                    // Also after an error: rows added before it are kept.
+                    let saved = v.save(&path);
+                    to_ui(match imported.and_then(|s| saved.map(|()| s)) {
+                        Ok(summary) => ToUi::VaultImported {
                             added: summary.added,
                             skipped: summary.skipped,
                             error: None,
-                        }
-                    }
-                    Err(e) => ToUi::VaultImported {
-                        added: 0,
-                        skipped: 0,
-                        error: Some(e),
-                    },
-                };
-                engine.send_to_ui(&bridge::to_json(&msg));
-                self.send_vault();
+                        },
+                        Err(e) => ToUi::VaultImported {
+                            added: 0,
+                            skipped: 0,
+                            error: Some(e),
+                        },
+                    });
+                    to_ui(vault_loaded(v));
+                });
             }
             FromUi::SetNotchHeight { height, width } => engine.set_notch_height(
                 height.clamp(0.0, 200.0) as f32,
@@ -2391,20 +2554,23 @@ impl Shell {
                 engine.send_to_ui(&bridge::to_json(&ToUi::AiConfigLoaded { config: ui_cfg }));
             }
             FromUi::AiSaveConfig { config } => {
-                let (cfg, err) = apply_ai_config(&self.ai_config, config);
-                if let Some(e) = err {
-                    eprintln!("AI key: {e}");
-                }
+                let (cfg, change) = apply_ai_config(&self.ai_config, config);
                 self.ai_config = cfg;
                 if !self.is_private {
                     save_ai_config(&profile_dir(), &self.ai_config);
                 }
-                let ui_cfg = ai::AiSettingsUi::from(&self.ai_config);
-                engine.send_to_ui(&bridge::to_json(&ToUi::AiConfigLoaded { config: ui_cfg }));
+                if change == KeyChange::Keep {
+                    self.send_ai_config();
+                    self.look_up_ai_key();
+                } else {
+                    // Answered once the secure store has.
+                    self.change_ai_key(change);
+                }
             }
             FromUi::AiTestConnection { mut config } => {
                 if config.api_key.as_deref().is_none_or(|k| k.is_empty()) {
                     config.api_key = self.ai_config.api_key.clone();
+                    config.key_stored = self.ai_config.key_stored;
                 }
                 let client = self.ai_client.clone();
                 std::thread::spawn(move || {
@@ -2412,7 +2578,8 @@ impl Shell {
                         .enable_all()
                         .build()
                         .unwrap();
-                    let res = rt.block_on(async { client.test_connection(&config).await });
+                    let res = with_key(config)
+                        .and_then(|config| rt.block_on(client.test_connection(&config)));
                     CefEngine.post_ui(move || match res {
                         Ok(msg) => CefEngine.send_to_ui(&bridge::to_json(&ToUi::AiTestResult {
                             ok: true,
@@ -2641,6 +2808,14 @@ impl Shell {
                         .enable_all()
                         .build()
                         .unwrap();
+                    let config = match with_key(config) {
+                        Ok(config) => config,
+                        Err(e) => {
+                            sink(ai::AiEvent::Error(e));
+                            sink(ai::AiEvent::Done);
+                            return;
+                        }
+                    };
                     rt.block_on(async {
                         let mut history = history;
                         for p in &file_problems {
@@ -2796,7 +2971,8 @@ impl Shell {
                         .enable_all()
                         .build()
                         .unwrap();
-                    let res = rt.block_on(async { client.transcribe(&config, bytes, &mime).await });
+                    let res = with_key(config)
+                        .and_then(|config| rt.block_on(client.transcribe(&config, bytes, &mime)));
                     CefEngine.post_ui(move || {
                         let msg = match res {
                             Ok(text) => ToUi::Transcribed {
@@ -2979,89 +3155,46 @@ impl Shell {
                     message: "There is no web page open in this tab.".into(),
                 })),
             },
-            FromUi::VaultList => {
-                let entries = self.vault.list();
-                engine.send_to_ui(&bridge::to_json(&ToUi::VaultLoaded {
-                    entries,
-                    notice: self.vault.load_notice.clone(),
-                    never: self.vault.never.clone(),
-                }));
-            }
-            FromUi::VaultListForOrigin { origin } => {
-                let entries = self.vault.list_for_origin(&origin);
-                engine.send_to_ui(&bridge::to_json(&ToUi::VaultLoaded {
-                    entries,
-                    notice: self.vault.load_notice.clone(),
-                    never: self.vault.never.clone(),
-                }));
-            }
+            FromUi::VaultList => self.send_vault(),
+            FromUi::VaultListForOrigin { origin } => self.vault.run(move |v| {
+                to_ui(ToUi::VaultLoaded {
+                    entries: v.list_for_origin(&origin),
+                    notice: v.load_notice.clone(),
+                    never: v.never.clone(),
+                });
+            }),
             FromUi::VaultAdd {
                 origin,
                 username,
                 password,
-            } => {
-                if self.vault.add(&origin, &username, &password).is_ok() {
-                    let _ = self.vault.save(&profile_dir().join("vault.json"));
-                    let entries = self.vault.list();
-                    engine.send_to_ui(&bridge::to_json(&ToUi::VaultLoaded {
-                        entries,
-                        notice: self.vault.load_notice.clone(),
-                        never: self.vault.never.clone(),
-                    }));
-                }
-            }
+            } => self.change_vault(move |v| v.add(&origin, &username, &password).map(|_| ())),
             FromUi::VaultUpdate {
                 id,
                 origin,
                 username,
                 password,
-            } => {
-                if self.vault.update(&id, origin, username, password).is_ok() {
-                    let _ = self.vault.save(&profile_dir().join("vault.json"));
-                    let entries = self.vault.list();
-                    engine.send_to_ui(&bridge::to_json(&ToUi::VaultLoaded {
-                        entries,
-                        notice: self.vault.load_notice.clone(),
-                        never: self.vault.never.clone(),
-                    }));
-                }
-            }
-            FromUi::VaultDelete { id } => {
-                if self.vault.delete(&id).is_ok() {
-                    let _ = self.vault.save(&profile_dir().join("vault.json"));
-                    let entries = self.vault.list();
-                    engine.send_to_ui(&bridge::to_json(&ToUi::VaultLoaded {
-                        entries,
-                        notice: self.vault.load_notice.clone(),
-                        never: self.vault.never.clone(),
-                    }));
-                }
-            }
+            } => self.change_vault(move |v| v.update(&id, origin, username, password)),
+            FromUi::VaultDelete { id } => self.change_vault(move |v| v.delete(&id)),
             FromUi::VaultReveal { id } => {
-                // Decrypt here, but only send it to the UI after Windows has verified the user.
-                let Ok((username, password)) = self.vault.get_credentials(&id) else {
-                    return;
-                };
                 let hwnd = engine.main_window_handle();
+                let vault = self.vault.clone();
                 std::thread::spawn(move || {
-                    let result = auth::verify(hwnd, "Show a saved password");
-                    CefEngine.post_ui(move || {
-                        let msg = match result {
-                            auth::Auth::Verified => ToUi::VaultCredentials {
-                                id,
-                                username,
-                                password,
-                            },
-                            auth::Auth::Cancelled => ToUi::VaultRevealDenied {
-                                id,
-                                message: "Not verified".to_string(),
-                            },
-                            auth::Auth::Unavailable(m) => {
-                                ToUi::VaultRevealDenied { id, message: m }
-                            }
-                        };
-                        CefEngine.send_to_ui(&bridge::to_json(&msg));
-                    });
+                    let refuse = |id, message| ToUi::VaultRevealDenied { id, message };
+                    // Nothing is decrypted before you are verified.
+                    match auth::verify(hwnd, "Show a saved password") {
+                        auth::Auth::Verified => vault.run(move |v| {
+                            to_ui(match v.get_credentials(&id) {
+                                Ok((username, password)) => ToUi::VaultCredentials {
+                                    id,
+                                    username,
+                                    password,
+                                },
+                                Err(e) => refuse(id, e),
+                            });
+                        }),
+                        auth::Auth::Cancelled => to_ui(refuse(id, "Not verified".to_string())),
+                        auth::Auth::Unavailable(m) => to_ui(refuse(id, m)),
+                    }
                 });
             }
             FromUi::SelftestResult { ok, log } => selftest::ipc_result(ok, &log),
@@ -3152,6 +3285,7 @@ fn connect(engine: CefEngine, is_private: bool, any_selftest: bool, urls_file: O
         Rc::new(RefCell::new(VecDeque::new()));
     let pending_events_sink = pending_events.clone();
     SHELL_REF.with(|r| *r.borrow_mut() = Some(shell.clone()));
+    shell.borrow().look_up_ai_key();
     // Start the enabled extensions (same way as adding one, so they can be removed while running).
     if !any_selftest && !is_private {
         let keys: Vec<String> = shell
@@ -3519,6 +3653,7 @@ fn main() {
     match result {
         Ok(engine_cef::Role::Helper(code)) => std::process::exit(code),
         Ok(engine_cef::Role::BrowserFinished) => {
+            finish_vault_work();
             if managed {
                 let profile = profile_dir();
                 let flags = privacy::Flags::from_settings(&load_settings_or_default(&profile));
@@ -3890,10 +4025,37 @@ mod tests {
             api_key: None,
             ..ai::AiConfig::default()
         };
-        let (merged, err) = apply_ai_config(&current, incoming);
-        assert!(err.is_none());
+        let (merged, change) = apply_ai_config(&current, incoming);
+        assert_eq!(change, KeyChange::Keep);
         assert_eq!(merged.api_key.as_deref(), Some("sk-existing"));
         assert_eq!(merged.model, "m");
+    }
+
+    #[test]
+    fn ai_key_changes_and_lookups() {
+        let current = ai::AiConfig {
+            key_stored: Some(true),
+            ..ai::AiConfig::default()
+        };
+        let with = |k: &str| ai::AiConfig {
+            api_key: Some(k.into()),
+            ..ai::AiConfig::default()
+        };
+        assert_eq!(apply_ai_config(&current, with("  ")).1, KeyChange::Clear);
+        let (merged, change) = apply_ai_config(&current, with(" sk-new "));
+        assert_eq!(change, KeyChange::Set("sk-new".into()));
+        // The new key isn't called saved until the secure store says so.
+        assert_eq!((merged.api_key, merged.key_stored), (None, Some(true)));
+        // Providers that send no key never touch the secure store.
+        for provider in [ai::ProviderKind::None, ai::ProviderKind::Local] {
+            let config = ai::AiConfig {
+                provider,
+                ..ai::AiConfig::default()
+            };
+            assert_eq!(with_key(config).unwrap().api_key, None);
+        }
+        // The UI shows a stored key without it having been read.
+        assert!(ai::AiSettingsUi::from(&current).has_key);
     }
 
     #[test]

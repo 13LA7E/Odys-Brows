@@ -110,9 +110,34 @@ def app_env(profile):
     os.makedirs(env['XDG_DOWNLOAD_DIR'], exist_ok=True)
     # A throwaway profile does not isolate the system keyring, and some checks save and delete AI
     # keys. With no session bus the app cannot reach the real wallet; it reports "no keyring".
-    env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=/nonexistent'
+    # `fake_keyring` gives it the private session's bus, where only the test keyring answers.
+    if not _keyring:
+        env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=/nonexistent'
     env['LD_LIBRARY_PATH'] = cef_dir() + os.pathsep + env.get('LD_LIBRARY_PATH', '')
     return env
+
+
+_keyring = None
+
+
+def fake_keyring():
+    """Linux: starts the test keyring (fake_secrets.py) on the private session's bus and lets
+    every later `launch` reach it. Returns its state folder (see that file), or None on Windows,
+    where the checks use the Windows store."""
+    global _keyring
+    if WINDOWS:
+        return None
+    _private_only()
+    if _keyring:
+        return _keyring
+    state = tempfile.mkdtemp(prefix='cons-keyring-')
+    fake = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), 'fake_secrets.py'),
+                             state], stdout=subprocess.PIPE, text=True, start_new_session=True)
+    atexit.register(fake.kill)   # not with the app: it outlives restarts
+    if fake.stdout.readline().strip() != 'ready':
+        raise SystemExit('The test keyring did not start.')
+    _keyring = state
+    return state
 
 
 def downloads_dir(profile):

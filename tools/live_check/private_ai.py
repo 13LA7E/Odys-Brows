@@ -1,6 +1,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
+host.fake_keyring()
 
 # ---- fake Ollama ----
 class O(http.server.BaseHTTPRequestHandler):

@@ -829,12 +829,15 @@ export function renderShell(root, state) {
   }
 
   // Permission and certificate questions for the tab being shown (AUDIT-21).
-  // The assistant's "allow this?" question shows whatever tab it is working in.
-  const prompt = (state.prompts || []).find((p) => p.view === state.activeTab || p.kind === 'agent-confirm');
+  // The assistant's "allow this?" question shows whatever tab it is working in, and so does
+  // "couldn't save your password" (it can arrive after you have moved on).
+  const prompt = (state.prompts || []).find((p) => p.view === state.activeTab || p.kind === 'agent-confirm' || p.kind === 'vault-error');
   if (prompt) {
     add(region('prompt', prompt, () => renderPromptCard(prompt, (answer) => {
-      state.prompts = state.prompts.filter((p) => p !== prompt);
-      if (typeof window.odysseyBridge === 'function') {
+      // The same error twice reuses the card on screen, so close every error card.
+      state.prompts = state.prompts.filter((p) => p !== prompt && !(prompt.kind === 'vault-error' && p.kind === 'vault-error'));
+      // An error card has nothing to answer.
+      if (typeof window.odysseyBridge === 'function' && prompt.kind !== 'vault-error') {
         const msgs = {
           permission: { type: 'answer-permission', request: prompt.request, allow: answer },
           certificate: { type: 'answer-certificate', request: prompt.request, proceed: answer },
@@ -1069,7 +1072,7 @@ export function revealHelm() {
 function syncNotch(root, state) {
   shellRoot = root;
   const want = state.live === true && state.page === 'web' && !state.shieldsOpen
-    && !(state.prompts || []).some((p) => p.view === state.activeTab);
+    && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error');
   helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen;
   if (!hiderWired && state.live) {
     hiderWired = true;

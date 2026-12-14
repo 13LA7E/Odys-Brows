@@ -1308,6 +1308,7 @@ mod tests {
             speech_endpoint: String::new(),
             speech_model: String::new(),
             api_key: None,
+            key_stored: None,
         }
     }
 

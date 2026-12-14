@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-10**: passwords and AI keys through the Secret Service. L-01 to L-09 are done. |
+| Current task | **L-11**: XDG folders and the download folder. L-01 to L-10 are done. The owner also asked for an app-menu entry (in progress). |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -99,6 +99,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-10):** saved logins and the AI key moved to a background thread, and the key is now read only when a request needs it. Please run `passwords.py`, `passwords_page.py`, `data_pages.py`, `private_ai.py`, `settings_fixes.py` and `prompts_overlays.py`. By hand: with an AI key already saved, start the app: Settings still shows "(Saved)" and the assistant works; Reveal shows the Windows prompt before the password.
 - **Windows (L-09):** (1) The Windows key is no longer treated as Ctrl (engine key hook, `ui/shortcuts.js`, `ui/helm.js`). (2) The window-manager close handling is Linux only. Please run `shortcuts.py` once: it was changed to run on Linux too.
 - **Windows (L-08, please run `notch_autohide.py` and `helm_autohide.py`):** (1) `ui/shell.js`: a hidden bar now comes back only for its guide line or real pointer movement, not because it slid under a resting pointer (please also rest the pointer just below the Helm and watch that it goes once and stays away). (2) `cursor_in_main` returns a struct; the Windows values are unchanged.
 - **Windows (L-07):** `app/engine-cef/src/lib.rs`. (1) Both window delegates now answer `linux_window_properties`; Windows never asks. (2) `refresh_holes` now skips popup windows, on Windows too: before, opening an overlay cut holes and rounded corners into an extension popup. Please check: open an extension's popup, then bring up the Helm; the popup stays whole.
@@ -142,6 +143,15 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-14: Claude Code / Sonnet 5.5: L-10, passwords and AI keys on Linux
+
+- L-09 was pushed (`25c5264`), CI green.
+- **Fixed:** (1) Keyring work froze the window; it now runs on one background thread (D-032). (2) A failed password or key save showed nothing; now a card says whether the keyring is missing or locked. (3) Linux counted every Reveal and Export as verified; both are now refused (D-031), and on both OSes nothing is decrypted before verification. (4) Delete reported success while the password could stay in the keyring. (5) One unreadable login stopped autofill for the whole site. (6) With a slow keyring one login submission could ask "Save password?" twice.
+- **Checked:** new `linux_keyring.py` 29/29; `passwords.py` 18/18, `passwords_page.py` 4/4, `data_pages.py` 17/17, `private_ai.py` 9/9, `settings_fixes.py` 11/11 (that script also had a crash of its own, fixed), `linux_holes.py` 30/30, `check.sh`, both self-tests.
+- **How:** against `fake_secrets.py`, a test-only keyring. A real GNOME Keyring round trip runs in Linux CI. **Not tried with KWallet on the owner's desktop** (it would write to the real wallet; not done without a yes).
+- **Edge cases:** no keyring, locked, dialog dismissed, slow unlock, tab moved on, double submission, quit mid-save: handled + tested. A keyring service that never answers: left to the library's 2 s timeout, **not tested**. A locked keyring with a saved login for the site asks to unlock at submit time (to compare the password).
+- **Owner OK wanted:** the error card (`out/live/keyring-error-card-00.png` after `linux_keyring.py`).
 
 ### 2026-12-14: Claude Code / Sonnet 5.5: L-09, shortcuts and closing on Linux
 

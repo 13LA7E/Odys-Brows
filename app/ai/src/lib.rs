@@ -39,6 +39,10 @@ pub struct AiConfig {
     pub speech_model: String,
     #[serde(default, skip_serializing)]
     pub api_key: Option<String>,
+    /// Whether a key is in the OS secure store, so it can be shown as saved without asking the
+    /// store (on Linux that can mean a password dialog). `None`: not known yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_stored: Option<bool>,
 }
 
 impl Default for AiConfig {
@@ -51,6 +55,7 @@ impl Default for AiConfig {
             speech_endpoint: String::new(),
             speech_model: String::new(),
             api_key: None,
+            key_stored: None,
         }
     }
 }
@@ -76,7 +81,8 @@ impl From<&AiConfig> for AiSettingsUi {
             vision_model: c.vision_model.clone(),
             speech_endpoint: c.speech_endpoint.clone(),
             speech_model: c.speech_model.clone(),
-            has_key: c.api_key.as_ref().map(|k| !k.is_empty()).unwrap_or(false),
+            has_key: c.api_key.as_ref().map(|k| !k.is_empty()).unwrap_or(false)
+                || c.key_stored == Some(true),
         }
     }
 }
@@ -791,6 +797,7 @@ mod tests {
             endpoint: "https://api.openai.com/v1".into(),
             model: "gpt-4o-mini".into(),
             api_key: Some("sk-secret-12345".into()),
+            key_stored: None,
         };
         let ui = AiSettingsUi::from(&config);
         assert!(ui.has_key);
@@ -829,6 +836,7 @@ mod tests {
             endpoint: format!("http://127.0.0.1:{port}"),
             model: "test-model".into(),
             api_key: None,
+            key_stored: None,
         };
         let cancelled = Arc::new(AtomicBool::new(false));
 
