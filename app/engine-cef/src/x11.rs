@@ -149,6 +149,7 @@ unsafe extern "C" {
 }
 
 const XA_ATOM: c_ulong = 4;
+const XA_CARDINAL: c_ulong = 6;
 const PROP_MODE_REPLACE: c_int = 0;
 const SHAPE_BOUNDING: c_int = 0;
 const SHAPE_INPUT: c_int = 2;
@@ -429,6 +430,61 @@ pub fn make_utility_window(display: *mut Display, window: c_ulong) -> bool {
                 PROP_MODE_REPLACE,
                 (&raw const utility).cast(),
                 1,
+            );
+        })
+    }
+}
+
+/// Keep a window of Chromium's own from being seen (one an extension opened; it is closed again
+/// right away): fully transparent, clicks pass through it, and not in the task switcher. Returns
+/// false if the X server refused.
+pub fn make_invisible(display: *mut Display, window: c_ulong) -> bool {
+    if display.is_null() || window == 0 {
+        return false;
+    }
+    handle_errors_of(0, display);
+    // SAFETY: CEF's display on the UI thread. Format 32 data is passed as the longs Xlib
+    // expects, and each count matches its array; an empty shape has no rectangles to read.
+    unsafe {
+        let atom = |name: &std::ffi::CStr| XInternAtom(display, name.as_ptr(), 0);
+        let opacity = atom(c"_NET_WM_WINDOW_OPACITY");
+        let state = atom(c"_NET_WM_STATE");
+        let skip: [c_ulong; 2] = [
+            atom(c"_NET_WM_STATE_SKIP_TASKBAR"),
+            atom(c"_NET_WM_STATE_SKIP_PAGER"),
+        ];
+        let none: c_ulong = 0;
+        checked(display, || {
+            XChangeProperty(
+                display,
+                window,
+                opacity,
+                XA_CARDINAL,
+                32,
+                PROP_MODE_REPLACE,
+                (&raw const none).cast(),
+                1,
+            );
+            XChangeProperty(
+                display,
+                window,
+                state,
+                XA_ATOM,
+                32,
+                PROP_MODE_REPLACE,
+                skip.as_ptr().cast(),
+                skip.len() as c_int,
+            );
+            XShapeCombineRectangles(
+                display,
+                window,
+                SHAPE_INPUT,
+                0,
+                0,
+                std::ptr::null(),
+                0,
+                SHAPE_SET,
+                YX_BANDED,
             );
         })
     }

@@ -18,7 +18,7 @@ open(os.path.join(site, 'packed.crx'), 'wb').write(b'Cr24' + struct.pack('<II', 
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 open(os.path.join(prof, 'urls.txt'), 'w').write('http://127.0.0.1:%d/a.html\n' % SRV)
 dl_dir = downloads_dir(prof)
-before = set(os.listdir(dl_dir))
+before = set(os.listdir(dl_dir)) if os.path.isdir(dl_dir) else set()
 p = launch(['--urls-file=' + os.path.join(prof, 'urls.txt')], prof)
 
 
@@ -56,8 +56,9 @@ try:
     bridge({'type': 'load-unpacked-extension', 'path': os.path.join(work, 'welcome')}); time.sleep(4)
     urls = V('window.__uiState.tabs.map(t=>t.url||"")')
     check('its welcome page opens as a tab in Constellations', any('welcome=1' in u for u in urls) and V('window.__uiState.tabs.length') == n0 + 1, urls)
-    wins = subprocess.run(['powershell', '-NoProfile', '-Command', "(Get-Process constellations | Where-Object {$_.MainWindowTitle} | Measure-Object).Count"], capture_output=True, text=True).stdout.strip()
-    print('visible top-level windows with a title:', wins)
+    if WINDOWS:   # Linux: linux_extensions.py watches the windows themselves
+        wins = subprocess.run(['powershell', '-NoProfile', '-Command', "(Get-Process constellations | Where-Object {$_.MainWindowTitle} | Measure-Object).Count"], capture_output=True, text=True).stdout.strip()
+        print('visible top-level windows with a title:', wins)
     # icon, options page, pinning, and the Remove button in the page
     import base64
     os.makedirs(os.path.join(work, 'iconic'))

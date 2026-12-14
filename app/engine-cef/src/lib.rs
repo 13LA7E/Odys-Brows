@@ -19,7 +19,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
@@ -27,8 +27,8 @@ mod ico;
 mod shape;
 #[cfg(target_os = "linux")]
 mod x11;
-/// Other systems have no private DevTools channel yet: every command says so.
-#[cfg(not(windows))]
+/// Other systems have no private DevTools channel: every command says so.
+#[cfg(not(any(windows, target_os = "linux")))]
 mod dtpipe {
     use serde_json::Value;
 
@@ -1523,6 +1523,12 @@ wrap_load_handler! {
     }
 }
 
+/// The download behind the Web Store's "Add to Chrome" button (the store marks it "on demand").
+fn is_store_install(url: &str) -> bool {
+    url.starts_with("https://clients2.google.com/service/update2/crx?")
+        && url.contains("installsource%3Dondemand")
+}
+
 wrap_download_handler! {
     struct PageDownload { id: ViewId }
 
@@ -1551,6 +1557,26 @@ wrap_download_handler! {
                 .map(CefString::to_string)
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());
+            // "Add to Chrome" on the Web Store: Chromium would install its own copy, next to the
+            // one the shell fetches and manages, and both would run. Returning without using the
+            // callback cancels Chromium's download; the shell gets the store's address.
+            let original = CefString::from(&item.original_url()).to_string();
+            if is_store_install(&original) {
+                emit(Event::Download(DownloadInfo {
+                    id,
+                    view: Some(self.id),
+                    url: original,
+                    file_name: name,
+                    received_bytes: 0,
+                    total_bytes: None,
+                    bytes_per_second: 0,
+                    complete: true,
+                    cancelled: false,
+                    interrupted: false,
+                    path: String::new(),
+                }));
+                return 1;
+            }
             // Chromium throws a downloaded .crx away after trying its own (unsupported) install.
             // Keep it: the shell unpacks "<name>.crx.zip" into Extensions.
             let name = if name.to_lowercase().ends_with(".crx") {
@@ -2080,7 +2106,11 @@ wrap_life_span_handler! {
                     win32::ShowWindow(root, 0);
                 }
             }
-            #[cfg(not(windows))]
+            #[cfg(target_os = "linux")]
+            if let Some(host) = browser.and_then(|b| b.host()) {
+                x11::make_invisible(get_xdisplay().cast(), host.window_handle());
+            }
+            #[cfg(not(any(windows, target_os = "linux")))]
             let _ = browser;
         }
     }
@@ -2914,6 +2944,11 @@ wrap_app! {
                         Some(&CefString::from(paths.join(",").as_str())),
                     );
                 }
+                // Never take in extensions that other programs register for Chrome (the Windows
+                // registry, Linux's shared folders): Chromium would download and run them (L-13).
+                if is_browser {
+                    cmd.append_switch(Some(&CefString::from("disable-default-apps")));
+                }
                 // A private channel to Chromium for loading/removing extensions while running.
                 if is_browser && let Some(pipes) = DTPIPE_SWITCH.get() {
                     cmd.append_switch(Some(&CefString::from("remote-debugging-pipe")));
@@ -3029,6 +3064,10 @@ pub fn run(
     if !is_browser {
         return Ok(Role::Helper(code.max(0)));
     }
+    // First thing: on Linux the pipes need two particular file descriptors (3 and 4).
+    if let Some(pipes) = dtpipe::setup() {
+        let _ = DTPIPE_SWITCH.set(pipes);
+    }
 
     #[cfg(target_os = "linux")]
     if std::env::var_os("DISPLAY").is_none_or(|d| d.is_empty())
@@ -3041,9 +3080,6 @@ pub fn run(
     let _ = EXTENSION_PATHS.set(options.extension_paths.clone());
     if !options.in_memory && options.cache_dir != options.profile_dir {
         let _ = DISK_CACHE_DIR.set(options.cache_dir.to_string_lossy().into_owned());
-    }
-    if let Some(pipes) = dtpipe::setup() {
-        let _ = DTPIPE_SWITCH.set(pipes);
     }
     if !options.profile_dir.as_os_str().is_empty() {
         let _ = std::fs::create_dir_all(&options.profile_dir);
@@ -3095,4 +3131,21 @@ pub fn run(
     run_message_loop();
     shutdown();
     Ok(Role::BrowserFinished)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_the_web_stores_install_download_is_taken_from_chromium() {
+        let store = "https://clients2.google.com/service/update2/crx?response=redirect&x=id%3Dabc%26installsource%3Dondemand%26uc";
+        assert!(super::is_store_install(store));
+        for other in [
+            "https://clients2.google.com/service/update2/crx?x=id%3Dabc%26uc",
+            "https://example.com/service/update2/crx?installsource%3Dondemand",
+            "https://example.com/tool.crx",
+            "",
+        ] {
+            assert!(!super::is_store_install(other), "{other}");
+        }
+    }
 }

@@ -7,8 +7,8 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-13**: extensions on Linux. L-01 to L-12 are done; L-14, L-19 and L-21 partly. |
-| State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
+| Current task | **L-14**: page basics on Linux. L-01 to L-13 are done; L-14, L-19 and L-21 partly. |
+| State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`; v0.1.1 released from `0ea84f2` (7 Dec 2026). |
@@ -69,6 +69,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 - **AUDIT-45 and the released Windows version:** private windows in v0.1.1 most likely leave their pages on disk in `%LOCALAPPDATA%\CEF\User Data` (**not verified on Windows**). If you used private windows there, you may want to delete that folder (other programs built on CEF can share it). A v0.1.2 release would fix this and AUDIT-43; nothing is released without your yes.
 - D-033 (where the Linux files live): OK?
+- **Extensions don't update themselves** on either OS: the app keeps its own unpacked copy of each, and nothing fetches newer versions. Should the app check for updates (a task of its own)? Chosen meanwhile: no. Their signature is not checked either; they are fetched over HTTPS from Google.
 
 - AUDIT-44: should "Clear when Constellations closes" also delete Chromium's `Network Persistent State` and `TransportSecurity` files? They keep server names you visited. Chosen meanwhile: left as they were.
 
@@ -92,19 +93,19 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **Only one private window at a time:** asking again brings the open one forward instead of opening a second (seen on Linux; older than AUDIT-45).
 - **Page edges ignore clicks (found in L-07, older than it):** the outer 4 px of a page window never reach the page, because CEF counts them as the border of a frameless window even when it can't be resized (`cef_window_view.cc`, `ShouldDescendIntoChildForEventHandling`). Seen on Linux; probably the same on Windows (**unverified**). It touches the scrollbar at the screen edge. Fixing it means building page windows differently.
 - **Window position and size are not remembered** on either OS, and CEF opens the window at the top-left corner.
-- **Extension popups on Linux** can't be tried until extensions work (L-13), including that they are left unshaped (L-07).
 - **Linux audit (13 Dec 2026), found in code, not yet run:** Reveal/Export skip verification (`auth.rs`); the keyring is read on the UI thread at every start (`load_ai_config`), so a locked KWallet would freeze start-up (fixed, L-10); the updater starts the file through `sh -c` with the path inside the string (fixed, L-12); `tools/installer/build_linux.sh` copies no CEF files, so its `.deb` cannot start; no URL argument is opened on either OS (needed for default-browser use).
 - **P0-01b — \* LINUX PENDING \*** Linux toolchain installation, versions and CEF build packages are not verified.
 - **P0-02:** single-instance hand-off not built (a second copy on the same profile exits with a message; the real app must forward its URL, P1 or later). Running from a path with spaces or a non-ASCII user name not tested. Sandbox off in the spike (decide with P0-08).
 - **P0-07:** Chrome, Brave, Firefox not measured (not installed); Linux bench path untested; spike opens windows, not tabs.
 - **P0-06:** no H.264/AAC (Q-08); VMP signing for commercial streaming untested; whether Widevine arrives without a manual component check is unverified; Linux not tested.
-- **P0-05:** extension-opened tabs open a native Chrome window (must be caught; callback unverified); Chrome's registry-registered external extensions are picked up and downloaded into our profile (must be turned off; method unverified); the action popup has no button (P6-02); unpacked extensions don't persist via `--load-extension`; Linux not tested.
+- **Extensions:** no updates and no signature check for the copies we keep (both OSes). uBOL and Bitwarden not tried on Linux. Unpacked extensions loaded on Linux before L-13 start working at the next launch.
 - **P0-04b:** IME untested; IME candidate window placement not done; screen-reader access to the off-screen Helm unverified; input-to-paint 25–48 ms (shared-texture path untested); Linux window path not designed.
 - **P0-04:** Linux not tested. Option (a) (page off-screen) not built because CEF windowless is always Alloy style (no Chrome style extensions). Tab switching with a single Chrome style BrowserView per window is unverified (test in P1-02). Page content fixed to the bottom can sit under the Helm (decide in P2-05). The min/max resize captures show only Helm placement (PrintWindow returned stale page frames).
 - PowerShell's current execution policy blocks `npm.ps1`; use the verified `npm.cmd` shim. No execution-policy setting was changed.
 
 ## Needs testing on
 
+- **Windows (L-13, please run `extensions.py`, `ext_live.py`, `ext_flash.py`):** `--disable-default-apps` is now passed on both OSes (no external extensions, so also none from the registry: check `chrome://extensions` for one). "Add to Chrome" no longer leaves two copies (Chromium's download is cancelled): install one from the Web Store and check that it runs once. `dtpipe.rs` was split per OS; the Windows calls are the same, and the pipes are now made earlier in `run`.
 - **Windows (L-12):** `open_file` and `show_in_folder` moved to `app/shell/src/files.rs` (same `explorer` calls; the refused types now also include deb, rpm, flatpak and snap). Updates: the version in the file name keeps only letters, digits, `.` and `-`; the installer start is unchanged. Please run `update_flow.py` and open a download once.
 - **Windows (AUDIT-45, please run `private_disk.py` and `private_ai.py`):** private windows changed on both OSes: their pages use their own off-the-record context, and the engine's root folder is `%LOCALAPPDATA%\Constellations-private`, removed on close. Also check by hand that sites, popups, downloads and permission questions still work in a private window.
 - **Windows (L-11):** all three folders are still `%LOCALAPPDATA%\Constellations`, so nothing should move. `shields::Shields::new` and `privacy::clear` take a second folder. `ui/helm.js` treats a typed `/path` as a file on Linux only (`tools/test_helm.py`).
@@ -154,6 +155,16 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-14: Claude Code / Sonnet 5.5: L-13, extensions on Linux
+
+- **DevTools pipe** on file descriptors 3 and 4 of our own process (where Chromium reads it on Linux), made first thing at start, close-on-exec. Loading, turning off and removing extensions now works while running.
+- **Stray windows** (an extension's tab or window) were on screen for about 100 ms; they are now fully transparent, click-through and not in the task bar while they exist.
+- **External extensions:** the app had downloaded KDE's Plasma Browser Integration from the Web Store into its profile and was running it. `--disable-default-apps` stops that; an existing copy is removed at the next start.
+- **Two copies from "Add to Chrome" (both OSes):** Chromium installed one and the app another; Chromium's is now cancelled.
+- **Extension downloads** wait in our cache folder, not the shared `/tmp`.
+- **Checked:** `linux_extensions.py` 11/11 (stray windows, pipes, blocking rules, options page, popup, external folders), `linux_webstore.py` 6/6 (real store, by hand), `ext_live.py` 14/14, `ext_persist.py` 4/4, `ext_pin.py` 10/10, `extensions.py` 4/4, `downloads_card.py` 13/13, KWin honouring the transparency (screenshot), `bash tools/check.sh`. `ext_popup.py` and `ext_flash.py` are Windows only.
+- **Edge cases:** extension from another program: handled + tested. Tab and window opened by an extension: handled + tested. Descriptors 3 and 4 already in use: message, extensions can't be managed: handled, **not tested**. MV2 extension, crashing extension: **not checked on Linux**.
 
 ### 2026-12-14: Claude Code / Sonnet 5.5: L-12, downloads and programs on Linux
 

@@ -34,16 +34,18 @@ Risks to settle in Phase 0:
 
   | Check | Windows | Linux |
   |---|---|---|
-  | No Chrome toolbar / tab strip in our window | Yes, by default (Views + Chrome style, toolbar type NONE) | not tested |
-  | Install from the Chrome Web Store page | Works ("Add to Chrome" → Chrome's prompt → installed), despite a "Switch to Chrome" banner | not tested |
-  | Install unpacked (`--load-extension`) | Works (per launch) | not tested |
-  | Background service worker (uBOL, Bitwarden, Dark Reader) | Running | not tested |
-  | Content scripts (Dark Reader) | Work | not tested |
-  | Network blocking (uBOL, declarativeNetRequest) | Works | not tested |
-  | Options page | Works as a tab | not tested |
-  | Action popup | No button to open it (no toolbar); the popup page works as a tab | not tested |
+  | No Chrome toolbar / tab strip in our window | Yes, by default (Views + Chrome style, toolbar type NONE) | Yes (own frameless windows; CEF 156.0.31, 14 Dec 2026) |
+  | Install from the Chrome Web Store page | Works ("Add to Chrome" → Chrome's prompt → installed), despite a "Switch to Chrome" banner | Works: Chrome's prompt appears; the app installs its own copy and Chromium's is cancelled (`linux_webstore.py`, Dark Reader) |
+  | Install unpacked (`--load-extension`) | Works (per launch) | Works, while running, over the private DevTools pipe (`extensions.py`, `ext_live.py`) |
+  | Background service worker (uBOL, Bitwarden, Dark Reader) | Running | Running (Dark Reader and test extensions; uBOL and Bitwarden not tried) |
+  | Content scripts (Dark Reader) | Work | Work |
+  | Network blocking (uBOL, declarativeNetRequest) | Works | Works with a test extension's rules (uBOL not tried) |
+  | Options page | Works as a tab | Works as a tab |
+  | Action popup | No button to open it (no toolbar); the popup page works as a tab | Opens from our notch button in a window of its own |
 
-  **D-003 re-confirmed on Windows** for what extensions need. Problems written up for the owner: extension-opened tabs appear in a native Chrome window outside our UI; Chrome's registry-registered external extensions are picked up and even downloaded into our profile; the popup needs our own button (P6-02). Linux still to test.
+  **Linux (L-13, 14 Dec 2026):** done with the results above. Extension-opened tabs and windows become tabs (Chromium's window is made transparent for the moment it exists); extensions registered by other programs are not taken in (`--disable-default-apps`, which covers the Windows registry too: unverified on Windows). Our copies of extensions do not update themselves and their CRX signature is not checked (both OSes).
+
+  **D-003 re-confirmed on Windows** for what extensions need. Problems written up for the owner: extension-opened tabs appear in a native Chrome window outside our UI; Chrome's registry-registered external extensions are picked up and even downloaded into our profile; the popup needs our own button (P6-02). Linux: see above.
 - Found in P0-04: a Chrome style window can host **only one Chrome style BrowserView at a time** (`cef_types_runtime.h`). Tabs therefore need to swap the page view in and out of the window. Swapping without losing the page is *unverified*; test it in P1-02.
 
 ## D-004 Own engine: no. Accepted
@@ -238,7 +240,7 @@ The assistant may run small scripts in the tab being shown to read it and to cli
 
 ## D-028 Live extensions over a private DevTools pipe. Proposed (needs the owner's OK)
 
-Extensions are added, turned on and off and removed while the browser runs (no restart). The shell talks to Chromium over two anonymous pipes (`--remote-debugging-pipe` with `--remote-debugging-io-pipes`, plus `--enable-unsafe-extension-debugging`), only this process holds the ends, and uses `Extensions.loadUnpacked` and `Extensions.uninstall`. There is no network port in a normal run. Windows only so far (the pipe code is `app/engine-cef/src/dtpipe.rs`). Windows opened by Chromium itself (an extension's welcome page, `chrome.tabs.create`) are taken over as tabs and closed (`default_client`).
+Extensions are added, turned on and off and removed while the browser runs (no restart). The shell talks to Chromium over two anonymous pipes (`--remote-debugging-pipe` with `--remote-debugging-io-pipes`, plus `--enable-unsafe-extension-debugging`), only this process holds the ends, and uses `Extensions.loadUnpacked` and `Extensions.uninstall`. There is no network port in a normal run. The pipe code is `app/engine-cef/src/dtpipe.rs`: on Windows two handles named on the command line, on Linux file descriptors 3 and 4 of our own process, close-on-exec (14 Dec 2026). Windows opened by Chromium itself (an extension's welcome page, `chrome.tabs.create`) are taken over as tabs and closed (`default_client`).
 
 ## D-029 Linux is tested on real hardware running CachyOS. Accepted (owner, 13 Dec 2026)
 

@@ -1123,9 +1123,13 @@ impl Shell {
                     .collect();
                 if t.is_empty() { format!("ext{id}") } else { t }
             });
-        let dest = std::env::temp_dir()
-            .join("Constellations-Extensions")
-            .join(format!("{ext_name}.crx.zip"));
+        // What is unpacked here runs in the browser: not in Linux's shared temporary folder.
+        let holding = if cfg!(windows) {
+            std::env::temp_dir().join("Constellations-Extensions")
+        } else {
+            dirs::cache().join("extension-downloads")
+        };
+        let dest = holding.join(format!("{ext_name}.crx.zip"));
         std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
