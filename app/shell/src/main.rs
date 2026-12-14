@@ -3596,10 +3596,10 @@ fn main() {
         move || engine_cef::StartOptions {
             // Self-tests use a throwaway profile so they never touch real data.
             // Private windows use an in-memory profile: no cookies, cache or storage on disk (P3-02).
-            profile_dir: if let Some(p) = start_profile {
+            profile_dir: if is_private {
+                dirs::private_session()
+            } else if let Some(p) = start_profile {
                 p
-            } else if is_private {
-                PathBuf::new()
             } else {
                 profile_dir()
             },
@@ -3637,6 +3637,9 @@ fn main() {
         Ok(engine_cef::Role::Helper(code)) => std::process::exit(code),
         Ok(engine_cef::Role::BrowserFinished) => {
             finish_vault_work();
+            if is_private {
+                let _ = std::fs::remove_dir_all(dirs::private_session());
+            }
             if managed {
                 let profile = profile_dir();
                 let flags =

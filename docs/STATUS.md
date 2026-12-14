@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-11**: XDG folders and the download folder. L-01 to L-10 are done. The owner also asked for an app-menu entry (in progress). |
+| Current task | **L-12**: downloads and programs. L-01 to L-11 are done; L-14, L-19 and L-21 partly. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions don't work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -67,6 +67,9 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
+- **AUDIT-45 and the released Windows version:** private windows in v0.1.1 most likely leave their pages on disk in `%LOCALAPPDATA%\CEF\User Data` (**not verified on Windows**). If you used private windows there, you may want to delete that folder (other programs built on CEF can share it). A v0.1.2 release would fix this and AUDIT-43; nothing is released without your yes.
+- D-033 (where the Linux files live): OK?
+
 - AUDIT-44: should "Clear when Constellations closes" also delete Chromium's `Network Persistent State` and `TransportSecurity` files? They keep server names you visited. Chosen meanwhile: left as they were.
 
 - P0-07: Chrome, Brave and Firefox are not installed on this PC, so they are missing from `docs/BENCHMARKS.md`. Install them (or say which) and run `python tools/bench/bench.py chrome brave firefox --out out/bench/p0-07.jsonl`? Chosen meanwhile: nothing installed; Edge and the spike measured.
@@ -84,10 +87,12 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Known gaps (edge cases not handled yet)
 
+- **`tools/test_helm.py` fails at its last step** ("Navigation event was not fired"), with and without L-11. The input classification part passes. Not looked into.
+- **Only one private window at a time:** asking again brings the open one forward instead of opening a second (seen on Linux; older than AUDIT-45).
 - **Page edges ignore clicks (found in L-07, older than it):** the outer 4 px of a page window never reach the page, because CEF counts them as the border of a frameless window even when it can't be resized (`cef_window_view.cc`, `ShouldDescendIntoChildForEventHandling`). Seen on Linux; probably the same on Windows (**unverified**). It touches the scrollbar at the screen edge. Fixing it means building page windows differently.
 - **Window position and size are not remembered** on either OS, and CEF opens the window at the top-left corner.
 - **Extension popups on Linux** can't be tried until extensions work (L-13), including that they are left unshaped (L-07).
-- **Linux audit (13 Dec 2026), found in code, not yet run:** Reveal/Export skip verification (`auth.rs`); the keyring is read on the UI thread at every start (`load_ai_config`), so a locked KWallet would freeze start-up; `XDG_DOWNLOAD_DIR` is read from the environment, where it is normally not set; the updater starts the file through `sh -c` with the path inside the string; `tools/installer/build_linux.sh` copies no CEF files, so its `.deb` cannot start; no URL argument is opened on either OS (needed for default-browser use).
+- **Linux audit (13 Dec 2026), found in code, not yet run:** Reveal/Export skip verification (`auth.rs`); the keyring is read on the UI thread at every start (`load_ai_config`), so a locked KWallet would freeze start-up (fixed, L-10); the updater starts the file through `sh -c` with the path inside the string; `tools/installer/build_linux.sh` copies no CEF files, so its `.deb` cannot start; no URL argument is opened on either OS (needed for default-browser use).
 - **P0-01b — \* LINUX PENDING \*** Linux toolchain installation, versions and CEF build packages are not verified.
 - **P0-02:** single-instance hand-off not built (a second copy on the same profile exits with a message; the real app must forward its URL, P1 or later). Running from a path with spaces or a non-ASCII user name not tested. Sandbox off in the spike (decide with P0-08).
 - **P0-07:** Chrome, Brave, Firefox not measured (not installed); Linux bench path untested; spike opens windows, not tabs.
@@ -99,6 +104,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (AUDIT-45, please run `private_disk.py` and `private_ai.py`):** private windows changed on both OSes: their pages use their own off-the-record context, and the engine's root folder is `%LOCALAPPDATA%\Constellations-private`, removed on close. Also check by hand that sites, popups, downloads and permission questions still work in a private window.
+- **Windows (L-11):** all three folders are still `%LOCALAPPDATA%\Constellations`, so nothing should move. `shields::Shields::new` and `privacy::clear` take a second folder. `ui/helm.js` treats a typed `/path` as a file on Linux only (`tools/test_helm.py`).
 - **Windows (L-14 part, please check):** on Linux every page was transparent where it painted nothing, so plain pages showed black text on dark grey. The cause (CEF hides Chrome's content background) is not Linux code, so Windows in dark mode may do the same: **unverified**. Open a page with no background colour with Windows set to dark. If it isn't white, `paint_backing` in `engine-cef` can be turned on there.
 - **Windows (L-19 part):** starting the app while it is running now raises its window (`on_already_running_app_relaunch`), also from minimised. Check with the Start menu entry, with and without the window minimised.
 - **Windows (L-10):** saved logins and the AI key moved to a background thread, and the key is now read only when a request needs it. Please run `passwords.py`, `passwords_page.py`, `data_pages.py`, `private_ai.py`, `settings_fixes.py` and `prompts_overlays.py`. By hand: with an AI key already saved, start the app: Settings still shows "(Saved)" and the assistant works; Reveal shows the Windows prompt before the password.
@@ -145,6 +152,20 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-14: Claude Code / Sonnet 5.5: AUDIT-45, private windows wrote pages to disk (both OSes)
+
+- **Bug:** a private window had no root folder and an empty cache path, which CEF documents as "incognito". In practice pages in CEF's global context wrote their address, page text, cookies (in the cached response) and local storage into CEF's default folder (`~/.config/cef_user_data` and `~/.cache/cef_user_data` on Linux), and they stayed after closing. Found when a test run moved that folder inside its own. This PC's real folders did not have it.
+- **Fix:** private pages use one request context with no cache path (off the record). The engine's root is `~/.cache/Constellations-private` (Windows `%LOCALAPPDATA%\Constellations-private`), removed after the window closes. `private_ai.py` only looked for our own file names, which is why it passed before.
+- **Checked:** new `private_disk.py` 6/6 on Linux: nothing of a visit on disk while open or after closing, popups share the session, a second launch leaves the first intact, no folder left, next window empty. A probe without the fix found the page in three files. **Windows not run.**
+
+### 2026-12-14: Claude Code / Sonnet 5.5: L-11, XDG folders, download folder and typed paths
+
+- **Folders (D-033):** settings and `ai.json` in `~/.config/Constellations`, browsing data in `~/.local/share/Constellations`, web cache, code cache and filter lists in `~/.cache/Constellations`. Older files move on start. "Cookies and site data" clearing also empties the moved caches. Windows unchanged.
+- **Downloads:** the folder comes from `XDG_DOWNLOAD_DIR`, else `user-dirs.dirs` (translated names, escapes; home itself means none), else `~/Downloads`.
+- **Typed paths:** `/home/me/My notes #1.html` in the Helm opens the file (Linux only; `//host` is still a search).
+- **Checked:** `linux_folders.py` 13/13 (old install moves, caches not in the data folder, download lands in `Téléchargements`, typed path opens, clear on exit), `bash tools/check.sh`, both self-tests, `linux_holes` 30/30, `linux_windows` 30/30, `privacy_clear` 17/17, `ui_downloads` 14/14, `linux_page_colours` 8/8, `private_ai` 9/9, `linux_relaunch` 5/5, `popups_history` 11/11, `restore` 8/8. Unit tests: 4 for folders and moving, 1 for `user-dirs.dirs`, 1 for clearing a separate cache.
+- **Edge cases:** relative XDG values ignored: handled + tested. File already at the new place kept: handled + tested. Move across file systems (copy, then rename): handled, **not tested**. Non-ASCII and `#`, `?`, space in typed paths and folder names: handled + tested. Running an older build again after the move starts with default settings (downgrade, not supported; does not crash: **not run**).
 
 ### 2026-12-14: Claude Code / Sonnet 5.5: page backgrounds on Linux (part of L-14)
 

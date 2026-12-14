@@ -29,6 +29,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Corrupted or half-written settings or database files: write atomically (write a temp file, then rename), recover with defaults, keep a backup, and tell the user.
 - Upgrading from an older version's data (schema migrations); downgrade not supported but must not crash.
 - Two copies of the app launched: single instance; a second launch opens its URL in the running app.
+- Linux keeps settings, data and caches in three folders (D-033): whatever reads or deletes a file names the right one, and clearing covers the cache folder too. A live check that puts the folders inside each other sees Chromium mirror the cache path; give them separate folders.
 - Chromium's profile layout differs per OS (Linux has no `Default/Network/`): anything that deletes or reads profile files checks both, and the live check looks at what is really on disk.
 - Linux: the desktop animates dialog windows and takes size limits from the window, not from the program's last request. Anything that adds a window of ours checks it with desktop effects on (`tools/live_check/linux_windows.py`).
 - CEF helper processes (`--type=...`) run `main` too: anything that touches the profile must skip them. Tests and self-tests never use the real profile.
@@ -90,7 +91,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 ## §7 Private windows
 
-- Separate in-memory profile: no cookies, cache or storage written to disk; verify by checking the profile folder after closing.
+- Separate in-memory profile: no cookies, cache or storage written to disk. An engine setting saying so is not proof (AUDIT-45): visit a page with marker text, then search **every** file, also outside our profile folder, while open and after closing (`private_disk.py`).
 - Several private windows at once: decide whether they share one session (document it).
 - Extensions off in private windows unless the user allows each one.
 - AI in a private window: never store the conversation; make it clear what is sent to the provider.

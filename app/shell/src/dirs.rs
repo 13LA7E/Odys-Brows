@@ -36,6 +36,17 @@ pub fn cache() -> PathBuf {
     current(Kind::Cache)
 }
 
+/// The folder a private window hands to the engine. Its pages write nothing there; it is removed
+/// when the window closes.
+pub fn private_session() -> PathBuf {
+    if let Some(p) = OVERRIDE.get() {
+        return p.join("private-session");
+    }
+    let mut name = cache().into_os_string();
+    name.push("-private");
+    PathBuf::from(name)
+}
+
 fn current(kind: Kind) -> PathBuf {
     if let Some(p) = OVERRIDE.get() {
         return p.clone();

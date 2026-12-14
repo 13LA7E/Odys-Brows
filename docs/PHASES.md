@@ -309,6 +309,7 @@ Order: settings storage first, then 38, 40, 41, 35, 36, 37, 39, 42. Each option 
 - [x] **AUDIT-42** Motion options (Reduce motion control; speed multiplier only if wanted).
 - [x] **AUDIT-43** (13 Dec 2026, both OSes) Engine helper processes must not touch the profile; tests and self-tests must not write into the real one. Done when: with "Clear when Constellations closes" on, history survives while the app runs and is still cleared by a normal close; `cargo test` and both self-tests leave the default profile alone.
 - [x] **AUDIT-44** (13 Dec 2026, Linux) "Cookies and site data" left the cookies behind on Linux, where Chromium keeps them in `Default/` and not in `Default/Network/`. Done when: `privacy_clear.py` passes on Linux.
+- [x] **AUDIT-45** (14 Dec 2026, found on Linux) Private windows wrote visited addresses, pages, cookies and local storage to disk, in CEF's default folder. Done when: `private_disk.py` finds nothing of a private visit on disk, while open and after closing. Passes on Linux; **not run on Windows**.
 
 **Stage F progress (21 Nov): owner answers are in D-025 (dark only; rail left; new tab = clock options and wallpapers only; no window blur/opacity).**
 
@@ -363,7 +364,7 @@ In order. Each has the usual implicit "Done when" (edge cases) and must not brea
 - [x] **L-08** Pointer position for the auto-hidden notch and Helm (`cursor_in_main`). Also: when the pointer jumps from the Helm's 2 px guide line straight onto a page, Chromium reports no `pointerout`, so the Helm can stay up; the pointer position has to tell the UI it left (found in L-06).
 - [x] **L-09** Shortcuts in page windows and our window, Ctrl+L and F6, window-manager close of a page window (KDE takes Alt+F4), Meta key. (AUDIT-08, AUDIT-41) Done: KWin's own Alt+F4 is checked in a private session with global shortcuts on (`linux_altf4.py`).
 - [x] **L-10** Secrets: Secret Service off the UI thread, no unlock prompt unless needed, clear error without a keyring; Reveal and Export never skip verification. (AUDIT-10, AUDIT-13, P8-02) Done: failures are shown as a card (not designed; owner OK wanted); the live checks use a test-only keyring (`fake_secrets.py`). Not tried with KWallet on the owner's desktop.
-- [ ] **L-11** XDG folders for config, data and cache; download folder from `user-dirs.dirs`; typed `/absolute/paths`.
+- [x] **L-11** XDG folders for config, data and cache; download folder from `user-dirs.dirs`; typed `/absolute/paths`. (`linux_folders.py`, D-033)
 - [ ] **L-12** Downloads and programs: open and show in folder, no shell string in the updater, no self-update for package installs. (AUDIT-12, P4-01)
 - [ ] **L-13** Extensions: DevTools pipe on fds 3 and 4, hide stray Chromium windows, ignore external extension folders; results for Linux under D-003. (P0-05)
 - [ ] **L-14** Page basics on Linux: print (needs a CEF print handler), file chooser, context menu, full screen, permissions, IME, assistant screenshots and microphone. Part done: pages without a background of their own are white, dark-scheme pages dark (`linux_page_colours.py`).

@@ -139,6 +139,8 @@ struct Page {
 #[derive(Default)]
 struct State {
     options: Option<StartOptions>,
+    /// Private windows: the off-the-record context their pages live in (AUDIT-45).
+    private_context: Option<RequestContext>,
     main: Option<Window>,
     ui: Option<BrowserView>,
     ui_closed: bool,
@@ -2484,6 +2486,23 @@ wrap_task! {
     }
 }
 
+/// For private windows, the one context all their pages share: a context with no cache path is
+/// off the record, so history, cookies, site storage and the web cache stay in memory. CEF's global
+/// context is not, even with an empty `cache_path` (AUDIT-45). `None` in a normal window.
+fn private_context() -> Option<RequestContext> {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if !s.options.as_ref().is_some_and(|o| o.in_memory) {
+            return None;
+        }
+        if s.private_context.is_none() {
+            s.private_context =
+                request_context_create_context(Some(&RequestContextSettings::default()), None);
+        }
+        s.private_context.clone()
+    })
+}
+
 impl Engine for CefEngine {
     fn create_view(&mut self, url: &str) -> ViewId {
         let id = STATE.with(|s| {
@@ -2510,6 +2529,7 @@ impl Engine for CefEngine {
         });
         let mut client = PageClient::new(id);
         let mut delegate = PageView::new();
+        let mut context = private_context();
         let view = browser_view_create(
             Some(&mut client),
             Some(&CefString::from(url)),
@@ -2518,7 +2538,7 @@ impl Engine for CefEngine {
                 ..Default::default()
             }),
             None,
-            None,
+            context.as_mut(),
             Some(&mut delegate),
         );
         let mut window = PageWindow::new(id, RefCell::new(view));
@@ -3025,21 +3045,23 @@ pub fn run(
     if let Some(pipes) = dtpipe::setup() {
         let _ = DTPIPE_SWITCH.set(pipes);
     }
-    if !options.in_memory && !options.profile_dir.as_os_str().is_empty() {
+    if !options.profile_dir.as_os_str().is_empty() {
         let _ = std::fs::create_dir_all(&options.profile_dir);
     }
     let settings = Settings {
         // Linux: Chromium's own sandbox (user namespaces; it refuses to start without one).
         // Windows: off until the bootstrap layout is set up (D-007/D-013, P9-01).
         no_sandbox: i32::from(!cfg!(target_os = "linux")),
-        root_cache_path: if options.in_memory || options.profile_dir.as_os_str().is_empty() {
+        // Also set for private windows: left empty, CEF uses a shared folder in the user's
+        // settings. Their pages are off the record whatever this says (`private_context`).
+        root_cache_path: if options.profile_dir.as_os_str().is_empty() {
             CefString::default()
         } else {
             CefString::from(options.profile_dir.to_string_lossy().as_ref())
         },
         ..Default::default()
     };
-    let shields_dir = if options.profile_dir.as_os_str().is_empty() {
+    let shields_dir = if options.in_memory || options.profile_dir.as_os_str().is_empty() {
         std::env::temp_dir().join("constellations-shields")
     } else {
         options.profile_dir.join("shields")

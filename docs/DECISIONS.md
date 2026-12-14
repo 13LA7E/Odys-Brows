@@ -159,6 +159,7 @@ In accordance with EDGE_CASES §7 ("Several private windows at once: decide whet
 - Multiple private windows running concurrently share the same in-memory session (cookies, temporary cache), matching common user expectations from Chrome and Firefox.
 - When all private windows close, the in-memory session is discarded completely.
 - No history, session restore, settings, cookies, or cache files are written to disk.
+- 14 Dec 2026 (AUDIT-45): the empty `root_cache_path` above did **not** do this: CEF's global context wrote the pages to disk anyway. Private pages now live in their own request context with no cache path, and the engine's root folder is a `Constellations-private` folder that is removed when the window closes. Asking for a private window while one is open brings that one forward.
 
 ## D-019 Sleeping tab visual representation. Proposed (P5-02)
 
@@ -270,6 +271,14 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - A failed save, fill, delete or key change shows a card with an OK button (not in the design).
 - Linux refuses Reveal and Export until an identity check exists (D-031).
 - Why: the Secret Service can take seconds or wait for a password dialog; before this the window froze and failures were silent.
+
+## D-033 Linux folders: XDG config, data and cache. Proposed (needs the owner's OK)
+
+- `$XDG_CONFIG_HOME/Constellations` (`~/.config`): `settings.json`, `ai.json`.
+- `$XDG_DATA_HOME/Constellations` (`~/.local/share`): history, saved logins, conversations, open tabs, wallpaper, extensions, the Shields allowed-sites list and Chromium's profile.
+- `$XDG_CACHE_HOME/Constellations` (`~/.cache`): Chromium's web and code caches (`--disk-cache-dir`) and the filter lists.
+- Files from before the split are moved on start; a file already in the new place is never overwritten.
+- Windows keeps everything in `%LOCALAPPDATA%\Constellations`. `--profile-dir=` keeps everything in the folder given.
 
 ## Open questions for the owner
 
