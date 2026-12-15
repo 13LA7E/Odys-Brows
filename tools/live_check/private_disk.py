@@ -64,6 +64,17 @@ def close(p):
                               "ForEach-Object { \"$($_.ProcessId) parent=$($_.ParentProcessId) $($_.CommandLine)\" }"],
                              capture_output=True, text=True).stdout
         print('still running after close:', out[:2500])
+        names = subprocess.run(['tasklist', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout
+        print('all programs:', sorted(set(l.split('","')[0].strip('"') for l in names.splitlines() if l))[:80])
+        bad = []
+        for rel in folders_left():
+            for dp, _dn, fn in os.walk(os.path.join(prof, rel)):
+                for f in fn:
+                    try:
+                        os.remove(os.path.join(dp, f))
+                    except OSError as e:
+                        bad.append((os.path.relpath(os.path.join(dp, f), prof), str(e)[:60]))
+        print('files that cannot be deleted:', bad[:15], len(bad))
     host.kill_all()
     time.sleep(2)
 
