@@ -70,7 +70,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **AUDIT-45 and the released Windows version:** private windows in v0.1.1 most likely leave their pages on disk in `%LOCALAPPDATA%\CEF\User Data` (**not verified on Windows**). If you used private windows there, you may want to delete that folder (other programs built on CEF can share it). A v0.1.2 release would fix this and AUDIT-43; nothing is released without your yes.
 - D-033 (where the Linux files live): OK?
 - **Widevine (streaming sites that use DRM) does not arrive by itself** (L-17, both OSes probably). Should the app fetch the module once at the first start (a download from Google, about 20 MB) or when a page first asks for it? Not built; chosen meanwhile: nothing.
-- **Which GPU should the browser use on this laptop?** It now uses the NVIDIA one (faster, more battery). The Intel one saves power. Chosen meanwhile: left as Chromium picks.
+- ~~Which GPU?~~ **Answered (15 Dec):** Intel by default, NVIDIA when wanted (`--gpu=dedicated`, `CONSTELLATIONS_GPU=dedicated`, app-menu action). Done in `app/shell/src/gpu.rs`, checked by `linux_gpu.py`. Whether it should also switch by itself (for example on mains power) is not decided; Chromium cannot switch while running.
 - **Extensions don't update themselves** on either OS: the app keeps its own unpacked copy of each, and nothing fetches newer versions. Should the app check for updates (a task of its own)? Chosen meanwhile: no. Their signature is not checked either; they are fetched over HTTPS from Google.
 
 - AUDIT-44: should "Clear when Constellations closes" also delete Chromium's `Network Persistent State` and `TransportSecurity` files? They keep server names you visited. Chosen meanwhile: left as they were.

@@ -17,6 +17,8 @@ mod chats;
 mod dirs;
 mod extensions;
 mod files;
+#[cfg(target_os = "linux")]
+mod gpu;
 mod privacy;
 mod selftest;
 mod settings;
@@ -3677,7 +3679,14 @@ fn start_addresses() -> Vec<String> {
 }
 
 fn main() {
+    // Linux: the integrated graphics chip unless `--gpu=dedicated` (L-16). Before anything else.
+    #[cfg(target_os = "linux")]
+    let gpu_note = gpu::apply(&std::env::args().collect::<Vec<_>>());
     let is_helper = is_helper_process(std::env::args());
+    #[cfg(target_os = "linux")]
+    if !is_helper {
+        eprintln!("{gpu_note}");
+    }
     let engine_selftest = std::env::args().any(|a| a == "--engine-selftest");
     let ipc_selftest = std::env::args().any(|a| a == "--ipc-selftest");
     let is_private =
