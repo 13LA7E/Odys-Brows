@@ -127,37 +127,43 @@ fn vault_loaded(v: &vault::VaultStore) -> ToUi {
 }
 
 /// Browsing data, saved logins and open tabs (`dirs` has the settings and cache folders).
-/// Removes a folder, trying again for a few seconds: on Windows the engine's helper processes can
-/// still hold files in it for a moment after the browser process has finished (seen in CI, where
-/// `private_disk.py` found `Constellations-private` left behind).
-fn remove_dir_retrying(dir: &Path) {
-    let mut last = None;
-    for _ in 0..40 {
-        match std::fs::remove_dir_all(dir) {
-            Ok(()) => return,
-            Err(_) if !dir.exists() => return,
-            Err(e) => last = Some(e),
-        }
-        std::thread::sleep(std::time::Duration::from_millis(250));
+/// Removes the folder of a private window. Right after the browser process has finished, Windows
+/// still holds some files in it (its own `chrome_debug.log` and others, "being used by another
+/// process", seen in CI by `private_disk.py`). So: one try now, and if that fails a small separate
+/// program run (this one, `--cleanup-private=<folder>`) keeps trying after this process is gone.
+fn remove_private_folder(dir: &Path) {
+    if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
+        return;
     }
-    // What is still there, to tell a locked file from a folder we cannot see.
-    let mut left = Vec::new();
-    let mut todo = vec![dir.to_path_buf()];
-    while let Some(d) = todo.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                todo.push(p);
-            } else if left.len() < 5 {
-                left.push(p.display().to_string());
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap_or_default());
+    cmd.arg(format!("--cleanup-private={}", dir.display()))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // DETACHED_PROCESS | CREATE_NO_WINDOW: no console, not tied to this one.
+        cmd.creation_flags(0x0000_0008 | 0x0800_0000);
+    }
+    if cmd.spawn().is_err() {
+        eprintln!("Couldn't remove {}", dir.display());
+    }
+}
+
+/// `--cleanup-private=<folder>`: the helper run described above. It only ever removes the folder
+/// a private window of this program uses, whatever it is told, and gives up after a minute.
+fn cleanup_private_main(argument: &str) -> ! {
+    let wanted = dirs::private_session();
+    if Path::new(argument) == wanted.as_path() {
+        for _ in 0..240 {
+            if std::fs::remove_dir_all(&wanted).is_ok() || !wanted.exists() {
+                break;
             }
+            std::thread::sleep(std::time::Duration::from_millis(250));
         }
     }
-    eprintln!(
-        "Couldn't remove {}: {:?}; files left: {left:?}",
-        dir.display(),
-        last
-    );
+    std::process::exit(0)
 }
 
 fn profile_dir() -> PathBuf {
@@ -3713,6 +3719,11 @@ fn start_addresses() -> Vec<String> {
 }
 
 fn main() {
+    if let Some(folder) =
+        std::env::args().find_map(|a| a.strip_prefix("--cleanup-private=").map(String::from))
+    {
+        cleanup_private_main(&folder);
+    }
     // Linux: the integrated graphics chip unless `--gpu=dedicated` (L-16). Before anything else.
     #[cfg(target_os = "linux")]
     let gpu_note = gpu::apply(&std::env::args().collect::<Vec<_>>());
@@ -3817,7 +3828,7 @@ fn main() {
         Ok(engine_cef::Role::BrowserFinished) => {
             finish_vault_work();
             if is_private {
-                remove_dir_retrying(&dirs::private_session());
+                remove_private_folder(&dirs::private_session());
             }
             if managed {
                 let profile = profile_dir();

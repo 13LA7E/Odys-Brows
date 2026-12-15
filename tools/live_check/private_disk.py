@@ -52,8 +52,18 @@ def close(p):
         p.wait(timeout=40)
     except Exception:
         pass
+    # On Windows the program starts a small cleanup run (`--cleanup-private=`) when files are still
+    # held at its exit; give it time before everything is killed.
+    end = time.time() + 20
+    while time.time() < end and folders_left():
+        time.sleep(0.5)
     host.kill_all()
     time.sleep(2)
+
+
+def folders_left():
+    return [os.path.relpath(os.path.join(dp, d), prof) for dp, dn, _f in os.walk(prof) for d in dn
+            if d in ('private-session', 'Constellations-private', 'cef_user_data', 'User Data')]
 
 
 def leaked():
@@ -96,8 +106,7 @@ try:
     check('nothing of the visit is on disk while the window is open', leaked() == [], leaked()[:5])
     close(p)
     check('nothing of the visit is on disk after closing', leaked() == [], leaked()[:5])
-    left = [os.path.relpath(os.path.join(dp, d), prof) for dp, dn, _f in os.walk(prof) for d in dn
-            if d in ('private-session', 'Constellations-private', 'cef_user_data', 'User Data')]
+    left = folders_left()
     check('the private window leaves no folder of its own behind', left == [], left)
     if left:   # what is in it and what the program said, to find out why
         for rel in left:
