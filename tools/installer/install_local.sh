@@ -14,24 +14,19 @@ if pgrep -f "^$dest/constellations( |$)" >/dev/null; then
     exit 1
 fi
 
+# shellcheck source=linux_runtime.sh
+source "$root/tools/installer/linux_runtime.sh"
 if [[ "${1:-}" != "--skip-build" ]]; then
-    # The rpath lets the program find libcef.so beside itself, without LD_LIBRARY_PATH (which
-    # would also reach every program the browser starts).
-    (cd "$root" && cargo rustc --release -p shell --bin constellations -- -C 'link-arg=-Wl,-rpath,$ORIGIN')
+    # The program finds libcef.so beside itself through the rpath set in app/shell/build.rs.
+    (cd "$root" && cargo build --release -p shell --bin constellations)
 fi
-cef="$(dirname "$(find "$root/target/release/build" -path '*cef_linux*' -name libcef.so -print -quit)")"
+cef="$(linux_cef_dir "$root")"
 
 new="$dest.new"
 rm -rf "$new"
 mkdir -p "$new"
 cp "$root/target/release/constellations" "$new/"
-# Runtime files only: the SDK folders are build-time, and chrome-sandbox is not used (Chromium's
-# sandbox runs on user namespaces, without a setuid helper).
-for f in "$cef"/*.so "$cef"/*.so.1 "$cef"/*.pak "$cef"/*.bin "$cef"/icudtl.dat \
-         "$cef"/vk_swiftshader_icd.json "$cef"/CREDITS.html "$cef"/locales; do
-    cp -r "$f" "$new/"
-done
-strip --strip-unneeded "$new/libcef.so"
+stage_linux_runtime "$cef" "$new"
 cp "$root/tools/installer/CEF_LICENSE.txt" "$new/"
 cp -r "$root/ui" "$new/ui"
 cp "$root/tools/installer/uninstall_local.sh" "$new/uninstall.sh"

@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-20** next (L-15 to L-19 done). L-01 to L-13 are done. L-14 is built and checked except **IME** and a **real microphone** (see the log); L-19 and L-21 partly. |
+| Current task | **L-21** next (needs owner OK; see its entry). L-15 to L-20 done. L-01 to L-13 are done. L-14 is built and checked except **IME** and a **real microphone** (see the log); L-19 and L-21 partly. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -162,6 +162,13 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-15: Claude Code / Sonnet 5.5: L-20, runtime files, rpath and size on Linux
+
+- **One list of runtime files** (`tools/installer/linux_runtime.sh`), used by `install_local.sh`; the rpath `$ORIGIN` now comes from `app/shell/build.rs`, so any Linux build finds `libcef.so` beside it (before, only the installer's special build had it). Sizes in D-013: libcef 1412 MB built, 266 MB stripped; installed folder 389 MB.
+- **Checked:** `linux_installed.py` 5/5 (starts with no `LD_LIBRARY_PATH`, loads a page, libcef from its own folder, no build-time files), `readelf` shows the runpath, `bash tools/check.sh` earlier; the installed app in your menu was reinstalled with this.
+- **Not done:** `build_linux.sh` (AppImage and `.deb`) still copies no CEF files (L-22).
+- **Windows:** `build.rs` change is Linux only.
 
 ### 2026-12-15: Claude Code / Sonnet 5.5: L-18, memory on Linux
 
