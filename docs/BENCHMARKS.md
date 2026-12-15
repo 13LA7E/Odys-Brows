@@ -47,7 +47,7 @@ Configured documented CEF/Chromium settings in `app/engine-cef/src/lib.rs` via `
 - Idle CPU differs by a few percent of one core between runs of the same browser (pages like YouTube and news sites keep timers running), so these numbers can't rank the browsers. Treat them as "all near idle".
 - One run got HTTP 503 from Hacker News (rate limiting), so pages are not perfectly identical between runs.
 - Chrome, Brave and Firefox were not measured: they are not installed on this machine, and installing three browsers unattended was not done (see STATUS, Questions). The script finds them automatically once installed (`python tools/bench/bench.py --list`).
-- Linux: not measured yet (P0-01b/P0-03 pending). The script's Linux path (PSS, `/proc/<pid>/stat`) is written but **untested**.
+- Linux: measured for Constellations only (L-18, below). The script path is now tested; Chrome, Brave and Firefox are not installed here.
 
 ## GPU on Linux (L-16, 15 Dec 2026)
 
@@ -63,3 +63,17 @@ What the GPU process reports (DevTools `SystemInfo.getInfo`, the same data as `c
 - **Page drawing is accelerated on both GPUs.** The GPU process is sandboxed and never crashed in these runs.
 - **The app picks the NVIDIA GPU** on this Optimus laptop. A browser on battery would usually be better on the Intel one. Not changed: it is a power-against-speed choice for the owner (STATUS, questions).
 - **Hardware video decoding does not work.** VA-API itself works here (`vainfo` lists H.264, VP9 and AV1 on the Intel GPU through `iHD`), the feature flags did reach Chromium, and the GPU log says only that it skipped the NVIDIA device. **Cause unknown**; tried: the flags above and two ANGLE back-ends. Software decoding plays everything but costs CPU and battery. H.264 and Widevine are L-17.
+
+## Memory and idle CPU on Linux (L-18, 15 Dec 2026)
+
+`python3 tools/bench/bench.py constellations` on CachyOS (kernel 7.3.8), i7-13620H (16 logical processors), 31 GiB RAM, release build of this branch (`ed35b65` plus L-15 to L-19 work), sandbox on, the same 10 URLs as on Windows, 60 s before measuring and 60 s idle. The script now runs the browser inside the private headless KWin of the live checks (`tools/live_check/host.py`), so nothing opens on the desktop and only this run's processes are counted. Memory is the sum of **PSS** (`/proc/<pid>/smaps_rollup`): a shared page is divided between the processes that map it, so it is **not the same number as Windows' Private Bytes**, and the two columns below must not be compared as exact.
+
+| Run | Processes | PSS total (MB) | Idle CPU, % of one core / of the machine |
+|---|---|---|---|
+| 1 | 22 | 1383.4 | 22.4 / 1.4 |
+| 2 | 22 | 1387.2 | 28.9 / 1.8 |
+| Windows, P5-04 (Private Bytes) | 19 | 1849.1 | 14.2 / 0.89 |
+
+- **Reading:** about 1.4 GB for ten pages including YouTube and news sites. The memory repeats within 0.3%; CPU differs by 6 points between runs of the same build (pages keep timers running), so it is a rough figure. The Linux idle CPU is higher than the Windows one (1.4 to 1.8% of the machine against 0.9%): **cause not looked into**; the virtual screen, software-composited XWayland and the different page content on the day are all candidates.
+- **No other browser** was measured on Linux (none installed), so there is no comparison yet.
+- Not measured: one page only, a private window, after tab sleeping.

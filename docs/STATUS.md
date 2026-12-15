@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-18** next (L-15, L-16, L-17 and L-19 done). L-01 to L-13 are done. L-14 is built and checked except **IME** and a **real microphone** (see the log); L-19 and L-21 partly. |
+| Current task | **L-20** next (L-15 to L-19 done). L-01 to L-13 are done. L-14 is built and checked except **IME** and a **real microphone** (see the log); L-19 and L-21 partly. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -162,6 +162,10 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-15: Claude Code / Sonnet 5.5: L-18, memory on Linux
+
+- `tools/bench/bench.py` now runs inside the private headless KWin on Linux and looks for the Linux CEF folder (it looked for the Windows one). Two runs of the release build with the 10 fixed pages: 22 processes, 1383 and 1387 MB (PSS), idle CPU 22.4 and 28.9% of one core. Table and caveats in BENCHMARKS.md (PSS is not Windows' Private Bytes; Linux idle CPU is higher than Windows, cause not looked into).
 
 ### 2026-12-15: Claude Code / Sonnet 5.5: L-19, addresses from the command line
 
