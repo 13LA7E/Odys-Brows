@@ -270,7 +270,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - L-10: Reveal and Export are refused on Linux until an OS identity check (polkit) is built. Building it still needs its own OK (policy file, `dbus` crate).
 - Still to ask first: PKGBUILD, `.desktop` file, icon and default-browser registration (L-21); anything from the AUR.
 
-## D-032 Keyring work on one background thread; AI key read only when needed. Proposed (needs the owner's OK)
+## D-032 Keyring work on one background thread; AI key read only when needed. Accepted (owner, 15 Dec 2026)
 
 - Saved logins belong to one worker thread (`app/shell/src/vault_worker.rs`); every secure-store call runs there or in a request thread, never on the UI thread (both OSes).
 - `ai.json` gets `key_stored` (true or false, never the key), so Settings can show "Saved" without opening the keyring. The key is read by the request that sends it.
@@ -278,7 +278,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Linux refuses Reveal and Export until an identity check exists (D-031).
 - Why: the Secret Service can take seconds or wait for a password dialog; before this the window froze and failures were silent.
 
-## D-033 Linux folders: XDG config, data and cache. Proposed (needs the owner's OK)
+## D-033 Linux folders: XDG config, data and cache. Accepted (owner, 15 Dec 2026)
 
 - `$XDG_CONFIG_HOME/Constellations` (`~/.config`): `settings.json`, `ai.json`.
 - `$XDG_DATA_HOME/Constellations` (`~/.local/share`): history, saved logins, conversations, open tabs, wallpaper, extensions, the Shields allowed-sites list and Chromium's profile.
