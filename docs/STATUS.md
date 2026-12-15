@@ -163,6 +163,12 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-15: Claude Code / Sonnet 5.5: L-24, what native Wayland would need
+
+- **Did:** ran the app with `--ozone-platform=wayland` in the private KWin session and wrote the result as D-034 (Proposed, information only). The UI window works but has Chromium's own title bar; opening a page ends the process with SIGTRAP (exit -5, no message in the release build); no X11 windows exist so the shape holes cannot work; Vulkan warning. Need: pages inside one window (upstream/CEF), or stay on XWayland (recommended).
+- **Checked:** by hand, twice (second time with `--enable-logging=stderr --v=0`: no fatal message, only the Vulkan error). The crash cause itself is **unverified** (no debug build). No code changed.
+- **Next:** L-22 and L-23 (CI work: AppImage/.deb, starting the app under a virtual display) and the open L-21 / L-14 items that need the owner.
+
 ### 2026-12-15: Claude Code / Sonnet 5.5: L-21 (part), a readable message when the sandbox cannot start
 
 - **Before:** where the system forbids user namespaces Chromium aborted and only a terminal showed why, so a launch from a menu looked like nothing happened. **Now:** the app tests it first (`unshare --user --map-root-user unshare --mount true`, the same thing Chromium needs) and, if it fails, ends with exit code 2 and shows a window (kdialog, zenity, notify-send or xmessage, whichever exists) saying the sandbox needs user namespaces, naming the reason when the system settings give one, and that nothing was changed and it does not run without the sandbox. The same dialog now also shows the "No X display" error. Windows: prints only, as before.

@@ -315,3 +315,15 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Nemotron with OpenCode and other agents: https://docs.nvidia.com/nemotron/0.1.0/usage-cookbook/Nemotron-3-Super/OpenScaffoldingResources/README.html
 - Claude Code and AGENTS.md: https://devops.com/claude-code-adds-agents-md-fallback-cutting-instruction-file-sprawl/
 - Antigravity rules (AGENTS.md, GEMINI.md): https://antigravity.google/docs/rules
+
+## D-034 Native Wayland: what it would need (L-24 report). Proposed (information; no change to D-030)
+
+- **Tried (15 Dec 2026, CachyOS, KWin 6 Wayland, CEF 156):** `constellations --ozone-platform=wayland` in the private test session. The UI window opens as a native Wayland window and draws correctly, but with Chromium's own title bar (client-side decoration, "odyssey" and Chrome-style buttons) and placed by the compositor (centred, not at the position we ask for). No X11 window exists, so the XShape holes (`x11.rs`, `shape.rs`) have nothing to act on. Opening a web page (which creates the stacked page window) **ends the process with SIGTRAP** (exit code -5; the release build prints no message) and the window disappears. Stderr also says `'--ozone-platform=wayland' is not compatible with Vulkan` (the GPU process falls back to GL).
+- **Why it can't work with this design:** Wayland lets an application neither position nor stack its own top-level windows, and has no equivalent of SetWindowRgn / XShape for a window's *visible* region (a window can only set an *input* region, and CEF doesn't expose it). Our page windows depend on all three (D-017, D-030).
+- **What it would need (any one of these):**
+  1. **Pages inside one window.** CEF's Chrome runtime allows one Chrome-style BrowserView per window (D-017), so this needs either an Alloy-style/views embedding in the same window or upstream CEF work. This is the real fix and would also make the Windows design simpler, but it is a rewrite of `engine-cef` window handling.
+  2. **Subsurfaces (`wl_subsurface`)** through the native Ozone layer: Chromium itself would have to expose child surfaces with positions. Upstream work; not in CEF's API.
+  3. **Keep XWayland** (current choice). It works in every Wayland session that has XWayland, which is all the big ones today. Risk: a desktop that drops XWayland. Check again in a year or when CEF changes.
+- **Also needed for native Wayland, whichever is chosen:** window decorations (draw our own, or accept Chromium's), no `_NET_WM_WINDOW_TYPE`/WM_HINTS calls (`x11.rs` is X11-only; the ghost window for assistant screenshots needs another way), the Vulkan flags, screen capture through a portal, and testing of the IME protocol (text-input-v3).
+- **Recommendation:** stay on XWayland. Revisit only if (1) becomes possible upstream. Nothing to do now.
+
