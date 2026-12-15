@@ -3818,7 +3818,11 @@ fn main() {
         }
         Err(e) => {
             eprintln!("{e}");
-            show_start_error(&e.to_string());
+            // "Another copy is open" is told on stderr only: a second private window asks for it
+            // while one is open, and a dialog there would wait for a click (private_disk.py).
+            if !matches!(e, engine_cef::StartError::InitializeFailed) {
+                show_start_error(&e.to_string());
+            }
             std::process::exit(2);
         }
     }
