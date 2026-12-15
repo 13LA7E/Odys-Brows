@@ -86,6 +86,9 @@ pub struct KeyBinding {
 /// Send `Sec-GPC: 1` (Global Privacy Control) with web requests (Settings > Privacy).
 static GPC_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
+/// True in a private window (set before CEF starts).
+static PRIVATE_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 static DTPIPE_SWITCH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 static EXTENSION_PATHS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 /// Where the web cache goes when that isn't inside the profile folder.
@@ -3123,6 +3126,12 @@ wrap_app! {
                         Some(&CefString::from("x11")),
                     );
                 }
+                // A private window writes no log file: Chromium would put `chrome_debug.log` (console
+                // messages, addresses) in its folder, and on Windows that open file blocked removing
+                // the folder at exit (found by `private_disk.py` in CI).
+                if is_browser && PRIVATE_WINDOW.load(std::sync::atomic::Ordering::Relaxed) {
+                    cmd.append_switch(Some(&CefString::from("disable-logging")));
+                }
                 if is_browser
                     && let Some(paths) = EXTENSION_PATHS.get().filter(|p| !p.is_empty())
                 {
@@ -3271,6 +3280,7 @@ pub fn run(
 
     let options = options();
     let _ = EXTENSION_PATHS.set(options.extension_paths.clone());
+    PRIVATE_WINDOW.store(options.in_memory, std::sync::atomic::Ordering::Relaxed);
     if !options.in_memory && options.cache_dir != options.profile_dir {
         let _ = DISK_CACHE_DIR.set(options.cache_dir.to_string_lossy().into_owned());
     }
@@ -3287,14 +3297,6 @@ pub fn run(
             CefString::default()
         } else {
             CefString::from(options.profile_dir.to_string_lossy().as_ref())
-        },
-        // A private window writes no log file: Chromium would put `chrome_debug.log` (console
-        // messages, addresses) in its folder, and on Windows that file stays open and blocks
-        // removing the folder while the program exits (found by `private_disk.py` in CI).
-        log_file: if options.in_memory {
-            CefString::from(if cfg!(windows) { "NUL" } else { "/dev/null" })
-        } else {
-            CefString::default()
         },
         ..Default::default()
     };
