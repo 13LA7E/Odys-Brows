@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`; v0.1.1 released from `0ea84f2` (7 Dec 2026). v0.1.2 (Windows + Linux packages) is prepared; the owner said "ship" on 15 Dec 2026. |
+| Last pushed commit | See `git log`; v0.1.1 released from `0ea84f2` (7 Dec 2026). **v0.1.2 released 15 Dec 2026** (tag `v0.1.2` on `eaf386f`; Windows setup + Linux AppImage and .deb): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.2 |
 | Last agent | Claude Code / Sonnet 5.5 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -171,7 +171,12 @@ Copy this template for each session:
 - Owner: "yea to all, ship and prep the next version release". Version 0.1.2 set in `Cargo.toml`/`Cargo.lock`, `installer.nsi`, the About page (`ui/settings.js`) and the PKGBUILD (the release workflow checks the first three). `update_flow.py` now reads the current version from `Cargo.toml` instead of a fixed 0.1.1.
 - `tools/installer/RELEASE_NOTES.md` rewritten for 0.1.2: the two 0.1.1 privacy bugs (AUDIT-45, AUDIT-43) with what to do about the old folder, install steps for Windows and Linux, what changed, known limits.
 - `release.yml`: release title is "Constellations <version>"; a new job `publish_linux` attaches the AppImage and the `.deb` to the release after both builds pass (tag pushes only). Linux packages are unsigned and were started on Ubuntu 24.04 in CI only.
-- `bash tools/check.sh`: PASS. The release itself: see the entry above this one once the tag is pushed.
+- `bash tools/check.sh`: PASS. Before tagging: CI, the Release rehearsal and the 21 Windows live checks were green on `eaf386f` (`update_flow` 15/15 with the new version).
+- **Released (owner said ship):** tag `v0.1.2` pushed; the Release run built and installed the Windows setup, built the Linux packages and published all three files (`Constellations-Setup-0.1.2.exe` 192 MB, `.AppImage` 154 MB, `.deb` 123 MB). Not signed (Q-02). Not tried by hand: the downloaded files themselves.
+- **Local menu entry** (`install_local.sh`) now has `%U` and `MimeType` like the packages (owner OK). It is the only browser registered here, so `xdg-settings get default-web-browser` already says Constellations; nothing was set by hand (`~/.config/mimeapps.list` unchanged).
+- **Still open for L-21:** AppArmor profile for Ubuntu 23.10+, a project licence, the polkit identity check for Reveal/Export on Linux (needs the `dbus` crate; owner said yes, not started).
+- The v0.1.2 update manifest (`releases/latest.json`, signed with the key on the owner's Windows PC) was **not** made, so 0.1.1 users are not offered it by the in-app updater yet.
+
 
 ### 2026-12-15: Claude Code / Sonnet 5.5: L-22 and L-23 (CI), PKGBUILD, IME, GPU choice, Widevine by itself
 

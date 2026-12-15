@@ -40,25 +40,27 @@ done
 
 mkdir -p "$data/applications"
 # StartupWMClass matches the class the window reports, so the taskbar shows this entry's icon.
-# No %U and no MimeType: that would offer it as a default browser, which needs the owner's OK (L-21).
-# The app does open addresses it is given (L-19). The action starts it on the NVIDIA chip (L-16).
+# %U and MimeType offer it in "Open with" and the default-browser list (owner OK, 15 Dec 2026). Nothing
+# here makes it the default; the owner does that in System Settings or with xdg-settings (L-21).
+# The app opens addresses it is given (L-19). The action starts it on the NVIDIA chip (L-16).
 cat > "$data/applications/constellations.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Constellations
 GenericName=Web Browser
 Comment=Web browser with tabs drawn as a trail of stars
-Exec="$dest/constellations"
+Exec="$dest/constellations" %U
 TryExec=$dest/constellations
 Icon=constellations
 Terminal=false
 Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 StartupWMClass=Constellations
 Actions=dedicated-gpu;
 
 [Desktop Action dedicated-gpu]
 Name=Open with the dedicated graphics chip
-Exec="$dest/constellations" --gpu=dedicated
+Exec="$dest/constellations" --gpu=dedicated %U
 DESKTOP
 
 command -v update-desktop-database >/dev/null && update-desktop-database "$data/applications" || true
