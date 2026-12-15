@@ -2,8 +2,8 @@ name: Release
 
 # Builds the Windows setup program, installs it, starts it and uninstalls it. The Linux job builds the
 # AppImage and the .deb the same way (installs and starts both) and keeps them as workflow artifacts;
-# it never publishes them.
-# A push to Constellations that touches the installer only rehearses that. Pushing a tag such as v0.1.1
+# it keeps them as workflow artifacts. Pushing a tag also attaches them to the release (publish_linux).
+# A push to Constellations that touches the installer only rehearses that. Pushing a tag such as v0.1.2
 # (matching Cargo.toml, installer.nsi and the About page) also publishes the release.
 on:
   push:
@@ -79,7 +79,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME "out\installer\Constellations-Setup-$env:VERSION.exe" --verify-tag --title "Constellations $env:VERSION (Windows)" --notes-file tools\installer\RELEASE_NOTES.md
+          gh release create $env:GITHUB_REF_NAME "out\installer\Constellations-Setup-$env:VERSION.exe" --verify-tag --title "Constellations $env:VERSION" --notes-file tools\installer\RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
   linux:
@@ -140,3 +140,23 @@ jobs:
             out/installer/*.AppImage
             out/installer/*.deb
           retention-days: 14
+
+  publish_linux:
+    name: Attach the Linux packages to the release
+    if: github.ref_type == 'tag'
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the packages
+        uses: actions/download-artifact@v4
+        with:
+          name: constellations-linux-${{ github.sha }}
+          path: packages
+
+      - name: Attach them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l packages
+          gh release upload "$GITHUB_REF_NAME" packages/*.AppImage packages/*.deb

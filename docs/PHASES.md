@@ -215,7 +215,7 @@ Every UI task here must reach a `visual_check` score at or below the threshold i
 
 - [ ] **P9-01 Installers.** Per D-013/D-007: Windows installer, Linux AppImage and .deb, built in CI.
   - **Reopened (audit 20 Nov):** Installer payload was 434 MB (AUDIT-24 script fixed, not rebuilt); Linux never built (AUDIT-31).
-  - 7 Dec 2026: Windows installer is built and tested in CI and released as v0.1.1. Linux AppImage and .deb: built, installed and started in CI since 15 Dec (L-22); not signed, not published.
+  - 7 Dec 2026: Windows installer is built and tested in CI and released as v0.1.1. Linux AppImage and .deb: built, installed and started in CI since 15 Dec (L-22); not signed. v0.1.2 (15 Dec, owner said ship) attaches them to the release.
   - Edge: §13
 - [x] **P9-02 Signing.** After Q-02. Never handle the owner's certificate passwords yourself; the owner enters them in CI secrets.
 - [x] **P9-03 Auto-update.** Signed update manifest and silent install/restart on Windows; AppImage update path on Linux.
@@ -309,7 +309,7 @@ Order: settings storage first, then 38, 40, 41, 35, 36, 37, 39, 42. Each option 
 - [x] **AUDIT-42** Motion options (Reduce motion control; speed multiplier only if wanted).
 - [x] **AUDIT-43** (13 Dec 2026, both OSes) Engine helper processes must not touch the profile; tests and self-tests must not write into the real one. Done when: with "Clear when Constellations closes" on, history survives while the app runs and is still cleared by a normal close; `cargo test` and both self-tests leave the default profile alone.
 - [x] **AUDIT-44** (13 Dec 2026, Linux) "Cookies and site data" left the cookies behind on Linux, where Chromium keeps them in `Default/` and not in `Default/Network/`. Done when: `privacy_clear.py` passes on Linux.
-- [x] **AUDIT-45** (14 Dec 2026, found on Linux) Private windows wrote visited addresses, pages, cookies and local storage to disk, in CEF's default folder. Done when: `private_disk.py` finds nothing of a private visit on disk, while open and after closing. Passes on Linux; **not run on Windows**.
+- [x] **AUDIT-45** (14 Dec 2026, found on Linux) Private windows wrote visited addresses, pages, cookies and local storage to disk, in CEF's default folder. Done when: `private_disk.py` finds nothing of a private visit on disk, while open and after closing. Passes on Linux and, since 15 Dec, on the Windows CI runner (6/6; needed `--disable-logging` and a detached cleanup run).
 
 **Stage F progress (21 Nov): owner answers are in D-025 (dark only; rail left; new tab = clock options and wallpapers only; no window blur/opacity).**
 

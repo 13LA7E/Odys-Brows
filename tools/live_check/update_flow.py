@@ -1,13 +1,14 @@
 """Updates: find a newer signed version, refuse a forged or tampered one, download with progress,
 check the file, and hand over to the installer. A local server stands in for GitHub and a tiny batch
 file stands in for the installer (debug builds only accept the test key and local http)."""
-import os, sys, base64, hashlib
+import os, re, sys, base64, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'updater'))
 import sign as signer
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scenario import *
 
+CURRENT = re.search(r'^version = "([^"]+)"', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Cargo.toml'), encoding='utf-8').read(), re.M).group(1)
 S = lambda e: ui('JSON.stringify(%s)' % e)
 V = lambda e: json.loads(S(e))
 
@@ -38,7 +39,7 @@ def mf(version, file_path, url, signing_key=key, size_override=None):
 
 FILES = {
     '/latest.json': (mf('9.9.9', installer, BASE + '/Setup.bat'), 'application/json'),
-    '/same.json': (mf('0.1.1', installer, BASE + '/Setup.bat'), 'application/json'),
+    '/same.json': (mf(CURRENT, installer, BASE + '/Setup.bat'), 'application/json'),
     '/forged.json': (mf('9.9.9', installer, BASE + '/Setup.bat', signing_key=other), 'application/json'),
     # signed for the real file but the server hands out a different one
     '/tampered.json': (mf('9.9.9', installer, BASE + '/Tampered.bat'), 'application/json'),
