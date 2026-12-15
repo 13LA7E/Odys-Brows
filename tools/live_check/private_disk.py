@@ -3,6 +3,7 @@ storage, cache), its tabs and popups share one session, and the session is gone 
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
+import subprocess
 
 MARKS = [b'secretpage-zq81', b'zq81title', b'zq81stored', b'zq81cookie', b'zq81body']
 PAD = '<p>padding</p>' * 3000
@@ -57,6 +58,12 @@ def close(p):
     end = time.time() + 20
     while time.time() < end and folders_left():
         time.sleep(0.5)
+    if folders_left() and host.WINDOWS:   # who still runs (diagnostic for the Windows leftover)
+        out = subprocess.run(['powershell', '-NoProfile', '-Command',
+                              "Get-CimInstance Win32_Process -Filter \"name='constellations.exe'\" | "
+                              "ForEach-Object { \"$($_.ProcessId) parent=$($_.ParentProcessId) $($_.CommandLine)\" }"],
+                             capture_output=True, text=True).stdout
+        print('still running after close:', out[:2500])
     host.kill_all()
     time.sleep(2)
 
