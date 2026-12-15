@@ -115,7 +115,8 @@ if [[ $deb -eq 1 ]]; then
     cp "$root/tools/installer/CEF_LICENSE.txt" "$pkg/usr/share/doc/constellations/"
     printf 'Constellations %s\nChromium Embedded Framework: see CEF_LICENSE.txt\n' "$version" > "$pkg/usr/share/doc/constellations/copyright"
 
-    # The libraries it needs from the system (dpkg-shlibdeps wants a debian/control to read).
+    # The libraries it needs from the system (dpkg-shlibdeps wants a debian/control to read). GTK 3 is
+# not linked by the program but loaded by Chromium for the file dialogs, so it is named by hand.
     scratch="$(mktemp -d)"
     mkdir -p "$scratch/debian"
     printf 'Source: constellations\n\nPackage: constellations\nArchitecture: amd64\n' > "$scratch/debian/control"
@@ -133,7 +134,7 @@ Section: web
 Priority: optional
 Architecture: amd64
 Installed-Size: ${size_kb}
-Depends: ${depends}
+Depends: ${depends}, libgtk-3-0t64 | libgtk-3-0
 Recommends: libsecret-1-0, gnome-keyring | kwalletmanager
 Maintainer: Constellations Authors <noreply@constellations.browser>
 Homepage: https://github.com/13LA7E/Odys-Brows
