@@ -131,13 +131,33 @@ fn vault_loaded(v: &vault::VaultStore) -> ToUi {
 /// still hold files in it for a moment after the browser process has finished (seen in CI, where
 /// `private_disk.py` found `Constellations-private` left behind).
 fn remove_dir_retrying(dir: &Path) {
-    for _ in 0..20 {
-        if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
-            return;
+    let mut last = None;
+    for _ in 0..40 {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return,
+            Err(_) if !dir.exists() => return,
+            Err(e) => last = Some(e),
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
-    eprintln!("Couldn't remove {}", dir.display());
+    // What is still there, to tell a locked file from a folder we cannot see.
+    let mut left = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                todo.push(p);
+            } else if left.len() < 5 {
+                left.push(p.display().to_string());
+            }
+        }
+    }
+    eprintln!(
+        "Couldn't remove {}: {:?}; files left: {left:?}",
+        dir.display(),
+        last
+    );
 }
 
 fn profile_dir() -> PathBuf {
