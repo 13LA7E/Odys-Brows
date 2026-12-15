@@ -48,3 +48,18 @@ Configured documented CEF/Chromium settings in `app/engine-cef/src/lib.rs` via `
 - One run got HTTP 503 from Hacker News (rate limiting), so pages are not perfectly identical between runs.
 - Chrome, Brave and Firefox were not measured: they are not installed on this machine, and installing three browsers unattended was not done (see STATUS, Questions). The script finds them automatically once installed (`python tools/bench/bench.py --list`).
 - Linux: not measured yet (P0-01b/P0-03 pending). The script's Linux path (PSS, `/proc/<pid>/stat`) is written but **untested**.
+
+## GPU on Linux (L-16, 15 Dec 2026)
+
+What the GPU process reports (DevTools `SystemInfo.getInfo`, the same data as `chrome://gpu`), CEF 156.0.31, XWayland, i7-13620H with Intel UHD (RPL-P, Mesa 26.3.2) and NVIDIA RTX 4060 Laptop (620.85.02). Measured inside the private test KWin (`tools/live_check/host.py`), whose XWayland shares the real GPUs; not on the desktop's own screen.
+
+| | Default (what the app does today) | Intel forced (`__EGL_VENDOR_LIBRARY_FILENAMES` = Mesa, `__GLX_VENDOR_LIBRARY_NAME=mesa`) |
+|---|---|---|
+| Renderer in use | ANGLE on **NVIDIA** RTX 4060 (OpenGL 4.5) | ANGLE on **Intel** (RPL-P, OpenGL 4.6 Mesa) |
+| GPU compositing, rasterization, WebGL, WebGPU, 2D canvas | all enabled | all enabled |
+| Vulkan | off (not enabled by Chromium) | off |
+| Hardware video decode (VP8, VP9, AV1 through `MediaCapabilities`) | **no**: `powerEfficient=false`, decode list empty | **no**, also with `AcceleratedVideoDecodeLinuxGL` (+ `ZeroCopyGL`, `VaapiIgnoreDriverChecks`) and with `--use-angle=gl-egl` |
+
+- **Page drawing is accelerated on both GPUs.** The GPU process is sandboxed and never crashed in these runs.
+- **The app picks the NVIDIA GPU** on this Optimus laptop. A browser on battery would usually be better on the Intel one. Not changed: it is a power-against-speed choice for the owner (STATUS, questions).
+- **Hardware video decoding does not work.** VA-API itself works here (`vainfo` lists H.264, VP9 and AV1 on the Intel GPU through `iHD`), the feature flags did reach Chromium, and the GPU log says only that it skipped the NVIDIA device. **Cause unknown**; tried: the flags above and two ANGLE back-ends. Software decoding plays everything but costs CPU and battery. H.264 and Widevine are L-17.
