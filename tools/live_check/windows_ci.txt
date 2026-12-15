@@ -18,3 +18,5 @@ privacy_clear
 settings_fixes
 prompts_overlays
 update_flow
+relaunch_open
+widevine_auto
