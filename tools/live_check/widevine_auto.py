@@ -47,9 +47,10 @@ try:
     has_ui()
     time.sleep(3)
     bridge({'type': 'navigate', 'url': f'http://127.0.0.1:{SRV}/a.html'})
-    wait(lambda: page_ws('a.html'), 15)
+    wait(lambda: page_ws('a.html') and ev(page_ws('a.html'), "document.readyState === 'complete' && location.href.includes('a.html')"), 15)
     eme = ev(page_ws('a.html'), "navigator.requestMediaKeySystemAccess('com.widevine.alpha',[{initDataTypes:['cenc'],videoCapabilities:[{contentType:'video/mp4; codecs=\"vp09.00.10.08\"'}]}]).then(()=>'yes',e=>'no: '+e.message)")
-    check('a page can use Widevine after the restart', eme == 'yes', eme)
+    check('a page can use Widevine after the restart', eme == 'yes',
+          (eme, ev(page_ws('a.html'), 'location.href + " secure=" + isSecureContext')))
     check('the next start asks for nothing (the module is there)', not [t for t in targets() if t.get('url', '').startswith('chrome://')], [t.get('url') for t in targets()])
 finally:
     kill(p)

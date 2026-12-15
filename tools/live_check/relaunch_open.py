@@ -57,7 +57,7 @@ try:
     p = launch([f'{ours}/b.html'], prof)
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     check('started with an address: it opens', bool(wait(lambda: page_ws('b.html'), 20)), pages())
-    check('beside the tabs of the last session', len(tab_urls()) >= 2, tab_urls())
+    check('beside the tabs of the last session', bool(wait(lambda: len(tab_urls()) >= 2, 15)), tab_urls())
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))
