@@ -3,7 +3,8 @@
 # packaging script, so none of them forgets a file or carries one the program never loads.
 #
 #   source tools/installer/linux_runtime.sh
-#   cef_dir="$(linux_cef_dir "$root")"            # the folder cargo unpacked CEF into
+#   cef_dir="$(linux_cef_dir "$root")"            # the folder cargo unpacked CEF into (release;
+#                                                 # `linux_cef_dir "$root" debug` for a debug build)
 #   stage_linux_runtime "$cef_dir" "$dest"        # copies the runtime files, strips libcef.so
 #
 # Left out on purpose: the SDK folders (`include`, `libcef_dll`, `cmake`, `CMakeLists.txt`) and
@@ -13,8 +14,9 @@
 
 linux_cef_dir() {
     local found
-    found="$(find "$1/target/release/build" -path '*cef_linux*' -name libcef.so -print -quit)"
-    [[ -n "$found" ]] || { echo "CEF runtime not found: run cargo build --release first." >&2; return 1; }
+    local profile="${2:-release}"
+    found="$(find "$1/target/$profile/build" -path '*cef_linux*' -name libcef.so -print -quit)"
+    [[ -n "$found" ]] || { echo "CEF runtime not found: run cargo build ($profile) first." >&2; return 1; }
     dirname "$found"
 }
 

@@ -1,6 +1,8 @@
 name: Release
 
-# Builds the Windows setup program, installs it, starts it and uninstalls it.
+# Builds the Windows setup program, installs it, starts it and uninstalls it. The Linux job builds the
+# AppImage and the .deb the same way (installs and starts both) and keeps them as workflow artifacts;
+# it never publishes them.
 # A push to Constellations that touches the installer only rehearses that. Pushing a tag such as v0.1.1
 # (matching Cargo.toml, installer.nsi and the About page) also publishes the release.
 on:
@@ -79,3 +81,62 @@ jobs:
         run: |
           gh release create $env:GITHUB_REF_NAME "out\installer\Constellations-Setup-$env:VERSION.exe" --verify-tag --title "Constellations $env:VERSION (Windows)" --notes-file tools\installer\RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  linux:
+    name: Linux packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxcomposite-dev libxdamage-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev libpango1.0-dev libcairo2-dev libatk1.0-dev libgdk-pixbuf-2.0-dev libgtk-3-dev libnss3-dev
+          sudo apt-get install -y dpkg-dev xvfb desktop-file-utils
+
+      # Ubuntu runners restrict unprivileged user namespaces (AppArmor); Chromium's sandbox needs
+      # them. Relaxed on this throwaway runner only (owner approved, 15 Dec 2026).
+      - name: Allow user namespaces on this runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Build the AppImage and the .deb
+        shell: bash
+        run: bash tools/installer/build_linux.sh 2>&1 | tee build.log || { python3 tools/ci_annotate.py build.log; exit 1; }
+
+      - name: Check the menu entries
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          dpkg-deb --contents "out/installer/constellations_${v}_amd64.deb" | grep -E 'opt/constellations/(constellations|libcef.so|ui/index.html)|usr/bin/constellations|constellations.desktop'
+          dpkg-deb --field "out/installer/constellations_${v}_amd64.deb" Depends
+          desktop-file-validate out/installer/Constellations.AppDir/constellations.desktop
+
+      - name: Install the .deb, start it, remove it
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          sudo apt-get install -y "./out/installer/constellations_${v}_amd64.deb"
+          test -x /opt/constellations/constellations
+          test -L /usr/bin/constellations
+          extra=(); [[ -e /dev/dri ]] || extra=(--disable-gpu)
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/installer/start_check.py /usr/bin/constellations -- "${extra[@]}"
+          sudo apt-get remove -y constellations
+          test ! -e /opt/constellations/constellations
+          test ! -e /usr/bin/constellations
+
+      - name: Start the AppImage
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          extra=(); [[ -e /dev/dri ]] || extra=(--disable-gpu)
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/installer/start_check.py "out/installer/Constellations-${v}-x86_64.AppImage" -- "${extra[@]}"
+
+      - name: Keep the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: constellations-linux-${{ github.sha }}
+          path: |
+            out/installer/*.AppImage
+            out/installer/*.deb
+          retention-days: 14

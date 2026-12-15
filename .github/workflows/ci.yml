@@ -75,3 +75,15 @@ jobs:
         # The keyring test needs a Secret Service: a throwaway keyring in its own D-Bus session.
         run: |
           dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1; bash tools/check.sh && cargo test -p vault --test secret_service -- --ignored' 2>&1 | tee check.log || { python3 tools/ci_annotate.py check.log; exit 1; }
+
+      # L-23: the program itself, not only its tests. Chromium's sandbox stays on: Ubuntu runners
+      # restrict unprivileged user namespaces with AppArmor, so that one setting is relaxed on this
+      # throwaway machine (the owner approved this on 15 Dec 2026; nothing changes on any user's PC).
+      - name: Allow user namespaces on this runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Self-tests and a real start under a virtual display
+        shell: bash
+        run: |
+          sudo apt-get install -y xvfb
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash tools/ci_linux_start.sh 2>&1 | tee start.log || { python3 tools/ci_annotate.py start.log; exit 1; }
