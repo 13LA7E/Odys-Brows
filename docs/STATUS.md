@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-21** next (needs owner OK; see its entry). L-15 to L-20 done. L-01 to L-13 are done. L-14 is built and checked except a **real microphone** (see the log); L-19 and L-21 partly. |
+| Current task | **L-21** is the last open Linux task (AppArmor profile and a project licence need the owner). L-01 to L-20, L-22, L-23 and L-24 are done. L-14 is done except a **real microphone** (try once by hand). Windows: see the live-checks workflow result in the log. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
