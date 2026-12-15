@@ -34,6 +34,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Python packages for the update check
+        run: pip install cryptography
+
       - name: Build the program
         run: cargo build --bin constellations
 
@@ -50,9 +53,11 @@ jobs:
                    private_ai private_disk privacy_clear settings_fixes prompts_overlays update_flow; do
             echo "::group::$s"
             if timeout 900 python -u "tools/live_check/$s.py" > "out/live/$s.log" 2>&1; then r=PASS; else r="FAIL ($?)"; fi
+            # Some scripts exit 0 although a check failed: a FAIL line counts too.
+            if grep -q '^FAIL ' "out/live/$s.log"; then r="FAIL ($(grep -c '^FAIL ' "out/live/$s.log") lines)"; fi
             tail -n 6 "out/live/$s.log"
             echo "::endgroup::"
-            last="$(grep -E 'passed|SUMMARY' "out/live/$s.log" | tail -n 1 | tr -d '|' )"
+            last="$(grep -E 'passed|SUMMARY' "out/live/$s.log" | tail -n 1 | tr -d '|' || true)"
             echo "| $s | $r | ${last:-(no summary line)} |" >> out/live/summary.md
             taskkill //F //IM constellations.exe >/dev/null 2>&1 || true
             sleep 3

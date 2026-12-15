@@ -127,6 +127,19 @@ fn vault_loaded(v: &vault::VaultStore) -> ToUi {
 }
 
 /// Browsing data, saved logins and open tabs (`dirs` has the settings and cache folders).
+/// Removes a folder, trying again for a few seconds: on Windows the engine's helper processes can
+/// still hold files in it for a moment after the browser process has finished (seen in CI, where
+/// `private_disk.py` found `Constellations-private` left behind).
+fn remove_dir_retrying(dir: &Path) {
+    for _ in 0..20 {
+        if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    eprintln!("Couldn't remove {}", dir.display());
+}
+
 fn profile_dir() -> PathBuf {
     dirs::data()
 }
@@ -3784,7 +3797,7 @@ fn main() {
         Ok(engine_cef::Role::BrowserFinished) => {
             finish_vault_work();
             if is_private {
-                let _ = std::fs::remove_dir_all(dirs::private_session());
+                remove_dir_retrying(&dirs::private_session());
             }
             if managed {
                 let profile = profile_dir();
