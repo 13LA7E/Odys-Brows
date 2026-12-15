@@ -109,6 +109,13 @@ pub enum Event {
         kind: NewWindowKind,
         user_gesture: bool,
     },
+    /// The program was started again (from a menu, a link in another program, a terminal) while
+    /// this copy runs. `arguments` are the words that were not switches, as given: the browser
+    /// decides which are addresses it may open. `directory` is where that start was made.
+    OpenRequested {
+        arguments: Vec<String>,
+        directory: String,
+    },
     /// A download started or changed.
     Download(DownloadInfo),
     /// A page asks for a permission. Answer with [`Engine::answer_permission`].

@@ -3201,7 +3201,13 @@ impl Shell {
     }
 }
 
-fn connect(engine: CefEngine, is_private: bool, any_selftest: bool, urls_file: Option<PathBuf>) {
+fn connect(
+    engine: CefEngine,
+    is_private: bool,
+    any_selftest: bool,
+    urls_file: Option<PathBuf>,
+    start_urls: Vec<String>,
+) {
     let history_store = if is_private {
         None
     } else {
@@ -3275,6 +3281,24 @@ fn connect(engine: CefEngine, is_private: bool, any_selftest: bool, urls_file: O
         {
             s.show(&mut CefEngine, created_views[active_idx]);
         } else if let Some(&first) = created_views.first() {
+            s.show(&mut CefEngine, first);
+        }
+    }
+
+    // Addresses the program was started with open as new tabs beside the restored ones, the first
+    // one in front.
+    if !start_urls.is_empty() && !any_selftest {
+        let mut s = shell.borrow_mut();
+        let mut first = None;
+        for u in &start_urls {
+            let view = CefEngine.create_view(u);
+            let space = s.active_space;
+            s.tabs.push(Tab::with_details(view, None, space, false));
+            s.tab_urls.insert(view, u.clone());
+            s.on_url_changed(view, u);
+            first.get_or_insert(view);
+        }
+        if let Some(first) = first {
             s.show(&mut CefEngine, first);
         }
     }
@@ -3441,6 +3465,19 @@ fn connect(engine: CefEngine, is_private: bool, any_selftest: bool, urls_file: O
             }
             engine_api::Event::ShortcutQuit => CefEngine.quit(),
             engine_api::Event::Command { view, id } => s.run_command(id, Some(*view)),
+            engine_api::Event::OpenRequested {
+                arguments,
+                directory,
+            } => {
+                let directory = Path::new(directory);
+                for url in arguments
+                    .iter()
+                    .filter_map(|a| external_address(a, Some(directory)))
+                    .take(32)
+                {
+                    s.handle(&mut CefEngine, FromUi::Open { url, opener: None });
+                }
+            }
             engine_api::Event::NewWindowRequested {
                 opener,
                 url,
@@ -3475,6 +3512,7 @@ fn connect(engine: CefEngine, is_private: bool, any_selftest: bool, urls_file: O
                 | engine_api::Event::PopupDeactivated { .. }
                 | engine_api::Event::Command { .. }
                 | engine_api::Event::NewWindowRequested { .. }
+                | engine_api::Event::OpenRequested { .. }
         )
     };
 
@@ -3573,6 +3611,71 @@ fn is_helper_process(mut args: impl Iterator<Item = String>) -> bool {
     args.any(|a| a.starts_with("--type="))
 }
 
+/// An address the program was asked to open (a command-line argument, a link in another program,
+/// another start of the app). Only web pages and local files: nothing that could run script or
+/// reach our own pages. A bare path to an existing file becomes a `file://` address.
+fn external_address(argument: &str, directory: Option<&Path>) -> Option<String> {
+    let argument = argument.trim();
+    if argument.is_empty() || argument.len() > 8192 || argument.chars().any(char::is_control) {
+        return None;
+    }
+    let lower = argument.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("file://")
+    {
+        return Some(argument.to_string());
+    }
+    // `scheme:` of anything else (javascript:, data:, odyssey://, chrome:, mailto:...) is refused;
+    // `C:\file` on Windows is a path.
+    let drive_path = cfg!(windows) && argument.as_bytes().get(1) == Some(&b':');
+    if argument.starts_with('-') || (argument.contains(':') && !drive_path) {
+        return None;
+    }
+    let mut path = PathBuf::from(argument);
+    if path.is_relative() {
+        path = directory?.join(path);
+    }
+    if !path.is_file() {
+        return None;
+    }
+    file_address(&path.canonicalize().unwrap_or(path))
+}
+
+/// `file://` address for a path (letters, digits and `/._~-:` stay, every other byte is %XX).
+fn file_address(path: &Path) -> Option<String> {
+    let text = path.to_str()?;
+    // Windows paths: `\\?\C:\a b` is `file:///C:/a%20b`. On Linux a backslash is a file-name character.
+    #[cfg(windows)]
+    let text = text
+        .strip_prefix(r"\\?\")
+        .unwrap_or(text)
+        .replace('\\', "/");
+    #[cfg(windows)]
+    let text = text.as_str();
+    let mut out = String::from("file://");
+    if !text.starts_with('/') {
+        out.push('/');
+    }
+    for b in text.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'.' | b'_' | b'~' | b'-' | b':' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    Some(out)
+}
+
+/// The addresses among the command-line arguments of this start.
+fn start_addresses() -> Vec<String> {
+    let directory = std::env::current_dir().ok();
+    std::env::args()
+        .skip(1)
+        .filter_map(|a| external_address(&a, directory.as_deref()))
+        .take(32)
+        .collect()
+}
+
 fn main() {
     let is_helper = is_helper_process(std::env::args());
     let engine_selftest = std::env::args().any(|a| a == "--engine-selftest");
@@ -3646,7 +3749,13 @@ fn main() {
             if engine_selftest {
                 selftest::start(engine);
             } else {
-                connect(engine, is_private, any_selftest, urls_file_arg);
+                connect(
+                    engine,
+                    is_private,
+                    any_selftest,
+                    urls_file_arg,
+                    start_addresses(),
+                );
                 if ipc_selftest {
                     selftest::ipc_timeout(engine);
                 }
@@ -3856,6 +3965,70 @@ fn open_private_window() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_web_pages_and_files_are_opened_from_outside() {
+        for ok in [
+            "https://example.org/a?b=c#d",
+            "HTTP://example.org",
+            " http://x.test/ ",
+            "file:///tmp/a.html",
+        ] {
+            assert_eq!(
+                external_address(ok, None).as_deref(),
+                Some(ok.trim()),
+                "{ok}"
+            );
+        }
+        for refused in [
+            "",
+            "javascript:alert(1)",
+            "data:text/html,<b>x</b>",
+            "odyssey://settings",
+            "odyssey-ui://app/index.html",
+            "chrome://gpu",
+            "about:blank",
+            "mailto:a@b.test",
+            "--private",
+            "-x",
+            "ftp://example.org/x",
+            "https://a.test/\nb",
+            "no-such-file.html",
+        ] {
+            assert_eq!(
+                external_address(refused, Some(Path::new("/"))),
+                None,
+                "{refused}"
+            );
+        }
+        assert_eq!(external_address(&"a".repeat(9000), None), None);
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_path_to_an_existing_file_becomes_a_file_address() {
+        let dir = std::env::temp_dir().join(format!("cons-addr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a b&c#d%e.html");
+        std::fs::write(&file, "x").unwrap();
+        let want = format!(
+            "file://{}/a%20b%26c%23d%25e.html",
+            dir.canonicalize().unwrap().display()
+        );
+        // Absolute, and relative to the folder the program was started in.
+        assert_eq!(
+            external_address(file.to_str().unwrap(), None).as_deref(),
+            Some(want.as_str())
+        );
+        assert_eq!(
+            external_address("a b&c#d%e.html", Some(&dir)).as_deref(),
+            Some(want.as_str())
+        );
+        // A folder is not a page; a relative path with nowhere to be relative to is refused.
+        assert_eq!(external_address(dir.to_str().unwrap(), None), None);
+        assert_eq!(external_address("a b&c#d%e.html", None), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn tabs_with_downloads_do_not_sleep() {

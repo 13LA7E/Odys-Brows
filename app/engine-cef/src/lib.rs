@@ -2971,6 +2971,27 @@ impl Engine for CefEngine {
 
 // ---- start-up -----------------------------------------------------------------------------
 
+/// The words of a command line that are not switches (what the program was asked to open).
+fn non_switch_arguments(command_line: &mut CommandLine) -> Vec<String> {
+    let mut list = CefStringList::new();
+    command_line.arguments(Some(&mut list));
+    let raw: *mut sys::_cef_string_list_t = (&mut list).into();
+    let mut out = Vec::new();
+    // SAFETY: `raw` is the live list just filled by CEF and kept until `list` drops. Each value is
+    // copied into a string CEF allocated, read within its length, and cleared again.
+    unsafe {
+        for i in 0..sys::cef_string_list_size(raw).min(64) {
+            let mut value: sys::cef_string_utf16_t = std::mem::zeroed();
+            if sys::cef_string_list_value(raw, i, &mut value) != 0 && !value.str_.is_null() {
+                let units = std::slice::from_raw_parts(value.str_, value.length);
+                out.push(String::from_utf16_lossy(units));
+            }
+            sys::cef_string_utf16_clear(&mut value);
+        }
+    }
+    out
+}
+
 wrap_browser_process_handler! {
     struct Process {}
 
@@ -2983,9 +3004,16 @@ wrap_browser_process_handler! {
         /// Chrome window; bring ours forward instead.
         fn on_already_running_app_relaunch(
             &self,
-            _command_line: Option<&mut CommandLine>,
-            _current_directory: Option<&CefString>,
+            command_line: Option<&mut CommandLine>,
+            current_directory: Option<&CefString>,
         ) -> i32 {
+            let arguments = command_line.map(non_switch_arguments).unwrap_or_default();
+            if !arguments.is_empty() {
+                emit(Event::OpenRequested {
+                    arguments,
+                    directory: current_directory.map(CefString::to_string).unwrap_or_default(),
+                });
+            }
             if let Some(window) = STATE.with(|s| s.borrow().main.clone()) {
                 if window.is_minimized() != 0 {
                     window.restore();
