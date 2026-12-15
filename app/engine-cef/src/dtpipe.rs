@@ -201,6 +201,16 @@ fn read_loop(end: usize) {
 
 /// Send one command; `cb` runs on the reader thread with the result.
 pub fn call(method: &str, params: Value, cb: impl FnOnce(Result<Value, String>) + Send + 'static) {
+    call_in(None, method, params, cb);
+}
+
+/// The same, inside a target's session (`Target.attachToTarget` with `flatten: true` gives its id).
+pub fn call_in(
+    session: Option<&str>,
+    method: &str,
+    params: Value,
+    cb: impl FnOnce(Result<Value, String>) + Send + 'static,
+) {
     let Some(w) = WRITE_END.get().copied() else {
         cb(Err("The browser channel is not available.".into()));
         return;
@@ -209,9 +219,11 @@ pub fn call(method: &str, params: Value, cb: impl FnOnce(Result<Value, String>) 
     if let Some(m) = PENDING.lock().unwrap().as_mut() {
         m.insert(id, Box::new(cb));
     }
-    let mut bytes = json!({ "id": id, "method": method, "params": params })
-        .to_string()
-        .into_bytes();
+    let mut message = json!({ "id": id, "method": method, "params": params });
+    if let Some(s) = session {
+        message["sessionId"] = json!(s);
+    }
+    let mut bytes = message.to_string().into_bytes();
     bytes.push(0);
     if !sys::write(w, &bytes)
         && let Some(cb) = PENDING.lock().unwrap().as_mut().and_then(|m| m.remove(&id))

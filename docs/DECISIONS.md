@@ -140,6 +140,8 @@ Providers: none (default); a local server (Ollama, LM Studio, any OpenAI-compati
 | H.264 / AAC | **Fail: not supported** by the stock CEF build (no proprietary codecs), so H.264-only streams can't play | **Fail: not supported**, the same (MSE `avc1` and `mp4a` NOT supported; VP9, Opus, AV1 yes; Widevine + H.264 unavailable) |
 | VMP signing / HD robustness for commercial services | not tried (*unverified*) | not tried (*unverified*); the module is the L3 software one |
 
+- **Owner decision (15 Dec 2026):** the app fetches Widevine by itself the first time (one request to Google's component servers, about 20 MB), not in private windows. See STATUS and `app/shell/src/widevine.rs`.
+
 ## D-016 Agent-neutral repo. Accepted
 
 All instructions live in `AGENTS.md`, read natively by Kimi Code, OpenCode (the harness NVIDIA documents for Nemotron), Google Antigravity (Gemini) and Codex. `CLAUDE.md` contains only `@AGENTS.md`. Claude Code reads AGENTS.md on its own only when there is no CLAUDE.md, and only from v2.1.277 on, so the import keeps it working everywhere. There is no `GEMINI.md`: Antigravity gives it priority over AGENTS.md, so it would split the rules. State lives in `docs/STATUS.md`, not in any tool's memory or chat history.

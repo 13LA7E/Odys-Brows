@@ -9,7 +9,8 @@
 //!   own driver (the system's unforced choice here is Mesa's Zink, Vulkan emulating OpenGL, which
 //!   is slower). The app menu has an entry for it.
 //! - **`--gpu=integrated`**: the same as the default, spelled out.
-//! - A machine with one graphics chip, or without the driver files, is left alone.
+//! - A machine with one graphics chip, without the driver files, or whose screen hangs on the
+//!   NVIDIA chip (a desktop in dedicated-GPU mode), is left alone.
 //!
 //! Integrated: GLVND's EGL vendor file of Mesa, `__GLX_VENDOR_LIBRARY_NAME=mesa` and Mesa's
 //! `DRI_PRIME=<the chip's PCI name>`. Dedicated: NVIDIA's EGL vendor file and PRIME render offload.
@@ -43,14 +44,31 @@ pub fn is_hybrid(vendors: &[String]) -> bool {
     has("0x10de") && (has("0x8086") || has("0x1002"))
 }
 
-/// One graphics card: its PCI vendor id and its PCI name as Mesa's `DRI_PRIME` writes it
-/// (`pci-0000_00_02_0`).
-fn cards() -> Vec<(String, String)> {
+/// One graphics card: its PCI vendor id, its PCI name as Mesa's `DRI_PRIME` writes it
+/// (`pci-0000_00_02_0`) and whether a screen is connected to it.
+struct Card {
+    vendor: String,
+    pci: String,
+    screen: bool,
+}
+
+fn cards() -> Vec<Card> {
     let Ok(dir) = std::fs::read_dir("/sys/class/drm") else {
         return Vec::new();
     };
-    let mut out: Vec<(String, String)> = dir
-        .flatten()
+    let entries: Vec<_> = dir.flatten().collect();
+    // `card1-eDP-1/status` says "connected" when a screen hangs on that card.
+    let has_screen = |card: &str| {
+        entries.iter().any(|e| {
+            let n = e.file_name();
+            let n = n.to_string_lossy();
+            n.starts_with(&format!("{card}-"))
+                && std::fs::read_to_string(e.path().join("status"))
+                    .is_ok_and(|s| s.trim() == "connected")
+        })
+    };
+    let mut out: Vec<Card> = entries
+        .iter()
         .filter(|e| {
             let n = e.file_name();
             let n = n.to_string_lossy();
@@ -64,10 +82,15 @@ fn cards() -> Vec<(String, String)> {
                 .file_name()?
                 .to_str()?
                 .to_string();
-            Some((vendor, pci_name(&name)))
+            let card = e.file_name().to_string_lossy().to_string();
+            Some(Card {
+                vendor,
+                pci: pci_name(&name),
+                screen: has_screen(&card),
+            })
         })
         .collect();
-    out.sort();
+    out.sort_by(|a, b| a.pci.cmp(&b.pci));
     out
 }
 
@@ -97,7 +120,7 @@ fn set(name: &str, value: &str) {
 pub fn apply(args: &[String]) -> &'static str {
     let want = wanted(args, std::env::var("CONSTELLATIONS_GPU").ok().as_deref());
     let cards = cards();
-    let vendors: Vec<String> = cards.iter().map(|c| c.0.clone()).collect();
+    let vendors: Vec<String> = cards.iter().map(|c| c.vendor.clone()).collect();
     if !is_hybrid(&vendors) {
         return "gpu: one graphics chip, nothing to choose";
     }
@@ -121,15 +144,20 @@ pub fn apply(args: &[String]) -> &'static str {
             let Some(mesa) = glvnd_file("50_mesa.json") else {
                 return "gpu: no Mesa driver files; the system's choice is kept";
             };
-            let Some((_, name)) = cards
+            let Some(chip) = cards
                 .iter()
-                .find(|c| !c.0.trim().eq_ignore_ascii_case("0x10de"))
+                .find(|c| !c.vendor.trim().eq_ignore_ascii_case("0x10de"))
             else {
                 return "gpu: no integrated chip found";
             };
+            // The desktop draws on the chip the screen hangs on; a page drawn by the other chip
+            // cannot be handed to it. With the screen on the NVIDIA chip, keep the system's choice.
+            if !chip.screen {
+                return "gpu: the screen is on the NVIDIA chip; the system's choice is kept";
+            }
             set("__EGL_VENDOR_LIBRARY_FILENAMES", &mesa);
             set("__GLX_VENDOR_LIBRARY_NAME", "mesa");
-            set("DRI_PRIME", name);
+            set("DRI_PRIME", &chip.pci);
             "gpu: integrated chip (Mesa)"
         }
     }

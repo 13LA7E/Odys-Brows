@@ -26,6 +26,7 @@ mod shortcuts;
 mod updater;
 mod vault_worker;
 mod wallpaper;
+mod widevine;
 
 use bridge::{FromUi, ToUi};
 use engine_api::{Engine, Rect, ViewId};
@@ -3758,6 +3759,13 @@ fn main() {
             if engine_selftest {
                 selftest::start(engine);
             } else {
+                // Protected video needs Widevine, which Chromium only fetches when asked.
+                widevine::ask_once(
+                    profile_dir(),
+                    is_private
+                        || any_selftest
+                        || std::env::args().any(|a| a == "--no-widevine-download"),
+                );
                 connect(
                     engine,
                     is_private,

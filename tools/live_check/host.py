@@ -16,6 +16,27 @@ _launched = []
 PRIVATE = os.environ.get('CONSTELLATIONS_PRIVATE_SESSION') == '1'
 
 
+def _integrated_gpu_env():
+    """On a laptop with two graphics chips, the variables that make a program (here: the test
+    KWin and its XWayland) use the integrated one, as the real desktop does when the screen is
+    wired to it. Without them the headless KWin takes the NVIDIA chip and the integrated one
+    cannot share buffers with it. {} on one-chip machines."""
+    cards = {}
+    try:
+        for n in sorted(os.listdir('/sys/class/drm')):
+            d = f'/sys/class/drm/{n}/device'
+            if n.startswith('card') and '-' not in n and os.path.exists(d + '/vendor'):
+                cards[n] = (open(d + '/vendor').read().strip(), os.path.basename(os.path.realpath(d)))
+    except OSError:
+        return {}
+    other = [c for c in cards.values() if c[0] != '0x10de']
+    mesa = '/usr/share/glvnd/egl_vendor.d/50_mesa.json'
+    if not other or not any(c[0] == '0x10de' for c in cards.values()) or not os.path.exists(mesa):
+        return {}
+    return {'__EGL_VENDOR_LIBRARY_FILENAMES': mesa, '__GLX_VENDOR_LIBRARY_NAME': 'mesa',
+            'DRI_PRIME': 'pci-' + other[0][1].replace(':', '_').replace('.', '_')}
+
+
 def enter_private_session(extra_config=None, desktop_keys=False):
     """Linux: runs the current script again inside its own headless KWin, then exits with its
     result. `extra_config` adds KDE config files to that session, e.g. {'kdeglobals': '...'};
@@ -36,8 +57,10 @@ def enter_private_session(extra_config=None, desktop_keys=False):
             with open(os.path.join(tmp, 'config', name), 'a') as f:
                 f.write(text)
         out, status, runner = (os.path.join(tmp, n) for n in ('out', 'status', 'run.sh'))
+        gpu = _integrated_gpu_env()
         with open(runner, 'w') as f:
-            f.write('#!/bin/sh\ncd {} && {} >{} 2>&1\necho $? >{}\n'.format(
+            f.write('#!/bin/sh\n{}cd {} && {} >{} 2>&1\necho $? >{}\n'.format(
+                ('unset ' + ' '.join(gpu) + '\n') if gpu else '',   # only KWin gets them
                 shlex.quote(os.getcwd()), shlex.join([sys.executable, '-u'] + sys.argv),
                 shlex.quote(out), shlex.quote(status)))
         os.chmod(runner, 0o700)
@@ -46,6 +69,7 @@ def enter_private_session(extra_config=None, desktop_keys=False):
                    KWIN_EFFECTS_FORCE_ANIMATIONS='1', CONSTELLATIONS_PRIVATE_SESSION='1')
         for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY'):   # never the real desktop's
             env.pop(name, None)
+        env.update(gpu)
         with open(os.path.join(tmp, 'kwin.log'), 'w') as log:
             kwin = subprocess.Popen(
                 ['dbus-run-session', '--', 'kwin_wayland', '--virtual', '--xwayland',
@@ -150,6 +174,9 @@ def downloads_dir(profile):
 
 
 def launch(args, profile):
+    # Checks never fetch Widevine from the network on their own (`linux_drm.py` asks for it itself).
+    if '--no-widevine-download' not in args and not os.environ.get('CHECK_WIDEVINE'):
+        args = ['--no-widevine-download'] + args
     p = subprocess.Popen([EXE] + args, env=app_env(profile), stdout=subprocess.DEVNULL,
                          stderr=open(os.path.join(profile, 'stderr.txt'), 'w'),
                          start_new_session=not WINDOWS)

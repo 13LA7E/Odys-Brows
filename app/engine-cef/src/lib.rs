@@ -41,6 +41,15 @@ mod dtpipe {
     pub fn call(_: &str, _: Value, cb: impl FnOnce(Result<Value, String>) + Send + 'static) {
         cb(Err("Not available on this system yet.".into()));
     }
+
+    pub fn call_in(
+        _: Option<&str>,
+        _: &str,
+        _: Value,
+        cb: impl FnOnce(Result<Value, String>) + Send + 'static,
+    ) {
+        cb(Err("Not available on this system yet.".into()));
+    }
 }
 mod ui_scheme;
 
@@ -2181,6 +2190,11 @@ wrap_display_handler! {
             if url.is_empty() || url.starts_with("about:") || url.starts_with("chrome://newtab") {
                 return;
             }
+            // The shell's own background request for the Widevine module (`widevine.rs`, over the
+            // private DevTools pipe): it stays, invisible, until the shell closes it.
+            if url.starts_with("chrome://components") {
+                return;
+            }
             let Some(b) = browser else { return };
             let opener = STATE.with(|s| s.borrow().pages.keys().next().copied());
             if let Some(opener) = opener {
@@ -2605,6 +2619,17 @@ impl CefEngine {
         cb: impl FnOnce(Result<serde_json::Value, String>) + Send + 'static,
     ) {
         dtpipe::call(method, params, cb);
+    }
+
+    /// The same inside one target's session (see `dtpipe::call_in`).
+    pub fn devtools_call_in(
+        &self,
+        session: &str,
+        method: &str,
+        params: serde_json::Value,
+        cb: impl FnOnce(Result<serde_json::Value, String>) + Send + 'static,
+    ) {
+        dtpipe::call_in(Some(session), method, params, cb);
     }
 
     /// Post a closure from any thread to execute on the UI thread.
