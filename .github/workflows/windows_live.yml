@@ -1,0 +1,69 @@
+name: Windows live checks
+
+# Runs, on a Windows runner, the live checks that STATUS.md "Needs testing on: Windows" asks for:
+# each one starts the real debug build and drives it over its debug port (tools/live_check). The
+# result of every script goes to the job summary and its log is kept as an artifact. This workflow
+# is informational: it stays green when a script fails, so a runner quirk never blocks a push, and
+# the person reading the summary decides. Runs when the checks, the engine, the shell or the UI
+# change.
+on:
+  push:
+    branches:
+      - Constellations
+    paths:
+      - '.github/workflows/windows_live.yml'
+      - 'tools/live_check/**'
+      - 'app/**'
+      - 'ui/**'
+  workflow_dispatch:
+
+jobs:
+  live:
+    name: Live checks
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build the program
+        run: cargo build --bin constellations
+
+      - name: Run the live checks
+        shell: bash
+        run: |
+          mkdir -p out/live
+          {
+            echo "| script | result | last line |"
+            echo "|---|---|---|"
+          } > out/live/summary.md
+          for s in popups_history restore downloads_card chat_page extensions ext_live ext_flash \
+                   notch_autohide helm_autohide shortcuts passwords passwords_page data_pages \
+                   private_ai private_disk privacy_clear settings_fixes prompts_overlays update_flow; do
+            echo "::group::$s"
+            if timeout 900 python -u "tools/live_check/$s.py" > "out/live/$s.log" 2>&1; then r=PASS; else r="FAIL ($?)"; fi
+            tail -n 6 "out/live/$s.log"
+            echo "::endgroup::"
+            last="$(grep -E 'passed|SUMMARY' "out/live/$s.log" | tail -n 1 | tr -d '|' )"
+            echo "| $s | $r | ${last:-(no summary line)} |" >> out/live/summary.md
+            taskkill //F //IM constellations.exe >/dev/null 2>&1 || true
+            sleep 3
+          done
+          cat out/live/summary.md >> "$GITHUB_STEP_SUMMARY"
+          cat out/live/summary.md
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-live-${{ github.sha }}
+          path: out/live
+          retention-days: 14

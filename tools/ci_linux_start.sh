@@ -6,6 +6,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=installer/linux_runtime.sh
 source "$root/tools/installer/linux_runtime.sh"
+# `cargo test` (check.sh) builds test programs, not the program itself.
+(cd "$root" && cargo build -p shell --bin constellations)
 exe="$root/target/debug/constellations"
 export LD_LIBRARY_PATH="$(linux_cef_dir "$root" debug)"
 # A virtual display has no graphics device: draw in software.
