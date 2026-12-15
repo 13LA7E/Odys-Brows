@@ -29,6 +29,14 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 IS_WIN = platform.system() == 'Windows'
 
+if not IS_WIN:
+    # Linux: the browsers open windows, so the whole run happens inside the private headless KWin
+    # of the live checks (virtual 1920x1080 screen): nothing appears on the desktop and the
+    # processes measured are only the ones this run started.
+    sys.path.insert(0, str(ROOT / 'tools' / 'live_check'))
+    import host
+    host.enter_private_session()
+
 
 def urls():
     lines = (HERE / 'urls.txt').read_text(encoding='utf-8').splitlines()
@@ -110,7 +118,7 @@ def spike_env():
 def constellations_env():
     env = dict(os.environ)
     lib = 'libcef.dll' if IS_WIN else 'libcef.so'
-    builds = sorted(p.parent for p in (ROOT / 'target').glob(f'**/cef_windows*/{lib}'))
+    builds = sorted(p.parent for p in (ROOT / 'target').glob(f'**/cef_{"windows" if IS_WIN else "linux"}*/{lib}'))
     if builds:
         sep = ';' if IS_WIN else ':'
         key = 'PATH' if IS_WIN else 'LD_LIBRARY_PATH'

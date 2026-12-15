@@ -133,10 +133,10 @@ Providers: none (default); a local server (Ollama, LM Studio, any OpenAI-compati
 
 | | Windows 11 | Linux |
 |---|---|---|
-| Widevine CDM | **Works.** Listed in `chrome://components`; version 4.10.3112.0 downloaded into the profile after "Check for update" (no switch needed). Pages see `com.widevine.alpha` (L3: `SW_SECURE_CRYPTO`/`SW_SECURE_DECODE`, `cenc` + `cbcs`) | not tried |
-| Widevine playback | **Works with VP9**: Shaka demo assets Angel One (VP9 768x576) and Sintel (VP9 1280x546) played with Shaka's public license proxy | not tried |
-| H.264 / AAC | **Fail: not supported** by the stock CEF build (no proprietary codecs), so H.264-only streams can't play | not tried |
-| VMP signing / HD robustness for commercial services | not tried (*unverified*) | not tried |
+| Widevine CDM | **Works.** Listed in `chrome://components`; version 4.10.3112.0 downloaded into the profile after "Check for update" (no switch needed). Pages see `com.widevine.alpha` (L3: `SW_SECURE_CRYPTO`/`SW_SECURE_DECODE`, `cenc` + `cbcs`) | **Works after a restart.** Same version 4.10.3112.0 (`WidevineCdm/4.10.3112.0/_platform_specific/linux_x64/libwidevinecdm.so`) downloaded after `chrome.send('checkUpdate')` for the module on `chrome://components`, no switch needed; pages see it only after the app is started again (15 Dec 2026, `tools/live_check/linux_drm.py`) |
+| Widevine playback | **Works with VP9**: Shaka demo assets Angel One (VP9 768x576) and Sintel (VP9 1280x546) played with Shaka's public license proxy | **Works with VP9**: Angel One (768x576) and Sintel (1280x546) both `PLAYING`, 7.5 s and 7.2 s after 8 s, `com.widevine.alpha` |
+| H.264 / AAC | **Fail: not supported** by the stock CEF build (no proprietary codecs), so H.264-only streams can't play | **Fail: not supported**, the same (MSE `avc1` and `mp4a` NOT supported; VP9, Opus, AV1 yes; Widevine + H.264 unavailable) |
+| VMP signing / HD robustness for commercial services | not tried (*unverified*) | not tried (*unverified*); the module is the L3 software one |
 
 ## D-016 Agent-neutral repo. Accepted
 

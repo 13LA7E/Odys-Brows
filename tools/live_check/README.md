@@ -34,7 +34,8 @@ Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen 
     python3 tools/live_check/linux_page_colours.py  # what shows behind a page (L-14)
     python3 tools/visual_check.py --live        # every board in the real app, scored against design/png (L-15)
     python3 tools/live_check/linux_page_basics.py   # menu, file dialog, print, full screen, permissions, mic (L-14)
-    python3 tools/live_check/linux_relaunch.py  # starting the app again while it runs (L-19)
+    python3 tools/live_check/linux_relaunch.py  # starting the app again: window forward, addresses opened (L-19)
+    python3 tools/live_check/linux_drm.py       # Widevine and H.264, real network, by hand (L-17)
     python3 tools/live_check/linux_keyring.py   # passwords and AI keys: no, locked and slow keyring (L-10)
 
 Needs KDE's `kwin_wayland`, `spectacle`, `xdotool`, `xprop`, `dbus-run-session` and Python Pillow. Every

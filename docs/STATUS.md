@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-17** next (L-15 and L-16 done). L-01 to L-13 are done. L-14 is built and checked except **IME** and a **real microphone** (see the log); L-19 and L-21 partly. |
+| Current task | **L-18** next (L-15, L-16, L-17 and L-19 done). L-01 to L-13 are done. L-14 is built and checked except **IME** and a **real microphone** (see the log); L-19 and L-21 partly. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -69,6 +69,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 - **AUDIT-45 and the released Windows version:** private windows in v0.1.1 most likely leave their pages on disk in `%LOCALAPPDATA%\CEF\User Data` (**not verified on Windows**). If you used private windows there, you may want to delete that folder (other programs built on CEF can share it). A v0.1.2 release would fix this and AUDIT-43; nothing is released without your yes.
 - D-033 (where the Linux files live): OK?
+- **Widevine (streaming sites that use DRM) does not arrive by itself** (L-17, both OSes probably). Should the app fetch the module once at the first start (a download from Google, about 20 MB) or when a page first asks for it? Not built; chosen meanwhile: nothing.
 - **Which GPU should the browser use on this laptop?** It now uses the NVIDIA one (faster, more battery). The Intel one saves power. Chosen meanwhile: left as Chromium picks.
 - **Extensions don't update themselves** on either OS: the app keeps its own unpacked copy of each, and nothing fetches newer versions. Should the app check for updates (a task of its own)? Chosen meanwhile: no. Their signature is not checked either; they are fetched over HTTPS from Google.
 
@@ -109,6 +110,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Needs testing on
 
+- **Windows (L-19):** addresses on the command line (`constellations.exe https://example.org C:\some\page.html`) open as tabs, both at the first start and in a running copy; `javascript:` and `odyssey://` are ignored. The `file://` address for a Windows path is built in code that only compiles on Windows: please try a path with a space.
 - **Windows (L-14):** changes shared with Windows. (1) Page full screen is new: play a video full screen (window covers the screen, nothing of ours on top), press Esc, also from a maximised window; open a new tab while full screen; press Ctrl+F while full screen (it ends full screen). (2) A permission question ends full screen. (3) Switching to a tab while the assistant or the camera button is screenshotting it used to leave it invisible: check it is shown. (4) Enter that confirms IME text no longer acts in the ask box, find bar, chat rename and extension path. Please run `chat_page.py`.
 - **Windows (L-13, please run `extensions.py`, `ext_live.py`, `ext_flash.py`):** `--disable-default-apps` is now passed on both OSes (no external extensions, so also none from the registry: check `chrome://extensions` for one). "Add to Chrome" no longer leaves two copies (Chromium's download is cancelled): install one from the Web Store and check that it runs once. `dtpipe.rs` was split per OS; the Windows calls are the same, and the pipes are now made earlier in `run`.
 - **Windows (L-12):** `open_file` and `show_in_folder` moved to `app/shell/src/files.rs` (same `explorer` calls; the refused types now also include deb, rpm, flatpak and snap). Updates: the version in the file name keeps only letters, digits, `.` and `-`; the installer start is unchanged. Please run `update_flow.py` and open a download once.
@@ -160,6 +162,18 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-15: Claude Code / Sonnet 5.5: L-19, addresses from the command line
+
+- **New:** `constellations https://example.org file.html ...` opens each as a tab: in a copy that is already running (CEF hands the command line over; new engine event `OpenRequested`) and at the first start (next to the restored tabs, the first one in front). Only `http`, `https`, `file://` and paths to existing files are opened (a path becomes a `file://` address); `javascript:`, `data:`, `odyssey://`, `chrome://`, `mailto:` and the like, switches, missing files and over-long or control-character arguments are ignored; at most 32.
+- **Checked:** `linux_relaunch.py` 12/12 (hand-over, window forward from minimised, a web address, refused ones opening nothing, a file path, several addresses, first start with an address, tabs of the last session kept), 2 unit tests, clippy, `cargo test`.
+- **Not done:** the menu entry does not pass addresses yet (`%U` and `MimeType` belong to the default-browser step, L-21, owner OK). Windows: untested (shared code; Windows paths such as `C:\a b.html` become `file:///C:/a%20b.html` in a function that only compiles there).
+- **Edge cases:** address with spaces, `&`, `#`, `%` in a file name: handled + tested. A relative path from the second start is taken relative to where that start was made: handled + tested (unit). Address in a private window: the private copy is a separate program, so it only takes addresses given to it at its first start: handled, **not tested**.
+
+### 2026-12-15: Claude Code / Sonnet 5.5: L-17, Widevine and H.264 on Linux
+
+- **Widevine works on Linux** with VP9: the module (4.10.3112.0) downloads through Chromium's component updater, the app has to be **started again** before pages see it, then Angel One and Sintel play with `com.widevine.alpha` (`tools/live_check/linux_drm.py`, by hand, real network). **H.264 and AAC are not supported**, as on Windows. D-015 table filled in.
+- **A page asking for Widevine does not make the module download** (waited about 8 minutes; the system clock jumped during the run, so the time is approximate). It came only when asked for on `chrome://components`. So a user would not get it unless something triggers it, on Windows either (the P0-06 run clicked "Check for update"). See the question for the owner.
 
 ### 2026-12-15: Claude Code / Sonnet 5.5: L-16, GPU on Linux
 
