@@ -3788,10 +3788,37 @@ fn main() {
         }
         Err(e) => {
             eprintln!("{e}");
+            show_start_error(&e.to_string());
             std::process::exit(2);
         }
     }
 }
+
+/// Linux: a program started from a menu has no terminal, so a start that fails would look like
+/// nothing happened. Show the reason with whichever dialog tool the desktop has (each is given
+/// the text as one argument, never through a shell). Other systems print it only.
+#[cfg(target_os = "linux")]
+fn show_start_error(text: &str) {
+    let title = brand::NAME;
+    let tools: [(&str, Vec<&str>); 4] = [
+        ("kdialog", vec!["--title", title, "--error", text]),
+        (
+            "zenity",
+            vec!["--error", "--no-markup", "--title", title, "--text", text],
+        ),
+        ("notify-send", vec!["--urgency=critical", title, text]),
+        ("xmessage", vec!["-center", text]),
+    ];
+    for (tool, args) in tools {
+        match std::process::Command::new(tool).args(args).status() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            _ => return,
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn show_start_error(_text: &str) {}
 
 /// Default user settings (DESIGN.md §9).
 pub fn default_settings() -> serde_json::Value {

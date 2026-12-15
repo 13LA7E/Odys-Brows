@@ -163,6 +163,12 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-15: Claude Code / Sonnet 5.5: L-21 (part), a readable message when the sandbox cannot start
+
+- **Before:** where the system forbids user namespaces Chromium aborted and only a terminal showed why, so a launch from a menu looked like nothing happened. **Now:** the app tests it first (`unshare --user --map-root-user unshare --mount true`, the same thing Chromium needs) and, if it fails, ends with exit code 2 and shows a window (kdialog, zenity, notify-send or xmessage, whichever exists) saying the sandbox needs user namespaces, naming the reason when the system settings give one, and that nothing was changed and it does not run without the sandbox. The same dialog now also shows the "No X display" error. Windows: prints only, as before.
+- **Checked:** `linux_nosandbox.py` 7/7 (simulated with `bwrap --disable-userns`; a stand-in dialog tool; it still starts normally elsewhere), 1 unit test. **Not tried:** Ubuntu's AppArmor restriction itself (no such system here), real dialog windows. If `unshare` is missing the check says nothing and the app starts as before.
+- **Left for the owner (L-21):** PKGBUILD, `%U` and `MimeType` in the menu entry, default-browser registration, an AppArmor profile.
+
 ### 2026-12-15: Claude Code / Sonnet 5.5: L-20, runtime files, rpath and size on Linux
 
 - **One list of runtime files** (`tools/installer/linux_runtime.sh`), used by `install_local.sh`; the rpath `$ORIGIN` now comes from `app/shell/build.rs`, so any Linux build finds `libcef.so` beside it (before, only the installer's special build had it). Sizes in D-013: libcef 1412 MB built, 266 MB stripped; installed folder 389 MB.

@@ -23,6 +23,8 @@ use std::sync::Arc;
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
+#[cfg(target_os = "linux")]
+mod sandbox;
 #[cfg(any(target_os = "linux", test))]
 mod shape;
 #[cfg(target_os = "linux")]
@@ -90,6 +92,10 @@ pub enum StartError {
     /// Linux: there is no X11 or XWayland display to draw on.
     #[cfg(target_os = "linux")]
     NoXDisplay,
+    /// Linux: the sandbox cannot start because the system forbids user namespaces (the text says
+    /// why).
+    #[cfg(target_os = "linux")]
+    NoSandbox(String),
 }
 
 impl std::fmt::Display for StartError {
@@ -105,6 +111,8 @@ impl std::fmt::Display for StartError {
                 f,
                 "No X display was found (DISPLAY is not set). On Wayland, Constellations needs XWayland."
             ),
+            #[cfg(target_os = "linux")]
+            StartError::NoSandbox(why) => write!(f, "{why}"),
         }
     }
 }
@@ -3228,6 +3236,12 @@ pub fn run(
         && cmd_line.has_switch(Some(&CefString::from("ozone-platform"))) != 1
     {
         return Err(StartError::NoXDisplay);
+    }
+
+    // The sandbox is on (see `no_sandbox` below): say so in words where it cannot work.
+    #[cfg(target_os = "linux")]
+    if let Some(why) = sandbox::blocked() {
+        return Err(StartError::NoSandbox(why));
     }
 
     let options = options();

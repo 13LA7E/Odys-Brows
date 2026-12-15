@@ -36,6 +36,7 @@ Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen 
     python3 tools/live_check/linux_page_basics.py   # menu, file dialog, print, full screen, permissions, mic (L-14)
     python3 tools/live_check/linux_relaunch.py  # starting the app again: window forward, addresses opened (L-19)
     python3 tools/live_check/linux_installed.py # the installed copy starts with no LD_LIBRARY_PATH (L-20)
+    python3 tools/live_check/linux_nosandbox.py # no user namespaces: a readable message (L-21, needs bubblewrap)
     python3 tools/live_check/linux_drm.py       # Widevine and H.264, real network, by hand (L-17)
     python3 tools/live_check/linux_keyring.py   # passwords and AI keys: no, locked and slow keyring (L-10)
 
