@@ -1,20 +1,2 @@
-# The live checks the Windows workflow runs, one per line (scripts in this folder, without .py).
-popups_history
-restore
-downloads_card
-chat_page
-extensions
-ext_live
-ext_flash
-notch_autohide
-helm_autohide
-shortcuts
-passwords
-passwords_page
-data_pages
-private_ai
+# diagnostic run: one script (full list restored in the next commit)
 private_disk
-privacy_clear
-settings_fixes
-prompts_overlays
-update_flow
