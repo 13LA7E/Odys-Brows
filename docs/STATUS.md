@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-15** next. L-01 to L-13 are done. L-14 is built and checked except **IME** and a **real microphone** (see the log); L-19 and L-21 partly. |
+| Current task | **L-16** next (L-15 done). L-01 to L-13 are done. L-14 is built and checked except **IME** and a **real microphone** (see the log); L-19 and L-21 partly. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -158,6 +158,13 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-15: Claude Code / Sonnet 5.5: L-15, the visual check in the real app
+
+- **New `python3 tools/visual_check.py --live`** (script: `tools/live_check/visual_live.py`): starts the program in the private headless KWin, loads each board's fixture into its own UI, photographs the program's window and scores it with the same scoring against `design/png`.
+- **Results:** fixture mode 0.7 / 1.5 / 3.1 / 0.5 / 1.3 / 0.2 / 0.8 (Main, Browsing, Settings, HelmAnswer, ClosedTabs, Private, History); live mode 0.0 / 0.1 / 3.0 / 0.0 / 0.1 / 0.0 / 0.7. Compared a wrong board on purpose: 194 and 44, so a mismatch is caught. Looked at Main and Settings by eye: right. `--selftest` scores 0.1 to 1.5 on Linux, not exactly 0 (Chromium on Linux draws text a little differently from the Windows one the boards came from).
+- **Not done:** the live mode on Windows (unverified). It shows the fixture content, not a real session's data; real data is covered by the other live checks.
+- **IME install:** I could not run `sudo pacman -S fcitx5-im fcitx5-chinese-addons` (sudo asks for a password; the owner was away). L-14 stays open for IME.
 
 ### 2026-12-14: Claude Code / Sonnet 5.5: L-14, page basics on Linux
 

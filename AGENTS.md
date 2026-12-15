@@ -107,6 +107,7 @@ Visual check (needs `pip install playwright pillow` and `python -m playwright in
 ```
 python tools/visual_check.py            # all boards that have a fixture
 python tools/visual_check.py Main       # one board
+python tools/visual_check.py --live     # the same boards in the real program (build it first)
 python tools/compare_png.py design/png/Main.png out/Main.png   # any two images
 ```
 

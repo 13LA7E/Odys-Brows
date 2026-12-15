@@ -2,7 +2,7 @@
 
 Usage:
   python tools/visual_check.py [BOARD ...] [--region x,y,w,h] [--threshold 5.0]
-                               [--report-only] [--selftest] [--chrome PATH]
+                               [--report-only] [--selftest] [--chrome PATH] [--live]
 
   BOARD        one or more of: Main Browsing Settings HelmAnswer ClosedTabs Private History
                (default: all)
@@ -11,6 +11,11 @@ Usage:
   --selftest   screenshot design/preview instead of our UI; every board must score ~0.
                Use it to check that this tool and your Playwright setup work.
   --chrome     path to a Chrome/Chromium binary if Playwright's own isn't installed
+  --live       the same boards in the REAL program: each fixture is loaded into the app's own UI
+               and the app's window is photographed (Linux: in a private headless KWin, so your
+               screen and pointer are untouched; needs `cargo build` first, and the tools listed in
+               tools/live_check/README.md). Takes BOARD and --threshold; see
+               tools/live_check/visual_live.py.
 
 How it works: serves the repository root on a local port, opens
   /ui/index.html?fixture=<Board>
@@ -66,7 +71,14 @@ def main(argv=None):
     ap.add_argument("--report-only", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--chrome")
+    ap.add_argument("--live", action="store_true")
     a = ap.parse_args(argv)
+
+    if a.live:
+        import subprocess
+        cmd = [sys.executable, "-u", str(ROOT / "tools" / "live_check" / "visual_live.py"), *a.boards,
+               "--threshold", str(a.threshold)]
+        return subprocess.call(cmd + (["--report-only"] if a.report_only else []))
 
     bad = [b for b in a.boards if b not in BOARDS]
     if bad:
