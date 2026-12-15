@@ -3288,6 +3288,14 @@ pub fn run(
         } else {
             CefString::from(options.profile_dir.to_string_lossy().as_ref())
         },
+        // A private window writes no log file: Chromium would put `chrome_debug.log` (console
+        // messages, addresses) in its folder, and on Windows that file stays open and blocks
+        // removing the folder while the program exits (found by `private_disk.py` in CI).
+        log_file: if options.in_memory {
+            CefString::from(if cfg!(windows) { "NUL" } else { "/dev/null" })
+        } else {
+            CefString::default()
+        },
         ..Default::default()
     };
     let shields_dir = if options.in_memory || options.profile_dir.as_os_str().is_empty() {
