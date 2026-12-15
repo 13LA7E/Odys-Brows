@@ -48,9 +48,7 @@ jobs:
             echo "| script | result | last line |"
             echo "|---|---|---|"
           } > out/live/summary.md
-          for s in popups_history restore downloads_card chat_page extensions ext_live ext_flash \
-                   notch_autohide helm_autohide shortcuts passwords passwords_page data_pages \
-                   private_ai private_disk privacy_clear settings_fixes prompts_overlays update_flow; do
+          for s in $(grep -v '^#' tools/live_check/windows_ci.txt | tr -d '\r'); do
             echo "::group::$s"
             if timeout 900 python -u "tools/live_check/$s.py" > "out/live/$s.log" 2>&1; then r=PASS; else r="FAIL ($?)"; fi
             # Some scripts exit 0 although a check failed: a FAIL line counts too.

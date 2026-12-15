@@ -99,6 +99,14 @@ try:
     left = [os.path.relpath(os.path.join(dp, d), prof) for dp, dn, _f in os.walk(prof) for d in dn
             if d in ('private-session', 'Constellations-private', 'cef_user_data', 'User Data')]
     check('the private window leaves no folder of its own behind', left == [], left)
+    if left:   # what is in it and what the program said, to find out why
+        for rel in left:
+            for dp, dn, fn in os.walk(os.path.join(prof, rel)):
+                print('  left:', os.path.relpath(dp, prof), len(dn), 'folders', len(fn), 'files')
+        try:
+            print(open(os.path.join(prof, 'stderr.txt'), errors='replace').read()[-1500:])
+        except OSError:
+            pass
     p, page = start()
     got = page and ev(page, SEEN)
     check('the next private window starts empty', got == '[null,""]', got)
