@@ -20,3 +20,4 @@ prompts_overlays
 update_flow
 relaunch_open
 widevine_auto
+start_tab

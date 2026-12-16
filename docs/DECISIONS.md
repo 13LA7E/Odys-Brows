@@ -286,6 +286,19 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Files from before the split are moved on start; a file already in the new place is never overwritten.
 - Windows keeps everything in `%LOCALAPPDATA%\Constellations`. `--profile-dir=` keeps everything in the folder given.
 
+## D-035 A fresh start opens on an empty tab with the address bar ready. Accepted (owner, 16 Dec 2026)
+
+- Both OSes, private windows included. With "Restore tabs" the last tabs are still in the trail and load when shown; with "New tab" the empty tab is the only one.
+- An empty tab left from last time is used again, so they do not pile up.
+- Not when the program is started with addresses: those are shown.
+
+## D-036 Releases sign and publish the update manifest themselves. Proposed (needs the owner's OK)
+
+- `update_manifest.yml` signs a release with the repository secret `UPDATE_SIGNING_KEY` and commits `releases/latest.json`. Without the secret it only warns.
+- Why: the updater was built but never had a manifest, because signing was a manual step on one PC.
+- Cost: whoever can change workflows here, or takes over the GitHub account, can sign updates. The alternative is signing by hand (`docs/UPDATES.md`).
+- Adding the secret is the owner's step; agents never handle the key.
+
 ## Open questions for the owner
 
 | ID | Question | Needed by |

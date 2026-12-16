@@ -128,7 +128,7 @@ finally:
 p = start(prof)
 try:
     n = len(json.loads(S('window.__uiState.tabs')))
-    check('startup "Restore tabs" brings the tabs back', n == 2, n)
+    check('startup "Restore tabs" brings the tabs back, and an empty one', n == 3, n)
     open_general()
     ui("[...document.querySelectorAll('.settings-content button')].find(b=>b.textContent==='New tab' && b.parentElement.children.length===2 && b.parentElement.textContent.startsWith('Restore')).click(); 1")
     time.sleep(0.6)
@@ -139,7 +139,7 @@ finally:
 p = start(prof)
 try:
     n = len(json.loads(S('window.__uiState.tabs')))
-    check('startup "New tab" does not restore the last tabs', n == 0, n)
+    check('startup "New tab" opens one empty tab and none of the last ones', n == 1, n)
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

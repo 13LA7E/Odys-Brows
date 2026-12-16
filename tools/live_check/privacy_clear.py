@@ -34,6 +34,9 @@ def write_data(clear_history, clear_site):
 
 
 def read_data():
+    # A restart is on an empty tab (D-035): the restored page loads when its tab is shown.
+    view = wait(lambda: ui("(window.__uiState.tabs.find(t => (t.url || '').includes('/a.html')) || {}).id"), 12)
+    bridge({'type': 'show', 'view': view})
     pw = wait(lambda: page_ws('/a.html'), 12)
     return json.loads(ev(pw, "JSON.stringify({ls: localStorage.getItem('k'), cookie: document.cookie})"))
 

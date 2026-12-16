@@ -312,6 +312,9 @@ struct Shell {
     /// The tab you were on last in each space (Home, Work, Personal), so switching back returns to it.
     space_last: [Option<ViewId>; 3],
     is_private: bool,
+    /// The program has just started on an empty tab: the address bar takes the keyboard as soon
+    /// as the UI has loaded.
+    focus_address_on_load: bool,
     history: Option<HistoryStore>,
     tab_visit_id: HashMap<ViewId, i64>,
     tab_urls: HashMap<ViewId, String>,
@@ -418,6 +421,7 @@ impl Default for Shell {
             active_space: 0,
             space_last: [None; 3],
             is_private: false,
+            focus_address_on_load: false,
             history: None,
             tab_visit_id: HashMap::new(),
             tab_urls: HashMap::new(),
@@ -1573,6 +1577,29 @@ impl Shell {
     }
 
     /// Closed tabs saved in the last session (those under 24 hours old).
+    /// A fresh start ends on an empty tab with the address bar ready. An empty tab left from last
+    /// time is used again, so they do not pile up start after start.
+    fn open_start_tab(&mut self, engine: &mut CefEngine) {
+        let blank = |url: Option<&String>| url.is_none_or(|u| u.is_empty() || u == "about:blank");
+        let left = self
+            .tabs
+            .iter()
+            .find(|t| {
+                t.space == self.active_space && !t.pinned && blank(self.tab_urls.get(&t.view))
+            })
+            .map(|t| t.view);
+        let view = left.unwrap_or_else(|| {
+            let view = engine.create_view("");
+            self.tabs
+                .push(Tab::with_details(view, None, self.active_space, false));
+            view
+        });
+        self.tab_urls.remove(&view);
+        self.tab_titles.remove(&view);
+        self.show(engine, view);
+        self.focus_address_on_load = true;
+    }
+
     fn restore_closed(&mut self, saved: &[SavedClosed]) {
         let now = unix_now();
         for c in saved.iter().filter(|c| now - c.closed_at < 86400) {
@@ -2319,6 +2346,10 @@ impl Shell {
                 // The UI treats the last replayed tab as active; tell it which one really is.
                 if let Some(v) = self.shown {
                     engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: v }));
+                }
+                if std::mem::take(&mut self.focus_address_on_load) {
+                    engine.focus_ui();
+                    engine.send_to_ui(&bridge::to_json(&ToUi::HelmFocus));
                 }
             }
             FromUi::DownloadControl { id, action } => {
@@ -3281,6 +3312,9 @@ fn connect(
         .borrow()
         .publish_shortcuts(&load_settings_or_default(&dirs::config()), &mut CefEngine);
 
+    // A fresh start opens on an empty tab (owner, 16 Dec 2026), unless it was started with
+    // addresses (those are what was asked for) or as a self-test.
+    let start_tab = start_urls.is_empty() && urls_file.is_none() && !any_selftest;
     if let Some(path) = urls_file {
         if let Ok(content) = std::fs::read_to_string(path) {
             let mut s = shell.borrow_mut();
@@ -3298,9 +3332,9 @@ fn connect(
         let mut created_views = Vec::new();
         let active_idx = saved_session.active_tab_index.unwrap_or(0);
         for (i, tab) in saved_session.tabs.iter().enumerate() {
-            // Only the active tab loads now; the others load when first shown (EDGE_CASES §6).
+            // Only the tab in front loads now; the others load when first shown (EDGE_CASES §6).
             let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
-            let lazy = web && i != active_idx;
+            let lazy = web && (start_tab || i != active_idx);
             let view = CefEngine.create_view(if lazy || !web { "" } else { &tab.url });
             created_views.push(view);
             let mut t = Tab::with_details(view, None, tab.space, tab.pinned);
@@ -3317,14 +3351,19 @@ fn connect(
                 t.opener = Some(created_views[op_idx]);
             }
         }
-        if let Some(active_idx) = saved_session
-            .active_tab_index
-            .filter(|&idx| idx < created_views.len())
-        {
-            s.show(&mut CefEngine, created_views[active_idx]);
-        } else if let Some(&first) = created_views.first() {
-            s.show(&mut CefEngine, first);
+        if !start_tab {
+            if let Some(active_idx) = saved_session
+                .active_tab_index
+                .filter(|&idx| idx < created_views.len())
+            {
+                s.show(&mut CefEngine, created_views[active_idx]);
+            } else if let Some(&first) = created_views.first() {
+                s.show(&mut CefEngine, first);
+            }
         }
+    }
+    if start_tab {
+        shell.borrow_mut().open_start_tab(&mut CefEngine);
     }
 
     // Addresses the program was started with open as new tabs beside the restored ones, the first

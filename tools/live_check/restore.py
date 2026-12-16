@@ -35,9 +35,10 @@ try:
     check('internal page restored as internal (AUDIT-18)', 'odyssey://settings' in urls, urls)
     time.sleep(3)
     ws = len([t for t in targets() if t.get('type') == 'page' and t.get('url','').startswith('http')])
-    check('UI active tab matches shown tab after restore', s['active'] == 3 and s['page'] == 'web', (s['active'], s['page']))
+    front = next((t['url'] for t in s['tabs'] if t['id'] == s['active']), None)
+    check('an empty tab is in front after restore', front in ('', None) and s['page'] != 'web', (s['active'], front, s['page']))
     print('engine page targets after restore:', ws, 'of', len(urls), 'tabs')
-    check('restore is lazy: only the active tab loaded (EDGE_CASES 6)', ws == 1, ws)
+    check('restore is lazy: no restored page loads until it is shown (EDGE_CASES 6)', ws == 0, ws)
     bidx = [t for t in s['tabs'] if 'b.html' in t['url']][0]['id']
     bridge({'type': 'show', 'view': bidx}); time.sleep(3)
     ws2 = [t['url'] for t in targets() if t.get('type') == 'page' and t.get('url','').startswith('http')]
