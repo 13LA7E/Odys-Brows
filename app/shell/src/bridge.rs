@@ -181,6 +181,17 @@ pub enum FromUi {
         id: String,
         action: String,
     },
+    /// The tab's right-click menu (N-14).
+    DuplicateTab {
+        view: ViewId,
+    },
+    MuteTab {
+        view: ViewId,
+        muted: bool,
+    },
+    CloseOtherTabs {
+        view: ViewId,
+    },
     /// Open an extension's side panel; no id closes the open one.
     SidePanel {
         #[serde(default)]

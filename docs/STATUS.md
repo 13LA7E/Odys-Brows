@@ -166,6 +166,14 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: N-14 Quality of life
+
+- Tab menu: Duplicate, Mute/Unmute, Copy address, Close other tabs. Ctrl+1 to Ctrl+9. A line in Settings > Privacy about post-quantum key exchange (checked on real sites: X25519MLKEM768). Screenshots for the owner's OK: `out/live/tab-menu/menu-00.png`, `privacy-00.png` (**not in the design**). What else could be built is listed under N-14 in PHASES.
+- **Found and fixed:** after switching tabs with the keyboard (Ctrl+Tab too) the new page did not have the keys, so the next shortcut did nothing. And the tab menu stayed up after a click on the web page.
+- **Windows CI:** `floating_rail` failed 2 lines on Windows because the test counted a window region from the screen's corner; fixed in the test.
+- `tab_menu.py` 18/18 (in the Windows CI list; the real-key, clipboard and real-click parts are Linux only), tab_icons 8/8, shortcuts 23/23, general_settings 16/16, linux_holes 30/30, linux_edges 19/19, floating_rail 14/14, check.sh PASS.
+- Needs testing on: Windows (real Ctrl+number keys in a page; Copy address).
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-12 Extension side panels
 
 - A side panel beside the page (D-041, Proposed; **not in the design, Owner OK wanted**: `out/live/side-panel-00.png`, `out/live/claude-panel-00.png`).

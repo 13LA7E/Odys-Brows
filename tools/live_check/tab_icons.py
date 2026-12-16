@@ -47,7 +47,7 @@ try:
        "b.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));return 1})()")
     time.sleep(0.8)
     items = json.loads(S("[...document.querySelectorAll('.tab-menu button')].map(b=>b.textContent)"))
-    check('right-click on a tab opens Pin / Close', items == ['Pin tab', 'Close tab'], items)
+    check('right-click on a tab opens its menu, pin first and close last', items[:1] == ['Pin tab'] and items[-1:] == ['Close tab'], items)
     if not WINDOWS:
         host.capture(os.path.join(out, 'menu'), 1)
     ui("document.querySelector('.tab-menu button').click(); 1"); time.sleep(1)

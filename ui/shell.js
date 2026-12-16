@@ -467,7 +467,7 @@ function pinnedExtensions(state) {
   return ids.map((id) => state.extensions.find((e) => e.id === id && e.enabled)).filter(Boolean);
 }
 
-/** Pin or close, beside the tab that was right-clicked. A click elsewhere or Esc closes it. */
+/** What you can do with the tab that was right-clicked, beside it. A click elsewhere or Esc closes it. */
 function tabMenu(root, state, tab) {
   const menu = el('div', 'tab-menu');
   menu.setAttribute('role', 'menu');
@@ -475,26 +475,37 @@ function tabMenu(root, state, tab) {
   const close = () => {
     if (!state.tabMenu) return;
     state.tabMenu = null;
+    window.removeEventListener('blur', close);
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', escape, true);
     renderShell(root, state);
   };
   const outside = (e) => { if (!menu.contains(e.target)) close(); };
   const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-  const item = (label, message) => {
+  const item = (label, message, then) => {
     const b = el('button', null, label);
     b.setAttribute('role', 'menuitem');
     b.style.cssText = 'border:0;background:none;color:var(--text);font:inherit;font-size:13px;width:100%;height:32px;padding:0 12px;display:flex;align-items:center;cursor:pointer;';
     b.addEventListener('click', () => {
-      window.odysseyBridge?.(JSON.stringify(message));
+      if (message) window.odysseyBridge?.(JSON.stringify(message));
+      then?.();
       close();
     });
     menu.append(b);
   };
   item(tab.pinned ? 'Unpin tab' : 'Pin tab', { type: 'pin-tab', view: tab.id, pinned: !tab.pinned });
+  if (/^(https?|file):/.test(tab.url || '')) {
+    item('Duplicate tab', { type: 'duplicate-tab', view: tab.id });
+    item(tab.muted ? 'Unmute tab' : 'Mute tab', { type: 'mute-tab', view: tab.id, muted: !tab.muted }, () => { tab.muted = !tab.muted; });
+    item('Copy address', null, () => { navigator.clipboard?.writeText(tab.url); });
+  }
+  const others = (state.tabs || []).some((t) => t.id !== tab.id && !t.pinned && (t.space ?? 0) === (tab.space ?? 0));
+  if (others) item('Close other tabs', { type: 'close-other-tabs', view: tab.id });
   item('Close tab', { type: 'close', view: tab.id });
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('keydown', escape, true);
+  // A click on the web page lands in another window: our own only loses the focus.
+  window.addEventListener('blur', close);
   return menu;
 }
 

@@ -1147,6 +1147,14 @@ export function renderSettings(container, state, onUpdate) {
     }
     rows.append(clearRow);
 
+    // Nothing to switch: this says what the engine already does. Not in the approved design, so
+    // fixture mode leaves it out.
+    if (!document.documentElement.classList.contains('fixture')) {
+      const note = el('p', 'privacy-pq', 'Connections to sites that support it use post-quantum key exchange (X25519MLKEM768), built into the Chromium engine. Nothing to switch on. Sites that do not support it use ordinary encryption.');
+      note.style.cssText = 'margin:22px 0 0;max-width:560px;font-size:13.5px;line-height:1.5;color:var(--text-muted);';
+      rows.append(note);
+    }
+
     content.append(rows);
   } else if (currentSection === 'Shortcuts') {
     const title = el('h1', null, 'Shortcuts');

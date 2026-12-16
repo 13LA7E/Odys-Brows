@@ -9,23 +9,32 @@ if WINDOWS:
 
 
 def covered(x_dip, y_dip, dpi):
-    """True if a page window covers this main-window DIP point (no hole there). Only for a page
-    that starts at the window's left edge."""
+    """True if a page window covers this main-window DIP point (no hole there)."""
     if not WINDOWS:
         return host.covered(x_dip * dpi, y_dip * dpi)
     pids = set(int(l.split(',')[1].strip('"')) for l in subprocess.run(['tasklist', '/FI', 'IMAGENAME eq constellations.exe', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout.splitlines() if l.strip())
-    res = []
+    found = []
 
     @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
     def cb(h, l):
         pid = wt.DWORD(); u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
         if pid.value in pids and u32.IsWindowVisible(h):
-            rgn = g32.CreateRectRgn(0, 0, 0, 0)
-            if u32.GetWindowRgn(h, rgn) >= 2:
-                res.append(bool(g32.PtInRegion(rgn, int(x_dip * dpi), int(y_dip * dpi))))
+            r = wt.RECT(); u32.GetWindowRect(h, ctypes.byref(r))
+            found.append(((r.right - r.left) * (r.bottom - r.top), h, r))
         return True
     u32.EnumWindows(cb, 0)
-    return res[0] if res else None
+    main = max(found, key=lambda w: w[0])[1]
+    at = wt.POINT(0, 0); u32.ClientToScreen(main, ctypes.byref(at))
+    sx, sy = at.x + int(x_dip * dpi), at.y + int(y_dip * dpi)
+    res = []
+    for _, h, r in found:
+        rgn = g32.CreateRectRgn(0, 0, 0, 0)
+        # A window's region is counted from its own corner, and a docked page does not start at
+        # the main window's.
+        if h != main and u32.GetWindowRgn(h, rgn) >= 2:
+            res.append(bool(g32.PtInRegion(rgn, sx - r.left, sy - r.top)))
+        g32.DeleteObject(rgn)
+    return any(res) if res else None
 
 
 out = os.path.join(ROOT, 'out', 'live', 'floating-rail')

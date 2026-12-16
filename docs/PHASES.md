@@ -397,7 +397,9 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [~] **N-11** Extensions update themselves (signature checked). Done: updates, hash and id checks. **Open:** the CRX signature itself (needs an RSA library: owner's yes, STATUS).
 - [x] **N-12** Side-panel extensions: first find out what CEF allows (spike), then a side panel. (Claude's extension reaches its sign-in; **using it after sign-in is untested**.)
 - [x] **N-13** Plasma Browser Integration on Linux KDE by default (store extension + the native messaging host of `plasma-browser-integration`).
-- [ ] **N-14** Quality-of-life: propose a list, do the small ones.
+- [x] **N-14** Quality-of-life: propose a list, do the small ones.
+  - Done: the tab menu has Duplicate, Mute/Unmute, Copy address and Close other tabs (pinned tabs stay); Ctrl+1 to Ctrl+8 go to that tab of the space and Ctrl+9 to the last; Privacy says how connections are encrypted.
+  - Proposed, not built (each is a task of its own; the owner picks): bookmarks (there are none yet); import of bookmarks and passwords from another browser; tab search; split view (two pages side by side); reader mode; a picture-in-picture button for video; cookies and referrer for the large-file downloader (EDGE_CASES §5).
 - [ ] **N-15** Release.
 
 **Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.

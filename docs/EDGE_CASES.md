@@ -46,6 +46,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Page with no title (show the host), no favicon, duplicate titles, title changing constantly (throttle UI updates).
 - Pop-ups and `window.open` storms: block unrequested pop-ups, allow ones from a click.
 - Tabs playing audio: indicator, mute.
+- Switching tabs from the keyboard: the new page must get the keys too, or the next shortcut is lost (N-14). Test two presses in a row.
+- A popover in our UI over a page window: a click on the page never reaches our document, so it must also close when the UI loses focus.
+- "Close other tabs" keeps pinned tabs and other spaces' tabs, and is not offered when there is nothing to close.
 
 ## §3 Helm and addresses
 

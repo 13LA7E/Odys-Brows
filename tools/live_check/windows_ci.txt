@@ -31,3 +31,4 @@ download_safety
 downloads_page
 extensions_update
 side_panel
+tab_menu

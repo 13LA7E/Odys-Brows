@@ -485,6 +485,16 @@ pub fn unbound_defaults(custom: &Value) -> Vec<Combo> {
 }
 
 /// `(command id, combo)` pairs for the engine's key hook.
+/// Ctrl+1 to Ctrl+8 go to that tab of the space, Ctrl+9 to its last one, as in other browsers.
+/// Fixed, so they are not listed in Settings; a combination you gave something else stays yours.
+pub fn tab_keys(custom: &Value) -> Vec<(String, Combo)> {
+    let taken: Vec<Combo> = bindings(custom).into_iter().map(|(_, c)| c).collect();
+    (1..=9)
+        .filter_map(|n| Some((format!("tab{n}"), parse_combo(&format!("Ctrl+{n}"))?)))
+        .filter(|(_, c)| !taken.contains(c))
+        .collect()
+}
+
 pub fn bindings(custom: &Value) -> Vec<(String, Combo)> {
     let sane = sanitize_custom(custom).unwrap_or_else(|| json!({}));
     effective(&sane)
@@ -496,6 +506,14 @@ pub fn bindings(custom: &Value) -> Vec<(String, Combo)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn number_keys_go_to_tabs_unless_you_gave_them_away() {
+        assert_eq!(tab_keys(&json!({})).len(), 9);
+        let mine = tab_keys(&json!({ "reload": ["Ctrl+3"] }));
+        assert_eq!(mine.len(), 8);
+        assert!(!mine.iter().any(|(id, _)| id == "tab3"));
+    }
 
     #[test]
     fn every_default_is_valid_and_no_two_commands_share_one() {

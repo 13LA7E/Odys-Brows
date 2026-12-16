@@ -80,7 +80,9 @@ export function initShortcuts() {
     }
     const combo = comboFromEvent(e);
     if (!combo) return;
-    const cmd = table.find((c) => c.keys.includes(combo));
+    // Ctrl+1 to Ctrl+9 are fixed (not listed): that tab of the space, and its last one.
+    const cmd = table.find((c) => c.keys.includes(combo))
+      || (/^Ctrl\+[1-9]$/.test(combo) ? { id: `tab${combo.slice(-1)}` } : null);
     if (!cmd) return;
     e.preventDefault();
     send({ type: 'run-command', id: cmd.id });

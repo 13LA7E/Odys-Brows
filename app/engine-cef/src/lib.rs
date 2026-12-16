@@ -2894,6 +2894,27 @@ impl CefEngine {
         }
     }
 
+    /// Give a page the keyboard. Switching tabs shows another window, which does not by itself
+    /// take the keys, so the next shortcut would go nowhere.
+    pub fn focus_page(&self, view: ViewId) {
+        let (window, browser) = STATE.with(|s| {
+            let s = s.borrow();
+            let page = s.pages.get(&view).filter(|p| p.visible);
+            (
+                page.and_then(|p| p.window.clone()),
+                page.and_then(|p| p.browser.clone()),
+            )
+        });
+        let (Some(window), Some(mut browser)) = (window, browser) else {
+            // Our own page (new tab, settings): the keys belong to the UI.
+            return self.focus_ui();
+        };
+        window.activate();
+        if let Some(browser_view) = browser_view_get_for_browser(Some(&mut browser)) {
+            browser_view.request_focus();
+        }
+    }
+
     /// Close the main window (and with it every page), ending [`run`].
     pub fn quit(&self) {
         if let Some(main) = STATE.with(|s| s.borrow().main.clone()) {
@@ -3197,6 +3218,14 @@ impl Engine for CefEngine {
                     "cancel" => cb.cancel(),
                     _ => {}
                 }
+            }
+        });
+    }
+
+    fn set_muted(&mut self, view: ViewId, muted: bool) {
+        with_browser(view, |b| {
+            if let Some(host) = b.host() {
+                host.set_audio_muted(muted.into());
             }
         });
     }

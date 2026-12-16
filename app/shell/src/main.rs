@@ -831,8 +831,28 @@ impl Shell {
                 }
             }
             "reopenTab" => self.handle(engine, FromUi::RelightClosedTab { id: None }),
-            "nextTab" => self.handle(engine, FromUi::NextTab),
-            "prevTab" => self.handle(engine, FromUi::PrevTab),
+            "tab1" | "tab2" | "tab3" | "tab4" | "tab5" | "tab6" | "tab7" | "tab8" | "tab9" => {
+                let ids = self.space_tabs();
+                let n: usize = id[3..].parse().unwrap_or(1);
+                // 9 is the last one, however many there are.
+                let target = if n == 9 { ids.last() } else { ids.get(n - 1) };
+                if let Some(&target) = target {
+                    self.show(engine, target);
+                    engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: target }));
+                    engine.focus_page(target);
+                }
+            }
+            "nextTab" | "prevTab" => {
+                let msg = if id == "nextTab" {
+                    FromUi::NextTab
+                } else {
+                    FromUi::PrevTab
+                };
+                self.handle(engine, msg);
+                if let Some(target) = self.shown {
+                    engine.focus_page(target);
+                }
+            }
             "address" => {
                 engine.focus_ui();
                 engine.send_to_ui(&bridge::to_json(&ToUi::HelmFocus));
@@ -1810,6 +1830,7 @@ impl Shell {
         engine.set_key_bindings(
             shortcuts::bindings(&custom)
                 .into_iter()
+                .chain(shortcuts::tab_keys(&custom))
                 .filter_map(|(command, c)| {
                     Some(engine_cef::KeyBinding {
                         ctrl: c.ctrl,
@@ -2587,6 +2608,39 @@ impl Shell {
                 {
                     self.show(engine, v);
                     engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: v }));
+                }
+            }
+            FromUi::DuplicateTab { view } => {
+                if let Some(url) = self.tab_urls.get(&view).cloned().filter(|u| !u.is_empty()) {
+                    self.handle(
+                        engine,
+                        FromUi::Open {
+                            url,
+                            opener: Some(view),
+                        },
+                    );
+                }
+            }
+            FromUi::MuteTab { view, muted } => {
+                if self.contains(view) {
+                    engine.set_muted(view, muted);
+                }
+            }
+            FromUi::CloseOtherTabs { view } => {
+                // The other tabs of its space; pinned ones are kept on purpose.
+                let space = self.space_of(view);
+                let others: Vec<ViewId> = self
+                    .tabs
+                    .iter()
+                    .filter(|t| t.view != view && t.space == space && !t.pinned)
+                    .map(|t| t.view)
+                    .collect();
+                if self.contains(view) {
+                    self.show(engine, view);
+                    engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view }));
+                    for other in others {
+                        engine.close_view(other);
+                    }
                 }
             }
             FromUi::NextTab => {
