@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`; v0.1.1 released from `0ea84f2` (7 Dec 2026). **v0.1.2 released 15 Dec 2026** (tag `v0.1.2` on `eaf386f`; Windows setup + Linux AppImage and .deb): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.2 |
+| Last pushed commit | See `git log`. **v0.1.3 released 16 Dec 2026** (tag `v0.1.3` on `98e41d7`; Windows setup + Linux AppImage and .deb): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.3 |
 | Last agent | Claude Code / Sonnet 5.5 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -165,6 +165,14 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-16: Claude Code / Sonnet 5.5: N-15 Release 0.1.3
+
+- **Released (owner: "finish it and publish the release"):** tag `v0.1.3` on `98e41d7`; `Constellations-Setup-0.1.3.exe`, `.AppImage`, `.deb`. Before the tag: CI, the release rehearsal and all 33 Windows live checks green. The downloaded files themselves were not tried by hand; not signed.
+- **Not offered to installed copies:** there is no `UPDATE_SIGNING_KEY` secret, so `releases/latest.json` was not made (the job still shows success, with a warning). Commands in `docs/UPDATES.md`, with `-f tag=v0.1.3`.
+- Seen once each on the way: the rehearsal's uninstall left the program behind (the script now waits for the program to exit, and says what is left if it happens again; cause not proven); `passwords.py` 8/18 on one Windows run, 18/18 on the runs before and after (the first login prompt never came: looks like start-up timing, **not proven**).
+- The owner's installed copy (`~/.local/opt/constellations`) is at 0.1.3 (program matches the build; not launched by the agent).
+- Open for the owner: the `ring` question (N-11), Owner OK on the looks listed below (N-03 to N-14), D-034, D-036, D-038 to D-041, project licence.
 
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-14 Quality of life
 
