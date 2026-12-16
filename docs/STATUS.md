@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.3 released 16 Dec 2026** (tag `v0.1.3` on `98e41d7`; Windows setup + Linux AppImage and .deb): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.3 |
+| Last pushed commit | See `git log`. **v0.1.4 released 17 Dec 2026** (tag `v0.1.4` on `af0e8ff`; Windows setup + Linux AppImage and .deb): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.4 |
 | Last agent | Claude Code / Sonnet 5.5 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -165,6 +165,12 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+
+### 2026-12-17: Claude Code / Sonnet 5.5: N-15 Release 0.1.4
+
+- **Released (owner: "yes, publish it as 0.1.4 once the Windows checks pass"):** tag `v0.1.4` on `af0e8ff`: extension signature checks and the sign-in pop-up fix. CI, release rehearsal and all 34 Windows live checks green. `helm_autohide` failed one line on the first Windows run ("stays while the address bar has focus"); it passed on the rerun and 3 times on Linux (cause not found).
+- Still no `UPDATE_SIGNING_KEY` secret: installed copies are not offered it.
+- The owner's installed copy is the 0.1.4 build from **before** the sign-in fix: run `bash tools/installer/install_local.sh` once the app is closed.
 
 ### 2026-12-16: Claude Code / Sonnet 5.5: sign-in pop-ups hung on a white page (owner report)
 
