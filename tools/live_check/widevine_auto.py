@@ -34,7 +34,7 @@ try:
     if not WINDOWS:
         check('only the program window is open (the components page has none)', len(host.windows()) == 1, host.windows())
     tabs = ui('window.__uiState.tabs.length')
-    check('no tab was added to the Trail for it', tabs == 0, tabs)
+    check('no tab was added to the Trail for it (only the empty one of the start)', tabs == 1, tabs)
     check('the program is still running' + ('' if WINDOWS else ' and has the keyboard'),
           p.poll() is None and (WINDOWS or host.has_focus()), p.poll())
     check('the components page was closed', not [t for t in targets() if t.get('url', '').startswith('chrome://components')],
