@@ -181,6 +181,11 @@ pub enum FromUi {
         id: String,
         action: String,
     },
+    /// Open an extension's side panel; no id closes the open one.
+    SidePanel {
+        #[serde(default)]
+        id: Option<String>,
+    },
     /// "Install" on an extension package that did not come from the store's button.
     InstallExtension {
         id: String,
@@ -614,6 +619,11 @@ pub enum ToUi {
         processes: Option<usize>,
         cores: usize,
         cores_total: usize,
+    },
+    /// The side panel that is open (width 0: none).
+    SidePanel {
+        name: String,
+        width: i32,
     },
     DownloadsList {
         items: Vec<crate::downloads::Entry>,

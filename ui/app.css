@@ -39,7 +39,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 /* Helm frame (DESIGN.md §7): centred in the page area, 28 above the bottom. */
 .helm {
   position: absolute; bottom: var(--helm-bottom);
-  left: calc(var(--rail) + (100% - var(--rail) - var(--helm-w)) / 2);
+  left: calc(var(--rail) + (100% - var(--rail) - var(--panel, 0px) - var(--helm-w)) / 2);
   width: var(--helm-w); height: var(--helm-h); box-sizing: border-box;
   border-radius: var(--r-helm); background: var(--surface); box-shadow: var(--shadow-helm);
   display: flex; align-items: center; padding: 0 8px; gap: 2px;
@@ -52,7 +52,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 #app[data-helm='hidden'] .helm { transform: translateY(calc(var(--helm-h) + var(--helm-bottom) + 14px)); }
 .helm-grip {
   position: absolute; bottom: 4px; width: 40px; height: 2px; z-index: 100; border-radius: 1px;
-  left: calc(var(--rail) + (100% - var(--rail) - 40px) / 2); background: rgba(255, 255, 255, .4);
+  left: calc(var(--rail) + (100% - var(--rail) - var(--panel, 0px) - 40px) / 2); background: rgba(255, 255, 255, .4);
 }
 .helm-grip span, .notch-grip span { display: none; }
 .helm-address {

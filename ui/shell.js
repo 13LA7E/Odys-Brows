@@ -59,10 +59,11 @@ function notch(count, onToggleShields, onOpenExtensions, showExtensions = true, 
       chip.style.cssText = 'width:20px;height:20px;border-radius:6px;background:var(--w-field);color:var(--accent);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;';
       b.append(chip);
     }
-    // The button opens the extension's own popup when it has one, else its settings page, else
-    // the Extensions page.
+    // The button opens the extension's own popup when it has one, else its side panel, else its
+    // settings page, else the Extensions page.
     b.addEventListener('click', () => {
-      if (ext.popup) window.odysseyBridge?.(JSON.stringify({ type: 'open-extension-popup', id: ext.id }));
+      if (!ext.popup && ext.side_panel) window.odysseyBridge?.(JSON.stringify({ type: 'side-panel', id: ext.id }));
+      else if (ext.popup) window.odysseyBridge?.(JSON.stringify({ type: 'open-extension-popup', id: ext.id }));
       else if (ext.options && ext.chrome_id) window.odysseyBridge?.(JSON.stringify({ type: 'open', url: `chrome-extension://${ext.chrome_id}/${ext.options}` }));
       else if (typeof onOpenExtensions === 'function') onOpenExtensions();
     });
@@ -520,6 +521,8 @@ export function renderShell(root, state) {
   if (state.settings?.accent && !(resolveTheme(state.settings) && !state.private)) {
     applyAccent(state.settings.accent);
   }
+  // Room for an extension's side panel: its width is in window units, our CSS may be scaled.
+  root.style.setProperty('--panel', `${(state.sidePanel?.width || 0) / interfaceScale()}px`);
   const railCss = state.rail === 'expanded' ? 264 : 56;
   // Floating trail (a setting): over a web page it takes no width and floats above the page.
   const floating = state.live === true && !!state.settings?.floatingRail;
@@ -540,6 +543,20 @@ export function renderShell(root, state) {
   }
 
   mountSky(state, add);
+  if (state.sidePanel) {
+    // The header above the panel's own window (which starts 76 units down).
+    const s = interfaceScale();
+    const head = el('div', 'side-head');
+    head.style.cssText = `position:absolute;right:0;top:${36 / s}px;width:var(--panel);height:${40 / s}px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 14px;background:var(--surface);font-size:13px;color:var(--text);border-radius:var(--r-row) 0 0 0;z-index:5;`;
+    const name = el('span', null, state.sidePanel.name);
+    name.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    const close = el('button', 'side-close', '×');
+    close.setAttribute('aria-label', 'Close side panel');
+    close.style.cssText = 'border:0;background:none;color:var(--text-soft);font:inherit;font-size:18px;width:28px;height:28px;border-radius:8px;cursor:pointer;flex:none;';
+    close.addEventListener('click', () => window.odysseyBridge?.(JSON.stringify({ type: 'side-panel' })));
+    head.append(name, close);
+    add(head);
+  }
   const railNode = region('rail', {
     rail: state.rail, tabs: state.tabs ?? state.tabCount, activeTab: state.activeTab,
     activeSpace: state.activeSpace, closed: state.closed, priv: !!state.private,
@@ -823,6 +840,9 @@ export function renderShell(root, state) {
         });
       } else if (pageName === 'extensions') {
         renderExtensionsPage(panel, state.extensions || [], {
+          onSidePanel: (id) => {
+            if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'side-panel', id }));
+          },
           onToggle: (id, enabled) => {
             if (typeof window.odysseyBridge === 'function') {
               window.odysseyBridge(JSON.stringify({ type: 'toggle-extension', id, enabled }));

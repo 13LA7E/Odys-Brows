@@ -177,6 +177,8 @@ struct State {
     next_id: ViewId,
     /// The page that asked for full screen (a video, a slideshow): it fills the whole window.
     full_page: Option<ViewId>,
+    /// The extension side panel that is open, if any.
+    side_panel: Option<ViewId>,
     /// The window was already full screen when that page asked, so it stays so afterwards.
     was_full_screen: bool,
     cef_downloads: HashMap<u32, DownloadItemCallback>,
@@ -269,6 +271,62 @@ fn release_memory(view: ViewId) {
             );
         }
     });
+}
+
+/// Width of the side panel, and where it starts below the top of the window (the notch and the
+/// panel's own header, `.side-head` in the UI). DIP.
+pub const SIDE_PANEL_WIDTH: i32 = 380;
+pub const SIDE_PANEL_TOP: i32 = 76;
+
+/// Once the panel's browser exists: the shim first, then the extension's page.
+fn load_side_panel(view: ViewId, url: String, shim: String, attempt: u32) {
+    let mut ready = false;
+    with_browser(view, |b| {
+        if let Some(host) = b.host()
+            && let Some(params) = dictionary_value_create()
+        {
+            host.execute_dev_tools_method(
+                shields_page::next_id(),
+                Some(&CefString::from("Page.enable")),
+                None,
+            );
+            params.set_string(
+                Some(&CefString::from("source")),
+                Some(&CefString::from(shim.as_str())),
+            );
+            host.execute_dev_tools_method(
+                shields_page::next_id(),
+                Some(&CefString::from("Page.addScriptToEvaluateOnNewDocument")),
+                Some(&mut params.clone()),
+            );
+            ready = true;
+        }
+    });
+    let open = STATE.with(|s| s.borrow().side_panel == Some(view));
+    if !open || attempt > 40 {
+        return;
+    }
+    let engine = CefEngine;
+    if ready {
+        engine.after(150, move || {
+            with_browser(view, |b| {
+                if let Some(f) = b.main_frame() {
+                    f.load_url(Some(&CefString::from(url.as_str())));
+                }
+            });
+        });
+    } else {
+        engine.after(100, move || load_side_panel(view, url, shim, attempt + 1));
+    }
+}
+
+/// The room pages leave on the right.
+fn side_inset(s: &State) -> i32 {
+    if s.side_panel.is_some_and(|id| s.pages.contains_key(&id)) {
+        SIDE_PANEL_WIDTH
+    } else {
+        0
+    }
 }
 
 fn maybe_quit() {
@@ -561,6 +619,10 @@ fn set_full_page(id: ViewId, on: bool) {
         #[cfg(target_os = "linux")]
         let page = STATE.with(|s| s.borrow().pages.get(&id).and_then(|p| p.window.clone()));
         place(id);
+        // The side panel hides for a page in full screen and comes back after.
+        if let Some(panel) = STATE.with(|s| s.borrow().side_panel) {
+            place(panel);
+        }
         // After `place`: the window has its full-screen size by now (CEF pins it to that size).
         #[cfg(target_os = "linux")]
         if let Some(page) = page {
@@ -619,7 +681,7 @@ fn refresh_holes() {
             let b = page.bounds;
             update_page_window_region(
                 win,
-                (c.width - b.x).max(1),
+                (c.width - b.x - side_inset(&s)).max(1),
                 c.height.max(1),
                 b.x,
                 &s.overlay_holes,
@@ -674,6 +736,25 @@ fn place(id: ViewId) {
             return;
         };
         let c = main.client_area_bounds_in_screen();
+        if s.side_panel == Some(id) {
+            set_window_bounds(
+                id,
+                win,
+                Rect {
+                    x: c.x + (c.width - SIDE_PANEL_WIDTH).max(0),
+                    y: c.y + SIDE_PANEL_TOP,
+                    width: SIDE_PANEL_WIDTH,
+                    height: (c.height - SIDE_PANEL_TOP).max(1),
+                },
+            );
+            // A page in full screen has the whole window to itself.
+            if page.visible && s.full_page.is_none() {
+                show_page_window(win);
+            } else {
+                win.hide();
+            }
+            return;
+        }
         if let Some(r) = page.popup {
             // A popup is a small window of its own, not a page filling the area next to the rail.
             set_window_bounds(
@@ -704,7 +785,7 @@ fn place(id: ViewId) {
         } else {
             page.bounds
         };
-        let pw = (c.width - b.x).max(1);
+        let pw = (c.width - b.x - if full { 0 } else { side_inset(&s) }).max(1);
         let ph = c.height.max(1);
         set_window_bounds(
             id,
@@ -2691,6 +2772,28 @@ impl CefEngine {
         let _ = (view, on);
     }
 
+    /// An extension's side panel: a window docked at the right edge, below the header our UI draws.
+    /// Pages give it the room. `shim` runs in it before its own scripts.
+    pub fn create_side_panel(&mut self, url: &str, shim: &str) -> ViewId {
+        let id = self.create_view("about:blank");
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.side_panel = Some(id);
+            if let Some(p) = s.pages.get_mut(&id) {
+                p.popup = Some(ViewRect {
+                    x: 0,
+                    y: 0,
+                    width: 1,
+                    height: 1,
+                });
+                p.visible = true;
+            }
+        });
+        place_all();
+        load_side_panel(id, url.to_string(), shim.to_string(), 0);
+        id
+    }
+
     /// Open a small popup window (an extension's toolbar popup) at `rect` inside the main window.
     pub fn create_popup(&mut self, url: &str, rect: ViewRect) -> ViewId {
         let id = self.create_view(url);
@@ -2928,6 +3031,18 @@ impl Engine for CefEngine {
 
     fn close_view(&mut self, view: ViewId) {
         leave_full_page(view);
+        let was_panel = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let is = s.side_panel == Some(view);
+            if is {
+                s.side_panel = None;
+            }
+            is
+        });
+        if was_panel {
+            // The pages take their room back.
+            place_all();
+        }
         let window = STATE.with(|s| {
             s.borrow_mut().pages.get_mut(&view).and_then(|p| {
                 p.closing = true;

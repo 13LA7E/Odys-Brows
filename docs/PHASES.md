@@ -395,7 +395,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **N-09** Downloads: progress, speed and time left, pause, resume, retry, open and show, search and clear.
 - [x] **N-10** Performance: battery saver (by itself on battery), memory saver, and limits the user sets (tab memory ceiling; CPU where the OS allows it), as in Opera GX. Numbers in BENCHMARKS.md.
 - [~] **N-11** Extensions update themselves (signature checked). Done: updates, hash and id checks. **Open:** the CRX signature itself (needs an RSA library: owner's yes, STATUS).
-- [ ] **N-12** Side-panel extensions: first find out what CEF allows (spike), then a side panel. Unverified until then.
+- [x] **N-12** Side-panel extensions: first find out what CEF allows (spike), then a side panel. (Claude's extension reaches its sign-in; **using it after sign-in is untested**.)
 - [x] **N-13** Plasma Browser Integration on Linux KDE by default (store extension + the native messaging host of `plasma-browser-integration`).
 - [ ] **N-14** Quality-of-life: propose a list, do the small ones.
 - [ ] **N-15** Release.

@@ -367,3 +367,9 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Extensions from the store run under the store's id (the public key from the package is written into their manifest), so what depends on the id works (Plasma's desktop helper).
 - Updates: every few hours the store is asked with the ids and versions; a newer package must come from Google over HTTPS, match the SHA-256 in Google's answer and carry the key that makes the id. It starts at the next launch. Switch in Settings > General, on by default. The package's signature is not checked yet (needs RSA).
 - Linux with KDE and `plasma-browser-integration` installed: its extension is fetched once by itself. Removing it is final. `--no-default-extensions` leaves it out.
+
+## D-041 Extension side panels are a docked window of our own. Proposed (16 Dec 2026)
+
+- CEF offers no side panel. The panel's page is shown in a window docked at the right (380 wide) under a header of ours; web pages give it the room. A pinned extension's button opens it (when it has no popup), and the Extensions page has "Side panel".
+- Spike (16 Dec 2026, CEF 156): in such a window `chrome.sidePanel`, `chrome.tabs`, `scripting` and `debugger` work. `chrome.sidePanel.open()` resolves and shows nothing, and "current window" means the panel, because every tab here is its own window: a script in the panel points `tabs.query` and `windows.getCurrent` at the tab on screen.
+- Limits: an extension cannot open its panel by itself (context menu, shortcut); `tabs.onActivated` does not fire on switching; a panel made for one tab (Claude's) stays with that tab; its service worker is not corrected.

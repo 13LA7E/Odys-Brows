@@ -27,6 +27,9 @@ pub struct ExtensionInfo {
     /// Its settings page (`options_page` or `options_ui.page`), if any.
     #[serde(default)]
     pub options: Option<String>,
+    /// The page it shows in the side panel (`side_panel.default_path`), if any.
+    #[serde(default)]
+    pub side_panel: Option<String>,
     /// The Web Store's id, when we installed it from there.
     #[serde(default)]
     pub store_id: String,
@@ -95,7 +98,21 @@ impl ExtensionsStore {
         let Ok(content) = std::fs::read_to_string(&file) else {
             return Self::default();
         };
-        serde_json::from_str::<ExtensionsStore>(&content).unwrap_or_default()
+        let mut store = serde_json::from_str::<ExtensionsStore>(&content).unwrap_or_default();
+        // Installed before side panels were known: look now.
+        for ext in store.extensions.values_mut() {
+            if ext.side_panel.is_some() {
+                continue;
+            }
+            let Some(dir) = ext.path.as_deref().map(Path::new) else {
+                continue;
+            };
+            ext.side_panel = std::fs::read_to_string(dir.join("manifest.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
+                .and_then(|raw| side_panel_page(dir, &raw));
+        }
+        store
     }
 
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
@@ -199,6 +216,7 @@ impl ExtensionsStore {
             popup: manifest_popup.filter(|p| valid_popup_path(p)),
             options: options_page(&raw),
             live: false,
+            side_panel: side_panel_page(path, &raw),
             store_id: String::new(),
             pending: String::new(),
         };
@@ -355,6 +373,38 @@ pub fn unpack_into(crx: &Path, dir: &Path) -> Result<(), String> {
         return Err("That file has no manifest.json.".into());
     }
     Ok(())
+}
+
+/// The extension's side panel: the page its manifest names, or, for one that only asks for the
+/// side panel and sets its page from code (Claude's does), the usual file name.
+fn side_panel_page(dir: &Path, raw: &serde_json::Value) -> Option<String> {
+    let declared = raw
+        .get("side_panel")
+        .and_then(|p| p.get("default_path"))
+        .and_then(|v| v.as_str())
+        .map(|p| p.trim_start_matches('/').to_string());
+    let asks = raw
+        .get("permissions")
+        .and_then(|p| p.as_array())
+        .is_some_and(|p| p.iter().any(|v| v == "sidePanel"));
+    declared
+        .or_else(|| {
+            ["sidepanel.html", "side_panel.html"]
+                .into_iter()
+                .find(|name| asks && dir.join(name).is_file())
+                .map(str::to_string)
+        })
+        .filter(|p| valid_popup_path(p))
+}
+
+/// Whether the panel's page was set from code, so it expects to be told which tab it is for.
+pub fn panel_wants_tab(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join("manifest.json"))
+        .ok()
+        .and_then(|t| {
+            serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok()
+        })
+        .is_some_and(|m| m.get("side_panel").is_none())
 }
 
 /// The extension's settings page, if the manifest names a valid one.

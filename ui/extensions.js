@@ -204,6 +204,13 @@ export function renderExtensionsPage(container, extensions = [], actions = {}) {
         armed = setTimeout(() => { armed = 0; removeBtn.textContent = 'Remove'; removeBtn.style.color = 'var(--text-muted)'; }, 3500);
       });
 
+      // Its side panel, when it has one.
+      const panelBtn = ext.side_panel && ext.chrome_id && ext.enabled ? el('button', 'ext-panel', 'Side panel') : null;
+      if (panelBtn) {
+        panelBtn.style.cssText = 'font-size:13px;color:var(--accent);background:transparent;border:none;cursor:pointer;padding:4px 8px;border-radius:6px;';
+        panelBtn.addEventListener('click', () => actions.onSidePanel?.(ext.id));
+      }
+
       // Settings page of the extension, when it has one
       const optionsBtn = ext.options && ext.chrome_id ? el('button', 'ext-options', 'Options') : null;
       if (optionsBtn) {
@@ -221,6 +228,8 @@ export function renderExtensionsPage(container, extensions = [], actions = {}) {
       pinBtn.disabled = !ext.enabled;
       pinBtn.style.cssText = `font-size:13px;color:${isPinned ? 'var(--accent)' : 'var(--text-muted)'};background:transparent;border:none;cursor:${ext.enabled ? 'pointer' : 'default'};padding:4px 8px;border-radius:6px;white-space:nowrap;outline:none;${ext.enabled ? '' : 'opacity:.4;'}`;
       pinBtn.addEventListener('click', () => { if (actions.onPin) actions.onPin(ext.id, !isPinned); });
+
+      if (panelBtn) controls.append(panelBtn);
 
       if (optionsBtn) controls.append(optionsBtn);
       controls.append(toggle, pinBtn, removeBtn);

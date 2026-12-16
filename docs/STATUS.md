@@ -166,6 +166,13 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: N-12 Extension side panels
+
+- A side panel beside the page (D-041, Proposed; **not in the design, Owner OK wanted**: `out/live/side-panel-00.png`, `out/live/claude-panel-00.png`).
+- **Claude's extension** (store 1.0.117) loads, opens its sign-in and its panel shows "Log in". **Not tried: anything after signing in** (needs your account). It uses `tabGroups`, which means little here (each tab is its own window).
+- `side_panel.py` 11/11 (in the Windows CI list), ext_pin 10/10, ext_live 14/14, linux_holes 30/30, linux_edges 19/19, floating_rail 14/14, helm_autohide 15/15, linux_page_basics 27/27, check.sh PASS. `ext_popup.py` is Windows only.
+- Needs testing on: Windows.
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-11 and N-13 Extensions (updates, Plasma; a hole closed)
 
 - **Found and fixed (serious): any web page could get an extension installed without asking**, by sending the browser to a `.crx` file. Now only the Web Store's own button installs directly; anything else shows "Install" on the download card (D-040, Proposed).

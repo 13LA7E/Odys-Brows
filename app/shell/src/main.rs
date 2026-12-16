@@ -28,6 +28,7 @@ mod scan;
 mod selftest;
 mod settings;
 mod shortcuts;
+mod side_panel;
 mod updater;
 mod vault_worker;
 mod wallpaper;
@@ -418,6 +419,8 @@ struct Shell {
     downloads: downloads::Downloads,
     /// Whether the battery saver was at work the last time we looked.
     saving_power: bool,
+    /// The open extension side panel: its view and whose it is.
+    side_panel: Option<(ViewId, String)>,
     /// Extension packages waiting for the user's yes, by download.
     crx_offers: HashMap<u32, CrxOffer>,
     download_keys: HashMap<u32, u64>,
@@ -521,6 +524,7 @@ impl Default for Shell {
             downloads: Default::default(),
             saving_power: false,
             crx_offers: HashMap::new(),
+            side_panel: None,
             download_keys: HashMap::new(),
             crx_ids: std::collections::HashSet::new(),
             active_downloads: HashMap::new(),
@@ -1170,6 +1174,53 @@ impl Shell {
                     }
                 },
             );
+        }
+    }
+
+    /// Opens an extension's side panel, or closes it (`None`, or the one that is open).
+    fn toggle_side_panel(&mut self, engine: &mut CefEngine, id: Option<String>) {
+        let was = self.side_panel.take();
+        if let Some((view, _)) = &was {
+            engine.close_view(*view);
+        }
+        let wanted = id.filter(|id| was.as_ref().is_none_or(|(_, open)| open != id));
+        let ext = wanted.and_then(|id| {
+            self.extensions
+                .list()
+                .into_iter()
+                .find(|e| e.id == id && e.enabled && !e.chrome_id.is_empty())
+        });
+        let mut shown = None;
+        if let Some(ext) = ext
+            && let Some(page) = ext.side_panel.as_deref()
+        {
+            let url = format!("chrome-extension://{}/{page}", ext.chrome_id);
+            let wants_tab = ext
+                .path
+                .as_deref()
+                .is_some_and(|p| extensions::panel_wants_tab(Path::new(p)));
+            let shim = side_panel::shim(&self.shown_url(), wants_tab);
+            let view = engine.create_side_panel(&url, &shim);
+            self.side_panel = Some((view, ext.id.clone()));
+            shown = Some(ext.name);
+        }
+        engine.send_to_ui(&bridge::to_json(&ToUi::SidePanel {
+            width: shown.as_ref().map_or(0, |_| engine_cef::SIDE_PANEL_WIDTH),
+            name: shown.unwrap_or_default(),
+        }));
+    }
+
+    fn shown_url(&self) -> String {
+        self.shown
+            .and_then(|v| self.tab_urls.get(&v))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The panel's extension asks "which tab is this?": keep it told.
+    fn tell_side_panel(&self) {
+        if let Some((view, _)) = &self.side_panel {
+            CefEngine.run_page_script(*view, &side_panel::page_changed(&self.shown_url()));
         }
     }
 
@@ -2284,6 +2335,7 @@ impl Shell {
         if self.is_web_tab(view) {
             self.last_web = Some(view);
         }
+        self.tell_side_panel();
         if let Some(sp) = self.tabs.iter().find(|t| t.view == view).map(|t| t.space) {
             self.space_last[sp.min(2)] = Some(view);
         }
@@ -3092,11 +3144,25 @@ impl Shell {
                 if enabled {
                     self.activate_extension(id, None);
                 } else {
+                    if self
+                        .side_panel
+                        .as_ref()
+                        .is_some_and(|(_, open)| *open == id)
+                    {
+                        self.toggle_side_panel(engine, None);
+                    }
                     self.deactivate_extension(&id);
                 }
                 self.send_ext_list();
             }
             FromUi::RemoveExtension { id } => {
+                if self
+                    .side_panel
+                    .as_ref()
+                    .is_some_and(|(_, open)| *open == id)
+                {
+                    self.toggle_side_panel(engine, None);
+                }
                 self.deactivate_extension(&id);
                 // An extension we unpacked ourselves is deleted with it; a folder you loaded stays.
                 if let Some(path) = self
@@ -3477,6 +3543,7 @@ impl Shell {
                     0.0,
                 ),
             },
+            FromUi::SidePanel { id } => self.toggle_side_panel(engine, id),
             FromUi::OpenExtensionPopup { id } => {
                 if let Some(old) = self.popup.take() {
                     engine.close_view(old);
@@ -4168,7 +4235,9 @@ fn connect(
             | engine_api::Event::FormInputChanged { view, .. }
             | engine_api::Event::ShieldsCountChanged { view, .. } => events_shell
                 .try_borrow()
-                .map(|s| s.popup == Some(*view))
+                .map(|s| {
+                    s.popup == Some(*view) || s.side_panel.as_ref().is_some_and(|(v, _)| v == view)
+                })
                 .unwrap_or(false),
             _ => false,
         };

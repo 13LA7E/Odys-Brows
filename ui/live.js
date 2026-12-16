@@ -369,6 +369,9 @@ export async function startLive() {
     } else if (msg.type === 'space-changed') {
       state.activeSpace = msg.space;
       renderShellLive();
+    } else if (msg.type === 'side-panel') {
+      state.sidePanel = msg.width ? { name: msg.name, width: msg.width } : null;
+      renderShellLive();
     } else if (msg.type === 'performance') {
       const saved = !!state.savingPower;
       state.savingPower = msg.saving;
