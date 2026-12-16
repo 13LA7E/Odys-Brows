@@ -177,6 +177,9 @@ def launch(args, profile):
     # Checks never fetch Widevine from the network on their own (`linux_drm.py` asks for it itself).
     if '--no-widevine-download' not in args and not os.environ.get('CHECK_WIDEVINE'):
         args = ['--no-widevine-download'] + args
+    # Nor the extension that comes with the browser (`CHECK_PLASMA=1` leaves this out).
+    if not os.environ.get('CHECK_PLASMA'):
+        args = ['--no-default-extensions'] + args
     p = subprocess.Popen([EXE] + args, env=app_env(profile), stdout=subprocess.DEVNULL,
                          stderr=open(os.path.join(profile, 'stderr.txt'), 'w'),
                          start_new_session=not WINDOWS)

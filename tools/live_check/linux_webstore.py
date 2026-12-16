@@ -52,7 +52,7 @@ try:
     check('Chromium installed no copy of its own', STORE_ID not in (os.listdir(folder) if os.path.isdir(folder) else []))
     bridge({'type': 'open', 'url': f'http://127.0.0.1:{SRV}/a.html'})
     ws = wait(lambda: page_ws('a.html'), 10)
-    mode = wait(lambda: ev(ws, "document.documentElement.getAttribute('data-darkreader-mode')"), 15)
+    mode = wait(lambda: ev(ws, "(document.documentElement && document.documentElement.getAttribute('data-darkreader-mode')) || ''"), 15)
     check('it works on a page', mode == 'dynamic', mode)
     left = [f for f in os.listdir(downloads_dir(prof))]
     check('no extension file is left in Downloads', not left, left)

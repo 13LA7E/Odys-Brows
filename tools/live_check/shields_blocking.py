@@ -56,8 +56,9 @@ try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     time.sleep(2)
     # The lists (and uBlock's scripts) are read on their own thread; on a first run they are fetched.
+    # A debug build needs some seconds to read the lists in; before that only the built-in rules work.
     # The very first visit to the site in this tab, from another site (another process).
-    time.sleep(6)
+    time.sleep(20)
     bridge({'type': 'navigate', 'view': tab(), 'url': f'http://{HOST}/ads.html'})
     time.sleep(3)
     first = look()

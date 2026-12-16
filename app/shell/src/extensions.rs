@@ -1,5 +1,6 @@
 //! Extensions management (Phase 6: P6-01, P6-02, P6-03 / EDGE_CASES §10).
 
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Read;
@@ -26,6 +27,12 @@ pub struct ExtensionInfo {
     /// Its settings page (`options_page` or `options_ui.page`), if any.
     #[serde(default)]
     pub options: Option<String>,
+    /// The Web Store's id, when we installed it from there.
+    #[serde(default)]
+    pub store_id: String,
+    /// A newer version that is downloaded and starts at the next launch.
+    #[serde(default)]
+    pub pending: String,
     /// Loaded in the running browser (no restart needed); not saved.
     #[serde(default, skip_serializing_if = "is_false")]
     pub live: bool,
@@ -166,6 +173,13 @@ impl ExtensionsStore {
         let permissions = manifest.permissions;
         let manifest_popup = manifest.action.and_then(|a| a.default_popup);
 
+        // A package from the store carries its public key: Chromium then gives it the store's id.
+        let key_id = raw
+            .get("key")
+            .and_then(|v| v.as_str())
+            .and_then(|k| base64::engine::general_purpose::STANDARD.decode(k).ok())
+            .map(|k| crate::webstore::id_from_key(&k));
+
         // Deterministic ID derived from path
         let id = format!("{:x}", md5_hash(path.to_string_lossy().as_bytes()));
 
@@ -181,10 +195,12 @@ impl ExtensionsStore {
             memory_mb: 0.0,
             cpu_pct: 0.0,
             path: Some(path.to_string_lossy().to_string()),
-            chrome_id: chrome_extension_id(&path.to_string_lossy()),
+            chrome_id: key_id.unwrap_or_else(|| chrome_extension_id(&path.to_string_lossy())),
             popup: manifest_popup.filter(|p| valid_popup_path(p)),
             options: options_page(&raw),
             live: false,
+            store_id: String::new(),
+            pending: String::new(),
         };
 
         self.extensions.insert(id, info.clone());
@@ -245,6 +261,39 @@ pub async fn fetch_crx(url: &str, dest: &Path) -> Result<(), String> {
 /// return that folder. The files are only written there: a name that would leave the folder, too
 /// many files or too much data is refused, and nothing is run.
 pub fn unpack_crx(crx: &Path, dest_root: &Path) -> Result<std::path::PathBuf, String> {
+    let stem: String = crx
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(60)
+        .collect();
+    let dir = dest_root.join(if stem.is_empty() { "extension" } else { &stem });
+    unpack_into(crx, &dir)?;
+    Ok(dir)
+}
+
+/// Writes the package's public key into the unpacked manifest, so Chromium gives it the id the
+/// store does. Only for packages that came from the store.
+pub fn set_key(dir: &Path, public_key: &[u8]) -> Result<(), String> {
+    let file = dir.join("manifest.json");
+    let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+    let map = manifest.as_object_mut().ok_or("Damaged manifest.json.")?;
+    map.insert(
+        "key".into(),
+        base64::engine::general_purpose::STANDARD
+            .encode(public_key)
+            .into(),
+    );
+    let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
+    std::fs::write(file, text).map_err(|e| e.to_string())
+}
+
+/// [`unpack_crx`] into the folder `dir` itself, which is emptied first.
+pub fn unpack_into(crx: &Path, dir: &Path) -> Result<(), String> {
     const MAX_FILES: usize = 5000;
     const MAX_BYTES: u64 = 200 * 1024 * 1024;
     let bytes = std::fs::read(crx).map_err(|e| format!("Could not read the file: {e}"))?;
@@ -273,17 +322,8 @@ pub fn unpack_crx(crx: &Path, dest_root: &Path) -> Result<std::path::PathBuf, St
     if zip.len() > MAX_FILES {
         return Err("That extension has too many files.".into());
     }
-    let stem: String = crx
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_lowercase())
-        .unwrap_or_default()
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .take(60)
-        .collect();
-    let dir = dest_root.join(if stem.is_empty() { "extension" } else { &stem });
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not make the folder: {e}"))?;
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir).map_err(|e| format!("Could not make the folder: {e}"))?;
     let mut total = 0u64;
     for i in 0..zip.len() {
         let mut f = zip
@@ -299,7 +339,7 @@ pub fn unpack_crx(crx: &Path, dest_root: &Path) -> Result<std::path::PathBuf, St
         }
         total += f.size();
         if total > MAX_BYTES {
-            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_dir_all(dir);
             return Err("That extension is too big once unpacked.".into());
         }
         if let Some(parent) = out.parent() {
@@ -311,10 +351,10 @@ pub fn unpack_crx(crx: &Path, dest_root: &Path) -> Result<std::path::PathBuf, St
             .map_err(|e| format!("Could not write a file: {e}"))?;
     }
     if !dir.join("manifest.json").exists() {
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(dir);
         return Err("That file has no manifest.json.".into());
     }
-    Ok(dir)
+    Ok(())
 }
 
 /// The extension's settings page, if the manifest names a valid one.

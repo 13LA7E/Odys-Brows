@@ -1003,6 +1003,12 @@ export function renderShell(root, state) {
     add(region('downloads', shownDls.map((d) => ({ ...d })), () => renderDownloadsPopover(shownDls, {
       live: state.live === true,
       onClose: () => { state.downloadsOpen = false; renderShell(root, state); },
+      onInstall: (id) => {
+        const d = state.downloads.find((x) => x.id === String(id));
+        if (d) d.offer = false;
+        if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'install-extension', id: String(id) }));
+        renderShell(root, state);
+      },
       onShow: (path) => {
         if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'show-in-folder', path }));
       },

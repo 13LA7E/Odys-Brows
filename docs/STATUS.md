@@ -166,6 +166,16 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: N-11 and N-13 Extensions (updates, Plasma; a hole closed)
+
+- **Found and fixed (serious): any web page could get an extension installed without asking**, by sending the browser to a `.crx` file. Now only the Web Store's own button installs directly; anything else shows "Install" on the download card (D-040, Proposed).
+- Store extensions now run under the store's id. Updates happen by themselves and start at the next launch (Settings > General). Plasma Integration comes by itself on KDE (`linux_plasma.py` 3/3: installed, helper process started, stays removed; media controls in Plasma not looked at).
+- **Found and fixed:** with Shields on, "Reject all" on Google's cookie page did nothing (its logging request was blocked and the page waits for it). Narrow exception for consent.google.com and consent.youtube.com.
+- `extensions_update.py` 10/10 (stand-in store), linux_webstore 6/6 (real store), downloads_card 14/14, ext_live 14/14, ext_persist 4/4, linux_extensions 11/11, downloads_page 26/26, check.sh PASS. `extensions.py` restart check still fails now and then (3 of 6 runs passed 4/4 today, older flake).
+- `shields_blocking` "first visit" failed now and then, also on the N-10 commit: a debug build was still reading the lists. The check waits longer now. **Known gap:** right after a start, pages can load before the lists are in.
+- **Open:** the CRX signature is not verified. It needs an RSA library; `ring` is already compiled into the program (through TLS) but is not a direct dependency. **Question for the owner:** add `ring` to `app/shell/Cargo.toml` for this?
+- Older installs of store extensions update under the id they already have (they keep their data). Needs testing on: Windows ("Add to Chrome", the Install button).
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-10 Performance (and tab sleeping that freed nothing)
 
 - Settings > Performance (**not in the design, Owner OK wanted**, `out/live/performance-00.png`): battery saver (Off / On battery / Always; default On battery: still sky, tabs sleep within 5 min), memory limit (1 to 8 GB, oldest tabs sleep first), processor cores (all processes, from the next start), and a line with what is used now.

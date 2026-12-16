@@ -181,6 +181,10 @@ pub enum FromUi {
         id: String,
         action: String,
     },
+    /// "Install" on an extension package that did not come from the store's button.
+    InstallExtension {
+        id: String,
+    },
     /// The Performance settings ask how things stand.
     QueryPerformance,
     /// The Downloads page asks for the list.
@@ -597,6 +601,8 @@ pub enum ToUi {
         text: String,
         /// No "Open" button on this row: it was handled for you, or it must not be opened.
         closed: bool,
+        /// An extension package: offer "Install".
+        install: bool,
     },
     Performance {
         /// The battery saver is at work.

@@ -45,6 +45,9 @@ try:
     bridge({'type': 'navigate', 'view': V('window.__uiState.activeTab'), 'url': 'http://127.0.0.1:%d/a.html' % SRV}); time.sleep(2)
     pw = wait(lambda: page_ws('/a.html'), 10)
     ev(pw, "location.href='http://127.0.0.1:%d/packed.crx'" % SRV, gesture=True)
+    # Not from the Web Store: it waits for a yes.
+    wait(lambda: ui("!!document.querySelector('.downloads-popover .dl-install')") is True, 20)
+    ui("document.querySelector('.downloads-popover .dl-install').click(); 1")
     ok = wait(lambda: V('(window.__uiState.downloads||[]).some(d=>/ready to use/.test(d.detail||""))') is True, 20)
     check('an installed .crx says it is ready to use', bool(ok), V('(window.__uiState.downloads||[]).map(d=>d.detail)'))
     check('...and works on the next page at once', marker('demoPacked') == 'yes')

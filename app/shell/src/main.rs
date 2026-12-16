@@ -17,6 +17,7 @@ mod chats;
 mod dirs;
 mod downloads;
 mod extensions;
+mod extensions_update;
 mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
@@ -30,6 +31,7 @@ mod shortcuts;
 mod updater;
 mod vault_worker;
 mod wallpaper;
+mod webstore;
 mod widevine;
 
 use bridge::{FromUi, ToUi};
@@ -100,6 +102,7 @@ fn note_on_download(id: u32, text: String, closed: bool) {
         id: id.to_string(),
         text,
         closed,
+        install: false,
     }));
 }
 
@@ -415,6 +418,8 @@ struct Shell {
     downloads: downloads::Downloads,
     /// Whether the battery saver was at work the last time we looked.
     saving_power: bool,
+    /// Extension packages waiting for the user's yes, by download.
+    crx_offers: HashMap<u32, CrxOffer>,
     download_keys: HashMap<u32, u64>,
     /// Extension downloads we already took over (see fetch_and_install_extension).
     crx_ids: std::collections::HashSet<u32>,
@@ -515,6 +520,7 @@ impl Default for Shell {
             checked_downloads: Default::default(),
             downloads: Default::default(),
             saving_power: false,
+            crx_offers: HashMap::new(),
             download_keys: HashMap::new(),
             crx_ids: std::collections::HashSet::new(),
             active_downloads: HashMap::new(),
@@ -1142,6 +1148,7 @@ impl Shell {
                 id,
                 text: note,
                 closed: true,
+                install: false,
             }));
         }
     }
@@ -1230,19 +1237,21 @@ impl Shell {
 
     /// A downloaded Chrome extension (.crx) is unpacked into the profile and added to Extensions,
     /// instead of being handed to some other browser.
-    fn install_downloaded_extension(&mut self, id: impl std::fmt::Display, path: &str) {
-        self.install_downloaded_extension_try(id.to_string(), path.to_string(), 0);
-    }
-
     /// The file is renamed into place just after the "complete" event, so look again a few times.
-    fn install_downloaded_extension_try(&mut self, id: String, path: String, attempt: u32) {
+    fn install_downloaded_extension_try(
+        &mut self,
+        id: String,
+        path: String,
+        store_id: Option<String>,
+        attempt: u32,
+    ) {
         if !std::path::Path::new(&path).exists() && attempt < 8 {
             CefEngine.after(500, move || {
                 SHELL_REF.with(|r| {
                     if let Some(sh) = r.borrow().as_ref()
                         && let Ok(mut s) = sh.try_borrow_mut()
                     {
-                        s.install_downloaded_extension_try(id, path, attempt + 1);
+                        s.install_downloaded_extension_try(id, path, store_id, attempt + 1);
                     }
                 });
             });
@@ -1254,6 +1263,7 @@ impl Shell {
                 id: id.to_string(),
                 text,
                 closed: true,
+                install: false,
             }));
         };
         if self.is_private {
@@ -1261,10 +1271,28 @@ impl Shell {
             return;
         }
         let dest = profile_dir().join("extensions");
-        match extensions::unpack_crx(std::path::Path::new(path), &dest)
-            .and_then(|dir| self.extensions.load_unpacked(&dir))
-        {
+        let key = store_id.as_ref().map(|wanted| {
+            std::fs::read(path)
+                .ok()
+                .and_then(|data| webstore::key_of(&data))
+                .filter(|(found, _)| found == wanted)
+                .map(|(_, key)| key)
+                .ok_or_else(|| "the package is not the extension that was asked for.".to_string())
+        });
+        let installed = key.transpose().and_then(|key| {
+            let dir = extensions::unpack_crx(std::path::Path::new(path), &dest)?;
+            if let Some(key) = key {
+                extensions::set_key(&dir, &key)?;
+            }
+            self.extensions.load_unpacked(&dir)
+        });
+        match installed {
             Ok(info) => {
+                if let Some(wanted) = store_id
+                    && let Some(e) = self.extensions.extensions.get_mut(&info.id)
+                {
+                    e.store_id = wanted;
+                }
                 let _ = self.extensions.save(&profile_dir());
                 self.send_ext_list();
                 note(format!("Installing {}...", info.name));
@@ -1274,12 +1302,158 @@ impl Shell {
         }
     }
 
+    /// A package that did not come through the Web Store's own button: say so and wait to be told.
+    fn offer_extension(&mut self, id: u32, offer: CrxOffer) {
+        self.crx_offers.insert(id, offer);
+        CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadNote {
+            id: id.to_string(),
+            text: "An extension, not added from the Web Store's page. Install it only if you trust where it came from.".into(),
+            closed: true,
+            install: true,
+        }));
+    }
+
+    /// The store's id of an installed extension we unpacked: remembered, or (for installs made
+    /// before that) the name of its folder.
+    fn store_id_of(info: &extensions::ExtensionInfo) -> Option<String> {
+        if webstore::is_id(&info.store_id) {
+            return Some(info.store_id.clone());
+        }
+        let dir = PathBuf::from(info.path.as_deref()?);
+        if dir.parent() != Some(&profile_dir().join("extensions")) {
+            return None;
+        }
+        let name = dir.file_name()?.to_str()?;
+        let id = name.get(..32)?;
+        (name.ends_with("crx") && webstore::is_id(id)).then(|| id.to_string())
+    }
+
+    /// At start, before anything is loaded: newer versions that were downloaded take their place.
+    fn apply_extension_updates(&mut self) {
+        let mut changed = false;
+        for old in self.extensions.list() {
+            let Some(dir) = old.path.clone().map(PathBuf::from) else {
+                continue;
+            };
+            if !extensions_update::swap(&dir) {
+                continue;
+            }
+            if let Ok(new) = self.extensions.load_unpacked(&dir)
+                && let Some(e) = self.extensions.extensions.get_mut(&new.id)
+            {
+                e.enabled = old.enabled;
+                e.store_id = Self::store_id_of(&old).unwrap_or_default();
+            }
+            changed = true;
+        }
+        if changed {
+            let _ = self.extensions.save(&profile_dir());
+        }
+    }
+
+    /// Looks for newer versions of the installed extensions, and on KDE fetches Plasma's once.
+    fn check_extensions(&mut self) {
+        if self.is_private {
+            return;
+        }
+        let settings = load_settings_or_default(&dirs::config());
+        let mut wanted = Vec::new();
+        if settings["updateExtensions"] != false {
+            for info in self.extensions.list() {
+                let (Some(store_id), Some(dir)) = (Self::store_id_of(&info), info.path.as_deref())
+                else {
+                    continue;
+                };
+                let newest = if info.pending.is_empty() {
+                    info.version.clone()
+                } else {
+                    info.pending.clone()
+                };
+                let store_id_copy = store_id.clone();
+                wanted.push(extensions_update::Wanted {
+                    key: info.id.clone(),
+                    store_id,
+                    version: newest,
+                    into: PathBuf::from(format!("{dir}.new")),
+                    // Only if it already runs under the store's id: a new id would lose its data.
+                    with_key: info.chrome_id == store_id_copy,
+                });
+            }
+        }
+        if let Some(store_id) = self.missing_default_extension() {
+            wanted.push(extensions_update::Wanted {
+                key: String::new(),
+                into: profile_dir()
+                    .join("extensions")
+                    .join(format!("{store_id}crx")),
+                store_id,
+                version: "0".into(),
+                with_key: true,
+            });
+        }
+        if wanted.is_empty() {
+            return;
+        }
+        let holding = dirs::cache().join("extension-downloads");
+        std::thread::spawn(move || {
+            let fetched = extensions_update::fetch(&wanted, &holding);
+            CefEngine.post_ui(move || {
+                SHELL_REF.with(|r| {
+                    if let Some(sh) = r.borrow().as_ref()
+                        && let Ok(mut s) = sh.try_borrow_mut()
+                    {
+                        s.extensions_fetched(fetched);
+                    }
+                });
+            });
+        });
+    }
+
+    /// The extension that comes with the browser and is not there yet: Plasma's, on a KDE desktop
+    /// that has its other half installed. Offered once: removing it keeps it removed.
+    fn missing_default_extension(&self) -> Option<String> {
+        if !cfg!(target_os = "linux")
+            || std::env::args().any(|a| a == "--no-default-extensions")
+            || !std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.contains("KDE"))
+            || !Path::new(PLASMA_HOST).exists()
+            || profile_dir().join(DEFAULTS_DONE).exists()
+        {
+            return None;
+        }
+        let have = self
+            .extensions
+            .list()
+            .iter()
+            .any(|e| Self::store_id_of(e).as_deref() == Some(PLASMA_ID));
+        (!have).then(|| PLASMA_ID.to_string())
+    }
+
+    fn extensions_fetched(&mut self, fetched: Vec<extensions_update::Fetched>) {
+        for done in fetched {
+            if done.key.is_empty() {
+                // A new one.
+                if let Ok(info) = self.extensions.load_unpacked(&done.into) {
+                    if let Some(e) = self.extensions.extensions.get_mut(&info.id) {
+                        e.store_id = done.store_id.clone();
+                    }
+                    let _ = std::fs::write(profile_dir().join(DEFAULTS_DONE), &done.store_id);
+                    self.activate_extension(info.id, None);
+                }
+            } else if let Some(e) = self.extensions.extensions.get_mut(&done.key) {
+                e.pending = done.version;
+            }
+        }
+        let _ = self.extensions.save(&profile_dir());
+        self.send_ext_list();
+    }
+
     fn fetch_and_install_extension(&mut self, id: u32, url: String) {
         let note = move |text: String| {
             CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadNote {
                 id: id.to_string(),
                 text,
                 closed: true,
+                install: false,
             }));
         };
         if self.is_private {
@@ -1287,27 +1461,23 @@ impl Shell {
             return;
         }
         note("Installing the extension...".into());
+        let store_id = webstore::id_from_url(&url);
         // Named after the store id when the link has one, so installing it again replaces it.
-        let ext_name = url
-            .split("id%3D")
-            .nth(1)
-            .map(|r| r.chars().take(32).collect::<String>())
-            .filter(|n| n.len() == 32 && n.chars().all(|c| c.is_ascii_lowercase()))
-            .unwrap_or_else(|| {
-                let tail = url
-                    .split('?')
-                    .next()
-                    .unwrap_or("")
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or("");
-                let t: String = tail
-                    .chars()
-                    .filter(|c| c.is_ascii_alphanumeric())
-                    .take(40)
-                    .collect();
-                if t.is_empty() { format!("ext{id}") } else { t }
-            });
+        let ext_name = store_id.clone().unwrap_or_else(|| {
+            let tail = url
+                .split('?')
+                .next()
+                .unwrap_or("")
+                .rsplit('/')
+                .next()
+                .unwrap_or("");
+            let t: String = tail
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .take(40)
+                .collect();
+            if t.is_empty() { format!("ext{id}") } else { t }
+        });
         // What is unpacked here runs in the browser: not in Linux's shared temporary folder.
         let holding = if cfg!(windows) {
             std::env::temp_dir().join("Constellations-Extensions")
@@ -1331,6 +1501,7 @@ impl Shell {
                                 s.install_downloaded_extension_try(
                                     id.to_string(),
                                     dest.to_string_lossy().to_string(),
+                                    store_id,
                                     0,
                                 );
                                 let _ = std::fs::remove_file(&dest);
@@ -1339,6 +1510,7 @@ impl Shell {
                                 id: id.to_string(),
                                 text: format!("Not installed: {e}"),
                                 closed: true,
+                                install: false,
                             })),
                         }
                     }
@@ -2895,6 +3067,19 @@ impl Shell {
                     }
                 }
             }
+            FromUi::InstallExtension { id } => {
+                let offered = id
+                    .parse::<u32>()
+                    .ok()
+                    .and_then(|n| self.crx_offers.remove(&n).map(|o| (n, o)));
+                match offered {
+                    Some((n, CrxOffer::Address(url))) => self.fetch_and_install_extension(n, url),
+                    Some((n, CrxOffer::File(path))) => {
+                        self.install_downloaded_extension_try(n.to_string(), path, None, 0);
+                    }
+                    None => {}
+                }
+            }
             FromUi::GetExtensions => {
                 let list = self.ext_list();
                 engine.send_to_ui(&bridge::to_json(&ToUi::ExtensionsLoaded {
@@ -2925,6 +3110,7 @@ impl Shell {
                     let p = PathBuf::from(path);
                     if p.starts_with(&managed) && p != managed {
                         let _ = std::fs::remove_dir_all(&p);
+                        let _ = std::fs::remove_dir_all(format!("{}.new", p.display()));
                     }
                 }
                 self.extensions.remove(&id);
@@ -3720,6 +3906,7 @@ fn connect(
     shell.borrow().look_up_ai_key();
     // Start the enabled extensions (same way as adding one, so they can be removed while running).
     if !any_selftest && !is_private {
+        shell.borrow_mut().apply_extension_updates();
         let keys: Vec<String> = shell
             .borrow()
             .extensions
@@ -3731,6 +3918,14 @@ fn connect(
         for k in keys {
             shell.borrow_mut().activate_extension(k, None);
         }
+    }
+    // Newer versions of extensions: a first look soon after start, then every few hours.
+    if !any_selftest && !is_private {
+        let secs = std::env::var("CONSTELLATIONS_EXT_CHECK_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(30);
+        schedule_extension_check(secs);
     }
     // A quiet look for a newer version a little after start (not while testing the app itself).
     if !any_selftest && !is_private {
@@ -3775,12 +3970,24 @@ fn connect(
                     s.record_download(info);
                 }
                 if extensions::is_crx_url(&info.url) {
-                    // An extension link: fetch it ourselves, once (Chromium drops such downloads).
+                    // An extension link, once (Chromium drops such downloads). Only the Web
+                    // Store's own "Add to Chrome" has asked the user already.
                     if s.crx_ids.insert(info.id) {
-                        s.fetch_and_install_extension(info.id, info.url.clone());
+                        let from_store = webstore::id_from_url(&info.url).is_some()
+                            && info
+                                .view
+                                .and_then(|v| s.tab_urls.get(&v))
+                                .is_some_and(|u| webstore::is_store_page(u));
+                        if from_store {
+                            s.fetch_and_install_extension(info.id, info.url.clone());
+                        } else {
+                            s.offer_extension(info.id, CrxOffer::Address(info.url.clone()));
+                        }
                     }
                 } else if info.complete && info.path.to_lowercase().ends_with(".crx.zip") {
-                    s.install_downloaded_extension(info.id, &info.path);
+                    if s.crx_ids.insert(info.id) {
+                        s.offer_extension(info.id, CrxOffer::File(info.path.clone()));
+                    }
                 } else if info.complete
                     && !info.path.is_empty()
                     && s.checked_downloads.insert(info.id)
@@ -4416,6 +4623,33 @@ pub fn load_session_or_default(dir: &Path) -> SessionData {
         },
         Err(_) => SessionData::default(),
     }
+}
+
+/// Plasma Browser Integration: its Web Store id, and the file its desktop half installs.
+const PLASMA_ID: &str = "cimiefiiaegbelhefglklhhakcgmhkai";
+const PLASMA_HOST: &str =
+    "/etc/chromium/native-messaging-hosts/org.kde.plasma.browser_integration.json";
+/// Written once the default extension is in, so that removing it is final.
+const DEFAULTS_DONE: &str = "default-extensions-added";
+
+/// An extension package the user has not said yes to yet.
+#[derive(Debug)]
+enum CrxOffer {
+    Address(String),
+    File(String),
+}
+
+fn schedule_extension_check(after_secs: i64) {
+    CefEngine.after(after_secs * 1000, || {
+        SHELL_REF.with(|r| {
+            if let Some(sh) = r.borrow().as_ref()
+                && let Ok(mut s) = sh.try_borrow_mut()
+            {
+                s.check_extensions();
+            }
+        });
+        schedule_extension_check(5 * 60 * 60);
+    });
 }
 
 /// With the battery saver at work, background tabs sleep after this long at the latest.

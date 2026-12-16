@@ -230,8 +230,11 @@ export async function startLive() {
       revealHelm();
       toggleAsk(app, state);
     } else if (msg.type === 'download-note') {
-      const d = state.downloads.find((x) => x.id === String(msg.id));
-      if (d) { d.note = msg.text; d.detail = msg.text; if (msg.closed) d.installed = true; state.downloadsOpen = true; renderShellLive(); }
+      let d = state.downloads.find((x) => x.id === String(msg.id));
+      // The note can arrive before the first progress report of its download.
+      if (!d) { d = { id: String(msg.id), name: 'Extension', received: 0, total: null, active: false }; state.downloads.unshift(d); }
+      d.note = msg.text; d.detail = msg.text; d.offer = !!msg.install; if (msg.closed) d.installed = true;
+      state.downloadsOpen = true; renderShellLive();
     } else if (msg.type === 'edge-hover') {
       edgeHover(msg.zone);
     } else if (msg.type === 'suggestions') {

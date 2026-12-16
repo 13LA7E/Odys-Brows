@@ -16,6 +16,8 @@ use std::time::{Duration, SystemTime};
 
 pub const DEFAULT_FILTER_RULES: &str = r#"
 ! Built-in baseline rules for immediate startup protection
+! Google's cookie page waits for this request before it moves on: "Reject all" did nothing without it.
+@@||play.google.com/log^$domain=consent.google.com|consent.youtube.com
 ||google-analytics.com^$third-party
 ||googletagmanager.com^$third-party
 ||doubleclick.net^$third-party
@@ -736,6 +738,28 @@ mod tests {
         );
         assert_eq!(shields.danger("https://example.com/?u=bad.example"), None);
         assert_eq!(shields.danger("constellations://settings"), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn googles_cookie_page_can_send_what_it_waits_for() {
+        let dir = std::env::temp_dir().join(format!("shields-consent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("easyprivacy.txt"), "||play.google.com/log?\n").unwrap();
+        let shields = Shields::new(dir.clone(), dir.clone());
+        shields.load_downloaded();
+        let blocked = |from: &str| {
+            shields.check_network_request(
+                "https://play.google.com/log?format=json",
+                from,
+                "xmlhttprequest",
+                "POST",
+                1,
+            )
+        };
+        assert!(!blocked("https://consent.google.com/c/o"));
+        assert!(!blocked("https://consent.youtube.com/m"));
+        assert!(blocked("https://news.example/"));
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -479,7 +479,7 @@ export function renderHelm(state, handlers = {}) {
 
 /** Render downloads popover aligned with Helm right edge (DESIGN.md §7). */
 export function renderDownloadsPopover(downloads = [], handlers = {}) {
-  const { onControl, onOpen, onClose, onDismiss, onClear, onHash, onShow, onRetry, onAll, live } = handlers;
+  const { onControl, onOpen, onClose, onDismiss, onClear, onHash, onShow, onRetry, onAll, onInstall, live } = handlers;
   const pop = el('div', 'downloads-popover');
   pop.style.cssText = 'position:absolute;left:calc(var(--rail) + (100% - var(--rail) - var(--helm-w)) / 2 + var(--helm-w) - 300px);bottom:92px;width:300px;border-radius:var(--r-popover);background:var(--surface);box-shadow:var(--shadow-popover);padding:6px 0;';
 
@@ -525,7 +525,13 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
     detailEl.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-top:3px;overflow-wrap:anywhere;user-select:text;';
     info.append(nameEl, detailEl);
 
-    if (item.active) {
+    if (item.offer) {
+      const install = el('button', 'dl-install', 'Install');
+      install.style.cssText = 'border:0;background:none;font:inherit;font-size:13px;padding:6px 2px;cursor:pointer;color:var(--accent);flex:none;';
+      install.addEventListener('click', () => onInstall?.(item.id));
+      info.querySelectorAll('div').forEach((n) => { n.style.whiteSpace = 'normal'; });
+      row.append(info, install, xBtn('Remove from the list', () => onDismiss?.(item.id)));
+    } else if (item.active) {
       const track = el('div');
       track.style.cssText = 'height:2px;border-radius:1px;background:var(--w-progress-track);margin-top:10px;';
       const fill = el('div');

@@ -157,6 +157,11 @@ export function renderExtensionsPage(container, extensions = [], actions = {}) {
         permsRow.append(pill);
       });
 
+      if (ext.pending) {
+        const next = el('div', 'ext-update', `Version ${ext.pending} starts the next time you open Constellations.`);
+        next.style.cssText = 'font-size:12.5px;color:var(--accent);margin-bottom:8px;';
+        statsRow.append(next);
+      }
       if (ext.enabled && !ext.live) {
         const wait = el('div', 'ext-pending', 'Starts the next time you open Constellations.');
         wait.style.cssText = 'font-size:12.5px;color:var(--accent);margin-bottom:8px;';

@@ -361,3 +361,9 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Downloads: a caution on files that run or install, SHA-256 on request, and a scan when `clamdscan`/`clamscan` is installed; a file it names gets no Open button. We ship no scanner or signatures and the UI never calls this an antivirus.
 - The ad blocker no longer cancels the page a person navigates to (it left a blank tab), only what a page loads.
 
+## D-040 Extensions: who may install, updates, and Plasma by default. Proposed (16 Dec 2026)
+
+- Only "Add to Chrome" on the Web Store's own page installs without another question. Before this, any page could get an extension installed just by sending the browser to a `.crx` file. Every other `.crx` now waits for "Install" on the download card.
+- Extensions from the store run under the store's id (the public key from the package is written into their manifest), so what depends on the id works (Plasma's desktop helper).
+- Updates: every few hours the store is asked with the ids and versions; a newer package must come from Google over HTTPS, match the SHA-256 in Google's answer and carry the key that makes the id. It starts at the next launch. Switch in Settings > General, on by default. The package's signature is not checked yet (needs RSA).
+- Linux with KDE and `plasma-browser-integration` installed: its extension is fetched once by itself. Removing it is final. `--no-default-extensions` leaves it out.

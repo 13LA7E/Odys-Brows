@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS = {
   skySpeed: 'Normal',
   cometRate: 'Normal',
   lowPower: false,
+  updateExtensions: true,
   batterySaver: 'On battery',
   memoryLimit: 0,
   cpuCores: 0,
@@ -371,6 +372,18 @@ export function renderSettings(container, state, onUpdate) {
         renderSettings(container, state, onUpdate);
       })
     ));
+
+    if (!document.documentElement.classList.contains('fixture')) {
+      rows.append(makeRow(
+        'Update extensions by themselves',
+        'Asks the Chrome Web Store, with their ids. A new version starts the next time you open Constellations.',
+        makeSwitch(settings.updateExtensions !== false, (val) => {
+          settings.updateExtensions = val;
+          saveSettings(settings);
+          renderSettings(container, state, onUpdate);
+        })
+      ));
+    }
 
     // On startup (now really used by the shell)
     rows.append(makeRow(

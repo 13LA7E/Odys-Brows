@@ -141,6 +141,10 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Extensions other programs register for Google Chrome (Windows registry, Linux external extension folders): never pick them up or download them (found in P0-05). Test on a computer that has one (KDE registers Plasma Browser Integration in `/usr/share/chromium/extensions`).
 - One copy of each: the Web Store's button must not leave Chromium's install beside ours (both would run, and Settings manages only ours).
 - A downloaded extension never waits in a folder other users can write to.
+- A web page must not get an extension installed: only the Web Store's own "Add to Chrome" installs without a further question; every other .crx gets an "Install" button.
+- A store package keeps the store's id only if the key in its header hashes to that id; installs made before keep the id they have (a new one would lose their data).
+- An update never replaces a running extension, a wrong or half download changes nothing, and switched-off stays switched off.
+- An extension that comes with the browser and is removed stays removed.
 - An extension page as the very first URL at start-up fails until extensions have registered (`ERR_BLOCKED_BY_CLIENT`, found in P0-05): restore such tabs after extensions are ready.
 
 ## §11 AI
