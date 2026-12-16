@@ -465,6 +465,37 @@ function pinnedExtensions(state) {
   return ids.map((id) => state.extensions.find((e) => e.id === id && e.enabled)).filter(Boolean);
 }
 
+/** Pin or close, beside the tab that was right-clicked. A click elsewhere or Esc closes it. */
+function tabMenu(root, state, tab) {
+  const menu = el('div', 'tab-menu');
+  menu.setAttribute('role', 'menu');
+  menu.style.cssText = `position:absolute;left:${Math.round(state.tabMenu.x) + 6}px;top:${Math.round(state.tabMenu.y)}px;min-width:150px;padding:4px 0;border-radius:10px;background:var(--surface);box-shadow:var(--shadow-popover);z-index:120;`;
+  const close = () => {
+    if (!state.tabMenu) return;
+    state.tabMenu = null;
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('keydown', escape, true);
+    renderShell(root, state);
+  };
+  const outside = (e) => { if (!menu.contains(e.target)) close(); };
+  const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  const item = (label, message) => {
+    const b = el('button', null, label);
+    b.setAttribute('role', 'menuitem');
+    b.style.cssText = 'border:0;background:none;color:var(--text);font:inherit;font-size:13px;width:100%;height:32px;padding:0 12px;display:flex;align-items:center;cursor:pointer;';
+    b.addEventListener('click', () => {
+      window.odysseyBridge?.(JSON.stringify(message));
+      close();
+    });
+    menu.append(b);
+  };
+  item(tab.pinned ? 'Unpin tab' : 'Pin tab', { type: 'pin-tab', view: tab.id, pinned: !tab.pinned });
+  item('Close tab', { type: 'close', view: tab.id });
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('keydown', escape, true);
+  return menu;
+}
+
 function tabsInSpace(state) {
   if (!state.tabs) return state.tabs;
   const space = state.activeSpace ?? 0;
@@ -507,6 +538,8 @@ export function renderShell(root, state) {
     rail: state.rail, tabs: state.tabs ?? state.tabCount, activeTab: state.activeTab,
     activeSpace: state.activeSpace, closed: state.closed, priv: !!state.private,
     pins: railPins(state.settings, state.rail === 'expanded'),
+    siteIcons: state.settings?.tabIcons === 'Site icons',
+    marks: (state.tabs || []).map((t) => [t.icon || '', !!t.pinned]),
   }, () => {
   const rail = el('nav', `rail rail-${state.rail}`);
   rail.setAttribute('aria-label', 'Trail');
@@ -514,6 +547,11 @@ export function renderShell(root, state) {
     const tabs = tabsInSpace(state) || Array.from({ length: state.tabCount || 1 }, (_, i) => ({ id: i + 1 }));
     renderCollapsedRail(rail, {
       pins: railPins(state.settings, false),
+      siteIcons: state.settings?.tabIcons === 'Site icons',
+      onTabMenu: (id, x, y) => {
+        state.tabMenu = { id, x, y };
+        renderShell(root, state);
+      },
       tabs,
       activeTab: state.activeTab ?? 1,
       activeSpace: state.activeSpace ?? 0,
@@ -596,6 +634,11 @@ export function renderShell(root, state) {
   } else if (state.rail === 'expanded') {
     renderExpandedRail(rail, {
       pins: railPins(state.settings, true),
+      siteIcons: state.settings?.tabIcons === 'Site icons',
+      onTabMenu: (id, x, y) => {
+        state.tabMenu = { id, x, y };
+        renderShell(root, state);
+      },
       tabs: tabsInSpace(state) || [],
       activeTab: state.activeTab ?? 1,
       activeSpace: state.activeSpace ?? 0,
@@ -676,6 +719,12 @@ export function renderShell(root, state) {
   return rail;
   });
   add(railNode);
+
+  // The tab's right-click menu (N-05).
+  const menuTab = state.tabMenu && (state.tabs || []).find((t) => t.id === state.tabMenu.id);
+  if (menuTab) {
+    add(region('tab-menu', { at: state.tabMenu, pinned: !!menuTab.pinned }, () => tabMenu(root, state, menuTab), { enter: true }));
+  }
 
   if (state.page !== 'none') {
     const panelNode = region('panel', panelSig(state), () => {
@@ -796,6 +845,7 @@ export function renderShell(root, state) {
       tabs: (tabsInSpace(state) || []).map((t) => [t.id, t.title, t.url, t.parent]),
       space: state.activeSpace ?? 0,
       activeTab: state.activeTab, newTab: state.newTab, minute: state.minute,
+      marks: state.settings?.tabIcons === 'Site icons' ? (state.tabs || []).map((t) => t.icon || '') : 0,
       opts: [state.settings?.showClock, state.settings?.clockFormat, state.settings?.showGreeting,
         state.settings?.greetingName, state.settings?.showTrailHint, state.settings?.wallpaperDim,
         state.settings?.wallpaperBlur, wallpaperVersion()],
@@ -1161,7 +1211,7 @@ function syncNotch(root, state) {
 // Page windows cover our UI, so each open popover or card tells Rust where it is and a hole is
 // cut there. A DOM observer keeps it current for things drawn outside renderShell (find bar,
 // hover previews).
-const OVERLAY_SELECTOR = '.helm-suggest, .notch-grip, .downloads-popover, .answer-card, .shields-popover, .find-bar, .closed-preview-card, .permission-card, .helm, .helm-grip';
+const OVERLAY_SELECTOR = '.tab-menu, .helm-suggest, .notch-grip, .downloads-popover, .answer-card, .shields-popover, .find-bar, .closed-preview-card, .permission-card, .helm, .helm-grip';
 let overlayObserver = null;
 let lastOverlayJson = '[]';
 let lastNotchHeight = 34;

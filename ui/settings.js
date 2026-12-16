@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   customEngine: { name: '', url: '' },
   startup: 'Restore tabs',
   windowButtons: 'Default',
+  tabIcons: 'Stars',
   railMail: 'Gmail',
   railCalendar: 'Google',
   railNotes: 'Built-in',
@@ -450,6 +451,8 @@ export function renderSettings(container, state, onUpdate) {
       rows.append(makeRow('Back and forward buttons', 'Show them in the Helm.', makeSwitch(settings.showNavButtons !== false, set('showNavButtons'))));
       rows.append(makeRow('Reload button', 'Show it in the Helm.', makeSwitch(settings.showReload !== false, set('showReload'))));
       rows.append(makeRow('Guide bar', 'A thin line at the edge while the address bar and shield pill are hidden. Off keeps them hiding; touch the bottom edge or the top-right corner to bring them back.', makeSwitch(settings.showGuideBar !== false, set('showGuideBar'))));
+      rows.append(group('Trail'));
+      rows.append(makeRow('Tabs in the trail', 'Stars, or each site\'s own icon. Right-click a tab to pin it.', makeSegmented(['Stars', 'Site icons'], settings.tabIcons || 'Stars', set('tabIcons'))));
       // The shortcuts at the top of the trail (N-04). The addresses live in app/shell/src/rail.rs.
       rows.append(group('Trail shortcuts'));
       const custom = settings.railCustom || {};

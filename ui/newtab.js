@@ -303,9 +303,16 @@ export function renderNewTab(container, state, onSelectTab) {
     }
   });
 
-  // Stars in SVG
+  // Stars in SVG, or the sites' own icons (N-05)
+  const siteIcons = state.settings?.tabIcons === 'Site icons';
   points.forEach((pt) => {
-    if (pt.isCurrent) {
+    const icon = siteIcons ? tabs.find((t) => t.id === pt.id)?.icon : '';
+    if (icon) {
+      if (pt.isCurrent) {
+        constelSvg.append(svg('circle', { cx: pt.x, cy: pt.y, r: 14, fill: 'none', stroke: 'var(--accent)', 'stroke-opacity': '.4' }));
+      }
+      constelSvg.append(svg('image', { href: icon, x: pt.x - 8, y: pt.y - 8, width: 16, height: 16, opacity: String(pt.opacity ?? 1) }));
+    } else if (pt.isCurrent) {
       // Active tab: ring r 14, stroke-opacity .4, accent star 20 at center
       const ring = svg('circle', {
         cx: pt.x,

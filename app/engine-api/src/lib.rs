@@ -71,7 +71,7 @@ pub enum Event {
     UrlChanged { view: ViewId, url: String },
     /// The page title changed. Empty when the page has none (show the host instead).
     TitleChanged { view: ViewId, title: String },
-    /// The page's favicon URL changed (`None`: no favicon).
+    /// The page's icon, as a small `data:image/png` URL fetched by the engine (`None`: none).
     FaviconChanged { view: ViewId, url: Option<String> },
     /// Loading started or stopped; also whether back/forward are possible now.
     LoadingChanged {

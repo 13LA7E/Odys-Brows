@@ -309,6 +309,18 @@ export async function startLive() {
         }
       }
       renderShellLive();
+    } else if (msg.type === 'icon') {
+      const tab = state.tabs?.find((t) => t.id === msg.view);
+      if (tab) tab.icon = msg.icon || '';
+      renderShellLive();
+    } else if (msg.type === 'pinned') {
+      const tab = state.tabs?.find((t) => t.id === msg.view);
+      if (tab) {
+        tab.pinned = msg.pinned;
+        // Same order as the shell: pinned tabs first, otherwise as they were.
+        state.tabs = [...state.tabs].sort((a, b) => (a.pinned ? 0 : 1) - (b.pinned ? 0 : 1));
+      }
+      renderShellLive();
     } else if (msg.type === 'title') {
       if (state.tabs) {
         const tab = state.tabs.find((t) => t.id === msg.view);

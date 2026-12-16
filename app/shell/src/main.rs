@@ -340,6 +340,8 @@ struct Shell {
     /// Whole-page captures that fell back to the visible part.
     shot_partial: std::collections::HashSet<u64>,
     tab_titles: HashMap<ViewId, String>,
+    /// Each tab's site icon as a `data:` URL (N-05), saved with the session.
+    tab_icons: HashMap<ViewId, String>,
     closed_tabs: VecDeque<ClosedTabRecord>,
     next_closed_id: u64,
     extensions: extensions::ExtensionsStore,
@@ -437,6 +439,7 @@ impl Default for Shell {
             shot_hidden: HashMap::new(),
             shot_partial: std::collections::HashSet::new(),
             tab_titles: HashMap::new(),
+            tab_icons: HashMap::new(),
             closed_tabs: VecDeque::new(),
             next_closed_id: 1,
             extensions: extensions::ExtensionsStore::default(),
@@ -1516,6 +1519,7 @@ impl Shell {
 
         let url = self.tab_urls.remove(&view).unwrap_or_default();
         let title = self.tab_titles.remove(&view).unwrap_or_default();
+        self.tab_icons.remove(&view);
         if url.is_empty()
             || url.starts_with("constellations://")
             || url.starts_with("odyssey-ui://")
@@ -1689,6 +1693,7 @@ impl Shell {
                     .opener
                     .and_then(|op| self.tabs.iter().position(|other| other.view == op));
                 SavedTab {
+                    icon: self.tab_icons.get(&t.view).cloned(),
                     url,
                     title,
                     opener_index,
@@ -1803,6 +1808,25 @@ impl Shell {
                 url: Some(url.to_string()),
             }));
         }
+        self.persist_session();
+    }
+
+    fn on_icon_changed(&mut self, view: ViewId, icon: Option<&str>) {
+        match icon.filter(|i| usable_icon(i)) {
+            Some(icon) => self.tab_icons.insert(view, icon.to_string()),
+            None => self.tab_icons.remove(&view),
+        };
+        self.persist_session();
+    }
+
+    /// Pinned tabs stand at the start of the trail, in the order they had.
+    fn pin_tab(&mut self, engine: &mut CefEngine, view: ViewId, pinned: bool) {
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.view == view) else {
+            return;
+        };
+        tab.pinned = pinned;
+        self.tabs.sort_by_key(|t| !t.pinned);
+        engine.send_to_ui(&bridge::to_json(&ToUi::Pinned { view, pinned }));
         self.persist_session();
     }
 
@@ -2341,6 +2365,18 @@ impl Shell {
                             title: title.clone(),
                         }));
                     }
+                    if let Some(icon) = self.tab_icons.get(&t.view) {
+                        engine.send_to_ui(&bridge::to_json(&ToUi::Icon {
+                            view: t.view,
+                            icon: Some(icon.clone()),
+                        }));
+                    }
+                    if t.pinned {
+                        engine.send_to_ui(&bridge::to_json(&ToUi::Pinned {
+                            view: t.view,
+                            pinned: true,
+                        }));
+                    }
                 }
                 engine.send_to_ui(&bridge::to_json(&ToUi::SpaceChanged {
                     space: self.active_space,
@@ -2523,6 +2559,7 @@ impl Shell {
             FromUi::PrintPage { view } if known(self, view) => engine.print(view),
             FromUi::OpenDevTools { view } if known(self, view) => engine.open_devtools(view),
             FromUi::SwitchSpace { space } => self.switch_space(engine, space),
+            FromUi::PinTab { view, pinned } => self.pin_tab(engine, view, pinned),
             FromUi::OpenPinnedSite { name } => self.open_pinned_site(engine, &name),
             FromUi::ToggleShieldsException { host } => {
                 let active = engine.toggle_shields_exception(&host);
@@ -3296,7 +3333,11 @@ fn connect(
     // Settings > General > On startup: "New tab" opens without the last session's tabs (the
     // recently closed list is kept).
     if !is_private && load_settings_or_default(&dirs::config())["startup"] == "New tab" {
-        saved_session.tabs.clear();
+        // Pinned tabs stay, as in other browsers.
+        saved_session.tabs.retain(|t| t.pinned);
+        for t in &mut saved_session.tabs {
+            t.opener_index = None;
+        }
         saved_session.active_tab_index = None;
     }
     let shell = Rc::new(RefCell::new(Shell {
@@ -3344,6 +3385,9 @@ fn connect(
             s.tabs.push(t);
             s.tab_urls.insert(view, tab.url.clone());
             s.tab_titles.insert(view, tab.title.clone());
+            if let Some(icon) = tab.icon.as_ref().filter(|i| usable_icon(i)) {
+                s.tab_icons.insert(view, icon.clone());
+            }
         }
         for (i, t) in s.tabs.iter_mut().enumerate() {
             if let Some(op_idx) = saved_session.tabs[i]
@@ -3436,6 +3480,9 @@ fn connect(
             }
             engine_api::Event::TitleChanged { view, title } => {
                 s.on_title_changed(*view, title);
+            }
+            engine_api::Event::FaviconChanged { view, url } => {
+                s.on_icon_changed(*view, url.as_deref());
             }
             engine_api::Event::Download(info) => {
                 if !info.path.is_empty() {
@@ -3584,6 +3631,7 @@ fn connect(
             engine_api::Event::Closed { .. }
                 | engine_api::Event::UrlChanged { .. }
                 | engine_api::Event::TitleChanged { .. }
+                | engine_api::Event::FaviconChanged { .. }
                 | engine_api::Event::AudioChanged { .. }
                 | engine_api::Event::Download(_)
                 | engine_api::Event::FormInputChanged { .. }
@@ -3602,7 +3650,8 @@ fn connect(
     engine.set_event_sink(move |event| {
         let sleeping_noise = match &event {
             engine_api::Event::UrlChanged { view, .. }
-            | engine_api::Event::TitleChanged { view, .. } => events_shell
+            | engine_api::Event::TitleChanged { view, .. }
+            | engine_api::Event::FaviconChanged { view, .. } => events_shell
                 .try_borrow()
                 .map(|s| s.is_sleeping(*view))
                 .unwrap_or(false),
@@ -3615,6 +3664,7 @@ fn connect(
         let popup_noise = match &event {
             engine_api::Event::UrlChanged { view, .. }
             | engine_api::Event::TitleChanged { view, .. }
+            | engine_api::Event::FaviconChanged { view, .. }
             | engine_api::Event::LoadingChanged { view, .. }
             | engine_api::Event::AudioChanged { view, .. }
             | engine_api::Event::FormInputChanged { view, .. }
@@ -3980,6 +4030,13 @@ pub struct SavedTab {
     pub space: usize,
     #[serde(default)]
     pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+}
+
+/// A saved site icon is used only when it looks like one the engine made.
+fn usable_icon(icon: &str) -> bool {
+    icon.starts_with("data:image/png;base64,") && icon.len() <= 40 * 1024
 }
 
 /// The session state preserved across restarts or crashes (P4-05, P4-07).
@@ -4521,6 +4578,7 @@ mod tests {
                     opener_index: None,
                     space: 0,
                     pinned: false,
+                    icon: None,
                 },
                 SavedTab {
                     url: "https://sub.example.com".into(),
@@ -4528,6 +4586,7 @@ mod tests {
                     opener_index: Some(0),
                     space: 1,
                     pinned: true,
+                    icon: None,
                 },
             ],
             active_tab_index: Some(1),

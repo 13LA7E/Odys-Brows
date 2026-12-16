@@ -1418,6 +1418,30 @@ wrap_life_span_handler! {
     }
 }
 
+/// The side of a site icon, and the largest picture kept (a 32 px PNG is a few KB).
+const ICON_PIXELS: u32 = 32;
+const ICON_MAX_BYTES: usize = 24 * 1024;
+
+wrap_download_image_callback! {
+    struct PageIcon { id: ViewId }
+
+    impl DownloadImageCallback {
+        fn on_download_image_finished(&self, _image_url: Option<&CefString>, _status: ::std::os::raw::c_int, image: Option<&mut Image>) {
+            let (mut width, mut height) = (0, 0);
+            let png = image.and_then(|i| i.as_png(1.0, 1, Some(&mut width), Some(&mut height)));
+            let url = png.and_then(|png| {
+                let mut bytes = vec![0; png.size()];
+                if bytes.is_empty() || bytes.len() > ICON_MAX_BYTES || png.data(Some(&mut bytes), 0) != bytes.len() {
+                    return None;
+                }
+                use base64::Engine as _;
+                Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+            });
+            emit(Event::FaviconChanged { view: self.id, url });
+        }
+    }
+}
+
 wrap_display_handler! {
     struct PageDisplay { id: ViewId }
 
@@ -1435,6 +1459,19 @@ wrap_display_handler! {
 
         fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
             emit(Event::TitleChanged { view: self.id, title: title.map(CefString::to_string).unwrap_or_default() });
+        }
+
+        // The trail can show site icons (N-05). Our UI never loads anything from a website, so
+        // the engine fetches the icon here and hands over a small picture.
+        fn on_favicon_urlchange(&self, browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
+            let urls: Vec<String> = icon_urls.map(|l| std::mem::take(l).into_iter().collect()).unwrap_or_default();
+            let web = urls.into_iter().find(|u| u.starts_with("http://") || u.starts_with("https://") || u.starts_with("data:image/"));
+            let (Some(url), Some(host)) = (web, browser.and_then(|b| b.host())) else {
+                emit(Event::FaviconChanged { view: self.id, url: None });
+                return;
+            };
+            let mut callback = PageIcon::new(self.id);
+            host.download_image(Some(&CefString::from(url.as_str())), 1, ICON_PIXELS, 0, Some(&mut callback));
         }
 
         // Pages have no bridge. The small script we inject (FORM_WATCH_JS) reports one boolean

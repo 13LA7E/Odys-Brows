@@ -859,6 +859,7 @@ version = "0.1.2"
 name = "engine-cef"
 version = "0.1.2"
 dependencies = [
+ "base64 0.22.1",
  "cef",
  "engine-api",
  "segdl",

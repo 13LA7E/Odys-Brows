@@ -256,6 +256,11 @@ pub enum FromUi {
     SwitchSpace {
         space: usize,
     },
+    /// Pin or unpin a tab (N-05).
+    PinTab {
+        view: ViewId,
+        pinned: bool,
+    },
     /// Open or focus a pinned site (P4-07).
     OpenPinnedSite {
         name: String,
@@ -486,6 +491,16 @@ pub enum ToUi {
     Title {
         view: ViewId,
         title: String,
+    },
+    /// The tab's site icon (a small `data:image/png` URL), or none.
+    Icon {
+        view: ViewId,
+        icon: Option<String>,
+    },
+    /// Whether the tab is pinned (kept at the start of the trail).
+    Pinned {
+        view: ViewId,
+        pinned: bool,
     },
     Loading {
         view: ViewId,
@@ -731,6 +746,7 @@ pub fn event_to_ui(e: &Event) -> Option<ToUi> {
     Some(match e.clone() {
         Event::UrlChanged { view, url } => ToUi::Url { view, url },
         Event::TitleChanged { view, title } => ToUi::Title { view, title },
+        Event::FaviconChanged { view, url } => ToUi::Icon { view, icon: url },
         Event::LoadingChanged {
             view,
             loading,

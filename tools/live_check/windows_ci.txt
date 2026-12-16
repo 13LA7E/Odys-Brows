@@ -23,3 +23,4 @@ widevine_auto
 start_tab
 window_buttons
 rail_shortcuts
+tab_icons

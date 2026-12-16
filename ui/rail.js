@@ -37,6 +37,31 @@ export function railPins(settings, expanded) {
   ].filter(Boolean);
 }
 
+/** A tab's site icon (N-05); `size` in pixels. The picture is a data URL from the engine. */
+function siteIcon(tab, size) {
+  const img = el('img', 'rail-site-icon');
+  img.src = tab.icon;
+  img.alt = '';
+  img.style.cssText = `width:${size}px;height:${size}px;border-radius:4px;display:block;${tab.sleeping ? 'opacity:.4;' : ''}`;
+  return img;
+}
+
+/** Right-click (or the menu key) on a tab: pin or close. */
+function tabMenuOn(button, tab, onTabMenu) {
+  button.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const r = button.getBoundingClientRect();
+    if (typeof onTabMenu === 'function' && tab.id != null) onTabMenu(tab.id, r.right, r.top);
+  });
+}
+
+/** The small mark of a pinned tab. */
+function pinnedDot(css) {
+  const dot = el('span', 'rail-pinned-mark');
+  dot.style.cssText = `position:absolute;width:5px;height:5px;border-radius:3px;background:var(--accent);${css}`;
+  return dot;
+}
+
 function pinButton(pin, css, onOpen) {
   const icon = PIN_ICONS[pin.name];
   const b = el('button', 'rail-pin');
@@ -138,6 +163,8 @@ export function renderCollapsedRail(railEl, options = {}) {
     onOpenPinnedSite,
     onExpand,
     pins = railPins(null, false),
+    siteIcons = false,
+    onTabMenu,
   } = options;
 
   railEl.replaceChildren();
@@ -260,7 +287,10 @@ export function renderCollapsedRail(railEl, options = {}) {
 
     if (!isPrivate) {
       const isActive = (tab.id != null && tab.id === activeTab) || (tab.id == null && tabNum === activeTab);
-      if (isActive) {
+      if (siteIcons && tab.icon) {
+        if (isActive) b.style.boxShadow = 'inset 0 0 0 1px var(--accent-ring)';
+        b.append(siteIcon(tab, 16));
+      } else if (isActive) {
         const activeSvg = svg('svg', { width: 32, height: 32, viewBox: '0 0 32 32', 'aria-hidden': 'true' });
         if (mo.activeChanged) activeSvg.setAttribute('class', 'ring-in');
         activeSvg.append(svg('circle', {
@@ -282,9 +312,12 @@ export function renderCollapsedRail(railEl, options = {}) {
       }
     }
 
+    if (tab.pinned) b.append(pinnedDot('right:3px;top:3px;'));
+    if (tab.title && !b.title) b.title = tab.title;
     b.addEventListener('click', () => {
       if (onSelectTab) onSelectTab(tab.id ?? tabNum);
     });
+    tabMenuOn(b, tab, onTabMenu);
 
     railEl.append(b);
   });
@@ -358,6 +391,8 @@ export function renderExpandedRail(railEl, options = {}) {
     onSwitchSpace,
     onOpenPinnedSite,
     pins = railPins(null, true),
+    siteIcons = false,
+    onTabMenu,
   } = options;
 
   railEl.replaceChildren();
@@ -537,6 +572,14 @@ export function renderExpandedRail(railEl, options = {}) {
     b.addEventListener('click', () => {
       if (onSelectTab) onSelectTab(r.tab.id);
     });
+    tabMenuOn(b, r.tab, onTabMenu);
+    if (siteIcons && r.tab.icon) {
+      // Over the node the background draws.
+      const icon = siteIcon(r.tab, 16);
+      icon.style.cssText += `position:absolute;left:${cx - 16}px;top:10px;background:var(--bg);`;
+      b.append(icon);
+    }
+    if (r.tab.pinned) b.append(pinnedDot('right:10px;top:16px;'));
     railEl.append(b);
   });
 
