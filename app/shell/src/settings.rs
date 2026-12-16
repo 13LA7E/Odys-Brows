@@ -260,6 +260,11 @@ fn fields() -> Vec<Field> {
             default: || json!("Sea"),
         },
         Field {
+            key: "windowButtons",
+            kind: Kind::Choice(&["Default", "Windows", "Breeze", "Circles"]),
+            default: || json!("Default"),
+        },
+        Field {
             key: "trail",
             kind: Kind::Choice(&["Narrow", "Wide"]),
             default: || json!("Narrow"),
@@ -460,7 +465,7 @@ mod tests {
     fn every_value_round_trips_through_save_and_reload() {
         let custom = json!({
             "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false,
-            "accent": "Rose", "trail": "Wide", "searchEngine": "Custom",
+            "accent": "Rose", "windowButtons": "Breeze", "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
             "startup": "New tab", "linkTarget": "Same tab", "connections": 16,
             "sleepMinutes": 0, "globalPrivacyControl": false, "clearHistoryOnExit": true,

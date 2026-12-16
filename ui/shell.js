@@ -30,7 +30,14 @@ function svg(tag, attrs) {
   return e;
 }
 
-function notch(count, onToggleShields, onOpenExtensions, showExtensions = true, pinned = []) {
+const WINDOW_BUTTON_LOOKS = {
+  Default: { size: 15, stroke: '1.6', Minimize: { d: 'M6 12h12' }, Maximize: { rect: 2 }, Close: { d: 'M6 6l12 12M18 6L6 18' } },
+  Windows: { size: 16, stroke: '1.2', Minimize: { d: 'M5 12h14' }, Maximize: { rect: 0.5 }, Close: { d: 'M5 5l14 14M19 5L5 19' } },
+  Breeze: { size: 16, stroke: '2', Minimize: { d: 'M6 9l6 6 6-6' }, Maximize: { d: 'M6 15l6-6 6 6' }, Close: { d: 'M7 7l10 10M17 7L7 17' } },
+  Circles: { size: 8, stroke: '3.5', Minimize: { d: 'M5 12h14' }, Maximize: { d: 'M12 5v14M5 12h14' }, Close: { d: 'M6 6l12 12M18 6L6 18' } },
+};
+
+function notch(count, onToggleShields, onOpenExtensions, showExtensions = true, pinned = [], windowButtons = 'Default') {
   const n = el('div', 'notch');
   // Pinned extensions get their own button, so the notch grows with each one (AUDIT: owner request).
   for (const ext of pinned) {
@@ -108,24 +115,20 @@ function notch(count, onToggleShields, onOpenExtensions, showExtensions = true, 
     Close: 'close-window',
   };
 
-  const btns = [
-    { label: 'Minimize', d: 'M6 12h12' },
-    { label: 'Maximize', rect: true },
-    { label: 'Close', d: 'M6 6l12 12M18 6L6 18' },
-  ];
-  for (const info of btns) {
-    const b = el('button', 'notch-button');
+  // Window buttons: the design's, or the look of another desktop (Settings > Appearance, N-03).
+  const look = WINDOW_BUTTON_LOOKS[windowButtons] || WINDOW_BUTTON_LOOKS.Default;
+  if (windowButtons !== 'Default') n.dataset.winButtons = windowButtons;
+  for (const label of Object.keys(actions)) {
+    const info = { label };
+    const b = el('button', `notch-button win-${label.toLowerCase()}`);
     b.setAttribute('aria-label', info.label);
     const s = svg('svg', {
-      width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none',
-      stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round',
+      width: look.size, height: look.size, viewBox: '0 0 24 24', fill: 'none',
+      stroke: 'currentColor', 'stroke-width': look.stroke, 'stroke-linecap': 'round',
       'stroke-linejoin': 'round', 'aria-hidden': 'true'
     });
-    if (info.rect) {
-      s.append(svg('rect', { x: 5, y: 5, width: 14, height: 14, rx: 2 }));
-    } else {
-      s.append(svg('path', { d: info.d }));
-    }
+    const shape = look[label];
+    s.append(shape.rect ? svg('rect', { x: 5, y: 5, width: 14, height: 14, rx: shape.rect }) : svg('path', { d: shape.d }));
     b.append(s);
     b.addEventListener('click', () => {
       if (typeof window.odysseyBridge === 'function') {
@@ -960,6 +963,7 @@ export function renderShell(root, state) {
     count: state.live ? (state.page === 'web' ? state.shields ?? 0 : 0) : state.shields ?? 0,
     open: !!state.shieldsOpen,
     pinned: pinnedExts.map((e) => [e.id, e.name, !!e.icon]),
+    buttons: state.settings?.windowButtons || 'Default',
   }, () =>
     notch(
       // Live: only a web page has a count (AUDIT-25).
@@ -983,7 +987,8 @@ export function renderShell(root, state) {
         }
       },
       !document.documentElement.classList.contains('fixture'),
-      pinnedExts
+      pinnedExts,
+      state.settings?.windowButtons || 'Default'
     )
   ));
 

@@ -21,3 +21,4 @@ update_flow
 relaunch_open
 widevine_auto
 start_tab
+window_buttons

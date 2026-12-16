@@ -76,6 +76,24 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   justify-content: center; color: var(--text-soft);
 }
 
+/* Other window-button looks (N-03). Windows: wide cells, red behind close. Breeze (KDE): a disc
+   behind the pointed-at button. Circles: three coloured dots whose signs show on hover. */
+[data-win-buttons='Windows'] .notch-button { width: 46px; }
+[data-win-buttons='Windows'] .notch-button:hover { background: var(--w-hover-row); }
+[data-win-buttons='Windows'] .win-close:hover { background: #c42b1c; color: #fff; }
+[data-win-buttons='Breeze'] .notch-button { width: 30px; }
+[data-win-buttons='Breeze'] .notch-button svg { border-radius: 50%; padding: 4px; box-sizing: content-box; }
+[data-win-buttons='Breeze'] .notch-button:hover svg { background: var(--text); color: var(--bg); }
+[data-win-buttons='Breeze'] .win-close { margin-right: 4px; }
+[data-win-buttons='Breeze'] .win-close:hover svg { background: #da4453; color: #fff; }
+[data-win-buttons='Circles'] .notch-button { width: 22px; }
+[data-win-buttons='Circles'] .win-close { margin-right: 8px; }
+[data-win-buttons='Circles'] .notch-button svg { border-radius: 50%; padding: 3px; box-sizing: content-box; color: transparent; }
+[data-win-buttons='Circles'] .win-minimize svg { background: #febc2e; }
+[data-win-buttons='Circles'] .win-maximize svg { background: #28c840; }
+[data-win-buttons='Circles'] .win-close svg { background: #ff5f57; }
+[data-win-buttons='Circles']:hover .notch-button svg { color: rgba(0, 0, 0, .65); }
+
 /* History rows: Open / Forget appear on hover (and on the design's pre-hovered row). */
 .history-actions { display: none; }
 .history-row:hover .history-actions, .history-row.is-hovered .history-actions { display: flex; }
