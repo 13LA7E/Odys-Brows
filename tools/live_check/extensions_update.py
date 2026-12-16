@@ -4,10 +4,11 @@ import base64, hashlib, io, os, struct, sys, threading, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
+import crx as crx3
 V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
 
-KEY = b'constellations test key'
-ID = ''.join(chr(97 + n) for b in hashlib.sha256(KEY).digest()[:16] for n in (b >> 4, b & 15))
+SIGNER = crx3.Key()
+KEY, ID = SIGNER.spki, SIGNER.id
 
 def manifest(version, key=True):
     m = {'manifest_version': 3, 'name': 'Update Test', 'version': version,
@@ -18,21 +19,12 @@ def manifest(version, key=True):
 
 def mark(version): return "document.documentElement.setAttribute('data-ext', '%s')" % version
 
-def field(number, value):
-    out = bytearray()
-    for n in ((number << 3) | 2, len(value)):
-        while n >= 128:
-            out.append(n & 127 | 128); n >>= 7
-        out.append(n)
-    return bytes(out) + value
-
 def crx(version):
     z = io.BytesIO()
     with zipfile.ZipFile(z, 'w') as f:
         f.writestr('manifest.json', manifest(version, key=False))
         f.writestr('mark.js', mark(version))
-    header = field(2, field(1, KEY) + field(2, b'not checked')) + field(10000, field(1, hashlib.sha256(KEY).digest()[:16]))
-    return b'Cr24' + struct.pack('<II', 3, len(header)) + header + z.getvalue()
+    return crx3.package(z.getvalue(), SIGNER)
 
 STORE = {'package': crx('2.0'), 'version': '2.0', 'hash': None, 'asked': [], 'fetched': 0}
 
@@ -105,6 +97,18 @@ try:
     wait(lambda: STORE['fetched'], 30, 1); time.sleep(3)
     e = ext()
     check('a package with the wrong hash is fetched but not taken', STORE['fetched'] > 0 and not os.path.exists(folder + '.new') and e.get('version') == '2.0' and not e.get('pending'), (STORE['fetched'], e.get('version'), e.get('pending')))
+finally:
+    kill(p)
+
+# A package changed after it was signed is refused, even with the hash the store names for it.
+time.sleep(1)
+changed = bytearray(crx('4.0')); changed[-1] ^= 1
+STORE.update(package=bytes(changed), version='4.0', hash=None, fetched=0)
+p = start()
+try:
+    wait(lambda: STORE['fetched'], 30, 1); time.sleep(3)
+    e = ext()
+    check('a package whose signature is wrong is fetched but not taken', STORE['fetched'] > 0 and not os.path.exists(folder + '.new') and e.get('version') == '2.0' and not e.get('pending'), (STORE['fetched'], e.get('version'), e.get('pending')))
 finally:
     kill(p)
     srv.shutdown()

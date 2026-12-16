@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
 
+use crate::webstore;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ExtensionInfo {
     pub id: String,
@@ -195,7 +197,7 @@ impl ExtensionsStore {
             .get("key")
             .and_then(|v| v.as_str())
             .and_then(|k| base64::engine::general_purpose::STANDARD.decode(k).ok())
-            .map(|k| crate::webstore::id_from_key(&k));
+            .map(|k| webstore::id_from_key(&k));
 
         // Deterministic ID derived from path
         let id = format!("{:x}", md5_hash(path.to_string_lossy().as_bytes()));
@@ -275,10 +277,13 @@ pub async fn fetch_crx(url: &str, dest: &Path) -> Result<(), String> {
     std::fs::write(dest, data).map_err(|e| format!("Could not save it: {e}"))
 }
 
-/// Unpack a downloaded Chrome extension (`.crx`, format 2 or 3) into `dest_root/<file name>` and
-/// return that folder. The files are only written there: a name that would leave the folder, too
-/// many files or too much data is refused, and nothing is run.
-pub fn unpack_crx(crx: &Path, dest_root: &Path) -> Result<std::path::PathBuf, String> {
+/// Unpack a downloaded Chrome extension (`.crx`) into `dest_root/<file name>`, and return that
+/// folder and the developer's public key. See [`unpack_into`].
+pub fn unpack_crx(
+    crx: &Path,
+    dest_root: &Path,
+    store_id: Option<&str>,
+) -> Result<(std::path::PathBuf, Vec<u8>), String> {
     let stem: String = crx
         .file_stem()
         .map(|s| s.to_string_lossy().to_lowercase())
@@ -288,8 +293,8 @@ pub fn unpack_crx(crx: &Path, dest_root: &Path) -> Result<std::path::PathBuf, St
         .take(60)
         .collect();
     let dir = dest_root.join(if stem.is_empty() { "extension" } else { &stem });
-    unpack_into(crx, &dir)?;
-    Ok(dir)
+    let key = unpack_into(crx, &dir, store_id)?;
+    Ok((dir, key))
 }
 
 /// Writes the package's public key into the unpacked manifest, so Chromium gives it the id the
@@ -310,32 +315,23 @@ pub fn set_key(dir: &Path, public_key: &[u8]) -> Result<(), String> {
     std::fs::write(file, text).map_err(|e| e.to_string())
 }
 
-/// [`unpack_crx`] into the folder `dir` itself, which is emptied first.
-pub fn unpack_into(crx: &Path, dir: &Path) -> Result<(), String> {
+/// [`unpack_crx`] into the folder `dir` itself, which is emptied first. Nothing is touched unless
+/// the package's signatures are right; `store_id` names the Web Store extension it has to be, which
+/// also needs the store's signature. The files are only written there: a name that would leave the
+/// folder, too many files or too much data is refused, and nothing is run.
+pub fn unpack_into(crx: &Path, dir: &Path, store_id: Option<&str>) -> Result<Vec<u8>, String> {
     const MAX_FILES: usize = 5000;
     const MAX_BYTES: u64 = 200 * 1024 * 1024;
     let bytes = std::fs::read(crx).map_err(|e| format!("Could not read the file: {e}"))?;
     if bytes.len() > 100 * 1024 * 1024 {
         return Err("That extension file is too big.".into());
     }
-    let u32_at = |i: usize| -> Option<usize> {
-        bytes
-            .get(i..i + 4)
-            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
-    };
-    if bytes.get(0..4) != Some(b"Cr24") {
-        return Err("That is not an extension file (.crx).".into());
+    let publisher = store_id.and_then(|_| webstore::store_publisher());
+    let package = webstore::verify(&bytes, publisher)?;
+    if store_id.is_some_and(|wanted| wanted != package.id) {
+        return Err("the package is not the extension that was asked for.".into());
     }
-    let start = match u32_at(4) {
-        Some(3) => 12usize.checked_add(u32_at(8).ok_or("Damaged extension file.")?),
-        Some(2) => 16usize
-            .checked_add(u32_at(8).ok_or("Damaged extension file.")?)
-            .and_then(|v| v.checked_add(u32_at(12)?)),
-        _ => return Err("That extension file format is not supported.".into()),
-    }
-    .filter(|s| *s < bytes.len())
-    .ok_or("Damaged extension file.")?;
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes[start..]))
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package.zip))
         .map_err(|_| "Damaged extension file.".to_string())?;
     if zip.len() > MAX_FILES {
         return Err("That extension has too many files.".into());
@@ -372,7 +368,7 @@ pub fn unpack_into(crx: &Path, dir: &Path) -> Result<(), String> {
         let _ = std::fs::remove_dir_all(dir);
         return Err("That file has no manifest.json.".into());
     }
-    Ok(())
+    Ok(package.key.to_vec())
 }
 
 /// The extension's side panel: the page its manifest names, or, for one that only asks for the
@@ -520,7 +516,7 @@ fn md5_hash(data: &[u8]) -> u64 {
 mod tests {
     use super::*;
 
-    fn make_crx(files: &[(&str, &str)], version: u32) -> Vec<u8> {
+    fn make_crx(files: &[(&str, &str)]) -> Vec<u8> {
         use std::io::Write;
         let mut zbytes = Vec::new();
         {
@@ -533,18 +529,8 @@ mod tests {
             }
             w.finish().unwrap();
         }
-        let mut out = b"Cr24".to_vec();
-        out.extend_from_slice(&version.to_le_bytes());
-        if version == 3 {
-            out.extend_from_slice(&5u32.to_le_bytes());
-            out.extend_from_slice(&[0; 5]);
-        } else {
-            out.extend_from_slice(&2u32.to_le_bytes());
-            out.extend_from_slice(&3u32.to_le_bytes());
-            out.extend_from_slice(&[0; 5]);
-        }
-        out.extend_from_slice(&zbytes);
-        out
+        let dev = webstore::tests::Signer::new();
+        webstore::tests::Signer::package(&[&dev], &dev.spki, &zbytes)
     }
 
     #[test]
@@ -553,35 +539,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let manifest = r#"{"manifest_version":3,"name":"Demo","version":"1.0"}"#;
-        for v in [3u32, 2] {
-            let f = tmp.join(format!("abcdef{v}.CRX"));
-            std::fs::write(
-                &f,
-                make_crx(&[("manifest.json", manifest), ("a/b.js", "x")], v),
-            )
-            .unwrap();
-            let dir = unpack_crx(&f, &tmp.join("out")).unwrap();
-            assert!(dir.join("manifest.json").exists() && dir.join("a").join("b.js").exists());
-            let mut reg = ExtensionsStore::default();
-            assert_eq!(reg.load_unpacked(&dir).unwrap().name, "Demo");
-        }
+        let f = tmp.join("abcdef.CRX");
+        let package = make_crx(&[("manifest.json", manifest), ("a/b.js", "x")]);
+        std::fs::write(&f, &package).unwrap();
+        let (dir, key) = unpack_crx(&f, &tmp.join("out"), None).unwrap();
+        assert!(dir.join("manifest.json").exists() && dir.join("a").join("b.js").exists());
+        let mut reg = ExtensionsStore::default();
+        assert_eq!(reg.load_unpacked(&dir).unwrap().name, "Demo");
+        // As a store extension it must be the one asked for, and signed by the store too.
+        let id = webstore::id_from_key(&key);
+        assert!(unpack_crx(&f, &tmp.join("out"), Some(&"a".repeat(32))).is_err());
+        assert!(unpack_crx(&f, &tmp.join("out"), Some(&id)).is_err());
+        // Changed after signing: refused, and what was unpacked before stays as it was.
+        let mut changed = package;
+        let last = changed.len() - 1;
+        changed[last] ^= 1;
+        std::fs::write(&f, changed).unwrap();
+        assert!(unpack_crx(&f, &tmp.join("out"), None).is_err());
+        assert!(dir.join("manifest.json").exists());
         // a name that climbs out of the folder is skipped, not written
         let f = tmp.join("evil.crx");
         std::fs::write(
             &f,
-            make_crx(&[("manifest.json", manifest), ("../escape.txt", "x")], 3),
+            make_crx(&[("manifest.json", manifest), ("../escape.txt", "x")]),
         )
         .unwrap();
-        unpack_crx(&f, &tmp.join("out")).unwrap();
+        unpack_crx(&f, &tmp.join("out"), None).unwrap();
         assert!(!tmp.join("escape.txt").exists() && !tmp.join("out").join("escape.txt").exists());
         // no manifest, not a crx, truncated
         let f = tmp.join("nomanifest.crx");
-        std::fs::write(&f, make_crx(&[("a.js", "x")], 3)).unwrap();
-        assert!(unpack_crx(&f, &tmp.join("out")).is_err());
+        std::fs::write(&f, make_crx(&[("a.js", "x")])).unwrap();
+        assert!(unpack_crx(&f, &tmp.join("out"), None).is_err());
         std::fs::write(tmp.join("x.crx"), b"hello").unwrap();
-        assert!(unpack_crx(&tmp.join("x.crx"), &tmp.join("out")).is_err());
+        assert!(unpack_crx(&tmp.join("x.crx"), &tmp.join("out"), None).is_err());
         std::fs::write(tmp.join("y.crx"), b"Cr24\x03\0\0\0\xff\xff\xff\x7f").unwrap();
-        assert!(unpack_crx(&tmp.join("y.crx"), &tmp.join("out")).is_err());
+        assert!(unpack_crx(&tmp.join("y.crx"), &tmp.join("out"), None).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

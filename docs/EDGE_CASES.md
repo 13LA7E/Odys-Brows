@@ -145,6 +145,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - One copy of each: the Web Store's button must not leave Chromium's install beside ours (both would run, and Settings manages only ours).
 - A downloaded extension never waits in a folder other users can write to.
 - A web page must not get an extension installed: only the Web Store's own "Add to Chrome" installs without a further question; every other .crx gets an "Install" button.
+- A package changed after signing, signed by someone else than its id says, unsigned, or in the old CRX2 format is refused before anything is written, and the version already installed stays. Test packages must be really signed (`tools/live_check/crx.py`).
 - A store package keeps the store's id only if the key in its header hashes to that id; installs made before keep the id they have (a new one would lose their data).
 - An update never replaces a running extension, a wrong or half download changes nothing, and switched-off stays switched off.
 - An extension that comes with the browser and is removed stays removed.

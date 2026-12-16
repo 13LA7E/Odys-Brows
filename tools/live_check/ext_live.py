@@ -3,6 +3,7 @@ turn it off and remove it and it is gone from pages too. Needs the private DevTo
 import os, sys, io, zipfile, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
+import crx as crx3
 S = lambda e: ui('JSON.stringify(%s)' % e)
 V = lambda e: json.loads(S(e))
 MANI = json.dumps({'manifest_version': 3, 'name': 'Demo Live', 'version': '1.0', 'content_scripts': [{'matches': ['http://127.0.0.1/*'], 'js': ['c.js'], 'run_at': 'document_start'}]})
@@ -14,7 +15,7 @@ z = io.BytesIO()
 with zipfile.ZipFile(z, 'w') as f:
     f.writestr('manifest.json', MANI.replace('Demo Live', 'Demo Packed'))
     f.writestr('c.js', "document.documentElement.dataset.demoPacked='yes';")
-open(os.path.join(site, 'packed.crx'), 'wb').write(b'Cr24' + struct.pack('<II', 3, 4) + b'\0' * 4 + z.getvalue())
+open(os.path.join(site, 'packed.crx'), 'wb').write(crx3.package(z.getvalue()))
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 open(os.path.join(prof, 'urls.txt'), 'w').write('http://127.0.0.1:%d/a.html\n' % SRV)
 dl_dir = downloads_dir(prof)

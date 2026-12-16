@@ -2507,6 +2507,7 @@ dependencies = [
  "history",
  "pdf-extract",
  "reqwest",
+ "ring",
  "segdl",
  "serde",
  "serde_json",

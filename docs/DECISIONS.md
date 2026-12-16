@@ -365,7 +365,8 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 
 - Only "Add to Chrome" on the Web Store's own page installs without another question. Before this, any page could get an extension installed just by sending the browser to a `.crx` file. Every other `.crx` now waits for "Install" on the download card.
 - Extensions from the store run under the store's id (the public key from the package is written into their manifest), so what depends on the id works (Plasma's desktop helper).
-- Updates: every few hours the store is asked with the ids and versions; a newer package must come from Google over HTTPS, match the SHA-256 in Google's answer and carry the key that makes the id. It starts at the next launch. Switch in Settings > General, on by default. The package's signature is not checked yet (needs RSA).
+- Updates: every few hours the store is asked with the ids and versions; a newer package must come from Google over HTTPS, match the SHA-256 in Google's answer and carry the key that makes the id. It starts at the next launch. Switch in Settings > General, on by default.
+- Added 16 Dec 2026 (owner: "yes add ring"): every package's signatures are verified before it is unpacked, by the rules of Chromium's `crx_verifier.cc` (CRX3 only, every proof right, one by the key the id comes from). A store package also needs Google's publisher signature; only a debug build pointed at a stand-in store (`CONSTELLATIONS_WEBSTORE`) skips that. Unsigned and CRX2 files are refused.
 - Linux with KDE and `plasma-browser-integration` installed: its extension is fetched once by itself. Removing it is final. `--no-default-extensions` leaves it out.
 
 ## D-041 Extension side panels are a docked window of our own. Proposed (16 Dec 2026)

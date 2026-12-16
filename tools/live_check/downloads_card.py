@@ -4,6 +4,7 @@ extension (not handed to another browser)."""
 import os, sys, zipfile, struct, io
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
+import crx as crx3
 S = lambda e: ui('JSON.stringify(%s)' % e)
 V = lambda e: json.loads(S(e))
 
@@ -11,8 +12,9 @@ V = lambda e: json.loads(S(e))
 z = io.BytesIO()
 with zipfile.ZipFile(z, 'w') as f:
     f.writestr('manifest.json', json.dumps({'manifest_version': 3, 'name': 'Demo Ext', 'version': '1.0'}))
-crx = b'Cr24' + struct.pack('<II', 3, 4) + b'\0' * 4 + z.getvalue()
+crx = crx3.package(z.getvalue())
 open(os.path.join(site, 'demo.crx'), 'wb').write(crx)
+open(os.path.join(site, 'changed.crx'), 'wb').write(crx[:-1] + bytes([crx[-1] ^ 1]))
 open(os.path.join(site, 'plain.bin'), 'wb').write(b'x' * 5000)
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 dl_dir = downloads_dir(prof)
@@ -57,6 +59,15 @@ try:
     check('the Extensions button in the pill opens the Extensions page in a new tab', V('window.__uiState.tabs.length') == n0 + 1 and V('window.__uiState.pageName') == 'extensions', (n0, V('window.__uiState.tabs.length'), V('window.__uiState.pageName')))
     ui("document.querySelector('.notch-extensions').click(); 1"); time.sleep(1)
     check('...and pressing it again does not open another', V('window.__uiState.tabs.length') == n0 + 1)
+    # an extension file changed after it was signed
+    bridge({'type': 'navigate', 'view': V('window.__uiState.activeTab'), 'url': 'http://127.0.0.1:%d/c.html' % SRV}); time.sleep(2.5)
+    pw = wait(lambda: page_ws('/c.html'), 10)
+    ev(pw, "location.href='http://127.0.0.1:%d/changed.crx'" % SRV, gesture=True)
+    wait(lambda: ui("!!document.querySelector('.downloads-popover .dl-install')") is True, 20)
+    ui("document.querySelector('.downloads-popover .dl-install').click(); 1")
+    said = wait(lambda: 'signature does not check out' in ui("(document.querySelector('.downloads-popover')||{}).textContent||''"), 15)
+    bridge({'type': 'get-extensions'}); time.sleep(0.8)
+    check('a changed extension file is refused, and the card says why', bool(said) and V('(window.__uiState.extensions||[]).length') == 1, (ui("(document.querySelector('.downloads-popover')||{}).textContent"), V('(window.__uiState.extensions||[]).map(e=>e.name)')))
 finally:
     kill(p)
     for f in set(os.listdir(dl_dir)) - before:

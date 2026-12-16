@@ -1342,21 +1342,15 @@ impl Shell {
             return;
         }
         let dest = profile_dir().join("extensions");
-        let key = store_id.as_ref().map(|wanted| {
-            std::fs::read(path)
-                .ok()
-                .and_then(|data| webstore::key_of(&data))
-                .filter(|(found, _)| found == wanted)
-                .map(|(_, key)| key)
-                .ok_or_else(|| "the package is not the extension that was asked for.".to_string())
-        });
-        let installed = key.transpose().and_then(|key| {
-            let dir = extensions::unpack_crx(std::path::Path::new(path), &dest)?;
-            if let Some(key) = key {
-                extensions::set_key(&dir, &key)?;
-            }
-            self.extensions.load_unpacked(&dir)
-        });
+        let installed =
+            extensions::unpack_crx(std::path::Path::new(path), &dest, store_id.as_deref())
+                .and_then(|(dir, key)| {
+                    // Only a store extension gets the key, which gives it the store's id.
+                    if store_id.is_some() {
+                        extensions::set_key(&dir, &key)?;
+                    }
+                    self.extensions.load_unpacked(&dir)
+                });
         match installed {
             Ok(info) => {
                 if let Some(wanted) = store_id

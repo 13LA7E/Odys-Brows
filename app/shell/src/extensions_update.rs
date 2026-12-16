@@ -40,11 +40,7 @@ async fn fetch_one(
         if !webstore::matches_hash(&data, &update.sha256) {
             return Err("The download does not match what the store named.".to_string());
         }
-        let key = webstore::key_of(&data)
-            .filter(|(id, _)| *id == wanted.store_id)
-            .ok_or("The package is not the extension that was asked for.")?
-            .1;
-        extensions::unpack_into(&file, &wanted.into)?;
+        let key = extensions::unpack_into(&file, &wanted.into, Some(&wanted.store_id))?;
         if wanted.with_key {
             extensions::set_key(&wanted.into, &key)?;
         }

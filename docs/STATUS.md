@@ -166,13 +166,20 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: N-11 finished, extension signatures are checked
+
+- Owner: "yes add ring". `ring` is now a direct dependency of the shell (it was already built in through TLS). `webstore::verify` follows Chromium's `components/crx_file/crx_verifier.cc` (read from the source today): CRX3 only, every proof verified, developer key required, Google's publisher key required for store packages. Verified and unpacked from the same bytes in memory.
+- Tested: unit tests (tampered, impostor, unsigned, CRX2, every truncation); extensions_update 11/11, downloads_card 15/15, ext_live 14/14, ext_persist 4/4, extensions 4/4 (now with really signed packages, `tools/live_check/crx.py`, plain Python). **Real store, publisher signature required:** linux_webstore 6/6 (Dark Reader), linux_plasma 3/3. side_panel 11/11, linux_extensions 11/11, check.sh PASS.
+- **Not in v0.1.3** and not in the owner's installed copy: it needs the next release or `install_local.sh`.
+- Not covered: unpacked folders you load yourself and packages already installed are not re-checked. Needs testing on: Windows (CI live checks).
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-15 Release 0.1.3
 
 - **Released (owner: "finish it and publish the release"):** tag `v0.1.3` on `98e41d7`; `Constellations-Setup-0.1.3.exe`, `.AppImage`, `.deb`. Before the tag: CI, the release rehearsal and all 33 Windows live checks green. The downloaded files themselves were not tried by hand; not signed.
 - **Not offered to installed copies:** there is no `UPDATE_SIGNING_KEY` secret, so `releases/latest.json` was not made (the job still shows success, with a warning). Commands in `docs/UPDATES.md`, with `-f tag=v0.1.3`.
 - Seen once each on the way: the rehearsal's uninstall left the program behind (the script now waits for the program to exit, and says what is left if it happens again; cause not proven); `passwords.py` 8/18 on one Windows run, 18/18 on the runs before and after (the first login prompt never came: looks like start-up timing, **not proven**).
 - The owner's installed copy (`~/.local/opt/constellations`) is at 0.1.3 (program matches the build; not launched by the agent).
-- Open for the owner: the `ring` question (N-11), Owner OK on the looks listed below (N-03 to N-14), D-034, D-036, D-038 to D-041, project licence.
+- Open for the owner: Owner OK on the looks listed below (N-03 to N-14), D-034, D-036, D-038 to D-041, project licence.
 
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-14 Quality of life
 
