@@ -67,6 +67,8 @@ fn edge_poll(last: &'static str, tick: u32) {
         Some(p) if p.y >= p.height - 8.0 && p.x >= p.width * 0.25 && p.x <= p.width * 0.75 => {
             "bottom"
         }
+        // The floating trail comes back when the pointer touches the left edge.
+        Some(p) if p.x <= 8.0 => "left",
         Some(p) if p.on_page => "page",
         _ => "",
     };

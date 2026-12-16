@@ -3,7 +3,8 @@
    is rebuilt on every update. Fixture mode and prefers-reduced-motion turn it down or off. */
 
 @property --rail { syntax: '<length>'; inherits: true; initial-value: 56px; }
-#app { transition: --rail var(--dur-slow) var(--ease-in-out); }
+@property --rail-w { syntax: '<length>'; inherits: true; initial-value: 56px; }
+#app { transition: --rail var(--dur-slow) var(--ease-in-out), --rail-w var(--dur-slow) var(--ease-in-out); }
 
 @keyframes ody-rise { from { opacity: 0; transform: translateY(var(--rise)); } to { opacity: 1; transform: none; } }
 @keyframes ody-rise-small { from { opacity: 0; transform: translateY(var(--rise-small)); } to { opacity: 1; transform: none; } }

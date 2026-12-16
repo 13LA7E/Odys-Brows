@@ -55,6 +55,7 @@ export const DEFAULT_SETTINGS = {
   showNavButtons: true,
   showReload: true,
   showGuideBar: true,
+  floatingRail: false,
   answerFont: 'Sans',
   answerSize: 'Default',
   answerWidth: 'Default',
@@ -146,6 +147,8 @@ function makeRow(label, desc, controlEl) {
     d.style.cssText = 'font-size:13px;color:var(--text-muted);margin-top:4px;line-height:1.45;';
     info.append(d);
   }
+  // A switch has no text of its own: the row names it, for screen readers.
+  if (controlEl.getAttribute?.('role') === 'switch') controlEl.setAttribute('aria-label', label);
   r.append(info, controlEl);
   return r;
 }
@@ -450,6 +453,7 @@ export function renderSettings(container, state, onUpdate) {
       rows.append(makeRow('Interface size', 'Makes everything bigger or smaller.', makeSegmented(['90%', '100%', '110%', '125%'], settings.uiScale || '100%', set('uiScale'))));
       rows.append(makeRow('Back and forward buttons', 'Show them in the Helm.', makeSwitch(settings.showNavButtons !== false, set('showNavButtons'))));
       rows.append(makeRow('Reload button', 'Show it in the Helm.', makeSwitch(settings.showReload !== false, set('showReload'))));
+      rows.append(makeRow('Floating trail', 'Over a web page the trail floats above it and slides away after a few seconds, so the page gets the full width. Touch the left edge to bring it back.', makeSwitch(!!settings.floatingRail, set('floatingRail'))));
       rows.append(makeRow('Guide bar', 'A thin line at the edge while the address bar and shield pill are hidden. Off keeps them hiding; touch the bottom edge or the top-right corner to bring them back.', makeSwitch(settings.showGuideBar !== false, set('showGuideBar'))));
       rows.append(group('Trail'));
       rows.append(makeRow('Tabs in the trail', 'Stars, or each site\'s own icon. Right-click a tab to pin it.', makeSegmented(['Stars', 'Site icons'], settings.tabIcons || 'Stars', set('tabIcons'))));

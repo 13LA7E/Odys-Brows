@@ -11,7 +11,20 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 
 /* Layers, back to front (DESIGN.md §4) */
 .sky { position: absolute; left: 0; top: 0; }
-.rail { position: absolute; left: 0; top: 0; bottom: 0; width: var(--rail); }
+.rail { position: absolute; left: 0; top: 0; bottom: 0; width: var(--rail-w, var(--rail)); }
+/* Floating trail (a setting, not in the design): a quiet card over the page that slides away. */
+#app[data-rail-float='1'] .rail {
+  left: 8px; top: 8px; bottom: 8px; z-index: 100; border-radius: var(--r-popover);
+  background: var(--bg); box-shadow: inset 0 0 0 1px var(--w-field);
+  transition: transform var(--dur-slow) var(--ease-in-out);
+}
+#app[data-rail-float='1'][data-rail='hidden'] .rail { transform: translateX(calc(-100% - 8px)); }
+.rail-grip {
+  position: absolute; left: 4px; top: calc(50% - 20px); width: 2px; height: 40px; z-index: 100;
+  border-radius: 1px; background: rgba(255, 255, 255, .4);
+}
+.rail-grip span { display: none; }
+#app[data-rail='shown'] .rail-grip { display: none; }
 
 .page {
   position: absolute; left: var(--rail); top: 0; right: 0; bottom: 0;

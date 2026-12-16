@@ -166,6 +166,18 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: N-03 to N-06 (window buttons, trail shortcuts, site icons, floating trail)
+
+- **N-03:** Settings > Appearance > Window buttons: Default (ours), Windows, Breeze, Circles (`windowButtons`; `window_buttons.py` 5/5). A choice of side was in my first task line and was not built.
+- **N-04:** the trail's shortcuts are settings (`app/shell/src/rail.rs`; `rail_shortcuts.py` 6/6).
+- **N-05:** site icons instead of stars (`tabIcons`), pin/unpin from a right-click menu on a tab (`tab_icons.py` 8/8).
+- **N-06:** Settings > Appearance > Floating trail (`floatingRail`, off by default). Over a web page the trail is a card above the page, gone after 3 s, back at the left edge, on a tab change, and kept while its menu is open; the page gets the full width and square left corners. Docked as designed everywhere else. `floating_rail.py` 14/14 on Linux, screenshot `out/live/floating-rail/shown-00.png` looked at. Settings switches now carry their row's name for screen readers.
+- **Fixed on the way:** since N-04 the Settings board scored 5.8 (limit 5) because the boards' sample settings added two shortcuts to the trail; boards keep the design's three again (4.3). `check.sh` only reports visual scores, so it did not stop this: read the scores.
+- Edge cases: tab menu open, private window (same code), motion off (the hole is updated without an animation), full-screen video (no holes at all) handled; by hand only on Linux. Not handled: a page whose own control is within 8 px of the left edge also wakes the trail.
+- Live checks on Linux: helm_autohide 15/15, linux_edges 19/19, linux_holes 30/30, general_settings 16/16. `settings_fixes.py` still has its 4 flaky password-page lines. CI and Windows live checks passed up to `05ac94d`.
+- **Owner OK wanted (not in the design):** the looks of N-03, N-04, N-05, N-06.
+- Needs testing on: Windows (the CI live checks cover the four new scripts; how it looks there is by eye).
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: Phase N (owner's requests), N-01 and N-02
 
 - Owner asked for a long list; it is **Phase N** in PHASES.md, in order. Work through it one task at a time; publish a release when done (owner).

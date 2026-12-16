@@ -520,9 +520,14 @@ export function renderShell(root, state) {
     applyAccent(state.settings.accent);
   }
   const railCss = state.rail === 'expanded' ? 264 : 56;
-  root.style.setProperty('--rail', `${railCss}px`);
+  // Floating trail (a setting): over a web page it takes no width and floats above the page.
+  const floating = state.live === true && !!state.settings?.floatingRail;
+  const floatNow = floating && state.page === 'web';
+  root.dataset.railFloat = floatNow ? '1' : '0';
+  root.style.setProperty('--rail', `${floatNow ? 0 : railCss}px`);
+  root.style.setProperty('--rail-w', `${railCss}px`);
   // The page windows sit right of the rail on the screen, so tell Rust the width as drawn (scaled).
-  const railWidth = Math.round(railCss * interfaceScale());
+  const railWidth = floating ? 0 : Math.round(railCss * interfaceScale());
   if (typeof window.odysseyBridge === 'function' && railWidth !== lastRailWidth) {
     const grow = railWidth > (lastRailWidth ?? 0);
     lastRailWidth = railWidth;
@@ -537,7 +542,8 @@ export function renderShell(root, state) {
   const railNode = region('rail', {
     rail: state.rail, tabs: state.tabs ?? state.tabCount, activeTab: state.activeTab,
     activeSpace: state.activeSpace, closed: state.closed, priv: !!state.private,
-    pins: railPins(state.settings, state.rail === 'expanded'),
+    // The design boards carry sample settings; they keep the design's own shortcuts.
+    pins: railPins(state.live ? state.settings : null, state.rail === 'expanded'),
     siteIcons: state.settings?.tabIcons === 'Site icons',
     marks: (state.tabs || []).map((t) => [t.icon || '', !!t.pinned]),
   }, () => {
@@ -546,7 +552,7 @@ export function renderShell(root, state) {
   if (state.rail === 'collapsed' || state.rail === 'private') {
     const tabs = tabsInSpace(state) || Array.from({ length: state.tabCount || 1 }, (_, i) => ({ id: i + 1 }));
     renderCollapsedRail(rail, {
-      pins: railPins(state.settings, false),
+      pins: railPins(state.live ? state.settings : null, false),
       siteIcons: state.settings?.tabIcons === 'Site icons',
       onTabMenu: (id, x, y) => {
         state.tabMenu = { id, x, y };
@@ -633,7 +639,7 @@ export function renderShell(root, state) {
     });
   } else if (state.rail === 'expanded') {
     renderExpandedRail(rail, {
-      pins: railPins(state.settings, true),
+      pins: railPins(state.live ? state.settings : null, true),
       siteIcons: state.settings?.tabIcons === 'Site icons',
       onTabMenu: (id, x, y) => {
         state.tabMenu = { id, x, y };
@@ -999,6 +1005,13 @@ export function renderShell(root, state) {
     }), { enter: true, exit: true }));
   }
 
+  if (floatNow && autoHideOn && state.settings?.showGuideBar !== false) {
+    add(region('rail-grip', 1, () => {
+      const grip = el('div', 'rail-grip');
+      grip.append(el('span'));
+      return grip;
+    }));
+  }
   if (autoHideOn && state.live && state.settings?.showGuideBar !== false) {
     add(region('notch-grip', 1, () => {
       const grip = el('div', 'notch-grip');
@@ -1073,7 +1086,11 @@ export function renderShell(root, state) {
 const HIDERS = {
   notch: { hidden: false, timer: 0, hover: false, edge: false, showMs: 2500, hideAfterMs: 700, sel: '.notch, .notch-grip' },
   helm: { hidden: false, timer: 0, hover: false, edge: false, showMs: 4500, hideAfterMs: 1200, sel: '.helm, .helm-grip' },
+  // The floating trail; only the setting's CSS moves it, so "hidden" means nothing otherwise.
+  rail: { hidden: false, timer: 0, hover: false, edge: false, showMs: 3000, hideAfterMs: 900, sel: '.rail, .rail-grip, .tab-menu, .closed-preview-card' },
 };
+let railBusy = false;
+let lastRailKey = '';
 let autoHideOn = false;
 let helmBusy = false;
 let hiderWired = false;
@@ -1084,13 +1101,17 @@ function setHidden(name, hidden) {
   const h = HIDERS[name];
   h.hidden = hidden;
   shellRoot.dataset[name] = hidden ? 'hidden' : 'shown';
+  // With motion off nothing animates, so the hole has to be told here.
+  clearTimeout(overlayTimer);
+  overlayTimer = setTimeout(reportOverlays, 30);
 }
 
 function scheduleHide(name, ms) {
   const h = HIDERS[name];
   clearTimeout(h.timer);
   h.timer = setTimeout(() => {
-    if (autoHideOn && !h.hover && !h.edge && !h.typing && !(name === 'helm' && helmBusy)) setHidden(name, true);
+    const busy = (name === 'helm' && helmBusy) || (name === 'rail' && railBusy);
+    if (autoHideOn && !h.hover && !h.edge && !h.typing && !busy) setHidden(name, true);
   }, ms);
 }
 
@@ -1098,7 +1119,7 @@ function scheduleHide(name, ms) {
  * Linux only) or none of these (""): from Rust. */
 export function edgeHover(zone) {
   if (!shellRoot) return;
-  const want = { notch: zone === 'top', helm: zone === 'bottom' };
+  const want = { notch: zone === 'top', helm: zone === 'bottom', rail: zone === 'left' };
   for (const name of Object.keys(HIDERS)) {
     const h = HIDERS[name];
     // Linux: Chromium can miss the pointer leaving a guide line for the page, so Rust says it.
@@ -1132,6 +1153,8 @@ function syncNotch(root, state) {
   const want = state.live === true && state.page === 'web' && !state.shieldsOpen
     && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error');
   helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen;
+  const railWasBusy = railBusy;
+  railBusy = !!state.tabMenu; // its menu is open
   if (!hiderWired && state.live) {
     hiderWired = true;
     for (const name of Object.keys(HIDERS)) {
@@ -1204,6 +1227,13 @@ function syncNotch(root, state) {
       lastHelmUrlKey = key;
       revealHelm();
     }
+    // Another tab, or one more or less: show the floating trail for a moment.
+    const railKey = `${state.activeTab}|${state.tabs?.length ?? 0}`;
+    if (railKey !== lastRailKey || (railWasBusy && !railBusy)) {
+      lastRailKey = railKey;
+      setHidden('rail', false);
+      scheduleHide('rail', HIDERS.rail.showMs);
+    }
   }
 }
 
@@ -1211,7 +1241,7 @@ function syncNotch(root, state) {
 // Page windows cover our UI, so each open popover or card tells Rust where it is and a hole is
 // cut there. A DOM observer keeps it current for things drawn outside renderShell (find bar,
 // hover previews).
-const OVERLAY_SELECTOR = '.tab-menu, .helm-suggest, .notch-grip, .downloads-popover, .answer-card, .shields-popover, .find-bar, .closed-preview-card, .permission-card, .helm, .helm-grip';
+const OVERLAY_SELECTOR = '.tab-menu, .helm-suggest, .notch-grip, .downloads-popover, .answer-card, .shields-popover, .find-bar, .closed-preview-card, .permission-card, .helm, .helm-grip, #app[data-rail-float="1"] .rail, .rail-grip';
 let overlayObserver = null;
 let lastOverlayJson = '[]';
 let lastNotchHeight = 34;

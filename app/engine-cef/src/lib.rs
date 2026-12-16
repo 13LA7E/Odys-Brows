@@ -324,8 +324,13 @@ fn update_page_window_region(
         let h_px = (height as f32 * dpi).round() as i32;
 
         // Rounded left corners (DESIGN.md §4: 16 0 0 16). The rectangle is made wider than the
-        // window so only the left corners show as rounded.
-        let r2 = (32.0 * dpi).round() as i32;
+        // window so only the left corners show as rounded. A page that starts at the window's
+        // edge (floating trail) has square ones.
+        let r2 = if origin_x == 0 {
+            0
+        } else {
+            (32.0 * dpi).round() as i32
+        };
         let base_rgn = win32::CreateRoundRectRgn(0, 0, w + r2, h_px + 1, r2, r2);
 
         // Notch in top-right corner: height 34 DIP, width 224 DIP.
@@ -444,7 +449,9 @@ fn update_page_window_region(
             radius: [*radius as f32 * scale; 4],
         }
     }));
-    let bands = shape::visible(w, h, 16.0 * scale, &cuts);
+    // No rounded left corners where the page starts at the window's edge (floating trail).
+    let corner = if origin_x == 0 { 0.0 } else { 16.0 * scale };
+    let bands = shape::visible(w, h, corner, &cuts);
     // CEF resizes a frameless window from a border inside it, which the page window would cover
     // on three sides: let the pointer through there (4 DIP, `kResizeBorderThickness` in libcef).
     let edge = if resizable {
