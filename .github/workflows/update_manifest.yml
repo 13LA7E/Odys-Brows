@@ -1,0 +1,80 @@
+name: Update manifest
+
+# Signs a published release for the in-app updater and commits releases/latest.json, which every
+# installed copy reads (docs/UPDATES.md). Runs after each release, and by hand for an older one.
+# Needs the repository secret UPDATE_SIGNING_KEY (the PEM of the update key). Without it the job
+# only says so: the release itself is unaffected.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      UPDATE_SIGNING_KEY:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release to offer as the update, e.g. v0.1.2'
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    name: Sign and publish latest.json
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: Constellations
+
+      - name: Is the signing key there?
+        id: key
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then echo "there=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::No UPDATE_SIGNING_KEY secret: installed copies are not offered this release (docs/UPDATES.md)."; fi
+
+      - name: Download the release's files
+        if: steps.key.outputs.there == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::Not a version tag: $TAG"; exit 1; }
+          gh release download "$TAG" --dir dist --pattern '*.exe' --pattern '*.AppImage'
+          gh release view "$TAG" --json body -q .body > notes.md
+          ls -l dist
+
+      - name: Sign
+        if: steps.key.outputs.there == 'true'
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          python3 -m pip install --quiet cryptography
+          umask 077
+          key="$RUNNER_TEMP/update-key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key"
+          python3 tools/updater/publish.py --tag "$TAG" --key "$key" --dist dist --notes notes.md \
+            --repo "$GITHUB_REPOSITORY" --out releases/latest.json
+
+      - name: Commit it
+        if: steps.key.outputs.there == 'true'
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add releases/latest.json
+          git diff --cached --quiet && { echo 'Already published.'; exit 0; }
+          git commit -q -m "Updates: offer $TAG"
+          git pull -q --rebase origin Constellations
+          git push -q origin Constellations

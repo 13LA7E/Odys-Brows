@@ -166,6 +166,13 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: full screen under a panel, start on a new tab, update signing
+
+- **Full screen (owner screenshot, Linux):** with a top panel (44 px here) a full-screen page started below it and lost its bottom edge. KWin keeps an ordinary window out from under a panel, and the page window is one of its own. It is now itself full screen while a page is (`x11::set_fullscreen`, a normal window for that time only; placed again 100 and 500 ms after leaving). `linux_panel.py` (new, its own layer-shell panel) failed 4 checks before, 8/8 after. The test desktop had no panel, which is why L-14 passed. Not checked: GNOME, a panel at the side, two screens.
+- **New tab on start (owner, D-035), both OSes:** `start_tab.py` (new, 13/13 on Linux, added to the Windows list). `restore.py`, `general_settings.py` and `privacy_clear.py` adjusted to it. Needs testing on: Windows (the CI live checks cover it).
+- **OTA updates (owner asked):** the updater existed, but `releases/latest.json` was never published. `.github/workflows/update_manifest.yml` + `tools/updater/publish.py` now sign and publish it after each release, or by hand for an older one. **Inert until the owner adds the secret `UPDATE_SIGNING_KEY`** (commands in `docs/UPDATES.md`; D-036 Proposed). Updating a real AppImage is still untried; `.deb`, Arch and `install_local.sh` copies only say a new version exists.
+- Linux live checks run: all pass except `extensions.py` once (restart check; 4/4 twice right after, timing). `prompts_overlays.py` and `ext_flash.py` are Windows-only.
+
 ### 2026-12-15: Claude Code / Sonnet 5.5: P9-01 v0.1.2 release prep
 
 - Owner: "yea to all, ship and prep the next version release". Version 0.1.2 set in `Cargo.toml`/`Cargo.lock`, `installer.nsi`, the About page (`ui/settings.js`) and the PKGBUILD (the release workflow checks the first three). `update_flow.py` now reads the current version from `Cargo.toml` instead of a fixed 0.1.1.

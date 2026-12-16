@@ -67,8 +67,11 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          pip install playwright pillow
+          pip install playwright pillow cryptography
           python3 -m playwright install --with-deps chromium
+
+      - name: Release signing works
+        run: python3 tools/updater/publish_test.py
 
       - name: Run check script
         shell: bash

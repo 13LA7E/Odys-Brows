@@ -160,3 +160,13 @@ jobs:
         run: |
           ls -l packages
           gh release upload "$GITHUB_REF_NAME" packages/*.AppImage packages/*.deb
+
+  offer_update:
+    name: Offer it to installed copies
+    if: github.ref_type == 'tag'
+    needs: publish_linux
+    uses: ./.github/workflows/update_manifest.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}

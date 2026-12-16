@@ -52,28 +52,44 @@ the shared `/tmp`) replaces that AppImage in one step and the new one is started
 when `APPIMAGE` names a file and the program runs from inside `APPDIR`, so variables inherited from another
 AppImage are ignored. Every other copy (a package, `install_local.sh`, a build from source) just says that
 a new version exists and to update it the way it was installed. Tested with `linux_programs.py` standing in
-for an AppImage; **not yet with a real one** (L-22).
+for an AppImage; **not yet with a real one**.
 
-## Making a release (the owner)
+## Making a release
+
+Pushing a tag publishes the release, and `.github/workflows/update_manifest.yml` then signs its Windows
+setup program and AppImage and commits `releases/latest.json` to `Constellations`. From that commit on,
+installed copies are offered the new version. For a release that already exists, run the **Update
+manifest** workflow by hand with its tag.
+
+It needs one thing from the owner, once: the private key as a repository secret. On the PC that has
+the key, in PowerShell:
 
 ```
-python tools/updater/sign.py --make-key            # once; prints the public key (already built in)
-python tools/updater/sign.py --version 0.2.0 --notes "What is new" \
-    --windows dist/Constellations-Setup-0.2.0.exe \
-    --windows-url https://github.com/13LA7E/Odys-Brows/releases/download/v0.2.0/Constellations-Setup-0.2.0.exe \
-    --out releases/latest.json
+Get-Content -Raw $env:USERPROFILE\.constellations\update-signing-key.pem | gh secret set UPDATE_SIGNING_KEY --repo 13LA7E/Odys-Brows
+gh workflow run "Update manifest" --repo 13LA7E/Odys-Brows --ref Constellations -f tag=v0.1.2
 ```
 
-Upload the installer to the GitHub release, commit `releases/latest.json` to the `Constellations` branch.
+Without the secret the release is still published; the job warns and nobody is offered it in the app.
 
-**The private key** is at `C:\Users\13la7\.constellations\update-signing-key.pem` (outside the repository,
-made on 21 Nov 2026). **Back it up somewhere safe and never commit it.** Lost: no installed copy can be
-updated again (you would ship a new build with a new public key by hand). Leaked: anyone could send updates;
-make a new key, ship a build with the new public key, and tell people to reinstall.
+**What the secret means:** anyone who can change a workflow in this repository, or takes over the GitHub
+account, could then sign updates that every installed copy accepts. Keep two-factor sign-in on. If that
+is not acceptable, sign by hand instead, on the PC with the key:
+
+```
+python tools/updater/publish.py --tag v0.1.2 --repo 13LA7E/Odys-Brows --dist dist --out releases/latest.json ^
+    --key %USERPROFILE%\.constellations\update-signing-key.pem
+```
+
+with the release's files in `dist`, then commit `releases/latest.json`.
+
+**The private key** was made on 21 Nov 2026 in `%USERPROFILE%\.constellations`. **Back it up somewhere safe
+and never commit it.** Lost: no installed copy can be updated again (you would ship a new build with a new
+public key by hand). Leaked: anyone could send updates; make a new key, ship a build with the new public
+key, and tell people to reinstall.
 
 ## Limits
 
 - The installer is not code-signed yet (Q-02), so Windows SmartScreen may warn on first run. This is separate
   from our own signature, which is what protects the update channel.
-- Linux: no real AppImage has been built or updated yet (L-22).
+- Linux: AppImages are built and started in CI (L-22), but updating a real one has **not** been tried.
 - Delta updates are not done; every update is the full installer.
