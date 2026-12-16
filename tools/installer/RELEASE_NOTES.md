@@ -1,35 +1,40 @@
-Constellations 0.1.2, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes two privacy bugs in 0.1.1 and adds a first Linux version.
+Constellations 0.1.3, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes blocking that never worked and a hole in extension installing, and adds a lot of new things.
 
-## Update from 0.1.1 (Windows)
+## Please update: two fixes that matter
 
-Please update if you used **private windows** or **"Clear when Constellations closes"**:
+- **Shields did not block anything over the network** in 0.1.2 and earlier, and the switch for it in Settings did nothing. Both work now.
+- **A web page could install an extension without asking you**, by sending the browser to an extension file. Now only the Chrome Web Store's own button installs straight away; anything else waits for you to choose **Install**. If you used an earlier version, look through your extensions.
 
-- **Private windows** (0.1.1 left them on disk). They stored visited addresses, pages, cookies and local storage in `%LOCALAPPDATA%\CEF\User Data`. Now a private window keeps nothing on disk, and its folder is removed when you close it. If you used private windows in 0.1.1, delete the folder `%LOCALAPPDATA%\CEF\User Data` yourself; other programs built on the same engine can share it, so look inside first.
-- **"Clear when Constellations closes"** could be triggered by the browser's helper processes while it was running, so history could vanish early. Helper processes no longer touch your profile, and clearing happens on a normal close.
+## New
+
+- **Shields:** more filter lists (including malware addresses), and page scripts that remove ads which blocking alone cannot, such as YouTube's. Sites change often, so some ads will still get through.
+- **Safety:** a warning page for known malware and phishing addresses, a caution for risky downloads, a SHA-256 check, and a scan with ClamAV if you have it.
+- **Downloads page** (Ctrl+Shift+J): search, retry, show in folder, time left. Pause and large downloads now report properly.
+- **Extensions:** they update themselves, side panels open (Claude's extension shows its sign-in), and on KDE Plasma the Plasma Integration extension comes installed.
+- **Tabs:** pin them, show site icons instead of stars, duplicate, mute, copy the address, close the others, and Ctrl+1 to Ctrl+9 to jump between them.
+- **Trail:** your own shortcuts (including an AI assistant and your mail), and an option to let it float and slide away.
+- **Performance:** a battery saver, memory and processor limits, and sleeping tabs that now really free their memory.
+- **Window buttons** in a choice of looks, readable switches in every theme, and the name "Constellations" everywhere.
+- Web connections use post-quantum key exchange with sites that support it (built into the Chromium engine).
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.2.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.3.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
-**Linux, 64-bit (new, early):**
+**Linux, 64-bit (early):**
 
-- `constellations_0.1.2_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.2_amd64.deb`.
-- `Constellations-0.1.2-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.1.3_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.3_amd64.deb`.
+- `Constellations-0.1.3-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
-Both Linux packages were built and started in a test run on Ubuntu 24.04 only, with the Chromium sandbox on. They are not signed. It runs under X11 or XWayland (the window design needs it).
-
-## What changed
-
-- Saved logins and AI keys are read on a background thread, so a slow or locked keyring no longer freezes the window. A failed save shows a card that says why.
-- Linux: Reveal and Export of saved passwords are switched off until a system identity check exists (on Windows they still ask Windows Hello or your password first).
-- Linux: settings, data and caches live in the usual `~/.config`, `~/.local/share` and `~/.cache` folders; the Intel graphics chip is used by default on two-GPU laptops (`--gpu=dedicated` picks the other); typing with an input method works; the Widevine module downloads by itself after the first start.
-- Addresses given on the command line open as tabs in a running copy.
-- Clearing "Cookies and site data" also works on Linux.
+Coming from an earlier version? Install this one over it by hand: the in-app update check does not offer it yet.
 
 ## Known limits
 
-- This is an early version. Expect rough edges.
-- Some extensions that only react to clicking their toolbar button, or that use a side panel, do not open yet.
-- Extensions do not update themselves.
+- This is an early version. Expect rough edges. The new features passed automated checks; on Windows nobody has looked at them by hand yet.
+- Neither the Windows setup program nor the Linux packages are signed.
+- An extension's own signature is not checked when it is installed (it is downloaded over an encrypted connection).
+- Blocking can break a site; the Shields button turns it off for that site. A page opened in the first seconds after starting may load before the filter lists are ready.
+- A large file that needs you to be signed in may not download correctly.
+- The Claude extension has not been tried beyond its sign-in screen.
 - Linux: no hardware video decoding yet, and only X11 or XWayland.
