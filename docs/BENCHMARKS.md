@@ -78,3 +78,15 @@ What the GPU process reports (DevTools `SystemInfo.getInfo`, the same data as `c
 - **Reading:** about 1.4 GB for ten pages including YouTube and news sites. The memory repeats within 0.3%; CPU differs by 6 points between runs of the same build (pages keep timers running), so it is a rough figure. The Linux idle CPU is higher than the Windows one (1.4 to 1.8% of the machine against 0.9%): **cause not looked into**; the virtual screen, software-composited XWayland and the different page content on the day are all candidates.
 - **No other browser** was measured on Linux (none installed), so there is no comparison yet.
 - Not measured: one page only, a private window, after tab sleeping.
+
+## Tab sleeping frees memory (N-10, Linux, 16 Dec 2026)
+
+`tools/live_check/performance_limits.py`: three tabs of one site, one holding 1.2 GB in `ArrayBuffer`s, sum of PSS over all processes.
+
+| | Total |
+|---|---|
+| Heavy tab awake | 1658 to 1678 MB |
+| Put to sleep, as until now (navigate to `about:blank`) | **1678 MB: nothing freed** (still so 40 s later) |
+| Then `Memory.simulatePressureNotification` (what the app does now, 2 s after) | 456 to 507 MB |
+
+The line above from P5-02, that sleeping "discards the renderer process", was **not true**: the old page stayed in the back/forward cache. The effect on battery life of the battery saver and on speed of the core limit is **not measured**.

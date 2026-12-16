@@ -123,6 +123,10 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 ## §9 Tab sleeping and efficiency
 
+- A slept tab must really give its memory back: navigating away is not enough (the old page stays in the back/forward cache). Measure the processes, not the tab's flag.
+- Waking keeps the tab's history: Back never lands on the blank page.
+- Battery: a mouse or headset battery is not the computer's; no battery means never "on battery"; "Never sleep" stays never, also on battery.
+- Memory limit: it can be exceeded when every tab is exempt; one tab per check, never the one on screen.
 - Never sleep: the active tab, tabs playing audio or in a call, tabs with unsaved form input, tabs with active downloads, pinned tabs (default), tabs with devtools open.
 - Waking restores the URL and scroll position; pages that can't be restored safely (POST) show a "reload?" state instead of resubmitting.
 - Low-memory pressure from the OS: sleep more aggressively, but never lose a tab.

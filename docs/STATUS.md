@@ -166,6 +166,14 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: N-10 Performance (and tab sleeping that freed nothing)
+
+- Settings > Performance (**not in the design, Owner OK wanted**, `out/live/performance-00.png`): battery saver (Off / On battery / Always; default On battery: still sky, tabs sleep within 5 min), memory limit (1 to 8 GB, oldest tabs sleep first), processor cores (all processes, from the next start), and a line with what is used now.
+- **Found and fixed: a sleeping tab kept all its memory** (BENCHMARKS.md). And after waking, Back led to a blank page.
+- `performance_limits.py` 14/14 (Linux only; the battery is a made-up folder, `CONSTELLATIONS_POWER_DIR`), sleep_guards, sleep_session 6/6, restore 8/8, general_settings 16/16, data_pages 17/17, shields_blocking 14/14, check.sh PASS.
+- Not handled: a real unplugged laptop is untried; the pressure signal reaches every page (caches are dropped). No network limiter.
+- **Needs testing on: Windows.** The memory, battery and core code is new there (`app/shell/src/performance.rs`); it type-checks for Windows (scratch crate, `rustup target add x86_64-pc-windows-gnu` was added on this PC for that) but has never run.
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-09 Downloads (and three things that never worked)
 
 - A Downloads page (`constellations://downloads`, Ctrl+Shift+J, "All" on the card): search, open, show in folder, download again, remove, clear; kept across restarts in `downloads.json` (not in private windows). On the card: time left, Retry, Show in folder. **Not in the design, Owner OK wanted** (screenshot `out/live/downloads-page-00.png`).

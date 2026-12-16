@@ -366,6 +366,11 @@ export async function startLive() {
     } else if (msg.type === 'space-changed') {
       state.activeSpace = msg.space;
       renderShellLive();
+    } else if (msg.type === 'performance') {
+      const saved = !!state.savingPower;
+      state.savingPower = msg.saving;
+      state.performance = { ...msg, at: Date.now() };
+      if (saved !== msg.saving || state.pageName === 'settings') renderShellLive();
     } else if (msg.type === 'downloads-list') {
       state.downloadList = msg.items;
       if (state.pageName === 'downloads') renderShellLive();

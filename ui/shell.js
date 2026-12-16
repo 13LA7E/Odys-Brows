@@ -374,7 +374,7 @@ function skyOptions(state) {
   // Low power (AUDIT-36): a still sky, no comets, no cursor links: nothing runs.
   // Reduce motion (AUDIT-42) does the same: a still sky, nothing runs. Auto follows the system.
   const reduced = set.reduceMotion === 'On' || (set.reduceMotion !== 'Off' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  if ((set.lowPower === true || reduced) && mode !== 'off') { mode = 'still'; comets = false; cursor = false; }
+  if ((set.lowPower === true || state.savingPower || reduced) && mode !== 'off') { mode = 'still'; comets = false; cursor = false; }
   return { mode, comets, cursor, density: set.skyDensity || '100%', speed: set.skySpeed || 'Normal', cometRate: set.cometRate || 'Normal' };
 }
 

@@ -37,6 +37,9 @@ export const DEFAULT_SETTINGS = {
   skySpeed: 'Normal',
   cometRate: 'Normal',
   lowPower: false,
+  batterySaver: 'On battery',
+  memoryLimit: 0,
+  cpuCores: 0,
   showClock: true,
   clockFormat: '24-hour',
   showGreeting: true,
@@ -273,7 +276,11 @@ export function renderSettings(container, state, onUpdate) {
   heading.style.cssText = 'font-size:15px;font-weight:600;padding:0 12px 14px;color:var(--text-strong);';
   nav.append(heading);
 
-  SECTIONS.forEach((sec) => {
+  // Performance is not in the approved design, so fixture mode leaves it out.
+  const sections = document.documentElement.classList.contains('fixture')
+    ? SECTIONS
+    : SECTIONS.flatMap((s) => (s === 'Shields' ? [s, 'Performance'] : [s]));
+  sections.forEach((sec) => {
     const item = el('button', null, sec);
     const isSelected = sec === currentSection;
     item.style.cssText = isSelected
@@ -668,6 +675,50 @@ export function renderSettings(container, state, onUpdate) {
     }
 
     content.append(rows);
+  } else if (currentSection === 'Performance') {
+    const title = el('h1', null, 'Performance');
+    title.style.cssText = 'margin:0;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
+    const sub = el('div', null, 'Battery, memory and processor limits.');
+    sub.style.cssText = 'margin-top:8px;font-size:15px;color:var(--text-muted);';
+    content.append(title, sub);
+
+    const now = state.performance;
+    if (!now || now.memory_mb == null || Date.now() - now.at > 5000) {
+      window.odysseyBridge?.(JSON.stringify({ type: 'query-performance' }));
+    }
+    const pick = (key) => (v) => {
+      settings[key] = v;
+      saveSettings(settings);
+      renderSettings(container, state, onUpdate);
+    };
+    const rows = el('div');
+    rows.style.cssText = 'margin-top:28px;';
+    rows.append(makeRow(
+      'Battery saver',
+      'A still sky, and background tabs sleep after 5 minutes (unless they never sleep).',
+      makeSegmented(['Off', 'On battery', 'Always'], settings.batterySaver || 'On battery', pick('batterySaver'))
+    ));
+    rows.append(makeRow(
+      'Memory limit',
+      'Over this, the tabs you used longest ago go to sleep, one at a time. Pinned tabs, tabs with sound or typed text stay awake, so it can still go higher.',
+      makeSelect([['0', 'No limit'], ['1024', '1 GB'], ['2048', '2 GB'], ['4096', '4 GB'], ['8192', '8 GB']], String(settings.memoryLimit || 0), 'Memory limit', (v) => pick('memoryLimit')(Number(v)))
+    ));
+    const total = now?.cores_total || navigator.hardwareConcurrency || 4;
+    const counts = [...new Set([2, 4, 6, 8, 12, settings.cpuCores || 0])].filter((n) => n > 0 && n < total).sort((a, b) => a - b);
+    rows.append(makeRow(
+      'Processor cores',
+      'The most cores Constellations may use. Takes effect the next time you start it.',
+      makeSelect([['0', `All ${total}`], ...counts.map((n) => [String(n), `${n} cores`])], String(settings.cpuCores || 0), 'Processor cores', (v) => pick('cpuCores')(Number(v)))
+    ));
+    content.append(rows);
+
+    if (now && now.memory_mb != null) {
+      const used = now.memory_mb >= 1024 ? `${(now.memory_mb / 1024).toFixed(1)} GB` : `${now.memory_mb} MB`;
+      const line = el('div', 'performance-now', `Right now: ${used} in ${now.processes} processes, on ${now.cores} of ${now.cores_total} cores, ${now.on_battery ? 'on battery' : 'on mains power'}${now.saving ? ', saving power' : ''}.`);
+      line.style.cssText = 'margin-top:20px;font-size:13px;color:var(--text-muted);';
+      content.append(line);
+    }
+
   } else if (currentSection === 'Shields') {
     const title = el('h1', null, 'Shields');
     title.style.cssText = 'margin:0;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';

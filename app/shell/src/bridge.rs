@@ -181,6 +181,8 @@ pub enum FromUi {
         id: String,
         action: String,
     },
+    /// The Performance settings ask how things stand.
+    QueryPerformance,
     /// The Downloads page asks for the list.
     QueryDownloads,
     /// Take one entry off the list (the file stays).
@@ -595,6 +597,17 @@ pub enum ToUi {
         text: String,
         /// No "Open" button on this row: it was handled for you, or it must not be opened.
         closed: bool,
+    },
+    Performance {
+        /// The battery saver is at work.
+        saving: bool,
+        on_battery: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        memory_mb: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        processes: Option<usize>,
+        cores: usize,
+        cores_total: usize,
     },
     DownloadsList {
         items: Vec<crate::downloads::Entry>,

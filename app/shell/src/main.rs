@@ -20,6 +20,7 @@ mod extensions;
 mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
+mod performance;
 mod privacy;
 mod rail;
 mod scan;
@@ -412,6 +413,8 @@ struct Shell {
     checked_downloads: std::collections::HashSet<u32>,
     /// The list that survives a restart, and which of its entries is which download of this run.
     downloads: downloads::Downloads,
+    /// Whether the battery saver was at work the last time we looked.
+    saving_power: bool,
     download_keys: HashMap<u32, u64>,
     /// Extension downloads we already took over (see fetch_and_install_extension).
     crx_ids: std::collections::HashSet<u32>,
@@ -511,6 +514,7 @@ impl Default for Shell {
             download_paths: HashMap::new(),
             checked_downloads: Default::default(),
             downloads: Default::default(),
+            saving_power: false,
             download_keys: HashMap::new(),
             crx_ids: std::collections::HashSet::new(),
             active_downloads: HashMap::new(),
@@ -2114,32 +2118,101 @@ impl Shell {
         self.persist_session();
     }
 
+    /// Every few seconds: the battery, tab sleeping and the memory limit (N-10).
+    fn performance_tick(&mut self, engine: &mut CefEngine) {
+        let settings = if self.is_private {
+            default_settings()
+        } else {
+            load_settings_or_default(&dirs::config())
+        };
+        let saving = battery_saver_on(&settings);
+        if saving != self.saving_power {
+            self.saving_power = saving;
+            self.send_performance(false);
+        }
+        if let Some(secs) = sleep_after_secs(&settings, saving) {
+            self.check_tab_sleeping(engine, secs);
+        }
+        let limit_mb = settings["memoryLimit"].as_u64().unwrap_or(0);
+        if limit_mb > 0
+            && performance::memory_in_use().is_some_and(|(bytes, _)| bytes > limit_mb * 1024 * 1024)
+        {
+            // One at a time: the memory needs a moment to come back.
+            self.sleep_longest_unused(engine);
+        }
+    }
+
+    fn send_performance(&self, with_memory: bool) {
+        let memory = with_memory.then(performance::memory_in_use).flatten();
+        CefEngine.send_to_ui(&bridge::to_json(&ToUi::Performance {
+            saving: self.saving_power,
+            on_battery: performance::on_battery(),
+            memory_mb: memory.map(|(bytes, _)| bytes / (1024 * 1024)),
+            processes: memory.map(|(_, n)| n),
+            cores: performance::cores(),
+            cores_total: performance::total_cores(),
+        }));
+    }
+
+    /// Edge cases §9: never the tab on screen, a pinned one, one playing audio, with typed text or
+    /// with a download in progress, or one already asleep.
+    fn may_sleep(&self, tab: &Tab, downloading: &[ViewId]) -> bool {
+        !(Some(tab.view) == self.shown
+            || tab.pinned
+            || tab.has_audio
+            || tab.has_form_input
+            || downloading.contains(&tab.view)
+            || tab.sleeping)
+    }
+
+    fn downloading_views(&self) -> Vec<ViewId> {
+        self.active_downloads.values().flatten().copied().collect()
+    }
+
+    /// Over the memory limit: the tab not looked at for the longest goes to sleep.
+    fn sleep_longest_unused(&mut self, engine: &mut CefEngine) {
+        let downloading = self.downloading_views();
+        let view = self
+            .tabs
+            .iter()
+            .filter(|t| self.may_sleep(t, &downloading) && !t.restore_pending)
+            .filter(|t| {
+                self.tab_urls
+                    .get(&t.view)
+                    .is_some_and(|u| u.starts_with("http") || u.starts_with("file:"))
+            })
+            .min_by_key(|t| t.last_active)
+            .map(|t| t.view);
+        if let Some(view) = view {
+            self.put_to_sleep(engine, view);
+        }
+    }
+
+    fn put_to_sleep(&mut self, engine: &mut CefEngine, view: ViewId) {
+        if let Some(tab) = self.tabs.iter_mut().find(|t| t.view == view) {
+            tab.sleeping = true;
+            engine.sleep(view);
+            engine.send_to_ui(&bridge::to_json(&ToUi::TabSleeping {
+                view,
+                sleeping: true,
+            }));
+        }
+    }
+
     fn check_tab_sleeping(&mut self, engine: &mut CefEngine, timeout_secs: i64) {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
-        let downloading: Vec<ViewId> = self.active_downloads.values().flatten().copied().collect();
-        for tab in &mut self.tabs {
-            // Edge cases §9: Never sleep active tab, tabs playing audio, pinned tabs, tabs with
-            // unsaved form input, tabs with a download in progress, or already sleeping
-            if Some(tab.view) == self.shown
-                || tab.pinned
-                || tab.has_audio
-                || tab.has_form_input
-                || downloading.contains(&tab.view)
-                || tab.sleeping
-            {
-                continue;
-            }
-            if now - tab.last_active >= timeout_secs {
-                tab.sleeping = true;
-                engine.sleep(tab.view);
-                engine.send_to_ui(&bridge::to_json(&ToUi::TabSleeping {
-                    view: tab.view,
-                    sleeping: true,
-                }));
-            }
+        let downloading = self.downloading_views();
+        let idle: Vec<ViewId> = self
+            .tabs
+            .iter()
+            .filter(|t| self.may_sleep(t, &downloading) && now - t.last_active >= timeout_secs)
+            .map(|t| t.view)
+            .collect();
+        for view in idle {
+            self.put_to_sleep(engine, view);
         }
     }
 
@@ -2459,6 +2532,11 @@ impl Shell {
                 if let Some(c) = settings.get("connections").and_then(|v| v.as_u64()) {
                     segdl::set_connections(c as usize);
                 }
+                let saving = battery_saver_on(&settings);
+                if saving != self.saving_power {
+                    self.saving_power = saving;
+                    self.send_performance(false);
+                }
                 if !self.is_private {
                     let dir = dirs::config();
                     if let Err(e) = save_settings_atomic(&dir, &settings) {
@@ -2480,7 +2558,9 @@ impl Shell {
                 engine.set_shields_enabled(settings["shieldsEnabled"] != false);
                 engine.set_danger_warnings(settings["warnDangerousSites"] != false);
                 self.publish_shortcuts(&settings, engine);
+                self.saving_power = battery_saver_on(&settings);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
+                self.send_performance(false);
                 self.send_wallpaper(engine, None);
                 for t in &self.tabs {
                     engine.send_to_ui(&bridge::to_json(&ToUi::ViewOpened {
@@ -2560,6 +2640,7 @@ impl Shell {
                 }
             }
             FromUi::QueryDownloads => self.send_downloads(),
+            FromUi::QueryPerformance => self.send_performance(true),
             FromUi::RemoveDownload { key } => {
                 self.downloads.remove(key);
                 self.send_downloads();
@@ -3925,11 +4006,9 @@ fn connect(
 
     fn schedule_sleep_timer(shell: Rc<RefCell<Shell>>) {
         let timer_shell = shell.clone();
-        CefEngine.after(30_000, move || {
-            if let Ok(mut s) = timer_shell.try_borrow_mut()
-                && let Some(secs) = sleep_timeout_secs(s.is_private)
-            {
-                s.check_tab_sleeping(&mut CefEngine, secs);
+        CefEngine.after(15_000, move || {
+            if let Ok(mut s) = timer_shell.try_borrow_mut() {
+                s.performance_tick(&mut CefEngine);
             }
             schedule_sleep_timer(timer_shell);
         });
@@ -4053,6 +4132,17 @@ fn main() {
         dirs::set_override(dir);
     }
     let start_profile = profile_arg.clone();
+    // The limit on processor cores has to be in place before the first thread or process (N-10).
+    if !is_helper && !any_selftest {
+        performance::remember_total_cores();
+        let wanted = load_settings_or_default(&dirs::config())["cpuCores"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0);
+        if wanted > 0 && wanted < performance::total_cores() && !performance::limit_cores(wanted) {
+            eprintln!("Couldn't keep to {wanted} processor cores.");
+        }
+    }
     // "Clear when Constellations closes" (AUDIT-40): the clearing runs once the engine has shut
     // down, and again here at the next start when the last run didn't end cleanly.
     let managed = !is_helper && !is_private && !any_selftest;
@@ -4328,19 +4418,28 @@ pub fn load_session_or_default(dir: &Path) -> SessionData {
     }
 }
 
-/// Idle time before background tabs sleep, from the `sleepMinutes` setting (default 10;
-/// 0 means never).
-fn sleep_timeout_secs(is_private: bool) -> Option<i64> {
-    let settings = if is_private {
-        default_settings()
+/// With the battery saver at work, background tabs sleep after this long at the latest.
+const BATTERY_SLEEP_SECS: i64 = 5 * 60;
+
+/// Whether the battery saver is at work: the `batterySaver` setting and, for "On battery", the plug.
+fn battery_saver_on(settings: &serde_json::Value) -> bool {
+    match settings["batterySaver"].as_str() {
+        Some("Always") => true,
+        Some("On battery") => performance::on_battery(),
+        _ => false,
+    }
+}
+
+/// Idle time before background tabs sleep, from the `sleepMinutes` setting (default 10; 0 means
+/// never, also on battery).
+fn sleep_after_secs(settings: &serde_json::Value, saving: bool) -> Option<i64> {
+    let minutes = settings["sleepMinutes"].as_i64().unwrap_or(10);
+    let secs = (minutes > 0).then_some(minutes * 60)?;
+    Some(if saving {
+        secs.min(BATTERY_SLEEP_SECS)
     } else {
-        load_settings_or_default(&dirs::config())
-    };
-    let minutes = settings
-        .get("sleepMinutes")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(10);
-    (minutes > 0).then_some(minutes as i64 * 60)
+        secs
+    })
 }
 
 /// Tab title for an `constellations://<name>` page.

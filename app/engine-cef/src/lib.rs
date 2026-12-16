@@ -247,6 +247,30 @@ fn emit_from_thread(event: Event) {
     post_task(ThreadId::UI, Some(&mut task));
 }
 
+/// Tells every Chromium process that memory is short, if `view` is still asleep. This is what
+/// drops a slept page from the back/forward cache.
+fn release_memory(view: ViewId) {
+    let asleep = STATE.with(|s| s.borrow().pages.get(&view).is_some_and(|p| p.sleeping));
+    if !asleep {
+        return;
+    }
+    with_browser(view, |b| {
+        if let Some(host) = b.host()
+            && let Some(params) = dictionary_value_create()
+        {
+            params.set_string(
+                Some(&CefString::from("level")),
+                Some(&CefString::from("critical")),
+            );
+            host.execute_dev_tools_method(
+                shields_page::next_id(),
+                Some(&CefString::from("Memory.simulatePressureNotification")),
+                Some(&mut params.clone()),
+            );
+        }
+    });
+}
+
 fn maybe_quit() {
     let done = STATE.with(|s| {
         let s = s.borrow();
@@ -3129,6 +3153,9 @@ impl Engine for CefEngine {
         });
         if let Some(frame) = frame {
             frame.load_url(Some(&CefString::from("about:blank")));
+            // The old page stays in the back/forward cache, memory and all (1.2 GB stayed 1.2 GB):
+            // once the blank page is in, ask Chromium to let go of what it can.
+            self.after(2_000, move || release_memory(view));
         }
     }
 
@@ -3146,7 +3173,14 @@ impl Engine for CefEngine {
         });
         if let Some(url) = saved_url {
             with_browser(view, |b| {
-                if let Some(f) = b.main_frame() {
+                let Some(f) = b.main_frame() else {
+                    return;
+                };
+                // Going back keeps the tab's history: loading the address again would leave the
+                // blank page behind, and Back would land on it.
+                if CefString::from(&f.url()).to_string() == "about:blank" && b.can_go_back() != 0 {
+                    b.go_back();
+                } else {
                     f.load_url(Some(&CefString::from(url.as_str())));
                 }
             });
