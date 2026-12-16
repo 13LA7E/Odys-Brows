@@ -1,7 +1,8 @@
-Constellations 0.1.4, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version checks the signature of every extension it installs. It also includes everything from 0.1.3, listed below.
+Constellations 0.1.4, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes "Sign in with Google" and similar windows, and checks the signature of every extension it installs. It also includes everything from 0.1.3, listed below.
 
 ## New in 0.1.4
 
+- **Sign-in and payment pop-ups work.** "Sign in with Google" and the like hung on a white page: a window a page opens now stays connected to it, and shows up as a tab.
 - **Extension signatures are checked** before anything is unpacked, both when installing and when updating. A file that was changed, signed by someone else or not signed is refused, and an extension from the Chrome Web Store must carry the store's own signature. Extensions you already have are not checked again.
 
 ## Please update: two fixes that matter

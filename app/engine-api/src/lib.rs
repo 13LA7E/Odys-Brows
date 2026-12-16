@@ -103,6 +103,15 @@ pub enum Event {
     /// The page wants a new window or tab. The engine did *not* open it: the browser decides
     /// (and keeps `opener` to draw the Trail's branch). `user_gesture` is false for pop-ups the
     /// user didn't ask for (EDGE_CASES §2).
+    /// A page opened a window of its own and `view` is it, already loading. Unlike
+    /// [`Event::NewWindowRequested`] it is still joined to its opener (`window.opener`), which
+    /// sign-in and payment pop-ups need: show it as a tab, don't create another.
+    PopupAdopted {
+        opener: ViewId,
+        view: ViewId,
+        url: String,
+        kind: NewWindowKind,
+    },
     NewWindowRequested {
         opener: ViewId,
         url: String,

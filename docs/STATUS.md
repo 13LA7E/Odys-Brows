@@ -166,6 +166,13 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: sign-in pop-ups hung on a white page (owner report)
+
+- **Found and fixed (serious, in every version so far):** every pop-up was cancelled and its address reopened as a new tab, so it had no `window.opener`: "Sign in with Google" (and the like) stayed on a white `accounts.google.com/gsi/...` page. Chromium now creates the window (`on_before_popup` allows it with our own client; `PageView` delegate puts it in a page window) and it joins the Trail as the opener's branch (`Event::PopupAdopted`). Closing it goes back to the opener; an opener with an open pop-up does not sleep. Web pages cannot open our own pages or (from the web) local files.
+- `popup_signin.py` 12/12 (new, in the Windows list), popups_history 11/11, linux_extensions 11/11, linux_page_basics 27/27, side_panel 11/11, tab_menu 18/18, sleep_guards, sleep_session 6/6, restore 8/8, private_disk 6/6, ext_live 14/14, shields_blocking 14/14. Real site: claude.ai "Continue with Google" opens Google's window with an opener (nothing was signed in: **the owner tries the sign-in itself**).
+- Also seen once on the owner's PC: rail and notch blank until restart (0.1.4); not reproduced, no crash logged.
+- Needs testing on: Windows (CI live check covers it).
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-11 finished, extension signatures are checked
 
 - Owner: "yes add ring". `ring` is now a direct dependency of the shell (it was already built in through TLS). `webstore::verify` follows Chromium's `components/crx_file/crx_verifier.cc` (read from the source today): CRX3 only, every proof verified, developer key required, Google's publisher key required for store packages. Verified and unpacked from the same bytes in memory.

@@ -716,6 +716,68 @@ thread_local! {
     static PAGE_SIZES: RefCell<HashMap<ViewId, (i32, i32)>> = RefCell::default();
 }
 
+thread_local! {
+    /// Windows that pages are opening and whose views CEF has not handed over yet, oldest first.
+    static PENDING_POPUPS: RefCell<Vec<PendingPopup>> = const { RefCell::new(Vec::new()) };
+}
+
+struct PendingPopup {
+    opener: ViewId,
+    popup_id: i32,
+    view: ViewId,
+    url: String,
+    kind: NewWindowKind,
+}
+
+/// Whether a page may have `url` as a window joined to it: web addresses and extension pages.
+/// Never our own pages, and no other scheme.
+fn may_stay_joined(url: &str) -> bool {
+    url.is_empty()
+        || [
+            "about:",
+            "http://",
+            "https://",
+            "blob:",
+            "chrome-extension://",
+        ]
+        .iter()
+        .any(|scheme| url.starts_with(scheme))
+}
+
+/// Our own pages and the files on this computer are not for web pages to open.
+fn may_be_opened_by_a_page(url: &str, opener_url: &str) -> bool {
+    !(url.starts_with("odyssey-ui:")
+        || url.starts_with("constellations:")
+        || (url.starts_with("file:") && !opener_url.starts_with("file:")))
+}
+
+/// Makes room for one more page view and returns its id.
+fn new_page() -> ViewId {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.next_id += 1;
+        let id = s.next_id;
+        s.pages.insert(
+            id,
+            Page {
+                window: None,
+                browser: None,
+                bounds: ViewRect::default(),
+                visible: false,
+                sleeping: false,
+                saved_url: None,
+                scroll_y: 0.0,
+                restore_scroll: None,
+                popup: None,
+                ghost: false,
+                closing: false,
+                dark: false,
+            },
+        );
+        id
+    })
+}
+
 /// Move and size a page window.
 fn set_window_bounds(id: ViewId, win: &Window, rect: Rect) {
     #[cfg(target_os = "linux")]
@@ -1383,13 +1445,54 @@ wrap_window_delegate! {
 }
 
 wrap_browser_view_delegate! {
-    struct PageView {}
+    struct PageView { id: ViewId }
 
     impl ViewDelegate {}
 
     impl BrowserViewDelegate {
         fn browser_runtime_style(&self) -> RuntimeStyle {
             RuntimeStyle::CHROME
+        }
+        /// The delegate of a window this page is opening.
+        fn delegate_for_popup_browser_view(
+            &self,
+            _browser_view: Option<&mut BrowserView>,
+            _settings: Option<&BrowserSettings>,
+            _client: Option<&mut Client>,
+            is_devtools: ::std::os::raw::c_int,
+        ) -> Option<BrowserViewDelegate> {
+            if is_devtools != 0 {
+                return None;
+            }
+            let id = PENDING_POPUPS.with(|p| p.borrow().iter().find(|p| p.opener == self.id).map(|p| p.view))?;
+            Some(PageView::new(id))
+        }
+        /// The view of a window this page opened: put it in a page window like any tab's.
+        fn on_popup_browser_view_created(
+            &self,
+            _browser_view: Option<&mut BrowserView>,
+            popup_browser_view: Option<&mut BrowserView>,
+            is_devtools: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            if is_devtools != 0 {
+                return 0;
+            }
+            let Some(view) = popup_browser_view else { return 0 };
+            let pending = PENDING_POPUPS.with(|p| {
+                let mut p = p.borrow_mut();
+                let at = p.iter().position(|p| p.opener == self.id)?;
+                Some(p.remove(at))
+            });
+            let Some(pending) = pending else { return 0 };
+            let mut window = PageWindow::new(pending.view, RefCell::new(Some(view.clone())));
+            window_create_top_level(Some(&mut window));
+            emit(Event::PopupAdopted {
+                opener: self.id,
+                view: pending.view,
+                url: pending.url,
+                kind: pending.kind,
+            });
+            1
         }
     }
 }
@@ -1500,16 +1603,16 @@ wrap_life_span_handler! {
         fn on_before_popup(
             &self,
             _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
-            _popup_id: i32,
+            frame: Option<&mut Frame>,
+            popup_id: i32,
             target_url: Option<&CefString>,
             _target_frame_name: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
             user_gesture: i32,
             _popup_features: Option<&PopupFeatures>,
             _window_info: Option<&mut WindowInfo>,
-            _client: Option<&mut Option<Client>>,
-            _settings: Option<&mut BrowserSettings>,
+            client: Option<&mut Option<Client>>,
+            settings: Option<&mut BrowserSettings>,
             _extra_info: Option<&mut Option<DictionaryValue>>,
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
@@ -1522,14 +1625,47 @@ wrap_life_span_handler! {
             } else {
                 NewWindowKind::ForegroundTab
             };
+            let url = target_url.map(CefString::to_string).unwrap_or_default();
+            let opener_url = frame
+                .map(|f| CefString::from(&f.url()).to_string())
+                .unwrap_or_default();
+            // Pop-ups nobody asked for are blocked (EDGE_CASES §2), and our own pages stay ours.
+            if user_gesture == 0 || !may_be_opened_by_a_page(&url, &opener_url) {
+                return 1;
+            }
+            // Never a native popup: the window Chromium makes is handed to the page's view
+            // delegate, which puts it in a page window, and it becomes a tab in the Trail.
+            if may_stay_joined(&url)
+                && let Some(client) = client
+            {
+                let view = new_page();
+                *client = Some(PageClient::new(view));
+                if let Some(settings) = settings {
+                    settings.background_color = 0xFFFFFFFF;
+                }
+                PENDING_POPUPS.with(|p| {
+                    p.borrow_mut().push(PendingPopup { opener: self.id, popup_id, view, url, kind })
+                });
+                return 0;
+            }
             emit(Event::NewWindowRequested {
                 opener: self.id,
-                url: target_url.map(CefString::to_string).unwrap_or_default(),
+                url,
                 kind,
-                user_gesture: user_gesture != 0,
+                user_gesture: true,
             });
-            // The browser opens it as a tab in our Trail (or not); never a native popup.
             1
+        }
+
+        fn on_before_popup_aborted(&self, _browser: Option<&mut Browser>, popup_id: i32) {
+            let gone = PENDING_POPUPS.with(|p| {
+                let mut p = p.borrow_mut();
+                let at = p.iter().position(|p| p.opener == self.id && p.popup_id == popup_id)?;
+                Some(p.remove(at).view)
+            });
+            if let Some(view) = gone {
+                STATE.with(|s| s.borrow_mut().pages.remove(&view));
+            }
         }
 
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
@@ -3008,31 +3144,9 @@ fn private_context() -> Option<RequestContext> {
 
 impl Engine for CefEngine {
     fn create_view(&mut self, url: &str) -> ViewId {
-        let id = STATE.with(|s| {
-            let mut s = s.borrow_mut();
-            s.next_id += 1;
-            let id = s.next_id;
-            s.pages.insert(
-                id,
-                Page {
-                    window: None,
-                    browser: None,
-                    bounds: ViewRect::default(),
-                    visible: false,
-                    sleeping: false,
-                    saved_url: None,
-                    scroll_y: 0.0,
-                    restore_scroll: None,
-                    popup: None,
-                    ghost: false,
-                    closing: false,
-                    dark: false,
-                },
-            );
-            id
-        });
+        let id = new_page();
         let mut client = PageClient::new(id);
-        let mut delegate = PageView::new();
+        let mut delegate = PageView::new(id);
         let mut context = private_context();
         let view = browser_view_create(
             Some(&mut client),

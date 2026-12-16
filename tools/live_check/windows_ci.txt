@@ -32,3 +32,4 @@ downloads_page
 extensions_update
 side_panel
 tab_menu
+popup_signin

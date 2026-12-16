@@ -265,6 +265,10 @@ pub struct Tab {
     pub last_active: i64,
     /// Restored from the last session but not loaded yet; loads when first shown (lazy restore).
     pub restore_pending: bool,
+    /// Opened by a page as its own window, and still joined to it.
+    pub from_page: bool,
+    /// A sign-in style pop-up: the page that opened it waits for its answer, so it stays awake.
+    pub popup: bool,
 }
 
 impl Tab {
@@ -287,6 +291,8 @@ impl Tab {
             has_form_input: false,
             last_active: now,
             restore_pending: false,
+            from_page: false,
+            popup: false,
         }
     }
 }
@@ -2230,10 +2236,9 @@ impl Shell {
                 url: url.to_string(),
             }));
         }
-        if url.is_empty()
+        if ((url.is_empty() || url.starts_with("about:")) && !self.opened_by_page(view))
             || url.starts_with("constellations://")
             || url.starts_with("odyssey-ui://")
-            || url.starts_with("about:")
         {
             if self.shown == Some(view) {
                 engine_api::Engine::set_visible(&mut CefEngine, view, false);
@@ -2336,8 +2341,7 @@ impl Shell {
             .get(&view)
             .map(|s| s.as_str())
             .unwrap_or_default();
-        if url.is_empty()
-            || url == "about:blank"
+        if ((url.is_empty() || url == "about:blank") && !self.opened_by_page(view))
             || url.starts_with("constellations://")
             || url.starts_with("odyssey-ui://")
         {
@@ -2401,6 +2405,7 @@ impl Shell {
             || tab.has_audio
             || tab.has_form_input
             || downloading.contains(&tab.view)
+            || self.waits_for_a_popup(tab.view)
             || tab.sleeping)
     }
 
@@ -2489,6 +2494,54 @@ impl Shell {
             self.on_url_changed(view, url);
         }
         self.persist_session();
+    }
+
+    /// A window a page opened (`view`, already loading) joins the Trail as its opener's branch.
+    fn adopt_tab(
+        &mut self,
+        engine: &mut CefEngine,
+        view: ViewId,
+        url: &str,
+        opener: ViewId,
+        kind: engine_api::NewWindowKind,
+    ) {
+        // The opener can be something that is not a tab (a side panel, an extension's popup).
+        let opener = self.contains(opener).then_some(opener);
+        let mut tab = Tab::with_details(view, opener, self.active_space, false);
+        tab.from_page = true;
+        tab.popup = kind == engine_api::NewWindowKind::Popup;
+        self.tabs.push(tab);
+        if !url.is_empty() {
+            self.tab_urls.insert(view, url.to_string());
+        }
+        engine.send_to_ui(&bridge::to_json(&ToUi::ViewOpened {
+            view,
+            space: self.space_of(view),
+            opener,
+            url: (!url.is_empty()).then(|| url.to_string()),
+        }));
+        if kind == engine_api::NewWindowKind::BackgroundTab {
+            engine.set_visible(view, false);
+        } else {
+            self.show(engine, view);
+            engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view }));
+            engine.focus_page(view);
+        }
+        if !url.is_empty() {
+            self.on_url_changed(view, url);
+        }
+        self.persist_session();
+    }
+
+    /// Whether a page opened this tab. Its blank page is then a page in its own right (a script
+    /// writes into it, or sends it on), not the backdrop of one of ours.
+    fn opened_by_page(&self, view: ViewId) -> bool {
+        self.tabs.iter().any(|t| t.view == view && t.from_page)
+    }
+
+    /// Whether a pop-up this tab opened is still open.
+    fn waits_for_a_popup(&self, view: ViewId) -> bool {
+        self.tabs.iter().any(|t| t.popup && t.opener == Some(view))
     }
 
     fn handle(&mut self, engine: &mut CefEngine, message: FromUi) {
@@ -3144,8 +3197,10 @@ impl Shell {
                 }
             }
             FromUi::SetTabSleeping { view, sleeping } => {
+                let waiting = self.waits_for_a_popup(view);
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.view == view) {
                     if sleeping
+                        && !waiting
                         && Some(view) != self.shown
                         && !tab.pinned
                         && !tab.has_audio
@@ -4058,12 +4113,22 @@ fn connect(
     fn dispatch_engine_event(s: &mut Shell, event: &engine_api::Event) {
         match event {
             engine_api::Event::Closed { view } => {
+                // A window a page opened gives way to that page again.
+                let back_to = s
+                    .tabs
+                    .iter()
+                    .find(|t| t.view == *view && t.from_page && s.shown == Some(*view))
+                    .and_then(|t| t.opener)
+                    .filter(|o| s.contains(*o));
                 s.close_tab(*view);
                 if s.shown.is_none()
-                    && let Some(last) = s.tabs.last().map(|t| t.view)
+                    && let Some(next) = back_to.or_else(|| s.tabs.last().map(|t| t.view))
                 {
-                    s.show(&mut CefEngine, last);
-                    CefEngine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: last }));
+                    s.show(&mut CefEngine, next);
+                    CefEngine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: next }));
+                    if back_to.is_some() {
+                        CefEngine.focus_page(next);
+                    }
                 }
                 let infos = s.closed_tab_infos();
                 CefEngine.send_to_ui(&bridge::to_json(&ToUi::ClosedTabsUpdated { tabs: infos }));
@@ -4221,6 +4286,12 @@ fn connect(
                     s.handle(&mut CefEngine, FromUi::Open { url, opener: None });
                 }
             }
+            engine_api::Event::PopupAdopted {
+                opener,
+                view,
+                url,
+                kind,
+            } => s.adopt_tab(&mut CefEngine, *view, url, *opener, *kind),
             engine_api::Event::NewWindowRequested {
                 opener,
                 url,
@@ -4256,6 +4327,7 @@ fn connect(
                 | engine_api::Event::PopupDeactivated { .. }
                 | engine_api::Event::Command { .. }
                 | engine_api::Event::NewWindowRequested { .. }
+                | engine_api::Event::PopupAdopted { .. }
                 | engine_api::Event::OpenRequested { .. }
         )
     };

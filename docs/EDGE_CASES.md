@@ -45,6 +45,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Tab crashed or unresponsive: a crash page with Reload; other tabs unaffected.
 - Page with no title (show the host), no favicon, duplicate titles, title changing constantly (throttle UI updates).
 - Pop-ups and `window.open` storms: block unrequested pop-ups, allow ones from a click.
+- A pop-up must stay joined to the page that opened it (`window.opener`), or sign-in and payment windows hang on a white page: let Chromium create it and put that window in the Trail; never reopen its address. Test one that starts blank, `rel=noopener`, and closing itself. A tab waiting for its pop-up does not go to sleep.
+- A web page must not open or navigate to our own pages (`odyssey-ui://`, `constellations://`).
 - Tabs playing audio: indicator, mute.
 - Switching tabs from the keyboard: the new page must get the keys too, or the next shortcut is lost (N-14). Test two presses in a row.
 - A popover in our UI over a page window: a click on the page never reaches our document, so it must also close when the UI loses focus.
