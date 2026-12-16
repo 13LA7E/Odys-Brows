@@ -510,8 +510,32 @@ fn set_full_page(id: ViewId, on: bool) {
     // Outside the borrow: the window reports its new size from inside these calls.
     if let Some((main, full)) = change {
         main.set_fullscreen(full as i32);
+        // Linux: the window manager keeps an ordinary window out from under a desktop panel, so
+        // the page window has to be full screen itself, or it starts below the panel and loses its
+        // bottom edge (`linux_panel.py`). Windows places an owned window wherever it is asked.
+        #[cfg(target_os = "linux")]
+        let page = STATE.with(|s| s.borrow().pages.get(&id).and_then(|p| p.window.clone()));
         place(id);
+        // After `place`: the window has its full-screen size by now (CEF pins it to that size).
+        #[cfg(target_os = "linux")]
+        if let Some(page) = page {
+            x11::set_fullscreen(get_xdisplay().cast(), page.window_handle(), on);
+            if !on {
+                // The window manager puts the old (full-screen) size back when it gets to the
+                // request, which is after `place` above: place it again once it has.
+                for delay_ms in [100, 500] {
+                    place_later(id, delay_ms);
+                }
+            }
+        }
     }
+}
+
+#[cfg(target_os = "linux")]
+fn place_later(id: ViewId, delay_ms: i64) {
+    let job: Job = Box::new(move || place(id));
+    let mut task = Later::new(std::rc::Rc::new(RefCell::new(Some(job))));
+    post_delayed_task(ThreadId::UI, Some(&mut task), delay_ms);
 }
 
 /// The full-screen page is being hidden or closed: end it, in the page too.

@@ -372,6 +372,48 @@ pub fn set_shape(display: *mut Display, window: c_ulong, drawn: &[Band], pointer
     applied && wake != 0
 }
 
+/// Ask the window manager to make a page window full screen, or to end it (`_NET_WM_STATE`, EWMH).
+/// CEF's own call does nothing for one, and the manager offers full screen to normal windows only,
+/// so it is one for as long as it is full screen. Returns false if the X server does not know it.
+pub fn set_fullscreen(display: *mut Display, window: c_ulong, on: bool) -> bool {
+    // Substructure redirect and notify: what a request to the window manager is sent with.
+    const TO_WINDOW_MANAGER: c_long = (1 << 20) | (1 << 19);
+    if display.is_null() || window == 0 {
+        return false;
+    }
+    let kind = if on {
+        c"_NET_WM_WINDOW_TYPE_NORMAL"
+    } else {
+        c"_NET_WM_WINDOW_TYPE_UTILITY"
+    };
+    if !set_window_type(display, window, kind) {
+        return false;
+    }
+    let mut event = XEvent { words: [0; 24] };
+    // SAFETY: CEF's display on the UI thread. A ClientMessage written into an event-sized buffer
+    // and sent to the root window.
+    unsafe {
+        let atom = |name: &std::ffi::CStr| XInternAtom(display, name.as_ptr(), 0);
+        let message = (&raw mut event).cast::<XClientMessageEvent>();
+        (*message).kind = CLIENT_MESSAGE;
+        (*message).window = window;
+        (*message).message_type = atom(c"_NET_WM_STATE");
+        (*message).format = 32;
+        // Add or remove, the state, no second state, asked by an application.
+        (*message).data = [
+            c_long::from(on),
+            atom(c"_NET_WM_STATE_FULLSCREEN") as c_long,
+            0,
+            1,
+            0,
+        ];
+        let root = XDefaultRootWindow(display);
+        checked(display, || {
+            XSendEvent(display, root, 0, TO_WINDOW_MANAGER, &mut event);
+        })
+    }
+}
+
 /// Which of `ours` is under the pointer, and where the pointer is on the screen (pixels). None if
 /// it is over something else. Under XWayland the position stops changing once the pointer is over
 /// a Wayland window, but then the X server finds no window under it either.
@@ -416,6 +458,10 @@ pub fn pointer_over(display: *mut Display, ours: &[c_ulong]) -> Option<(c_ulong,
 /// in the task switcher. Takes effect the next time the window is shown.
 /// Returns false if the X server does not know the window yet.
 pub fn make_utility_window(display: *mut Display, window: c_ulong) -> bool {
+    set_window_type(display, window, c"_NET_WM_WINDOW_TYPE_UTILITY")
+}
+
+fn set_window_type(display: *mut Display, window: c_ulong, kind: &std::ffi::CStr) -> bool {
     if display.is_null() || window == 0 {
         return false;
     }
@@ -424,7 +470,7 @@ pub fn make_utility_window(display: *mut Display, window: c_ulong) -> bool {
     // expects for format 32.
     unsafe {
         let name = XInternAtom(display, c"_NET_WM_WINDOW_TYPE".as_ptr(), 0);
-        let utility: c_ulong = XInternAtom(display, c"_NET_WM_WINDOW_TYPE_UTILITY".as_ptr(), 0);
+        let value: c_ulong = XInternAtom(display, kind.as_ptr(), 0);
         checked(display, || {
             XChangeProperty(
                 display,
@@ -433,7 +479,7 @@ pub fn make_utility_window(display: *mut Display, window: c_ulong) -> bool {
                 XA_ATOM,
                 32,
                 PROP_MODE_REPLACE,
-                (&raw const utility).cast(),
+                (&raw const value).cast(),
                 1,
             );
         })

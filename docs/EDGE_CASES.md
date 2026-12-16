@@ -62,6 +62,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - HTTP basic auth prompts; `beforeunload` "leave page?" dialogs; `alert`/`confirm`/`prompt`.
 - Full-screen video and the Fullscreen API: rail, Helm and notch hide, and Esc restores them.
 - Anything of ours asked for while a page is full screen (find bar, address bar, permission card) ends full screen first; so do switching and closing the tab. A maximised window comes back maximised.
+- Full screen on a desktop with a panel (Linux): the window manager keeps an ordinary window out from under it, so test with one (`linux_panel.py`; a desktop with no panel hides the bug).
 - A tab switched to while it is being screenshotted in the background must show normally.
 - PDFs, print, file upload, dragging files onto the window, drag and drop between pages.
 - Permission prompts: allow once, allow always, deny, and remembering per site; camera and mic in use indicator.
@@ -92,6 +93,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Closed tab exactly at 24 h; relighting a page that now fails; never resubmit a POST form when relighting or restoring.
 - Session restore after a crash with 100+ tabs: restore lazily (sleeping) so start-up stays fast.
 - Search with special characters (`%`, `_`, quotes) in SQL: use parameters, never string-built SQL.
+
+- A fresh start is on an empty tab (D-035): an empty one saved last time is reused, restored pages load only when shown, and a start with an address shows the address (`start_tab.py`).
 
 ## §7 Private windows
 
