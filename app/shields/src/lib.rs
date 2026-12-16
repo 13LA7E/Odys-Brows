@@ -319,7 +319,8 @@ impl Shields {
         method: &str,
         tab_id: u64,
     ) -> bool {
-        if !self.is_enabled_for_url(source_url) {
+        // Things on this computer (a local server, Odysseus) are never blocked (EDGE_CASES §8).
+        if !self.is_enabled_for_url(source_url) || is_this_computer(url) {
             return false;
         }
 
@@ -595,6 +596,17 @@ async fn fetch(client: reqwest::Client, url: String, file: PathBuf) -> bool {
     std::fs::write(&part, &body).is_ok() && std::fs::rename(&part, &file).is_ok()
 }
 
+fn is_this_computer(url: &str) -> bool {
+    let authority = url.split("://").nth(1).unwrap_or(url);
+    let authority = authority.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    let host = match host.find(']') {
+        Some(end) => &host[..=end],
+        None => host.split(':').next().unwrap_or(""),
+    };
+    host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "[::1]"
+}
+
 /// Addresses of "are you human" checks that must always load.
 pub fn is_challenge_url(url: &str) -> bool {
     let host = extract_host(url).to_lowercase();
@@ -638,6 +650,21 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn this_computer_is_never_blocked() {
+        for url in [
+            "http://localhost:7000/x",
+            "http://127.0.0.1/a",
+            "http://[::1]:80/",
+        ] {
+            assert!(is_this_computer(url), "{url}");
+        }
+        assert!(!is_this_computer("http://localhost.example.com/"));
+        assert!(!is_this_computer(
+            "http://evil@doubleclick.net/?h=localhost"
+        ));
+    }
 
     #[test]
     fn extracts_host_correctly() {
