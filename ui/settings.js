@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   searchEngine: 'DuckDuckGo',
   customEngine: { name: '', url: '' },
   startup: 'Restore tabs',
+  windowButtons: 'Default',
   linkTarget: 'New tab',
   connections: 8,
   sleepMinutes: 10,

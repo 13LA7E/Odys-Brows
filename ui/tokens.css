@@ -82,6 +82,12 @@
   --helm-h: 52px;
   --helm-bottom: 28px;
   --notch-h: 34px;
+  /* Window-button looks of other desktops (N-03): theirs, so not tied to the accent. */
+  --win-close-windows: #c42b1c;
+  --win-close-breeze: #da4453;
+  --win-dot-min: #febc2e;
+  --win-dot-max: #28c840;
+  --win-dot-close: #ff5f57;
   --notch-shift: 0px; /* the notch sits this far past the right edge, moving its icons right (keep NOTCH_SHIFT in engine-cef in step) */
 }
 
