@@ -15,6 +15,7 @@ mod brand;
 mod bridge;
 mod chats;
 mod dirs;
+mod downloads;
 mod extensions;
 mod files;
 #[cfg(target_os = "linux")]
@@ -129,7 +130,7 @@ fn check_download(id: u32, path: PathBuf) {
                     if let Some(shell) = r.borrow().as_ref()
                         && let Ok(mut s) = shell.try_borrow_mut()
                     {
-                        s.infected.insert(path);
+                        s.mark_infected(id);
                     }
                 });
             }
@@ -409,7 +410,9 @@ struct Shell {
     download_paths: HashMap<u32, String>,
     /// Finished downloads already looked at, and the files ClamAV found something in.
     checked_downloads: std::collections::HashSet<u32>,
-    infected: std::collections::HashSet<PathBuf>,
+    /// The list that survives a restart, and which of its entries is which download of this run.
+    downloads: downloads::Downloads,
+    download_keys: HashMap<u32, u64>,
     /// Extension downloads we already took over (see fetch_and_install_extension).
     crx_ids: std::collections::HashSet<u32>,
     /// Downloads in progress and the tab that started them (those tabs don't sleep).
@@ -507,7 +510,8 @@ impl Default for Shell {
             zoom_index: HashMap::new(),
             download_paths: HashMap::new(),
             checked_downloads: Default::default(),
-            infected: Default::default(),
+            downloads: Default::default(),
+            download_keys: HashMap::new(),
             crx_ids: std::collections::HashSet::new(),
             active_downloads: HashMap::new(),
             last_recorded: HashMap::new(),
@@ -826,6 +830,7 @@ impl Shell {
                 }
             }
             "history" => self.handle(engine, open("constellations://history")),
+            "downloads" => self.handle(engine, open("constellations://downloads")),
             "settings" => self.handle(engine, open("constellations://settings")),
             "reload" => {
                 if let Some(v) = v {
@@ -1155,6 +1160,68 @@ impl Shell {
                 },
             );
         }
+    }
+
+    /// Keeps the list up to date with what the engine reports about a download.
+    fn record_download(&mut self, info: &engine_api::DownloadInfo) {
+        use downloads::State;
+        let state = if info.complete {
+            State::Done
+        } else if info.cancelled {
+            State::Cancelled
+        } else if info.interrupted {
+            State::Failed
+        } else {
+            State::Active
+        };
+        let size = info.total_bytes.unwrap_or(info.received_bytes);
+        let key = *self.download_keys.entry(info.id).or_insert_with(|| {
+            self.downloads.add(downloads::Entry {
+                name: info.file_name.clone(),
+                url: info.url.clone(),
+                when: u64::try_from(unix_now()).unwrap_or(0),
+                ..Default::default()
+            })
+        });
+        let Some(entry) = self.downloads.get_mut(key) else {
+            return;
+        };
+        let changed = entry.state != state || (entry.path.is_empty() && !info.path.is_empty());
+        if !info.path.is_empty() {
+            entry.path = info.path.clone();
+        }
+        // The engine's first report can come before the name is known.
+        let name = std::path::Path::new(&entry.path).file_name().map_or_else(
+            || info.file_name.clone(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let changed = changed || (!name.is_empty() && entry.name != name);
+        if !name.is_empty() {
+            entry.name = name;
+        }
+        entry.size = size.max(entry.size);
+        if entry.state != State::Infected {
+            entry.state = state;
+        }
+        if changed {
+            self.downloads.save();
+            self.send_downloads();
+        }
+    }
+
+    fn mark_infected(&mut self, id: u32) {
+        let key = self.download_keys.get(&id).copied();
+        if let Some(entry) = key.and_then(|k| self.downloads.get_mut(k)) {
+            entry.state = downloads::State::Infected;
+            self.downloads.save();
+            self.send_downloads();
+        }
+    }
+
+    fn send_downloads(&self) {
+        CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadsList {
+            items: self.downloads.list(),
+        }));
     }
 
     /// A downloaded Chrome extension (.crx) is unpacked into the profile and added to Extensions,
@@ -2479,7 +2546,7 @@ impl Shell {
             }
             FromUi::OpenDownload { path } => {
                 let p = PathBuf::from(&path);
-                let opened = if self.infected.contains(&p) {
+                let opened = if self.downloads.infected(&path) {
                     Err("Not opened: ClamAV found something harmful in this file.".to_string())
                 } else {
                     files::open_file(&p)
@@ -2489,6 +2556,43 @@ impl Shell {
                     // Say why, on the download's row.
                     if let Some((id, _)) = self.download_paths.iter().find(|(_, d)| **d == path) {
                         download_note(*id, e);
+                    }
+                }
+            }
+            FromUi::QueryDownloads => self.send_downloads(),
+            FromUi::RemoveDownload { key } => {
+                self.downloads.remove(key);
+                self.send_downloads();
+            }
+            FromUi::ClearDownloads => {
+                self.downloads.clear();
+                self.send_downloads();
+            }
+            FromUi::RetryDownload { key, id } => {
+                // By the list's key, or the number of a download of this run.
+                let key = key.or_else(|| {
+                    let id = id.as_deref()?.parse::<u32>().ok()?;
+                    self.download_keys.get(&id).copied()
+                });
+                let url = key
+                    .and_then(|k| self.downloads.get(k))
+                    .map(|e| e.url.clone());
+                if let Some(url) =
+                    url.filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+                    && let Some(view) = self.shown.or_else(|| self.tabs.first().map(|t| t.view))
+                {
+                    engine.start_download(view, &url);
+                    // The new try takes the place of one that did not finish.
+                    if let Some(k) = key
+                        && self.downloads.get(k).is_some_and(|e| {
+                            matches!(
+                                e.state,
+                                downloads::State::Failed | downloads::State::Cancelled
+                            )
+                        })
+                    {
+                        self.downloads.remove(k);
+                        self.send_downloads();
                     }
                 }
             }
@@ -3441,6 +3545,9 @@ fn connect(
         rail_width: saved_session.rail_width,
         active_space: saved_session.active_space,
         extensions: extensions::ExtensionsStore::load_or_default(&profile_dir()),
+        downloads: downloads::Downloads::load(
+            (!is_private).then(|| profile_dir().join("downloads.json")),
+        ),
         ..Shell::default()
     }));
 
@@ -3582,6 +3689,9 @@ fn connect(
             engine_api::Event::Download(info) => {
                 if !info.path.is_empty() {
                     s.download_paths.insert(info.id, info.path.clone());
+                }
+                if !extensions::is_crx_url(&info.url) {
+                    s.record_download(info);
                 }
                 if extensions::is_crx_url(&info.url) {
                     // An extension link: fetch it ourselves, once (Chromium drops such downloads).

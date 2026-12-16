@@ -166,6 +166,15 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: N-09 Downloads (and three things that never worked)
+
+- A Downloads page (`constellations://downloads`, Ctrl+Shift+J, "All" on the card): search, open, show in folder, download again, remove, clear; kept across restarts in `downloads.json` (not in private windows). On the card: time left, Retry, Show in folder. **Not in the design, Owner OK wanted** (screenshot `out/live/downloads-page-00.png`).
+- **Found and fixed: files over 8 MB (the multi-connection downloader) never reported progress or completion** to the app: its reports came from background threads and were dropped. So the card froze, and ClamAV and extension installs were skipped for large files. Cancelling one now reports too.
+- **Found and fixed:** a paused download could not be resumed (the button never turned into Resume).
+- **Found and fixed:** an interrupted download showed as running for ever.
+- `downloads_page.py` 26/26 (added to the Windows CI list), downloads_card 13/13, download_safety 8/8, privacy_clear 17/17, general_settings 16/16, shortcuts 23/23, check.sh PASS. One run of the new check failed at "cancel" (the large file finished anyway); seven runs after it passed, **cause not found**.
+- Known gaps: the multi-connection downloader sends **no cookies or referrer** (older than this task; a large file behind a sign-in may come back wrong: a task of its own, EDGE_CASES §5). Not tried: disk full, download folder deleted. Needs testing on: Windows.
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-08 Safety (danger warnings, download checks)
 
 - Warning page for URLhaus and phishing-filter addresses (`app/engine-cef/src/danger.rs`); download caution, SHA-256 button, ClamAV scan when installed (`app/shell/src/scan.rs`). D-039 (Proposed).

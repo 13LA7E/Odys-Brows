@@ -479,7 +479,7 @@ export function renderHelm(state, handlers = {}) {
 
 /** Render downloads popover aligned with Helm right edge (DESIGN.md §7). */
 export function renderDownloadsPopover(downloads = [], handlers = {}) {
-  const { onControl, onOpen, onClose, onDismiss, onClear, onHash, live } = handlers;
+  const { onControl, onOpen, onClose, onDismiss, onClear, onHash, onShow, onRetry, onAll, live } = handlers;
   const pop = el('div', 'downloads-popover');
   pop.style.cssText = 'position:absolute;left:calc(var(--rail) + (100% - var(--rail) - var(--helm-w)) / 2 + var(--helm-w) - 300px);bottom:92px;width:300px;border-radius:var(--r-popover);background:var(--surface);box-shadow:var(--shadow-popover);padding:6px 0;';
 
@@ -498,6 +498,11 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
     const t = el('div', null, 'Downloads');
     t.style.cssText = 'flex:1;font-size:12.5px;color:var(--text-muted);';
     head.append(t);
+    const all = el('button', 'dl-all', 'All');
+    all.setAttribute('aria-label', 'All downloads');
+    all.style.cssText = 'border:0;background:none;color:var(--text-soft);font:inherit;font-size:12.5px;cursor:pointer;padding:4px 6px;';
+    all.addEventListener('click', () => onAll?.());
+    head.append(all);
     if (downloads.some((d) => !d.active)) {
       const clear = el('button', 'dl-clear', 'Clear');
       clear.style.cssText = 'border:0;background:none;color:var(--accent);font:inherit;font-size:12.5px;cursor:pointer;padding:4px 6px;';
@@ -551,7 +556,12 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
         row.append(info, pauseBtn);
       }
     } else if (item.failed) {
-      if (live) row.append(info, xBtn('Remove from the list', () => onDismiss?.(item.id)));
+      if (live) {
+        const retry = el('button', 'dl-retry', 'Retry');
+        retry.style.cssText = 'border:0;background:none;font:inherit;font-size:13px;padding:6px 2px;cursor:pointer;color:var(--accent);';
+        retry.addEventListener('click', () => onRetry?.(item.id));
+        row.append(info, retry, xBtn('Remove from the list', () => onDismiss?.(item.id)));
+      }
       else row.append(info);
     } else {
       const openBtn = el('button', null, 'Open');
@@ -565,7 +575,14 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
         const hash = el('button', 'dl-hash', 'SHA-256');
         hash.style.cssText = 'border:0;background:none;font:inherit;padding:6px 2px;margin:4px 0 0 0;cursor:pointer;font-size:12.5px;color:var(--text-soft);';
         hash.addEventListener('click', () => onHash?.(item.id));
-        if (!String(item.detail || '').startsWith('SHA-256 ')) info.append(hash);
+        const folder = el('button', 'dl-folder', 'Show in folder');
+        folder.style.cssText = hash.style.cssText;
+        folder.style.marginRight = '12px';
+        folder.addEventListener('click', () => onShow?.(item.path));
+        const extras = el('div');
+        if (item.path) extras.append(folder);
+        if (!String(item.detail || '').startsWith('SHA-256 ')) extras.append(hash);
+        info.append(extras);
         row.append(info, openBtn, xBtn('Remove from the list', () => onDismiss?.(item.id)));
       }
       else row.append(info, openBtn);

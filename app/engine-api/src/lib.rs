@@ -197,6 +197,9 @@ pub trait Engine {
     /// Pause, resume or cancel a download running under the engine (`action`: "pause", "resume", "cancel").
     fn download_control(&mut self, id: u32, action: &str);
 
+    /// Download `url` as if `view` had asked for it (retrying a failed download).
+    fn start_download(&mut self, _view: ViewId, _url: &str) {}
+
     /// Minimize the main browser window.
     fn minimize_window(&mut self);
     /// Toggle maximize / restore of the main browser window.

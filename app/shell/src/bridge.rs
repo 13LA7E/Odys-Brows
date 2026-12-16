@@ -181,6 +181,20 @@ pub enum FromUi {
         id: String,
         action: String,
     },
+    /// The Downloads page asks for the list.
+    QueryDownloads,
+    /// Take one entry off the list (the file stays).
+    RemoveDownload {
+        key: u64,
+    },
+    ClearDownloads,
+    /// Fetch a download again: by the list's key, or a download of this run by its id.
+    RetryDownload {
+        #[serde(default)]
+        key: Option<u64>,
+        #[serde(default)]
+        id: Option<String>,
+    },
     /// Work out a finished download's SHA-256, to compare with the publisher's (N-08).
     HashDownload {
         id: String,
@@ -552,6 +566,7 @@ pub enum ToUi {
         speed: i64,
         complete: bool,
         cancelled: bool,
+        interrupted: bool,
         path: String,
     },
     HistoryLoaded {
@@ -580,6 +595,9 @@ pub enum ToUi {
         text: String,
         /// No "Open" button on this row: it was handled for you, or it must not be opened.
         closed: bool,
+    },
+    DownloadsList {
+        items: Vec<crate::downloads::Entry>,
     },
     /// Extensions list update (P6-01, P6-03).
     ExtensionsLoaded {
@@ -823,6 +841,7 @@ pub fn event_to_ui(e: &Event) -> Option<ToUi> {
             speed: info.bytes_per_second,
             complete: info.complete,
             cancelled: info.cancelled,
+            interrupted: info.interrupted,
             path: info.path,
         },
         _ => return None,

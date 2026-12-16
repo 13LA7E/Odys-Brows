@@ -412,9 +412,7 @@ pub async fn run<F: FnOnce(bool)>(emit: Emit, req: Request, decide: F) {
                 }
             }
         }
-        Err(msg) if msg == "cancelled" => {
-            let _ = std::fs::remove_file(&part);
-        }
+        // Cancelling is reported too, or the list shows it running for ever.
         Err(msg) => {
             let _ = std::fs::remove_file(&part);
             emit(

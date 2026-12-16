@@ -118,6 +118,8 @@ pub fn clear(profile: &Path, cache: &Path, flags: Flags) -> Report {
         forget_closed_tabs(profile, &mut report);
         // Saved assistant conversations are browsing history too.
         remove(&profile.join("chats.json"), &mut report);
+        // The list of downloads, not the files.
+        remove(&profile.join("downloads.json"), &mut report);
         remove(&profile.join("chat-images"), &mut report);
     }
     if flags.site_data {

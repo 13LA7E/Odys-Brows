@@ -239,6 +239,14 @@ fn emit(event: Event) {
     DISPATCHING.with(|d| d.set(false));
 }
 
+/// [`emit`] for the downloader's own threads: the sink lives on the UI thread, and calling `emit`
+/// anywhere else drops the event.
+fn emit_from_thread(event: Event) {
+    let job: Box<dyn FnOnce() + Send> = Box::new(move || emit(event));
+    let mut task = SendTask::new(std::sync::Arc::new(std::sync::Mutex::new(Some(job))));
+    post_task(ThreadId::UI, Some(&mut task));
+}
+
 fn maybe_quit() {
     let done = STATE.with(|s| {
         let s = s.borrow();
@@ -1810,7 +1818,7 @@ wrap_download_handler! {
                 let emit_fn: segdl::Emit = Arc::new(move |ev, payload| {
                     if ev == "download-started" {
                         let total = payload.get("total").and_then(|v| v.as_i64());
-                        emit(Event::Download(DownloadInfo {
+                        emit_from_thread(Event::Download(DownloadInfo {
                             id,
                             view: Some(view_id),
                             url: url_for_emit.clone(),
@@ -1830,7 +1838,7 @@ wrap_download_handler! {
                             .get("speed")
                             .and_then(|v| v.as_f64())
                             .unwrap_or(0.0) as i64;
-                        emit(Event::Download(DownloadInfo {
+                        emit_from_thread(Event::Download(DownloadInfo {
                             id,
                             view: Some(view_id),
                             url: url_for_emit.clone(),
@@ -1848,7 +1856,9 @@ wrap_download_handler! {
                             .get("success")
                             .and_then(|v| v.as_bool())
                             .unwrap_or(false);
-                        emit(Event::Download(DownloadInfo {
+                        let stopped =
+                            payload.get("error").and_then(|v| v.as_str()) == Some("cancelled");
+                        emit_from_thread(Event::Download(DownloadInfo {
                             id,
                             view: Some(view_id),
                             url: url_for_emit.clone(),
@@ -1857,8 +1867,9 @@ wrap_download_handler! {
                             total_bytes: None,
                             bytes_per_second: 0,
                             complete: success,
-                            cancelled: !success,
-                            interrupted: false,
+                            // A network or disk error is not the same as pressing cancel.
+                            cancelled: !success && stopped,
+                            interrupted: !success && !stopped,
                             path: path_for_emit.clone(),
                         }));
                     }
@@ -3047,6 +3058,14 @@ impl Engine for CefEngine {
                     "cancel" => cb.cancel(),
                     _ => {}
                 }
+            }
+        });
+    }
+
+    fn start_download(&mut self, view: ViewId, url: &str) {
+        with_browser(view, |b| {
+            if let Some(host) = b.host() {
+                host.start_download(Some(&CefString::from(url)));
             }
         });
     }

@@ -10,6 +10,7 @@ import { renderSettings, applyAccent, saveSettings } from './settings.js';
 import { applySavedTheme, resolveTheme, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
 import { renderHistory, formatDayGroups } from './history.js';
+import { renderDownloadsPage } from './downloads.js';
 import { renderNewTab, wallpaperVersion } from './newtab.js';
 import { renderChatPage, chatUpdate } from './chat.js';
 import { renderErrorPage, renderPromptCard } from './pagebasics.js';
@@ -795,6 +796,18 @@ export function renderShell(root, state) {
             }
           },
         });
+      } else if (pageName === 'downloads') {
+        const send = (msg) => {
+          if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify(msg));
+        };
+        renderDownloadsPage(panel, { items: state.downloadList || [], query: state.downloadQuery || '' }, {
+          onSearch: (q) => { state.downloadQuery = q; },
+          onOpen: (path) => send({ type: 'open-download', path }),
+          onShow: (path) => send({ type: 'show-in-folder', path }),
+          onRetry: (key) => send({ type: 'retry-download', key }),
+          onRemove: (key) => send({ type: 'remove-download', key }),
+          onClear: () => send({ type: 'clear-downloads' }),
+        });
       } else if (pageName === 'chat' || pageName === 'ai') {
         renderChatPage(panel, state, chatActions(root, state));
       } else if (pageName === 'settings' || (byData && state.settings)) {
@@ -990,6 +1003,20 @@ export function renderShell(root, state) {
     add(region('downloads', shownDls.map((d) => ({ ...d })), () => renderDownloadsPopover(shownDls, {
       live: state.live === true,
       onClose: () => { state.downloadsOpen = false; renderShell(root, state); },
+      onShow: (path) => {
+        if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'show-in-folder', path }));
+      },
+      onRetry: (id) => {
+        if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'retry-download', id: String(id) }));
+        const d = state.downloads.find((x) => x.id === String(id));
+        if (d) d.dismissed = true;
+        renderShell(root, state);
+      },
+      onAll: () => {
+        state.downloadsOpen = false;
+        if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'open', url: 'constellations://downloads' }));
+        renderShell(root, state);
+      },
       onHash: (id) => {
         if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'hash-download', id: String(id) }));
       },
@@ -998,6 +1025,13 @@ export function renderShell(root, state) {
       onControl: (id, action) => {
         if (typeof window.odysseyBridge === 'function') {
           window.odysseyBridge(JSON.stringify({ type: 'download-control', id, action }));
+        }
+        // The engine does not report "paused", so the card remembers what was asked.
+        const d = state.downloads.find((x) => x.id === String(id));
+        if (d && (action === 'pause' || action === 'resume')) {
+          d.paused = action === 'pause';
+          if (d.paused) d.detail = 'Paused';
+          renderShell(root, state);
         }
       },
       onOpen: (path) => {

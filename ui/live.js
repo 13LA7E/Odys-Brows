@@ -44,6 +44,9 @@ export async function startLive() {
         window.odysseyBridge?.(JSON.stringify({ type: 'query-history' }));
       } else if (name === 'extensions') {
         window.odysseyBridge?.(JSON.stringify({ type: 'get-extensions' }));
+      } else if (name === 'downloads') {
+        state.downloadQuery = '';
+        window.odysseyBridge?.(JSON.stringify({ type: 'query-downloads' }));
       } else if (name === 'chat' || name === 'ai') {
         window.odysseyBridge?.(JSON.stringify({ type: 'chat-list' }));
         if (state.chatOpenId) {
@@ -53,6 +56,12 @@ export async function startLive() {
       }
     }
     requestRender(app, state);
+  };
+
+  const timeLeft = (secs) => {
+    if (secs < 60) return `${Math.max(1, Math.round(secs))} s left`;
+    if (secs < 3600) return `${Math.round(secs / 60)} min left`;
+    return `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min left`;
   };
 
   const fmtBytes = (n) => {
@@ -90,16 +99,21 @@ export async function startLive() {
       }
     } else if (msg.cancelled) {
       d.active = false; d.done = false; d.failed = true; d.detail = 'Cancelled';
+    } else if (msg.interrupted) {
+      // Chromium may still resume it by itself; the next report then makes it active again.
+      d.active = false; d.done = false; d.failed = true; d.detail = 'Did not finish';
     } else {
-      d.active = true; d.done = false;
+      d.active = true; d.done = false; d.failed = false;
       d.progress = d.total ? Math.min(1, d.received / d.total) : 0;
       const connections = state.settings?.connections || 8;
       const seg = d.total && d.total >= 8 * 1024 * 1024 && connections > 1;
       const parts = [d.total ? `${fmtBytes(d.received)} of ${fmtBytes(d.total)}` : fmtBytes(d.received)];
       if (d.speed > 0) parts.push(`${fmtBytes(d.speed)}/s`);
+      if (d.speed > 0 && d.total > d.received) parts.push(timeLeft((d.total - d.received) / d.speed));
       if (seg) parts.push(`${connections} connections`);
-      d.detail = parts.join(', ');
+      d.detail = d.paused ? ['Paused', parts[0]].join(', ') : parts.join(', ');
     }
+    if (!d.active) d.paused = false;
     if (d.note) d.detail = d.note; // what we said about it (installed, or why not) stays
     if (state.downloads.length > 20) state.downloads.length = 20;
     if (state.downloads.some((x) => x.active)) state.downloadsOpen = state.downloadsOpen ?? true;
@@ -352,6 +366,9 @@ export async function startLive() {
     } else if (msg.type === 'space-changed') {
       state.activeSpace = msg.space;
       renderShellLive();
+    } else if (msg.type === 'downloads-list') {
+      state.downloadList = msg.items;
+      if (state.pageName === 'downloads') renderShellLive();
     } else if (msg.type === 'history-loaded') {
       state.history = msg.groups;
       renderShellLive();

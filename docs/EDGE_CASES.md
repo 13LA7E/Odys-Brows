@@ -83,6 +83,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Private-window downloads: the file is kept, nothing is written to history.
 - No leftover `.odypart` files after cancel, failure or crash cleanup.
 - Opening: the path is one argument, never through a shell (names with `&`, `;`, `$( )`, `#`, `%`, spaces); programs and scripts are refused, on Linux also without an extension (content decides there).
+- The downloads list: the engine's first report can come before the file name is known; what was running at quit is "Did not finish" after a restart and starts from zero with "Download again"; a moved or deleted file has no Open button; removing an entry keeps the file; a private window writes no list; "Delete browsing history" also deletes the list.
+- "Download again" repeats a plain request (with the profile's cookies): a download that came from sending a form cannot be repeated that way.
+- Events from the multi-connection downloader come from its own threads: they must be posted to the UI thread or they vanish. Check large files (8 MB and up), not only small ones.
 - Linux Show in folder: ask `org.freedesktop.FileManager1`, fall back to opening the folder; neither may block the window or leave dead processes.
 
 ## §6 History, closed tabs and sessions

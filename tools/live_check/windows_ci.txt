@@ -28,3 +28,4 @@ floating_rail
 shields_blocking
 danger_warning
 download_safety
+downloads_page

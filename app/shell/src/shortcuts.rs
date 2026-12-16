@@ -72,6 +72,11 @@ pub const COMMANDS: &[Command] = &[
         defaults: &["Ctrl+H"],
     },
     Command {
+        id: "downloads",
+        label: "Downloads",
+        defaults: &["Ctrl+Shift+J"],
+    },
+    Command {
         id: "settings",
         label: "Settings",
         defaults: &["Ctrl+,"],
