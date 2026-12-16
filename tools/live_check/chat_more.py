@@ -91,7 +91,7 @@ try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(3)
     bridge({'type': 'ai-save-config', 'config': {'provider': 'local', 'endpoint': 'http://127.0.0.1:8775', 'model': 'mock', 'speech_endpoint': 'http://127.0.0.1:8775/v1', 'speech_model': 'whisper-test'}}); time.sleep(1)
     bridge({'type': 'ai-get-config'}); time.sleep(0.5)
-    bridge({'type': 'open', 'url': 'odyssey://chat'}); time.sleep(2)
+    bridge({'type': 'open', 'url': 'constellations://chat'}); time.sleep(2)
 
     # ---- files
     cdp_files('input[aria-label="Attach files"]', [txt, pdf, docx]); time.sleep(1.5)
@@ -169,7 +169,7 @@ try:
     check('Read aloud speaks the answer text', len(V('window.__spoken')) == 1 and 'Answer' in V('window.__spoken')[0], V('window.__spoken'))
 
     # ---- settings
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(0.8)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.8)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='Odysseus')[0].click(); 1"); time.sleep(0.6)
     t = V("document.querySelector('.settings-content').textContent")
     check('Settings has the speech server fields', 'Speech-to-text server' in t and 'Speech model' in t)

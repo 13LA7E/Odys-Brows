@@ -19,7 +19,7 @@ def start(prof):
 
 
 def open_appearance():
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(0.8)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.8)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='Appearance')[0].click(); 1"); time.sleep(0.5)
 
 

@@ -20,7 +20,7 @@ try:
         return True
     u32.EnumWindows(cb, 0)
     hw = max(best)[1]; u32.ShowWindow(hw, 9); u32.MoveWindow(hw, 100, 60, 1100, 520, True); time.sleep(1.5)
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(1)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(1)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='Appearance')[0].click(); 1"); time.sleep(0.6)
     ui("document.querySelector('.settings-content').scrollTop = 300; 1"); time.sleep(0.3)
     before = V("document.querySelector('.settings-content').scrollTop")

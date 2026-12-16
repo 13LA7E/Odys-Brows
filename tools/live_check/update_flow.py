@@ -83,7 +83,7 @@ p = launch([], prof)
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(3)
     # the About page offers the controls
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(0.8)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.8)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='About')[0].click(); 1"); time.sleep(0.6)
     t = V("document.querySelector('.settings-content').textContent")
     check('About has Check for updates, automatic checking and the server field', 'Check for updates' in t and 'Check automatically' in t and 'Update server' in t)

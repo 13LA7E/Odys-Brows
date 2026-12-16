@@ -62,7 +62,7 @@ try:
     print('animation clock samples (ms):', nums)
     check('the enter animation keeps running across rail rebuilds (time never goes backwards)', all(b >= a - 5 for a, b in zip(nums, nums[1:])), nums)
     # --- page switch cross-fades
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(0.3)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.3)
     check('opening Settings cross-fades the panel', ui("!!document.querySelector('.page-in')") is True)
     # --- reduced motion: opacity-only, cursor effect off
     sk = cdp.ws_connect(ui_ws())

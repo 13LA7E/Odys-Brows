@@ -1,5 +1,6 @@
 // Trail rail (collapsed and expanded, DESIGN.md §6).
 // Handles the tab tree, active state, pinned apps, new-tab ring, spaces and settings.
+import { NAME } from './brand.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -165,7 +166,7 @@ export function renderCollapsedRail(railEl, options = {}) {
 
   // Logo button at (12, 14)
   const logo = el('button', 'rail-logo');
-  logo.setAttribute('aria-label', 'Odyssey');
+  logo.setAttribute('aria-label', NAME);
   logo.style.cssText = 'position:absolute;left:12px;top:14px;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--text-soft);background:transparent;';
   if (isPrivate) {
     const logoSvg = svg('svg', { width: 20, height: 20, viewBox: '0 0 24 24', 'aria-hidden': 'true' });
@@ -465,7 +466,7 @@ export function renderExpandedRail(railEl, options = {}) {
   logoStar.style.cssText = 'position:absolute;left:12.0px;top:18.0px;';
   railEl.append(logoStar);
 
-  const wordmark = el('span', null, 'odyssey');
+  const wordmark = el('span', null, NAME);
   wordmark.style.cssText = 'position:absolute;left:44px;top:17px;font-size:17px;font-weight:600;letter-spacing:-.2px;color:var(--text-strong);';
   railEl.append(wordmark);
 

@@ -191,6 +191,10 @@ pub async fn check(url: &str, current: &str) -> Result<Option<Available>, String
         .send()
         .await
         .map_err(|e| format!("Could not reach the update server: {e}"))?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        // No release has been offered to installed copies yet (docs/UPDATES.md).
+        return Err("No update has been published yet.".into());
+    }
     if !resp.status().is_success() {
         return Err(format!("The update server answered {}.", resp.status()));
     }

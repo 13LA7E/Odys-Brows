@@ -42,7 +42,7 @@ try:
     check('a comet crosses the sky (Often)', bool(seen), info())
     check('the sky loop runs for comets', ui('window.__skyLoopCount()') == 1)
     # UI rows only when they can do something
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(0.8)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.8)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='Appearance')[0].click(); 1"); time.sleep(0.5)
     text = ui("document.querySelector('.settings-content').textContent")
     check('rate row shows with shooting stars; speed row hidden unless Drifting', 'Shooting star rate' in text and 'Drift speed' not in text, text[:200])

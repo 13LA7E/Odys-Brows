@@ -89,7 +89,7 @@ try:
         err = ui("(window.__uiState.wallpaper||{}).error")
         check('refused: ' + name, files == ['wallpaper.png'] and bool(err), (files, err))
     # settings page shows the controls and the message
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(0.8)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.8)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='New tab')[0].click(); 1"); time.sleep(0.6)
     t = ui("document.querySelector('.settings-content').textContent")
     check('Settings offers Change image, Remove, Dim and Blur when a wallpaper exists', all(x in t for x in ['Change image', 'Remove', 'Dim', 'Blur']), t[:300])

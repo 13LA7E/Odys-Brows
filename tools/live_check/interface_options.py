@@ -71,7 +71,7 @@ try:
     save({'uiScale': '100%'})
     check('100% again: no zoom left over', ui("document.getElementById('app').style.zoom") == '' and ui("document.getElementById('app').style.width") == '')
     # settings page rows
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(0.8)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.8)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='Appearance')[0].click(); 1"); time.sleep(0.5)
     t = ui("document.querySelector('.settings-content').textContent")
     check('Settings lists the interface options', all(x in t for x in ['Corner roundness', 'Interface size', 'Reload button', 'Answer font', 'Answer width']))

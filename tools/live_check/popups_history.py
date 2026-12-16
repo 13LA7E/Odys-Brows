@@ -31,16 +31,16 @@ try:
     check('window.open without gesture (timer) is blocked', not any('spam' in (t['url'] or '') for t in s2['tabs']), [t['url'] for t in s2['tabs']])
 
     # AUDIT-09: history
-    bridge({'type': 'open', 'url': 'odyssey://history'}); time.sleep(2)
+    bridge({'type': 'open', 'url': 'constellations://history'}); time.sleep(2)
     h = ui('JSON.stringify({page:window.__uiState.page,name:window.__uiState.pageName,groups:(window.__uiState.history||[]).length,rows:document.querySelectorAll(".history-title").length})')
     print('history', h)
     hist = json.loads(h)
     check('History page opens and loads groups (AUDIT-09)', hist['name'] == 'history' and hist['groups'] >= 1, hist)
 
     # AUDIT-27: settings reuse
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(1)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(1)
     n1 = len(json.loads(st())['tabs'])
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(1)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(1)
     s3 = json.loads(st())
     check('Settings reuses its tab (AUDIT-27)', len(s3['tabs']) == n1, (n1, len(s3['tabs'])))
     check('internal tab has a title', any(t['title'] == 'Settings' for t in s3['tabs']), [t['title'] for t in s3['tabs']])

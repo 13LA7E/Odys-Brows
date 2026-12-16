@@ -153,7 +153,7 @@ def check_updates(prof):
     p = start(prof)
     bridge({'type': 'save-settings', 'settings': {'updateUrl': f'http://127.0.0.1:{SRV}/latest.json', 'autoUpdateCheck': False}})
     time.sleep(1)
-    bridge({'type': 'open', 'url': 'odyssey://settings'})
+    bridge({'type': 'open', 'url': 'constellations://settings'})
     time.sleep(0.8)
     bridge({'type': 'check-updates'})
     wait(lambda: (status() or {}).get('state') in ('available', 'manual', 'error'), 20)

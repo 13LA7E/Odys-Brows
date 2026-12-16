@@ -79,10 +79,10 @@ export function classifyInput(raw) {
   }
 
   // Internal schemes
-  if (lower.startsWith('odyssey://')) {
-    const page = lower.slice('odyssey://'.length).split('/')[0];
+  if (lower.startsWith('constellations://')) {
+    const page = lower.slice('constellations://'.length).split('/')[0];
     if (page === 'settings' || page === 'history') {
-      return { kind: 'internal', page, url: `odyssey://${page}` };
+      return { kind: 'internal', page, url: `constellations://${page}` };
     }
     return { kind: 'internal-404', page, url: trimmed };
   }
@@ -271,7 +271,7 @@ export function renderHelm(state, handlers = {}) {
     addrSpan.append(hostSpan, pathSpan);
     displayBox.append(lockIcon, addrSpan);
   } else if (state.kind === 'address' && state.address.kind === 'internal') {
-    const schemeSpan = el('span', null, 'odyssey://');
+    const schemeSpan = el('span', null, 'constellations://');
     schemeSpan.style.color = 'var(--text-muted)';
     const nameSpan = el('span', null, state.address.name);
     displayBox.append(schemeSpan, nameSpan);
@@ -286,7 +286,7 @@ export function renderHelm(state, handlers = {}) {
     if (state.kind === 'address') {
       const full = state.address.kind === 'web'
         ? `${state.address.host}${state.address.path || ''}`
-        : `odyssey://${state.address.name}`;
+        : `constellations://${state.address.name}`;
       inputEl.value = full;
     } else {
       inputEl.value = '';

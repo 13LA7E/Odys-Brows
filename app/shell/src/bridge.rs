@@ -10,16 +10,24 @@ pub const MAX_MESSAGE_BYTES: usize = 256 * 1024;
 /// The one message that carries a file: the new-tab wallpaper (4 MB image as text). wallpaper.rs checks it.
 pub const MAX_WALLPAPER_MESSAGE_BYTES: usize = 6 * 1024 * 1024;
 
+/// Our own pages were `odyssey://` until 0.1.2 (D-037): an old or typed address still works.
+pub fn renamed_scheme(url: String) -> String {
+    match url.strip_prefix("odyssey://") {
+        Some(rest) => format!("constellations://{rest}"),
+        None => url,
+    }
+}
+
 fn deserialize_url<'de, D>(deserializer: D) -> Result<String, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let val = serde_json::Value::deserialize(deserializer)?;
     match val {
-        serde_json::Value::String(s) => Ok(s),
+        serde_json::Value::String(s) => Ok(renamed_scheme(s)),
         serde_json::Value::Object(map) => {
             if let Some(serde_json::Value::String(u)) = map.get("url") {
-                Ok(u.clone())
+                Ok(renamed_scheme(u.clone()))
             } else {
                 Ok(String::new())
             }

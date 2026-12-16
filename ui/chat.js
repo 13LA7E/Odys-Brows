@@ -1,4 +1,4 @@
-// The assistant page (odyssey://chat): a proper chat with your assistant.
+// The assistant page (constellations://chat): a proper chat with your assistant.
 //   - history on the left (pinned, then by day), search, rename, pin, delete
 //   - header with the chat title, the model in use, what the assistant may do, export and delete
 //   - messages: your pictures, copy / edit on your messages, copy / ask again on answers, steps the
@@ -503,7 +503,7 @@ export function renderChatPage(container, state, actions) {
     sw.setAttribute('aria-label', label);
     sw.style.cssText = `border:0;padding:0;cursor:pointer;width:38px;height:22px;border-radius:11px;position:relative;flex:none;background:${on ? 'var(--accent)' : 'var(--w-toggle-off)'};`;
     const k = el('span');
-    k.style.cssText = `position:absolute;top:2px;width:18px;height:18px;border-radius:9px;background:var(--white);left:${on ? '18px' : '2px'};transition:left .15s ease;`;
+    k.style.cssText = `position:absolute;top:2px;width:18px;height:18px;border-radius:9px;background:${on ? 'var(--toggle-knob, var(--white))' : 'var(--white)'};left:${on ? '18px' : '2px'};transition:left .15s ease;`;
     sw.append(k);
     sw.addEventListener('click', () => onChange(!on));
     r.append(t, sw);

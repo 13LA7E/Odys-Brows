@@ -24,7 +24,7 @@ def start(prof, urls=None):
 
 
 def open_general():
-    bridge({'type': 'open', 'url': 'odyssey://settings'})
+    bridge({'type': 'open', 'url': 'constellations://settings'})
     time.sleep(0.8)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='General')[0].click(); 1")
     time.sleep(0.5)
@@ -107,7 +107,7 @@ os.makedirs(os.path.join(prof, 'Constellations'), exist_ok=True)
 json.dump({"linkTarget": "Same tab"}, open(settings_file(prof), 'w'))
 p = start(prof, ['http://127.0.0.1:%d/a.html' % SRV])
 try:
-    bridge({'type': 'open', 'url': 'odyssey://history'})
+    bridge({'type': 'open', 'url': 'constellations://history'})
     time.sleep(1.5)
     n0 = len(json.loads(S('window.__uiState.tabs')))
     ui("(()=>{const r=document.querySelector('.history-row'); r.dispatchEvent(new MouseEvent('mouseover',{bubbles:true})); const b=[...r.querySelectorAll('span')].find(x=>x.textContent==='Open'); b.click()})()")

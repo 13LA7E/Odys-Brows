@@ -54,7 +54,7 @@ try:
     check('Off: the sky drifts', ui('window.__skyLoopCount()') == 1 and json.loads(S('window.__skyInfo()'))['mode'] == 'drifting')
     save({'stars': 'Drifting', 'reduceMotion': 'Auto'})
     check('back to Auto: full motion again', enter_anim() == 'ody-rise' and ui('window.__skyLoopCount()') == 1)
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(0.8)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.8)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='Appearance')[0].click(); 1"); time.sleep(0.5)
     check('Settings offers Reduce motion', 'Reduce motion' in ui("document.querySelector('.settings-content').textContent"))
 finally:

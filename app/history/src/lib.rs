@@ -81,7 +81,7 @@ fn extract_host(url: &str) -> String {
         stripped
     } else if let Some(stripped) = s.strip_prefix("http://") {
         stripped
-    } else if let Some(stripped) = s.strip_prefix("odyssey://") {
+    } else if let Some(stripped) = s.strip_prefix("constellations://") {
         stripped
     } else {
         s

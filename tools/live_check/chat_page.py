@@ -100,7 +100,7 @@ try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(4)
     bridge({'type': 'ai-save-config', 'config': {'provider': 'local', 'endpoint': 'http://127.0.0.1:8774', 'model': 'mock', 'vision_model': 'vision-mock'}}); time.sleep(1)
     bridge({'type': 'ai-get-config'}); time.sleep(0.5)
-    bridge({'type': 'open', 'url': 'odyssey://chat'}); time.sleep(2)
+    bridge({'type': 'open', 'url': 'constellations://chat'}); time.sleep(2)
 
     # ---- empty state
     check('the empty state greets you and offers four things to try', count('.chat-suggestion') == 4 and 'Good' in V("document.querySelector('.chat-empty').textContent"))

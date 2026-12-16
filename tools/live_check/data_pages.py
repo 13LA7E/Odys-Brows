@@ -67,9 +67,9 @@ try:
     check('extensions list returns (P6-01)', ex is not None)
     # pages
     for pg in ('settings', 'history', 'extensions'):
-        bridge({'type': 'open', 'url': f'odyssey://{pg}'}); time.sleep(1)
+        bridge({'type': 'open', 'url': f'constellations://{pg}'}); time.sleep(1)
         txt = ui('document.querySelector(".page-internal")?.innerText.slice(0,40)||""')
-        check(f'odyssey://{pg} renders', bool(txt), txt)
+        check(f'constellations://{pg} renders', bool(txt), txt)
     # expanded rail
     bridge({'type': 'set-rail-width', 'width': 264}); ui("window.__uiState.rail='expanded'; 1"); time.sleep(0.5)
     bridge({'type': 'show', 'view': json.loads(S('window.__uiState.tabs[0].id'))}); time.sleep(1)

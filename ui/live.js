@@ -168,7 +168,7 @@ export async function startLive() {
       state.activeTab = msg.view;
       state.shields = 0;
       const url = tab.url || msg.url || '';
-      if (url && url !== 'about:blank' && !url.startsWith('odyssey://')) {
+      if (url && url !== 'about:blank' && !url.startsWith('constellations://')) {
         state.page = 'web';
         try {
           const u = new URL(url);
@@ -176,9 +176,9 @@ export async function startLive() {
         } catch (_) {
           state.helm = { kind: 'address', address: { kind: 'web', host: url, path: '' } };
         }
-      } else if (url && url.startsWith('odyssey://')) {
+      } else if (url && url.startsWith('constellations://')) {
         state.page = 'internal';
-        const name = url.replace(/^odyssey:\/\//, '').replace(/\/$/, '');
+        const name = url.replace(/^constellations:\/\//, '').replace(/\/$/, '');
         state.pageName = name;
         state.helm = { kind: 'address', address: { kind: 'internal', name } };
       } else {
@@ -190,7 +190,7 @@ export async function startLive() {
       state.activeTab = msg.view;
       const tab = state.tabs?.find((t) => t.id === msg.view);
       const url = tab?.url || '';
-      if (url && url !== 'about:blank' && !url.startsWith('odyssey://')) {
+      if (url && url !== 'about:blank' && !url.startsWith('constellations://')) {
         state.page = 'web';
         try {
           const u = new URL(url);
@@ -198,9 +198,9 @@ export async function startLive() {
         } catch (_) {
           state.helm = { kind: 'address', address: { kind: 'web', host: url, path: '' } };
         }
-      } else if (url && url.startsWith('odyssey://')) {
+      } else if (url && url.startsWith('constellations://')) {
         state.page = 'internal';
-        const name = url.replace(/^odyssey:\/\//, '').replace(/\/$/, '');
+        const name = url.replace(/^constellations:\/\//, '').replace(/\/$/, '');
         state.pageName = name;
         state.helm = { kind: 'address', address: { kind: 'internal', name } };
       } else {
@@ -238,7 +238,7 @@ export async function startLive() {
           state.activeTab = state.tabs[state.tabs.length - 1]?.id ?? null;
           if (state.activeTab) {
             const current = state.tabs.find((t) => t.id === state.activeTab);
-            if (current?.url && current.url !== 'about:blank' && !current.url.startsWith('odyssey://')) {
+            if (current?.url && current.url !== 'about:blank' && !current.url.startsWith('constellations://')) {
               state.page = 'web';
               try {
                 const u = new URL(current.url);
@@ -246,7 +246,7 @@ export async function startLive() {
               } catch (_) {
                 state.helm = { kind: 'address', address: { kind: 'web', host: current.url, path: '' } };
               }
-            } else if (current?.url?.startsWith('odyssey://')) {
+            } else if (current?.url?.startsWith('constellations://')) {
               state.page = 'internal';
               try {
                 const u = new URL(current.url);
@@ -287,7 +287,7 @@ export async function startLive() {
         } else {
           try {
             const u = new URL(msg.url);
-            if (u.protocol === 'odyssey:') {
+            if (u.protocol === 'constellations:') {
               state.page = 'internal';
               state.pageName = u.hostname;
               state.helm = { kind: 'address', address: { kind: 'internal', name: u.hostname } };
@@ -296,9 +296,9 @@ export async function startLive() {
               state.helm = { kind: 'address', address: { kind: 'web', host: u.host, path: u.pathname } };
             }
           } catch (_) {
-            if (msg.url.startsWith('odyssey://')) {
+            if (msg.url.startsWith('constellations://')) {
               state.page = 'internal';
-              const name = msg.url.slice('odyssey://'.length).replace(/\/$/, '');
+              const name = msg.url.slice('constellations://'.length).replace(/\/$/, '');
               state.pageName = name;
               state.helm = { kind: 'address', address: { kind: 'internal', name } };
             } else {

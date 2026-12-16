@@ -763,8 +763,8 @@ impl Shell {
                     engine.send_to_ui(&bridge::to_json(&ToUi::FindInPagePrompt { view: v }));
                 }
             }
-            "history" => self.handle(engine, open("odyssey://history")),
-            "settings" => self.handle(engine, open("odyssey://settings")),
+            "history" => self.handle(engine, open("constellations://history")),
+            "settings" => self.handle(engine, open("constellations://settings")),
             "reload" => {
                 if let Some(v) = v {
                     engine.reload(v);
@@ -1515,7 +1515,10 @@ impl Shell {
 
         let url = self.tab_urls.remove(&view).unwrap_or_default();
         let title = self.tab_titles.remove(&view).unwrap_or_default();
-        if url.is_empty() || url.starts_with("odyssey://") || url.starts_with("odyssey-ui://") {
+        if url.is_empty()
+            || url.starts_with("constellations://")
+            || url.starts_with("odyssey-ui://")
+        {
             return None;
         }
 
@@ -1775,11 +1778,11 @@ impl Shell {
         let url = match name.to_lowercase().as_str() {
             "mail" => "https://mail.google.com/",
             "calendar" => "https://calendar.google.com/",
-            "notes" => "odyssey://notes",
-            "files" => "odyssey://files",
+            "notes" => "constellations://notes",
+            "files" => "constellations://files",
             "maps" => "https://maps.google.com/",
-            "odysseus" => "odyssey://ai",
-            _ => "odyssey://pinned",
+            "odysseus" => "constellations://ai",
+            _ => "constellations://pinned",
         };
         if let Some(existing) = self
             .tabs
@@ -1813,12 +1816,12 @@ impl Shell {
             && self
                 .tab_urls
                 .get(&view)
-                .is_some_and(|u| u.starts_with("odyssey://"))
+                .is_some_and(|u| u.starts_with("constellations://"))
         {
-            // The blank page behind an internal page; the tab's address stays odyssey://.
+            // The blank page behind an internal page; the tab's address stays constellations://.
             return;
         }
-        if let Some(name) = url.strip_prefix("odyssey://") {
+        if let Some(name) = url.strip_prefix("constellations://") {
             let title = internal_page_title(name);
             self.tab_titles.insert(view, title.clone());
             CefEngine.send_to_ui(&bridge::to_json(&ToUi::Title { view, title }));
@@ -1831,7 +1834,7 @@ impl Shell {
             }));
         }
         if url.is_empty()
-            || url.starts_with("odyssey://")
+            || url.starts_with("constellations://")
             || url.starts_with("odyssey-ui://")
             || url.starts_with("about:")
         {
@@ -1938,7 +1941,7 @@ impl Shell {
             .unwrap_or_default();
         if url.is_empty()
             || url == "about:blank"
-            || url.starts_with("odyssey://")
+            || url.starts_with("constellations://")
             || url.starts_with("odyssey-ui://")
         {
             engine.set_visible(view, false);
@@ -1993,7 +1996,7 @@ impl Shell {
         opener: Option<ViewId>,
         background: bool,
     ) {
-        let view = engine.create_view(if url.starts_with("odyssey://") {
+        let view = engine.create_view(if url.starts_with("constellations://") {
             ""
         } else {
             url
@@ -2026,7 +2029,7 @@ impl Shell {
         match message {
             FromUi::Open { url, opener } => {
                 // Internal pages are single: reuse the open one instead of adding another.
-                if url.starts_with("odyssey://") {
+                if url.starts_with("constellations://") {
                     let existing = self
                         .tabs
                         .iter()
@@ -2040,7 +2043,7 @@ impl Shell {
                         return;
                     }
                 }
-                let view = engine.create_view(if url.starts_with("odyssey://") {
+                let view = engine.create_view(if url.starts_with("constellations://") {
                     ""
                 } else {
                     &url
@@ -2076,7 +2079,7 @@ impl Shell {
                         if !url.is_empty() {
                             self.tab_urls.insert(v, url.clone());
                         }
-                        if url.starts_with("odyssey://")
+                        if url.starts_with("constellations://")
                             || url.starts_with("about:")
                             || url.is_empty()
                         {
@@ -2477,7 +2480,7 @@ impl Shell {
                     None => self.relight_last_closed(),
                 };
                 if let Some((url, opener)) = found {
-                    let view = engine.create_view(if url.starts_with("odyssey://") {
+                    let view = engine.create_view(if url.starts_with("constellations://") {
                         ""
                     } else {
                         &url
@@ -3705,7 +3708,7 @@ fn external_address(argument: &str, directory: Option<&Path>) -> Option<String> 
     {
         return Some(argument.to_string());
     }
-    // `scheme:` of anything else (javascript:, data:, odyssey://, chrome:, mailto:...) is refused;
+    // `scheme:` of anything else (javascript:, data:, constellations://, chrome:, mailto:...) is refused;
     // `C:\file` on Windows is a path.
     let drive_path = cfg!(windows) && argument.as_bytes().get(1) == Some(&b':');
     if argument.starts_with('-') || (argument.contains(':') && !drive_path) {
@@ -4040,7 +4043,14 @@ pub fn load_session_or_default(dir: &Path) -> SessionData {
     }
     match std::fs::read_to_string(&target) {
         Ok(text) => match serde_json::from_str::<SessionData>(&text) {
-            Ok(session) => session,
+            Ok(mut session) => {
+                for url in (session.tabs.iter_mut().map(|t| &mut t.url))
+                    .chain(session.closed.iter_mut().map(|c| &mut c.url))
+                {
+                    *url = bridge::renamed_scheme(std::mem::take(url));
+                }
+                session
+            }
             Err(e) => {
                 eprintln!("Warning: session.json corrupted ({e}), creating backup");
                 let bak = dir.join("session.json.bak");
@@ -4067,7 +4077,7 @@ fn sleep_timeout_secs(is_private: bool) -> Option<i64> {
     (minutes > 0).then_some(minutes as i64 * 60)
 }
 
-/// Tab title for an `odyssey://<name>` page.
+/// Tab title for an `constellations://<name>` page.
 fn internal_page_title(name: &str) -> String {
     let name = name.trim_matches('/');
     if name == "chat" || name == "ai" {
@@ -4115,7 +4125,7 @@ mod tests {
             "",
             "javascript:alert(1)",
             "data:text/html,<b>x</b>",
-            "odyssey://settings",
+            "constellations://settings",
             "odyssey-ui://app/index.html",
             "chrome://gpu",
             "about:blank",

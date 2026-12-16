@@ -379,3 +379,26 @@ In order. Each has the usual implicit "Done when" (edge cases) and must not brea
 - [x] **L-22** AppImage and `.deb` that really start, built in CI. (P9-01) Done (15 Dec): `tools/installer/build_linux.sh` stages the program, CEF's runtime and the UI (via `linux_runtime.sh`), builds both; the `Linux packages` job in `.github/workflows/release.yml` builds them, installs the `.deb` with `apt`, starts it, removes it, and starts the AppImage, all with Chromium's sandbox on (`tools/installer/start_check.py`); the packages are kept as workflow artifacts (not published). AppImage 154 MB, .deb Depends from `dpkg-shlibdeps` (Ubuntu 24.04 package names). `appimagetool` 1.9.1 is pinned by SHA-256. The AppImage needs FUSE 2 on a user's PC, or `--appimage-extract-and-run`. **Not done:** signing, an update path for the AppImage (P9-03 Linux half), running the packages on other distributions.
 - [x] **L-23** The Linux CI job starts the app (self-tests under a virtual display). Ubuntu runners restrict user namespaces (AppArmor), so the sandbox needs setting up there (L-03). Done (15 Dec): after `check.sh`, `tools/ci_linux_start.sh` runs `--engine-selftest`, `--ipc-selftest` and a real start under `xvfb-run`; the runner's `kernel.apparmor_restrict_unprivileged_userns` is set to 0 first (owner OK, throwaway runner only). With no `/dev/dri` the program is started with `--disable-gpu`. CI evidence: both self-tests `PASSED` and `PASS: the program loaded its page and kept running` in the Linux job.
 - [x] **L-24** Report what native Wayland would need. Written as D-034 (Proposed, information only): tried `--ozone-platform=wayland`, the UI opens but opening a page ends the process (SIGTRAP); the design needs positioned, shaped child windows, which Wayland doesn't have. Recommendation: stay on XWayland.
+
+## Phase N: the owner's requests of 16 Dec 2026
+
+One task at a time, in this order. Each needs: works on Windows and Linux (or says which), a live check or unit test, a screenshot for anything not in the design, docs, commit and push. Publish a release after N-14 (owner said publish when done).
+
+- [x] **N-01** Name: "Constellations" everywhere the user sees it; our pages are `constellations://` (old `odyssey://` addresses still work). (D-037)
+- [x] **N-02** Switches readable on every accent (white-on-white in Void); "No update has been published yet" instead of "404 Not Found".
+- [ ] **N-03** Window buttons: a choice of looks (ours, Windows, Breeze as on KDE/CachyOS, circles), and the side they sit on.
+- [ ] **N-04** Rail shortcuts: change, add and remove them (mail: Gmail, Yahoo, Outlook, Proton, other), with Odysseus and a chosen AI provider (Claude, ChatGPT, Gemini, other) in the top part.
+- [ ] **N-05** Tabs in the rail as site icons instead of stars (a choice), and pinning tabs.
+- [ ] **N-06** Floating rail that hides after a few seconds (a setting, off by default).
+- [ ] **N-07** Shields: Brave's and uBlock's lists and page scripts (scriptlets), cosmetic filtering, YouTube ads. No claim of "never an ad": record what was measured. (DECISIONS Q-03: lists are downloaded, not bundled.)
+- [ ] **N-08** Safety: block known malware and phishing addresses, warn about risky downloads, check a download's hash, scan with ClamAV when it is installed. Not an antivirus, and the UI must not call it one.
+- [ ] **N-09** Downloads: progress, speed and time left, pause, resume, retry, open and show, search and clear.
+- [ ] **N-10** Performance: battery saver (by itself on battery), memory saver, and limits the user sets (tab memory ceiling; CPU where the OS allows it), as in Opera GX. Numbers in BENCHMARKS.md.
+- [ ] **N-11** Extensions update themselves (signature checked).
+- [ ] **N-12** Side-panel extensions: first find out what CEF allows (spike), then a side panel. Unverified until then.
+- [ ] **N-13** Plasma Browser Integration on Linux KDE by default (store extension + the native messaging host of `plasma-browser-integration`).
+- [ ] **N-14** Quality-of-life: propose a list, do the small ones.
+- [ ] **N-15** Release.
+
+**Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.
+

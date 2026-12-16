@@ -54,7 +54,7 @@ try:
     check('and that tab is the one in front', wait(lambda: ui('window.__uiState.page') != 'internal', 5) is not None
           and any('b.html' in u for u in tab_urls()), tab_urls())
     count = len(tab_urls())
-    again('javascript:document.title="x"', 'odyssey://settings', 'chrome://gpu', 'data:text/html,hi',
+    again('javascript:document.title="x"', 'constellations://settings', 'chrome://gpu', 'data:text/html,hi',
           'no-such-file.html', 'mailto:a@b.test')
     time.sleep(3)
     check('script, our own pages, other schemes and missing files are not opened',

@@ -516,7 +516,7 @@ export function renderShell(root, state) {
       onSelectTab: (id) => {
         state.activeTab = id;
         const current = state.tabs?.find((t) => t.id === id);
-        if (current?.url && current.url !== 'about:blank' && !current.url.startsWith('odyssey://')) {
+        if (current?.url && current.url !== 'about:blank' && !current.url.startsWith('constellations://')) {
           state.page = 'web';
           try {
             const u = new URL(current.url);
@@ -524,7 +524,7 @@ export function renderShell(root, state) {
           } catch (_) {
             state.helm = { kind: 'address', address: { kind: 'web', host: current.url, path: '' } };
           }
-        } else if (current?.url?.startsWith('odyssey://')) {
+        } else if (current?.url?.startsWith('constellations://')) {
           state.page = 'internal';
           try {
             const u = new URL(current.url);
@@ -572,7 +572,7 @@ export function renderShell(root, state) {
         state.helm = { kind: 'address', address: { kind: 'internal', name: 'settings' } };
         renderShell(root, state);
         if (typeof window.odysseyBridge === 'function') {
-          window.odysseyBridge(JSON.stringify({ type: 'open', url: 'odyssey://settings' }));
+          window.odysseyBridge(JSON.stringify({ type: 'open', url: 'constellations://settings' }));
         }
       },
       onSwitchSpace: (space) => {
@@ -598,7 +598,7 @@ export function renderShell(root, state) {
       onSelectTab: (id) => {
         state.activeTab = id;
         const current = state.tabs?.find((t) => t.id === id);
-        if (current?.url && current.url !== 'about:blank' && !current.url.startsWith('odyssey://')) {
+        if (current?.url && current.url !== 'about:blank' && !current.url.startsWith('constellations://')) {
           state.page = 'web';
           try {
             const u = new URL(current.url);
@@ -606,7 +606,7 @@ export function renderShell(root, state) {
           } catch (_) {
             state.helm = { kind: 'address', address: { kind: 'web', host: current.url, path: '' } };
           }
-        } else if (current?.url?.startsWith('odyssey://')) {
+        } else if (current?.url?.startsWith('constellations://')) {
           state.page = 'internal';
           try {
             const u = new URL(current.url);
@@ -650,7 +650,7 @@ export function renderShell(root, state) {
         state.helm = { kind: 'address', address: { kind: 'internal', name: 'settings' } };
         renderShell(root, state);
         if (typeof window.odysseyBridge === 'function') {
-          window.odysseyBridge(JSON.stringify({ type: 'open', url: 'odyssey://settings' }));
+          window.odysseyBridge(JSON.stringify({ type: 'open', url: 'constellations://settings' }));
         }
       },
       onSwitchSpace: (space) => {
@@ -799,9 +799,9 @@ export function renderShell(root, state) {
     renderNewTab(wrap, state, (tabId) => {
       state.activeTab = tabId;
       const current = state.tabs?.find((t) => t.id === tabId);
-      if (current?.url && current.url !== 'about:blank' && !current.url.startsWith('odyssey://')) {
+      if (current?.url && current.url !== 'about:blank' && !current.url.startsWith('constellations://')) {
         state.page = 'web';
-      } else if (current?.url?.startsWith('odyssey://')) {
+      } else if (current?.url?.startsWith('constellations://')) {
         state.page = 'internal';
       } else {
         state.page = 'none';
@@ -823,7 +823,7 @@ export function renderShell(root, state) {
       state.answer = null;
       state.dimPage = false;
       state.helmChat = null;
-      window.odysseyBridge?.(JSON.stringify({ type: 'open', url: 'odyssey://chat' }));
+      window.odysseyBridge?.(JSON.stringify({ type: 'open', url: 'constellations://chat' }));
       renderShell(root, state);
     } : null), { enter: true, exit: true }));
   }
@@ -971,7 +971,7 @@ export function renderShell(root, state) {
       () => {
         if (state.live) {
           // A real tab: the Extensions page opens in a new tab (or switches to the one that is open).
-          window.odysseyBridge?.(JSON.stringify({ type: 'open', url: 'odyssey://extensions' }));
+          window.odysseyBridge?.(JSON.stringify({ type: 'open', url: 'constellations://extensions' }));
           return;
         }
         state.page = 'internal';
@@ -1256,7 +1256,7 @@ export function renderShieldsPanel(state, onClose) {
   const isEnabled = state.shieldsEnabled !== false;
   switchBtn.style.cssText = `width:42px;height:24px;border-radius:12px;background:${isEnabled ? 'var(--accent)' : 'var(--w-toggle-off)'};position:relative;cursor:pointer;transition:background 0.15s;`;
   const knob = el('span');
-  knob.style.cssText = `position:absolute;top:3px;${isEnabled ? 'right:3px;' : 'left:3px;'}width:18px;height:18px;border-radius:9px;background:var(--white);transition:all 0.15s;display:block;`;
+  knob.style.cssText = `position:absolute;top:3px;${isEnabled ? 'right:3px;' : 'left:3px;'}width:18px;height:18px;border-radius:9px;background:${isEnabled ? 'var(--toggle-knob, var(--white))' : 'var(--white)'};transition:all 0.15s;display:block;`;
   switchBtn.append(knob);
   switchBtn.addEventListener('click', () => {
     state.shieldsEnabled = !isEnabled;

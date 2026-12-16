@@ -48,11 +48,11 @@ try:
     y = ev(page_ws('/a.html'), "window.scrollY")
     check('scroll position restored after wake (AUDIT-14)', isinstance(y, (int, float)) and abs(y - 900) < 5, y)
     # web tab navigated to an internal page stops running (AUDIT-29)
-    bridge({'type': 'navigate', 'view': b, 'url': 'odyssey://settings'}); time.sleep(2)
+    bridge({'type': 'navigate', 'view': b, 'url': 'constellations://settings'}); time.sleep(2)
     live_b = [t for t in targets() if t.get('type') == 'page' and 'b.html' in t.get('url', '')]
-    check('web tab sent to odyssey:// stops its page', not live_b, [t['url'] for t in live_b])
+    check('web tab sent to constellations:// stops its page', not live_b, [t['url'] for t in live_b])
     tb = json.loads(ui('JSON.stringify(window.__uiState.tabs.find(t=>t.id==%d))' % b))
-    check('...and keeps the odyssey:// address', tb['url'] == 'odyssey://settings', tb['url'])
+    check('...and keeps the constellations:// address', tb['url'] == 'constellations://settings', tb['url'])
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

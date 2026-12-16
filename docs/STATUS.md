@@ -166,6 +166,13 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: Phase N (owner's requests), N-01 and N-02
+
+- Owner asked for a long list; it is **Phase N** in PHASES.md, in order. Work through it one task at a time; publish a release when done (owner).
+- **N-01:** "Constellations" in window titles, the trail's wordmark and our pages (`constellations://`; old `odyssey://` addresses and saved sessions are rewritten). D-037. Seen in a screenshot.
+- **N-02:** a switch's knob is dark on a near-white accent (Void theme: it was white on white), in all four switch helpers; a missing update manifest now says "No update has been published yet." (the 404 the owner saw: no release has been signed for the app yet, D-036).
+- Checks: `check.sh` PASS; restore, data_pages, passwords_page, general_settings, chat_page, shortcuts, start_tab, relaunch_open, private_ai pass. `settings_fixes.py` is **flaky** on Linux (4 password lines fail in some runs, also without these changes; 11/11 in others).
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: full screen under a panel, start on a new tab, update signing
 
 - **Full screen (owner screenshot, Linux):** with a top panel (44 px here) a full-screen page started below it and lost its bottom edge. KWin keeps an ordinary window out from under a panel, and the page window is one of its own. It is now itself full screen while a page is (`x11::set_fullscreen`, a normal window for that time only; placed again 100 and 500 ms after leaving). `linux_panel.py` (new, its own layer-shell panel) failed 4 checks before, 8/8 after. The test desktop had no panel, which is why L-14 passed. Not checked: GNOME, a panel at the side, two screens.

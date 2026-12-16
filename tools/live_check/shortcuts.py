@@ -147,7 +147,7 @@ try:
     ui("window.dispatchEvent(new KeyboardEvent('keydown',{key:'t',code:'KeyT',ctrlKey:true,bubbles:true})); 1")
     check('our own window: Ctrl+T opens a tab', wait(lambda: tabs() == n1 + 1, 5) is not None, (n1, tabs()))
     # --- Settings page: Change records a key press
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(0.8)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.8)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='Shortcuts')[0].click(); 1"); time.sleep(0.5)
     labels = json.loads(ui("JSON.stringify([...document.querySelectorAll('.settings-content kbd')].map(k=>k.textContent))"))
     check('Settings lists the keys', 'Ctrl + K' in labels and 'Ctrl + T' in labels, labels)

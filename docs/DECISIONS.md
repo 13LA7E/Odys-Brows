@@ -299,11 +299,17 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Cost: whoever can change workflows here, or takes over the GitHub account, can sign updates. The alternative is signing by hand (`docs/UPDATES.md`).
 - Adding the secret is the owner's step; agents never handle the key.
 
+## D-037 The browser is called Constellations. Accepted (owner, 16 Dec 2026)
+
+- Answers Q-01. Window titles, the trail's wordmark and our own pages (`constellations://`) say so; `odyssey://` addresses from 0.1.x are rewritten.
+- The design boards in `design/` still say "odyssey"; they are not edited.
+- Internal names nobody sees (`odyssey-ui://`, `window.odysseyBridge`) stay.
+
 ## Open questions for the owner
 
 | ID | Question | Needed by |
 |---|---|---|
-| Q-01 | Product name (and check it's free to use). The design uses "odyssey". | P9 |
+| Q-01 | ~~Product name~~ Answered 16 Dec: Constellations (D-037). Still to check: that it is free to use. | P9 |
 | Q-02 | Windows code signing: Azure Artifact Signing is about $9.99/month, but individual sign-up was limited to the USA and Canada when checked; an OV certificate is about $150–300/year. Which, and under what name? Re-check before buying. | P9 |
 | Q-03 | Licences of the ad-block filter lists: can we bundle them, or must we download them on first run? | P5 |
 | Q-04 | Installing extensions from the Chrome Web Store: allowed by Google's terms? If not, what extension source? | P6 |

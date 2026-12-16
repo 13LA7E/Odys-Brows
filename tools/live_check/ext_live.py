@@ -75,7 +75,7 @@ try:
     ui("document.querySelector('.notch-pinned').click(); 1"); time.sleep(2)
     pw = wait(lambda: page_ws('/o.html'), 10)
     check('clicking it opens its options page in a new tab', V('window.__uiState.tabs.length') == n0 + 1 and bool(pw) and ev(pw, "document.getElementById('x') && document.getElementById('x').textContent") == 'options page')
-    bridge({'type': 'open', 'url': 'odyssey://extensions'}); time.sleep(1.5)
+    bridge({'type': 'open', 'url': 'constellations://extensions'}); time.sleep(1.5)
     RM = "[...document.querySelectorAll('.extension-card')].find(c=>c.textContent.includes('Iconic')).querySelector('.extension-card > div:last-child > button:last-child').click(); 1"
     cnt = V('(window.__uiState.extensions||[]).length')
     ui(RM); time.sleep(0.4)

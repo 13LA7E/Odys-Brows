@@ -175,7 +175,7 @@ export function renderExtensionsPage(container, extensions = [], actions = {}) {
       toggle.setAttribute('aria-checked', String(ext.enabled));
       toggle.style.cssText = `width:38px;height:22px;border-radius:11px;background:${ext.enabled ? 'var(--accent)' : 'var(--w-track)'};position:relative;cursor:pointer;border:none;flex:none;outline:none;`;
       const knob = el('span');
-      knob.style.cssText = `position:absolute;top:2px;left:${ext.enabled ? '18px' : '2px'};width:18px;height:18px;border-radius:9px;background:var(--white);transition:left 0.15s ease;`;
+      knob.style.cssText = `position:absolute;top:2px;left:${ext.enabled ? '18px' : '2px'};width:18px;height:18px;border-radius:9px;background:${ext.enabled ? 'var(--toggle-knob, var(--white))' : 'var(--white)'};transition:left 0.15s ease;`;
       toggle.append(knob);
       toggle.addEventListener('click', () => {
         const next = !ext.enabled;

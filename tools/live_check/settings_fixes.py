@@ -33,7 +33,7 @@ def type_in_helm(text):
 
 
 def open_passwords():
-    bridge({'type': 'open', 'url': 'odyssey://settings'})
+    bridge({'type': 'open', 'url': 'constellations://settings'})
     time.sleep(1)
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='Passwords')[0].click(); 1")
     time.sleep(0.8)
@@ -44,7 +44,7 @@ p = start()
 try:
     for engine, prefix in (('Google', 'https://www.google.com/search?q=hello%20world'), ('Bing', 'https://www.bing.com/search?q=hello%20world'), ('DuckDuckGo', 'https://duckduckgo.com/?q=hello%20world')):
         # the real Settings control, then the real Helm
-        bridge({'type': 'open', 'url': 'odyssey://settings'})
+        bridge({'type': 'open', 'url': 'constellations://settings'})
         time.sleep(0.8)
         ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='General')[0].click(); 1")
         time.sleep(0.5)

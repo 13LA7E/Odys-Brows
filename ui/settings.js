@@ -150,7 +150,7 @@ function makeSwitch(checked, onChange) {
     : 'border:0;background:none;color:inherit;font:inherit;padding:0;margin:0;cursor:pointer;width:42px;height:24px;border-radius:12px;position:relative;background:var(--w-toggle-off);';
   const knob = el('span');
   knob.style.cssText = checked
-    ? 'position:absolute;top:3px;width:18px;height:18px;border-radius:9px;background:var(--white);left:21px;transition:left .15s ease;'
+    ? 'position:absolute;top:3px;width:18px;height:18px;border-radius:9px;background:var(--toggle-knob, var(--white));left:21px;transition:left .15s ease;'
     : 'position:absolute;top:3px;width:18px;height:18px;border-radius:9px;background:var(--white);left:3px;transition:left .15s ease;';
   switchBtn.append(knob);
   switchBtn.addEventListener('click', () => onChange(!checked));

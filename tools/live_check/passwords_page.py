@@ -13,11 +13,11 @@ open(csv_path, 'w', encoding='utf8').write('name,url,username,password,note\r\ne
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     time.sleep(3)
-    bridge({'type': 'open', 'url': 'odyssey://settings'})
+    bridge({'type': 'open', 'url': 'constellations://settings'})
     time.sleep(1)
     ui("window.__uiState.settingsSection='Passwords'; 1")
     ev(page_ws('x') or ui_ws(), "1")
-    bridge({'type': 'open', 'url': 'odyssey://settings'})
+    bridge({'type': 'open', 'url': 'constellations://settings'})
     time.sleep(0.8)
     # click the Passwords nav entry
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='Passwords')[0].click(); 1")

@@ -84,7 +84,7 @@ export function resolveTheme(settings) {
   return t && !themeProblem({ name: 'x', ...t }) ? t : null;
 }
 
-const VARS = ['--bg', '--surface', '--panel-internal', '--text', '--text-strong', '--text-soft', '--text-muted', '--accent', '--on-accent', '--star'];
+const VARS = ['--bg', '--surface', '--panel-internal', '--text', '--text-strong', '--text-soft', '--text-muted', '--accent', '--on-accent', '--star', '--toggle-knob'];
 
 /** Paints colours on the document (null = back to the design). Private windows keep their own look. */
 export function paintTheme(t, isPrivate) {
@@ -105,6 +105,8 @@ export function paintTheme(t, isPrivate) {
   set('--accent', t.accent);
   set('--on-accent', luminance(t.accent) > 0.18 ? '#000000' : '#ffffff');
   set('--star', t.star);
+  // A switch's white knob disappears on a near-white accent (the Void theme).
+  set('--toggle-knob', luminance(t.accent) > 0.75 ? '#000000' : '#ffffff');
   root.dataset.theme = 'custom';
 }
 

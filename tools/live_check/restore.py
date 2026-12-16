@@ -13,11 +13,11 @@ S = lambda e: ui(f'JSON.stringify({e})')
 p = start()
 try:
     bridge({'type': 'open', 'url': f'http://127.0.0.1:{SRV}/b.html'}); time.sleep(2)
-    bridge({'type': 'open', 'url': 'odyssey://settings'}); time.sleep(1)
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(1)
     bridge({'type': 'open', 'url': f'http://127.0.0.1:{SRV}/c.html'}); time.sleep(2)
     bridge({'type': 'save-settings', 'settings': {'stars': 'Drifting', 'shootingStars': True, 'accent': 'Rose', 'trail': 'Wide', 'connections': 12}}); time.sleep(1)
     # Settings page UI controls: click Appearance accent swatches etc. exist?
-    bridge({'type': 'show', 'view': json.loads(S('window.__uiState.tabs.find(t=>t.url=="odyssey://settings").id'))}); time.sleep(1)
+    bridge({'type': 'show', 'view': json.loads(S('window.__uiState.tabs.find(t=>t.url=="constellations://settings").id'))}); time.sleep(1)
     controls = json.loads(ui('JSON.stringify({buttons:document.querySelectorAll(".page-internal button").length, inputs:document.querySelectorAll(".page-internal input").length, text:document.querySelector(".page-internal")?.innerText.slice(0,200)})'))
     print('settings page:', controls)
     check('Settings page renders controls', controls['buttons'] > 3, controls['buttons'])
@@ -32,7 +32,7 @@ try:
     check('settings survive restart (P2-07)', s['settings'] and s['settings'].get('accent') == 'Rose' and s['settings'].get('stars') == 'Drifting', s['settings'])
     urls = [t['url'] for t in s['tabs']]
     check('tabs restored after restart (P4-05)', any('b.html' in (u or '') for u in urls) and any('c.html' in (u or '') for u in urls), urls)
-    check('internal page restored as internal (AUDIT-18)', 'odyssey://settings' in urls, urls)
+    check('internal page restored as internal (AUDIT-18)', 'constellations://settings' in urls, urls)
     time.sleep(3)
     ws = len([t for t in targets() if t.get('type') == 'page' and t.get('url','').startswith('http')])
     front = next((t['url'] for t in s['tabs'] if t['id'] == s['active']), None)
