@@ -387,7 +387,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **N-01** Name: "Constellations" everywhere the user sees it; our pages are `constellations://` (old `odyssey://` addresses still work). (D-037)
 - [x] **N-02** Switches readable on every accent (white-on-white in Void); "No update has been published yet" instead of "404 Not Found".
 - [x] **N-03** Window buttons: a choice of looks (ours, Windows, Breeze as on KDE/CachyOS, circles), and the side they sit on.
-- [ ] **N-04** Rail shortcuts: change, add and remove them (mail: Gmail, Yahoo, Outlook, Proton, other), with Odysseus and a chosen AI provider (Claude, ChatGPT, Gemini, other) in the top part.
+- [x] **N-04** Rail shortcuts: change, add and remove them (mail: Gmail, Yahoo, Outlook, Proton, other), with Odysseus and a chosen AI provider (Claude, ChatGPT, Gemini, other) in the top part.
 - [ ] **N-05** Tabs in the rail as site icons instead of stars (a choice), and pinning tabs.
 - [ ] **N-06** Floating rail that hides after a few seconds (a setting, off by default).
 - [ ] **N-07** Shields: Brave's and uBlock's lists and page scripts (scriptlets), cosmetic filtering, YouTube ads. No claim of "never an ad": record what was measured. (DECISIONS Q-03: lists are downloaded, not bundled.)

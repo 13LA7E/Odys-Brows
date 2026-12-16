@@ -20,6 +20,7 @@ mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
 mod privacy;
+mod rail;
 mod selftest;
 mod settings;
 mod shortcuts;
@@ -1775,15 +1776,13 @@ impl Shell {
     }
 
     fn open_pinned_site(&mut self, engine: &mut CefEngine, name: &str) {
-        let url = match name.to_lowercase().as_str() {
-            "mail" => "https://mail.google.com/",
-            "calendar" => "https://calendar.google.com/",
-            "notes" => "constellations://notes",
-            "files" => "constellations://files",
-            "maps" => "https://maps.google.com/",
-            "odysseus" => "constellations://ai",
-            _ => "constellations://pinned",
+        let settings = if self.is_private {
+            default_settings()
+        } else {
+            load_settings_or_default(&dirs::config())
         };
+        let url = rail::address(name, &settings);
+        let url = url.as_str();
         if let Some(existing) = self
             .tabs
             .iter()

@@ -4,7 +4,7 @@
 // file from design/preview.
 
 import { createSky } from './sky.js';
-import { renderCollapsedRail, renderExpandedRail } from './rail.js';
+import { renderCollapsedRail, renderExpandedRail, railPins } from './rail.js';
 import { renderHelm, renderDownloadsPopover, renderAnswerCard, setSearchEngine } from './helm.js';
 import { renderSettings, applyAccent, saveSettings } from './settings.js';
 import { applySavedTheme, resolveTheme, starColour } from './themes.js';
@@ -506,12 +506,14 @@ export function renderShell(root, state) {
   const railNode = region('rail', {
     rail: state.rail, tabs: state.tabs ?? state.tabCount, activeTab: state.activeTab,
     activeSpace: state.activeSpace, closed: state.closed, priv: !!state.private,
+    pins: railPins(state.settings, state.rail === 'expanded'),
   }, () => {
   const rail = el('nav', `rail rail-${state.rail}`);
   rail.setAttribute('aria-label', 'Trail');
   if (state.rail === 'collapsed' || state.rail === 'private') {
     const tabs = tabsInSpace(state) || Array.from({ length: state.tabCount || 1 }, (_, i) => ({ id: i + 1 }));
     renderCollapsedRail(rail, {
+      pins: railPins(state.settings, false),
       tabs,
       activeTab: state.activeTab ?? 1,
       activeSpace: state.activeSpace ?? 0,
@@ -593,6 +595,7 @@ export function renderShell(root, state) {
     });
   } else if (state.rail === 'expanded') {
     renderExpandedRail(rail, {
+      pins: railPins(state.settings, true),
       tabs: tabsInSpace(state) || [],
       activeTab: state.activeTab ?? 1,
       activeSpace: state.activeSpace ?? 0,

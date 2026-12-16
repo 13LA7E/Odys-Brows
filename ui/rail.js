@@ -4,6 +4,53 @@ import { NAME } from './brand.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
+/** The icons of the shortcuts (N-04). `star` draws Odysseus's star instead of a path. */
+const PIN_ICONS = {
+  Mail: { d: 'M4 7l8 6 8-6', rect: { x: 3, y: 5, width: 18, height: 14, rx: 3 } },
+  Calendar: { d: 'M4 10h16M8 3v4M16 3v4', rect: { x: 4, y: 5, width: 16, height: 15, rx: 3 } },
+  Notes: { d: 'M6 4h9l3 3v13H6zM9 11h6M9 15h6' },
+  Files: { d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
+  Maps: { d: 'M9 4l-5 2v14l5-2 6 2 5-2V4l-5 2zM9 4v14M15 6v14' },
+  AI: { d: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM12 8l1 2 2 1-2 1-1 2-1-2-2-1 2-1z' },
+  Odysseus: { star: true },
+};
+
+/** The shortcuts to show, from the settings. Without settings (the design boards) it is the
+ *  design's own set. `expanded` has room for Files and Maps too. */
+export function railPins(settings, expanded) {
+  if (!settings) {
+    return (expanded ? ['Mail', 'Calendar', 'Notes', 'Files', 'Maps', 'Odysseus'] : ['Mail', 'Calendar', 'Notes'])
+      .map((name) => ({ name, title: name }));
+  }
+  const slot = (name, key, first) => {
+    const service = settings[key] || first;
+    return service === 'Off' ? null : { name, title: `${name} (${service})` };
+  };
+  return [
+    slot('Mail', 'railMail', 'Gmail'),
+    slot('Calendar', 'railCalendar', 'Google'),
+    slot('Notes', 'railNotes', 'Built-in'),
+    expanded ? { name: 'Files', title: 'Files' } : null,
+    expanded ? slot('Maps', 'railMaps', 'Google') : null,
+    slot('AI', 'railAi', 'Claude'),
+    settings.railOdysseus === false ? null : { name: 'Odysseus', title: 'Odysseus' },
+  ].filter(Boolean);
+}
+
+function pinButton(pin, css, onOpen) {
+  const icon = PIN_ICONS[pin.name];
+  const b = el('button', 'rail-pin');
+  b.setAttribute('aria-label', pin.name);
+  b.title = pin.title;
+  b.style.cssText = `position:absolute;${css}width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--pin);background:transparent;cursor:pointer;`;
+  if (icon.star) b.append(star(16, 'var(--accent)'));
+  else b.append(ico(icon.d, 18, icon.rect ? [svg('rect', icon.rect)] : null));
+  b.addEventListener('click', () => {
+    if (typeof onOpen === 'function') onOpen(pin.name);
+  });
+  return b;
+}
+
 // Which tabs are new since the last render and whether the active one changed, so only those
 // animate (nothing animates at start-up while the saved tabs are being replayed).
 // A node rebuilt while its enter animation is still running continues from where it was
@@ -90,13 +137,15 @@ export function renderCollapsedRail(railEl, options = {}) {
     onSwitchSpace,
     onOpenPinnedSite,
     onExpand,
+    pins = railPins(null, false),
   } = options;
 
   railEl.replaceChildren();
   const mo = railMotion(tabs, activeTab);
 
   const n = tabs.length || 1;
-  const y0 = 214;
+  // The trail starts below the shortcuts (the design has three: 214).
+  const y0 = 214 + Math.max(0, pins.length - 3) * 36;
   const step = 44;
   const cys = [];
   for (let i = 0; i < n; i++) cys.push(y0 + i * step);
@@ -193,23 +242,8 @@ export function renderCollapsedRail(railEl, options = {}) {
     moon.append(svg('path', { d: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z' }));
     railEl.append(moon);
   } else {
-    // Pinned apps: Mail (top 68), Calendar (top 104), Notes (top 140)
-    const pins = [
-      { label: 'Mail', d: 'M4 7l8 6 8-6', extra: [svg('rect', { x: 3, y: 5, width: 18, height: 14, rx: 3 })] },
-      { label: 'Calendar', d: 'M4 10h16M8 3v4M16 3v4', extra: [svg('rect', { x: 4, y: 5, width: 16, height: 15, rx: 3 })] },
-      { label: 'Notes', d: 'M6 4h9l3 3v13H6zM9 11h6M9 15h6', extra: null },
-    ];
-
-    pins.forEach((p, i) => {
-      const b = el('button', 'rail-pin');
-      b.setAttribute('aria-label', p.label);
-      b.style.cssText = `position:absolute;left:12px;top:${68 + 36 * i}px;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--pin);background:transparent;cursor:pointer;`;
-      b.append(ico(p.d, 18, p.extra));
-      b.addEventListener('click', () => {
-        if (typeof onOpenPinnedSite === 'function') onOpenPinnedSite(p.label);
-      });
-      railEl.append(b);
-    });
+    // Shortcuts from top 68, 36 apart (the design's Mail, Calendar, Notes)
+    pins.forEach((pin, i) => railEl.append(pinButton(pin, `left:12px;top:${68 + 36 * i}px;`, onOpenPinnedSite)));
   }
 
   // Tab buttons
@@ -323,6 +357,7 @@ export function renderExpandedRail(railEl, options = {}) {
     onForgetClosedTab,
     onSwitchSpace,
     onOpenPinnedSite,
+    pins = railPins(null, true),
   } = options;
 
   railEl.replaceChildren();
@@ -479,30 +514,9 @@ export function renderExpandedRail(railEl, options = {}) {
   });
   railEl.append(collapseBtn);
 
-  // Pinned apps in one row at top 68px
-  const pinnedList = [
-    { label: 'Mail', d: 'M4 7l8 6 8-6', extra: [svg('rect', { x: 3, y: 5, width: 18, height: 14, rx: 3 })] },
-    { label: 'Calendar', d: 'M4 10h16M8 3v4M16 3v4', extra: [svg('rect', { x: 4, y: 5, width: 16, height: 15, rx: 3 })] },
-    { label: 'Notes', d: 'M6 4h9l3 3v13H6zM9 11h6M9 15h6', extra: null },
-    { label: 'Files', d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', extra: null },
-    { label: 'Maps', d: 'M9 4l-5 2v14l5-2 6 2 5-2V4l-5 2zM9 4v14M15 6v14', extra: null },
-    { label: 'Odysseus', star: true },
-  ];
-
-  pinnedList.forEach((p, i) => {
-    const b = el('button', 'rail-pin');
-    b.setAttribute('aria-label', p.label);
-    b.style.cssText = `position:absolute;left:${12 + 38 * i}px;top:68px;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--pin);background:transparent;cursor:pointer;`;
-    if (p.star) {
-      b.append(star(16, 'var(--accent)'));
-    } else {
-      b.append(ico(p.d, 18, p.extra));
-    }
-    b.addEventListener('click', () => {
-      if (typeof onOpenPinnedSite === 'function') onOpenPinnedSite(p.label);
-    });
-    railEl.append(b);
-  });
+  // Shortcuts in one row at top 68px: 38 apart as designed, closer when there are seven
+  const gap = pins.length > 6 ? 34 : 38;
+  pins.forEach((pin, i) => railEl.append(pinButton(pin, `left:${12 + gap * i}px;top:68px;`, onOpenPinnedSite)));
 
   // Tab rows
   rows.forEach((r, i) => {

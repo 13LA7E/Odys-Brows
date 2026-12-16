@@ -16,6 +16,13 @@ export const DEFAULT_SETTINGS = {
   customEngine: { name: '', url: '' },
   startup: 'Restore tabs',
   windowButtons: 'Default',
+  railMail: 'Gmail',
+  railCalendar: 'Google',
+  railNotes: 'Built-in',
+  railMaps: 'Google',
+  railAi: 'Claude',
+  railOdysseus: true,
+  railCustom: {},
   linkTarget: 'New tab',
   connections: 8,
   sleepMinutes: 10,
@@ -141,6 +148,14 @@ function makeRow(label, desc, controlEl) {
   r.append(info, controlEl);
   return r;
 }
+
+const RAIL_CHOICES = [
+  ['mail', 'railMail', 'Mail', ['Gmail', 'Outlook', 'Yahoo', 'Proton', 'iCloud', 'Custom', 'Off']],
+  ['calendar', 'railCalendar', 'Calendar', ['Google', 'Outlook', 'Proton', 'iCloud', 'Custom', 'Off']],
+  ['notes', 'railNotes', 'Notes', ['Built-in', 'Keep', 'Notion', 'OneNote', 'Custom', 'Off']],
+  ['maps', 'railMaps', 'Maps', ['Google', 'OpenStreetMap', 'Bing', 'Custom', 'Off']],
+  ['ai', 'railAi', 'AI assistant', ['Claude', 'ChatGPT', 'Gemini', 'Copilot', 'Perplexity', 'Mistral', 'Custom', 'Off']],
+];
 
 function makeSwitch(checked, onChange) {
   const switchBtn = el('button');
@@ -435,6 +450,36 @@ export function renderSettings(container, state, onUpdate) {
       rows.append(makeRow('Back and forward buttons', 'Show them in the Helm.', makeSwitch(settings.showNavButtons !== false, set('showNavButtons'))));
       rows.append(makeRow('Reload button', 'Show it in the Helm.', makeSwitch(settings.showReload !== false, set('showReload'))));
       rows.append(makeRow('Guide bar', 'A thin line at the edge while the address bar and shield pill are hidden. Off keeps them hiding; touch the bottom edge or the top-right corner to bring them back.', makeSwitch(settings.showGuideBar !== false, set('showGuideBar'))));
+      // The shortcuts at the top of the trail (N-04). The addresses live in app/shell/src/rail.rs.
+      rows.append(group('Trail shortcuts'));
+      const custom = settings.railCustom || {};
+      const address = (slot, label) => {
+        const box = el('div');
+        box.style.cssText = 'display:flex;flex-direction:column;gap:6px;align-items:flex-end;';
+        const note = el('div', null, '');
+        note.style.cssText = 'font-size:12.5px;color:var(--text-muted);min-height:16px;';
+        const inp = makeTextInput(custom[slot] || '', 'https://example.com/', false, () => {});
+        inp.setAttribute('aria-label', `${label} address`);
+        inp.addEventListener('input', () => {
+          const url = inp.value.trim();
+          const ok = !url || /^https?:\/\/[^\s/]+\S*$/.test(url);
+          note.textContent = ok ? '' : 'Start with http:// or https://.';
+          if (!ok) return;
+          settings.railCustom = { ...(settings.railCustom || {}), [slot]: url };
+          saveSettings(settings);
+        });
+        box.append(inp, note);
+        return box;
+      };
+      for (const [slot, key, label, names] of RAIL_CHOICES) {
+        const chosen = settings[key] || names[0];
+        rows.append(makeRow(label, '', makeSelect(names.map((n) => [n, n === 'Custom' ? 'Custom…' : n]), chosen, label, set(key))));
+        if (chosen === 'Custom') rows.append(makeRow(`${label} address`, '', address(slot, label)));
+      }
+      rows.append(makeRow('Odysseus', 'The star in the trail\'s shortcuts.', makeSwitch(settings.railOdysseus !== false, set('railOdysseus'))));
+      if (settings.railOdysseus !== false) {
+        rows.append(makeRow('Odysseus address', 'Your server\'s web page. Empty: it opens the chat page.', address('odysseus', 'Odysseus')));
+      }
       rows.append(group('Answers'));
       rows.append(makeRow('Answer font', 'The typeface of answers from the Helm.', makeSegmented(['Sans', 'Serif', 'Mono'], settings.answerFont || 'Sans', set('answerFont'))));
       rows.append(makeRow('Answer text size', '', makeSegmented(['Small', 'Default', 'Large'], settings.answerSize || 'Default', set('answerSize'))));

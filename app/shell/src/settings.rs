@@ -259,6 +259,53 @@ fn fields() -> Vec<Field> {
             kind: Kind::Choice(&["Sea", "Mint", "Lilac", "Amber", "Rose"]),
             default: || json!("Sea"),
         },
+        // --- Shortcuts at the top of the trail (N-04; the services are listed in rail.rs)
+        Field {
+            key: "railMail",
+            kind: Kind::Choice(&[
+                "Gmail", "Outlook", "Yahoo", "Proton", "iCloud", "Custom", "Off",
+            ]),
+            default: || json!("Gmail"),
+        },
+        Field {
+            key: "railCalendar",
+            kind: Kind::Choice(&["Google", "Outlook", "Proton", "iCloud", "Custom", "Off"]),
+            default: || json!("Google"),
+        },
+        Field {
+            key: "railNotes",
+            kind: Kind::Choice(&["Built-in", "Keep", "Notion", "OneNote", "Custom", "Off"]),
+            default: || json!("Built-in"),
+        },
+        Field {
+            key: "railMaps",
+            kind: Kind::Choice(&["Google", "OpenStreetMap", "Bing", "Custom", "Off"]),
+            default: || json!("Google"),
+        },
+        Field {
+            key: "railAi",
+            kind: Kind::Choice(&[
+                "Claude",
+                "ChatGPT",
+                "Gemini",
+                "Copilot",
+                "Perplexity",
+                "Mistral",
+                "Custom",
+                "Off",
+            ]),
+            default: || json!("Claude"),
+        },
+        Field {
+            key: "railOdysseus",
+            kind: Kind::Bool,
+            default: || json!(true),
+        },
+        Field {
+            key: "railCustom",
+            kind: Kind::Custom(clean_rail_custom),
+            default: || json!({}),
+        },
         Field {
             key: "windowButtons",
             kind: Kind::Choice(&["Default", "Windows", "Breeze", "Circles"]),
@@ -384,6 +431,19 @@ fn fields() -> Vec<Field> {
     ]
 }
 
+/// The custom addresses of the trail's shortcuts: known slots and web addresses only.
+fn clean_rail_custom(v: &Value) -> Option<Value> {
+    let mut out = Map::new();
+    for slot in ["mail", "calendar", "notes", "maps", "ai", "odysseus"] {
+        if let Some(url) = v.get(slot).and_then(Value::as_str)
+            && crate::rail::web_address(url)
+        {
+            out.insert(slot.to_string(), json!(url));
+        }
+    }
+    v.is_object().then_some(Value::Object(out))
+}
+
 /// The default value of every setting.
 pub fn defaults() -> Value {
     let mut m = Map::new();
@@ -465,7 +525,7 @@ mod tests {
     fn every_value_round_trips_through_save_and_reload() {
         let custom = json!({
             "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false,
-            "accent": "Rose", "windowButtons": "Breeze", "trail": "Wide", "searchEngine": "Custom",
+            "accent": "Rose", "windowButtons": "Breeze", "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
             "startup": "New tab", "linkTarget": "Same tab", "connections": 16,
             "sleepMinutes": 0, "globalPrivacyControl": false, "clearHistoryOnExit": true,
