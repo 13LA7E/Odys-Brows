@@ -26,3 +26,5 @@ rail_shortcuts
 tab_icons
 floating_rail
 shields_blocking
+danger_warning
+download_safety

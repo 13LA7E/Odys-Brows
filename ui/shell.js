@@ -990,6 +990,9 @@ export function renderShell(root, state) {
     add(region('downloads', shownDls.map((d) => ({ ...d })), () => renderDownloadsPopover(shownDls, {
       live: state.live === true,
       onClose: () => { state.downloadsOpen = false; renderShell(root, state); },
+      onHash: (id) => {
+        if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'hash-download', id: String(id) }));
+      },
       onDismiss: (id) => { const d = state.downloads.find((x) => x.id === String(id)); if (d) d.dismissed = true; renderShell(root, state); },
       onClear: () => { for (const d of state.downloads) if (!d.active) d.dismissed = true; renderShell(root, state); },
       onControl: (id, action) => {

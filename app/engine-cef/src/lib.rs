@@ -19,6 +19,8 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+#[cfg(any(windows, target_os = "linux"))]
+mod danger;
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
@@ -26,7 +28,6 @@ mod ico;
 mod sandbox;
 #[cfg(any(target_os = "linux", test))]
 mod shape;
-#[cfg(any(windows, target_os = "linux"))]
 mod shields_page;
 #[cfg(target_os = "linux")]
 mod x11;
@@ -1421,6 +1422,7 @@ wrap_life_span_handler! {
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             set_full_page(self.id, false);
             shields_page::forget(self.id);
+            danger::forget(self.id);
             let window = STATE.with(|s| s.borrow_mut().pages.remove(&self.id).and_then(|p| p.window));
             if let Some(w) = window {
                 w.close();
@@ -2092,12 +2094,16 @@ wrap_request_handler! {
             browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
             request: Option<&mut Request>,
-            _user_gesture: i32,
+            user_gesture: i32,
             is_redirect: i32,
         ) -> ::std::os::raw::c_int {
             if let (Some(browser), Some(frame), Some(request)) = (browser, frame, request)
                 && frame.is_main() != 0
             {
+                let url = CefString::from(&request.url()).to_string();
+                if danger::proceed(self.id, frame, &url, user_gesture != 0) {
+                    return 1;
+                }
                 // The count is the current page's.
                 if is_redirect == 0
                     && let Some(sh) = SHIELDS.get()
@@ -2158,6 +2164,20 @@ wrap_resource_request_handler! {
     struct PageResourceRequest { id: ViewId }
 
     impl ResourceRequestHandler {
+        fn resource_handler(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+        ) -> Option<ResourceHandler> {
+            let request = request?;
+            if request.resource_type() != ResourceType::MAIN_FRAME {
+                return None;
+            }
+            let url = CefString::from(&request.url()).to_string();
+            danger::check(&url).map(|found| danger::warning(self.id, &url, found))
+        }
+
         fn on_before_resource_load(
             &self,
             _browser: Option<&mut Browser>,
@@ -2208,7 +2228,10 @@ wrap_resource_request_handler! {
             };
             let method = CefString::from(&req.method()).to_string();
 
-            if let Some(sh) = SHIELDS.get()
+            // The page a person goes to is never cancelled by the blocker (it would be a blank tab):
+            // only the danger warning stops one, in `resource_handler`.
+            if req.resource_type() != ResourceType::MAIN_FRAME
+                && let Some(sh) = SHIELDS.get()
                 && sh.check_network_request(&url_str, &source_url, res_type, &method, self.id)
             {
                 count_changed(self.id);
@@ -2689,6 +2712,11 @@ impl CefEngine {
             sh.set_enabled(on);
             shields_page::reset_all();
         }
+    }
+
+    /// Settings > Shields: a warning before sites on the danger lists.
+    pub fn set_danger_warnings(&self, on: bool) {
+        danger::WARN.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn set_global_privacy_control(&self, on: bool) {

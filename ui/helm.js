@@ -479,7 +479,7 @@ export function renderHelm(state, handlers = {}) {
 
 /** Render downloads popover aligned with Helm right edge (DESIGN.md §7). */
 export function renderDownloadsPopover(downloads = [], handlers = {}) {
-  const { onControl, onOpen, onClose, onDismiss, onClear, live } = handlers;
+  const { onControl, onOpen, onClose, onDismiss, onClear, onHash, live } = handlers;
   const pop = el('div', 'downloads-popover');
   pop.style.cssText = 'position:absolute;left:calc(var(--rail) + (100% - var(--rail) - var(--helm-w)) / 2 + var(--helm-w) - 300px);bottom:92px;width:300px;border-radius:var(--r-popover);background:var(--surface);box-shadow:var(--shadow-popover);padding:6px 0;';
 
@@ -517,7 +517,7 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
     const nameEl = el('div', null, item.name);
     nameEl.style.cssText = 'font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
     const detailEl = el('div', null, item.detail);
-    detailEl.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-top:3px;';
+    detailEl.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-top:3px;overflow-wrap:anywhere;user-select:text;';
     info.append(nameEl, detailEl);
 
     if (item.active) {
@@ -560,7 +560,14 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
         onOpen?.(item.path || item.id);
       });
       if (live && (item.installed || /\.crx(\.zip)?$/i.test(item.name || ''))) row.append(info, xBtn('Remove from the list', () => onDismiss?.(item.id)));
-      else if (live) row.append(info, openBtn, xBtn('Remove from the list', () => onDismiss?.(item.id)));
+      else if (live) {
+        // Its checksum, to compare with the one the publisher shows.
+        const hash = el('button', 'dl-hash', 'SHA-256');
+        hash.style.cssText = 'border:0;background:none;font:inherit;padding:6px 2px;margin:4px 0 0 0;cursor:pointer;font-size:12.5px;color:var(--text-soft);';
+        hash.addEventListener('click', () => onHash?.(item.id));
+        if (!String(item.detail || '').startsWith('SHA-256 ')) info.append(hash);
+        row.append(info, openBtn, xBtn('Remove from the list', () => onDismiss?.(item.id)));
+      }
       else row.append(info, openBtn);
     }
     pop.append(row);

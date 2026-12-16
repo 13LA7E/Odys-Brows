@@ -217,7 +217,7 @@ export async function startLive() {
       toggleAsk(app, state);
     } else if (msg.type === 'download-note') {
       const d = state.downloads.find((x) => x.id === String(msg.id));
-      if (d) { d.note = msg.text; d.detail = msg.text; d.installed = true; state.downloadsOpen = true; renderShellLive(); }
+      if (d) { d.note = msg.text; d.detail = msg.text; if (msg.closed) d.installed = true; state.downloadsOpen = true; renderShellLive(); }
     } else if (msg.type === 'edge-hover') {
       edgeHover(msg.zone);
     } else if (msg.type === 'suggestions') {

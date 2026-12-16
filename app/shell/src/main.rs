@@ -21,6 +21,7 @@ mod files;
 mod gpu;
 mod privacy;
 mod rail;
+mod scan;
 mod selftest;
 mod settings;
 mod shortcuts;
@@ -86,6 +87,56 @@ thread_local! {
 
 /// Set once the app is closing: the engine is gone, so nothing may be posted to it any more.
 static CLOSING: AtomicBool = AtomicBool::new(false);
+
+/// Says something on a download's row.
+fn download_note(id: u32, text: String) {
+    note_on_download(id, text, false);
+}
+
+fn note_on_download(id: u32, text: String, closed: bool) {
+    CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadNote {
+        id: id.to_string(),
+        text,
+        closed,
+    }));
+}
+
+/// A download is complete: warn when it can run programs, and have ClamAV look if it is there.
+fn check_download(id: u32, path: PathBuf) {
+    std::thread::spawn(move || {
+        if !scan::wait_for(&path) {
+            return;
+        }
+        let risky = files::runs_code(&path);
+        let caution = "It can run programs: open it only if you trust where it came from.";
+        if risky {
+            let text = format!("Done. {caution}");
+            CefEngine.post_ui(move || download_note(id, text));
+        }
+        let Some(result) = scan::scan(&path) else {
+            return;
+        };
+        let text = match &result {
+            scan::Scan::Clean if risky => format!("Done. ClamAV found nothing. {caution}"),
+            scan::Scan::Clean => "Done. ClamAV found nothing harmful.".to_string(),
+            scan::Scan::Found(name) => format!("ClamAV found {name}. Don't open this file."),
+            scan::Scan::Failed => "Done. ClamAV could not scan this file.".to_string(),
+        };
+        let infected = matches!(result, scan::Scan::Found(_));
+        CefEngine.post_ui(move || {
+            if infected {
+                SHELL_REF.with(|r| {
+                    if let Some(shell) = r.borrow().as_ref()
+                        && let Ok(mut s) = shell.try_borrow_mut()
+                    {
+                        s.infected.insert(path);
+                    }
+                });
+            }
+            note_on_download(id, text, infected);
+        });
+    });
+}
 
 /// From a worker thread: sends a message to our UI.
 fn to_ui(msg: ToUi) {
@@ -356,6 +407,9 @@ struct Shell {
     ai_cancel: Arc<AtomicBool>,
     zoom_index: HashMap<ViewId, usize>,
     download_paths: HashMap<u32, String>,
+    /// Finished downloads already looked at, and the files ClamAV found something in.
+    checked_downloads: std::collections::HashSet<u32>,
+    infected: std::collections::HashSet<PathBuf>,
     /// Extension downloads we already took over (see fetch_and_install_extension).
     crx_ids: std::collections::HashSet<u32>,
     /// Downloads in progress and the tab that started them (those tabs don't sleep).
@@ -452,6 +506,8 @@ impl Default for Shell {
             ai_cancel: Arc::new(AtomicBool::new(false)),
             zoom_index: HashMap::new(),
             download_paths: HashMap::new(),
+            checked_downloads: Default::default(),
+            infected: Default::default(),
             crx_ids: std::collections::HashSet::new(),
             active_downloads: HashMap::new(),
             last_recorded: HashMap::new(),
@@ -1073,7 +1129,11 @@ impl Shell {
         };
         self.send_ext_list();
         if let Some(id) = download {
-            CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadNote { id, text: note }));
+            CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadNote {
+                id,
+                text: note,
+                closed: true,
+            }));
         }
     }
 
@@ -1122,6 +1182,7 @@ impl Shell {
             CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadNote {
                 id: id.to_string(),
                 text,
+                closed: true,
             }));
         };
         if self.is_private {
@@ -1147,6 +1208,7 @@ impl Shell {
             CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadNote {
                 id: id.to_string(),
                 text,
+                closed: true,
             }));
         };
         if self.is_private {
@@ -1205,6 +1267,7 @@ impl Shell {
                             Err(e) => CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadNote {
                                 id: id.to_string(),
                                 text: format!("Not installed: {e}"),
+                                closed: true,
                             })),
                         }
                     }
@@ -2324,6 +2387,7 @@ impl Shell {
                 let settings = settings::normalize(&settings);
                 engine.set_global_privacy_control(settings["globalPrivacyControl"] != false);
                 engine.set_shields_enabled(settings["shieldsEnabled"] != false);
+                engine.set_danger_warnings(settings["warnDangerousSites"] != false);
                 self.publish_shortcuts(&settings, engine);
                 if let Some(c) = settings.get("connections").and_then(|v| v.as_u64()) {
                     segdl::set_connections(c as usize);
@@ -2347,6 +2411,7 @@ impl Shell {
                 }
                 engine.set_global_privacy_control(settings["globalPrivacyControl"] != false);
                 engine.set_shields_enabled(settings["shieldsEnabled"] != false);
+                engine.set_danger_warnings(settings["warnDangerousSites"] != false);
                 self.publish_shortcuts(&settings, engine);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
                 self.send_wallpaper(engine, None);
@@ -2414,8 +2479,34 @@ impl Shell {
             }
             FromUi::OpenDownload { path } => {
                 let p = PathBuf::from(&path);
-                if let Err(e) = files::open_file(&p) {
+                let opened = if self.infected.contains(&p) {
+                    Err("Not opened: ClamAV found something harmful in this file.".to_string())
+                } else {
+                    files::open_file(&p)
+                };
+                if let Err(e) = opened {
                     eprintln!("Failed to open file {path}: {e}");
+                    // Say why, on the download's row.
+                    if let Some((id, _)) = self.download_paths.iter().find(|(_, d)| **d == path) {
+                        download_note(*id, e);
+                    }
+                }
+            }
+            FromUi::HashDownload { id } => {
+                // Only files this run downloaded.
+                let found = id
+                    .parse::<u32>()
+                    .ok()
+                    .and_then(|n| Some((n, PathBuf::from(self.download_paths.get(&n)?))));
+                if let Some((id, path)) = found {
+                    download_note(id, "Working out the SHA-256...".into());
+                    std::thread::spawn(move || {
+                        let text = match scan::sha256(&path) {
+                            Ok(hash) => format!("SHA-256 {hash}"),
+                            Err(e) => format!("Couldn't read the file: {e}"),
+                        };
+                        CefEngine.post_ui(move || download_note(id, text));
+                    });
                 }
             }
             FromUi::ShowInFolder { path } => {
@@ -3499,6 +3590,11 @@ fn connect(
                     }
                 } else if info.complete && info.path.to_lowercase().ends_with(".crx.zip") {
                     s.install_downloaded_extension(info.id, &info.path);
+                } else if info.complete
+                    && !info.path.is_empty()
+                    && s.checked_downloads.insert(info.id)
+                {
+                    check_download(info.id, PathBuf::from(&info.path));
                 }
                 if info.complete || info.cancelled || info.interrupted {
                     s.active_downloads.remove(&info.id);

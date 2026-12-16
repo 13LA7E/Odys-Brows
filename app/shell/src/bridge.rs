@@ -181,6 +181,10 @@ pub enum FromUi {
         id: String,
         action: String,
     },
+    /// Work out a finished download's SHA-256, to compare with the publisher's (N-08).
+    HashDownload {
+        id: String,
+    },
     /// Open a completed download with the default app (P4-01).
     OpenDownload {
         path: String,
@@ -574,6 +578,8 @@ pub enum ToUi {
     DownloadNote {
         id: String,
         text: String,
+        /// No "Open" button on this row: it was handled for you, or it must not be opened.
+        closed: bool,
     },
     /// Extensions list update (P6-01, P6-03).
     ExtensionsLoaded {

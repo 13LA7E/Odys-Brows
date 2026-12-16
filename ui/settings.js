@@ -56,6 +56,7 @@ export const DEFAULT_SETTINGS = {
   showReload: true,
   showGuideBar: true,
   shieldsEnabled: true,
+  warnDangerousSites: true,
   floatingRail: false,
   answerFont: 'Sans',
   answerSize: 'Default',
@@ -682,6 +683,16 @@ export function renderSettings(container, state, onUpdate) {
       'Block intrusive ads, trackers and known malicious domains.',
       makeSwitch(settings.shieldsEnabled !== false, (val) => {
         settings.shieldsEnabled = val;
+        saveSettings(settings);
+        renderSettings(container, state, onUpdate);
+      })
+    ));
+
+    rows.append(makeRow(
+      'Warn about dangerous sites',
+      'Shows a warning instead of sites reported for malware (URLhaus) or password theft (phishing-filter). Checked on this computer; no list knows every bad site.',
+      makeSwitch(settings.warnDangerousSites !== false, (val) => {
+        settings.warnDangerousSites = val;
         saveSettings(settings);
         renderSettings(container, state, onUpdate);
       })

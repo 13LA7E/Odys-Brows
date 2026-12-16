@@ -63,6 +63,11 @@ fn is_program_without_extension(path: &Path) -> bool {
     start[..n].starts_with(b"#!") || start[..n].starts_with(b"\x7fELF")
 }
 
+/// A file that runs or installs something when opened.
+pub fn runs_code(path: &Path) -> bool {
+    is_executable_name(path) || is_program_without_extension(path)
+}
+
 /// The program and argument used to open a file.
 pub fn open_command(path: &Path) -> (&'static str, OsString) {
     if cfg!(windows) {
@@ -111,7 +116,7 @@ pub fn open_file(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Err("File does not exist".into());
     }
-    if is_executable_name(path) || is_program_without_extension(path) {
+    if runs_code(path) {
         return Err("Programs aren't opened from Downloads. Use Show in folder instead.".into());
     }
     let (program, arg) = open_command(path);

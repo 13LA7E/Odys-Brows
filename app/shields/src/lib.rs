@@ -142,6 +142,12 @@ const LISTS: &[List] = &[
         daily
     ),
     list!(
+        "phishing",
+        "https://malware-filter.gitlab.io/malware-filter/phishing-filter-agh.txt",
+        false,
+        daily
+    ),
+    list!(
         "peter-lowe",
         "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext",
         false
@@ -224,6 +230,19 @@ pub fn extract_host(url: &str) -> String {
     host_no_port.trim_start_matches("www.").to_lowercase()
 }
 
+/// Why a site is warned about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Danger {
+    Malware,
+    Phishing,
+}
+
+/// The downloaded lists that name dangerous sites (N-08).
+const DANGER_LISTS: &[(Danger, &str)] = &[
+    (Danger::Malware, "urlhaus.txt"),
+    (Danger::Phishing, "phishing.txt"),
+];
+
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 pub struct ShieldsData {
     pub enabled: bool,
@@ -235,6 +254,9 @@ pub struct Shields {
     enabled: AtomicBool,
     allowlist: RwLock<HashSet<String>>,
     total_blocked: AtomicU64,
+    /// One engine for each of [`DANGER_LISTS`], apart from blocking: a warning does not depend on
+    /// Shields being on for a site.
+    dangers: RwLock<Vec<(Danger, Arc<Engine>)>>,
     /// Goes up each time a new set of lists takes over.
     generation: AtomicU64,
     per_tab: Mutex<HashMap<u64, u64>>,
@@ -263,6 +285,7 @@ impl Shields {
             allowlist: RwLock::new(HashSet::new()),
             total_blocked: AtomicU64::new(0),
             generation: AtomicU64::new(0),
+            dangers: RwLock::new(Vec::new()),
             per_tab: Mutex::new(HashMap::new()),
             data_dir,
             lists_dir,
@@ -367,6 +390,34 @@ impl Shields {
 
     pub fn total_blocked(&self) -> u64 {
         self.total_blocked.load(Ordering::Relaxed)
+    }
+
+    /// What the danger lists say about a web address, if anything.
+    pub fn danger(&self, url: &str) -> Option<Danger> {
+        if !(url.starts_with("http://") || url.starts_with("https://")) || is_this_computer(url) {
+            return None;
+        }
+        // Not as a "document": rules without a type don't apply to those.
+        let request = Request::new(url, url, "other", "GET").ok()?;
+        self.dangers
+            .read()
+            .unwrap()
+            .iter()
+            .find(|(_, engine)| engine.check_network_request(&request).should_block())
+            .map(|(danger, _)| *danger)
+    }
+
+    fn load_dangers(&self) {
+        let loaded = DANGER_LISTS
+            .iter()
+            .filter_map(|(danger, file)| {
+                let text = std::fs::read_to_string(self.lists_dir.join(file)).ok()?;
+                let mut set = FilterSet::new(false);
+                set.add_filter_list(text, ParseOptions::default());
+                Some((*danger, Arc::new(Engine::new_with_filter_set(set))))
+            })
+            .collect();
+        *self.dangers.write().unwrap() = loaded;
     }
 
     pub fn page_rules(&self, page_url: &str) -> PageRules {
@@ -520,6 +571,7 @@ impl Shields {
     }
 
     fn load_downloaded(&self) {
+        self.load_dangers();
         let mut set = FilterSet::new(false);
         set.add_filter_list(DEFAULT_FILTER_RULES.to_string(), ParseOptions::default());
         let mut found = 0;
@@ -650,6 +702,42 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn danger_lists_name_hosts_and_single_addresses() {
+        let dir = std::env::temp_dir().join(format!("shields-danger-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("urlhaus.txt"),
+            "||bad.example^\n||files.example/x.exe\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("phishing.txt"), "||fake-bank.example^\n").unwrap();
+        let shields = Shields::new(dir.clone(), dir.clone());
+        shields.load_dangers();
+        // Warnings do not depend on Shields being on.
+        shields.set_enabled(false);
+        assert_eq!(
+            shields.danger("https://bad.example/page"),
+            Some(Danger::Malware)
+        );
+        assert_eq!(
+            shields.danger("http://sub.bad.example/"),
+            Some(Danger::Malware)
+        );
+        assert_eq!(
+            shields.danger("https://files.example/x.exe"),
+            Some(Danger::Malware)
+        );
+        assert_eq!(shields.danger("https://files.example/"), None);
+        assert_eq!(
+            shields.danger("https://fake-bank.example/login"),
+            Some(Danger::Phishing)
+        );
+        assert_eq!(shields.danger("https://example.com/?u=bad.example"), None);
+        assert_eq!(shields.danger("constellations://settings"), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn this_computer_is_never_blocked() {

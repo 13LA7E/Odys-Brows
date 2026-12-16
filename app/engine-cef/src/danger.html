@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Warning: {host}</title>
+<style>
+  /* Colours of ui/tokens.css. */
+  html { background: #000000; color: #e8ecef; font: 16px/1.55 system-ui, sans-serif; }
+  body { max-width: 34rem; margin: 18vh auto 0; padding: 0 24px; }
+  h1 { font-size: 26px; font-weight: 600; margin: 0 0 14px; }
+  p { margin: 0 0 14px; color: #aab2ba; }
+  b { color: #e8ecef; font-weight: 600; overflow-wrap: anywhere; }
+  .row { display: flex; gap: 22px; align-items: center; margin-top: 28px; }
+  button { font: inherit; padding: 9px 20px; border: 0; border-radius: 10px; background: #e8ecef; color: #000000; cursor: pointer; }
+  a { color: #7d868f; font-size: 14px; }
+</style>
+<h1>This site is on a danger list</h1>
+<p><b>{host}</b> {what}</p>
+<p>Nothing from it has been loaded. Lists can be wrong, and they never know every dangerous site.</p>
+<div class="row">
+  <button id="back">Go back</button>
+  <a href="{proceed}">Continue anyway</a>
+</div>
+<script>
+  document.getElementById('back').addEventListener('click', () => {
+    if (history.length > 1) history.back(); else location.replace('about:blank');
+  });
+</script>

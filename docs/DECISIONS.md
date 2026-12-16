@@ -354,3 +354,10 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **Scripts (scriptlets):** Brave's published `resources.json` has only Brave's own, so uBlock's are read from its source files at a **fixed commit** (release 1.77.4) and cut apart in Rust (`app/shields/src/ubo.rs`); Brave's at a fixed commit too. Downloaded at runtime, not shipped, so no GPL code is distributed with the app. A newer uBlock means changing the commit in `lib.rs` and running `shields_blocking.py` again. Lists may name a scriptlet that the fixed version doesn't have: that rule does nothing.
 - **Injection:** DevTools `Page.addScriptToEvaluateOnNewDocument`, registered before the navigation; the page request is held (at most 600 ms) until it is confirmed. Web pages still get no channel to the app: class names for the general hiding rules are asked for from our side.
 - **Not done:** procedural hiding rules (`:has-text` and such), `$redirect` stand-ins, scripts in cross-site frames, a box to edit own rules (the file `shields/my-filters.rules` in the data folder works).
+
+## D-039 Safety: warnings from public lists and ClamAV if installed; no antivirus of our own. Proposed (16 Dec 2026)
+
+- A page on URLhaus (malware) or phishing-filter (phishing) gets a warning page at its own address, with "Go back" and "Continue anyway" (the latter only by that warning's own link, remembered until the browser closes). Setting "Warn about dangerous sites", on by default, independent of Shields being on for a site. Checked locally; nothing is sent anywhere.
+- Downloads: a caution on files that run or install, SHA-256 on request, and a scan when `clamdscan`/`clamscan` is installed; a file it names gets no Open button. We ship no scanner or signatures and the UI never calls this an antivirus.
+- The ad blocker no longer cancels the page a person navigates to (it left a blank tab), only what a page loads.
+

@@ -166,6 +166,13 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: N-08 Safety (danger warnings, download checks)
+
+- Warning page for URLhaus and phishing-filter addresses (`app/engine-cef/src/danger.rs`); download caution, SHA-256 button, ClamAV scan when installed (`app/shell/src/scan.rs`). D-039 (Proposed).
+- `danger_warning.py` 8/8, `download_safety.py` 8/8 (ClamAV stood in by a script: **real ClamAV is untried**, not installed here), downloads_card 13/13, shields_blocking 14/14, popups_history 11/11. `linux_page_basics` "Ctrl+F leaves full screen" failed once and passed twice after (27/27).
+- Not handled: a dangerous site with its own service worker from an earlier visit could answer before the warning; frames from a listed host are only blocked by Shields, not warned about.
+- Screenshot of the warning: `out/live/danger/warning-00.png` (**Owner OK wanted**, not in the design). Needs testing on: Windows (both checks are in the CI list; the ClamAV part is Linux only).
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-07 Shields (lists, page scripts, and two controls that never worked)
 
 - **Found and fixed: network blocking had never worked in the running app.** CEF asks about requests on its IO thread; the blocker was in per-thread state, so every request passed and the corner count stayed 0. Unit tests called the blocker directly. It is global now.

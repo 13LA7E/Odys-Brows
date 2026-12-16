@@ -418,6 +418,11 @@ fn fields() -> Vec<Field> {
             default: || json!(true),
         },
         Field {
+            key: "warnDangerousSites",
+            kind: Kind::Bool,
+            default: || json!(true),
+        },
+        Field {
             key: "globalPrivacyControl",
             kind: Kind::Bool,
             default: || json!(true),
@@ -543,7 +548,7 @@ mod tests {
             "accent": "Rose", "tabIcons": "Site icons", "windowButtons": "Breeze", "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
             "startup": "New tab", "linkTarget": "Same tab", "connections": 16,
-            "sleepMinutes": 0, "globalPrivacyControl": false, "shieldsEnabled": false, "clearHistoryOnExit": true,
+            "sleepMinutes": 0, "globalPrivacyControl": false, "shieldsEnabled": false, "warnDangerousSites": false, "clearHistoryOnExit": true,
             "clearSiteDataOnExit": true, "showClock": false, "clockFormat": "12-hour", "showGreeting": false, "greetingName": "Sam", "showTrailHint": false, "wallpaperDim": "60%", "wallpaperBlur": "Light", "reduceMotion": "On", "pinnedExtensions": ["abc"], "autoUpdateCheck": false, "updateUrl": "https://example.com/latest.json", "aiTools": false, "aiControl": false, "radius": "Round", "uiScale": "110%", "showNavButtons": false, "showReload": false, "showGuideBar": false, "floatingRail": true, "answerFont": "Mono", "answerSize": "Large", "answerWidth": "Wide", "skyDensity": "50%", "skySpeed": "Fast", "cometRate": "Rare", "lowPower": true, "theme": "Void", "customThemes": { "mine": { "name": "Mine", "bg": "#000000", "surface": "#111111", "panel": "#0a0a0a", "text": "#eeeeee", "accent": "#ff8800", "star": "#ffffff" } }, "shortcuts": { "reload": ["Ctrl+K"] }, "offerSavePasswords": false, "autofillPasswords": false
         });
         let once = normalize(&custom);
