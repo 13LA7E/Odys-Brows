@@ -390,7 +390,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **N-04** Rail shortcuts: change, add and remove them (mail: Gmail, Yahoo, Outlook, Proton, other), with Odysseus and a chosen AI provider (Claude, ChatGPT, Gemini, other) in the top part.
 - [x] **N-05** Tabs in the rail as site icons instead of stars (a choice), and pinning tabs.
 - [x] **N-06** Floating rail that hides after a few seconds (a setting, off by default).
-- [ ] **N-07** Shields: Brave's and uBlock's lists and page scripts (scriptlets), cosmetic filtering, YouTube ads. No claim of "never an ad": record what was measured. (DECISIONS Q-03: lists are downloaded, not bundled.)
+- [x] **N-07** Shields: Brave's and uBlock's lists and page scripts (scriptlets), cosmetic filtering, YouTube ads. No claim of "never an ad": record what was measured. (DECISIONS Q-03: lists are downloaded, not bundled.)
 - [ ] **N-08** Safety: block known malware and phishing addresses, warn about risky downloads, check a download's hash, scan with ClamAV when it is installed. Not an antivirus, and the UI must not call it one.
 - [ ] **N-09** Downloads: progress, speed and time left, pause, resume, retry, open and show, search and clear.
 - [ ] **N-10** Performance: battery saver (by itself on battery), memory saver, and limits the user sets (tab memory ceiling; CPU where the OS allows it), as in Opera GX. Numbers in BENCHMARKS.md.

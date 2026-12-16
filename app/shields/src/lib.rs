@@ -6,6 +6,7 @@
 use adblock::Engine;
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
+use adblock::resources::Resource;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -43,23 +44,177 @@ pub const DEFAULT_FILTER_RULES: &str = r#"
 ||ironsrc.com^$third-party
 "#;
 
-const LIST_SOURCES: &[(&str, &str)] = &[
-    ("easylist", "https://easylist.to/easylist/easylist.txt"),
-    (
+mod ubo;
+
+/// One filter list. `trusted` lists may use uBlock's trusted scriptlets.
+struct List {
+    name: &'static str,
+    url: &'static str,
+    trusted: bool,
+    /// Lists that change within the day are fetched daily, the rest every four days.
+    daily: bool,
+}
+
+macro_rules! list {
+    ($name:literal, $url:expr, $trusted:literal) => {
+        List {
+            name: $name,
+            url: $url,
+            trusted: $trusted,
+            daily: false,
+        }
+    };
+    ($name:literal, $url:expr, $trusted:literal, daily) => {
+        List {
+            name: $name,
+            url: $url,
+            trusted: $trusted,
+            daily: true,
+        }
+    };
+}
+
+macro_rules! ubo_list {
+    ($file:literal) => {
+        concat!(
+            "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/",
+            $file
+        )
+    };
+}
+
+macro_rules! brave_list {
+    ($file:literal) => {
+        concat!(
+            "https://raw.githubusercontent.com/brave/adblock-lists/master/",
+            $file
+        )
+    };
+}
+
+/// What Brave ships as its default and privacy lists (its `list_catalog.json`, read 16 Dec 2026),
+/// plus Peter Lowe's. Downloaded on this machine, never shipped with the app.
+const LISTS: &[List] = &[
+    list!(
+        "easylist",
+        "https://easylist.to/easylist/easylist.txt",
+        false
+    ),
+    list!(
         "easyprivacy",
         "https://easylist.to/easylist/easyprivacy.txt",
+        false
     ),
-    (
-        "ubo-filters",
-        "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+    list!("ubo-filters", ubo_list!("filters.txt"), true),
+    list!("ubo-2020", ubo_list!("filters-2020.txt"), true),
+    list!("ubo-2021", ubo_list!("filters-2021.txt"), true),
+    list!("ubo-2022", ubo_list!("filters-2022.txt"), true),
+    list!("ubo-2023", ubo_list!("filters-2023.txt"), true),
+    list!("ubo-2024", ubo_list!("filters-2024.txt"), true),
+    list!("ubo-2025", ubo_list!("filters-2025.txt"), true),
+    list!("ubo-2026", ubo_list!("filters-2026.txt"), true),
+    list!("ubo-general", ubo_list!("filters-general.txt"), true),
+    list!("ubo-privacy", ubo_list!("privacy.txt"), true),
+    list!("ubo-badware", ubo_list!("badware.txt"), true),
+    list!("ubo-resource-abuse", ubo_list!("resource-abuse.txt"), true),
+    list!("ubo-unbreak", ubo_list!("unbreak.txt"), true),
+    list!("ubo-quick-fixes", ubo_list!("quick-fixes.txt"), true, daily),
+    list!("brave-unbreak", brave_list!("brave-unbreak.txt"), true),
+    list!(
+        "brave-specific",
+        brave_list!("brave-lists/brave-specific.txt"),
+        true
     ),
-    (
+    list!(
+        "brave-social",
+        brave_list!("brave-lists/brave-social.txt"),
+        true
+    ),
+    list!(
+        "brave-unbreak-2",
+        brave_list!("brave-lists/brave-unbreak.txt"),
+        true
+    ),
+    list!(
+        "urlhaus",
+        "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-agh-online.txt",
+        false,
+        daily
+    ),
+    list!(
         "peter-lowe",
         "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext",
+        false
     ),
 ];
 
+/// uBlock's scriptlet sources at release 1.77.4. A commit, not a branch: what runs in pages is
+/// exactly what was tried with this version of the browser.
+const UBO_COMMIT: &str = "107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa";
+const UBO_FILES: &[&str] = &[
+    "resources/abort-current-script.js",
+    "resources/attribute.js",
+    "resources/base.js",
+    "resources/cookie.js",
+    "resources/create-html.js",
+    "resources/href-sanitizer.js",
+    "resources/json-edit.js",
+    "resources/json-prune.js",
+    "resources/localstorage.js",
+    "resources/noeval.js",
+    "resources/object-prune.js",
+    "resources/parse-replace.js",
+    "resources/prevent-addeventlistener.js",
+    "resources/prevent-bab.js",
+    "resources/prevent-clipboard-write.js",
+    "resources/prevent-dialog.js",
+    "resources/prevent-fetch.js",
+    "resources/prevent-innerHTML.js",
+    "resources/prevent-navigation.js",
+    "resources/prevent-settimeout.js",
+    "resources/prevent-xhr.js",
+    "resources/proxy-apply.js",
+    "resources/replace-argument.js",
+    "resources/run-at.js",
+    "resources/safe-self.js",
+    "resources/scriptlets.js",
+    "resources/set-constant.js",
+    "resources/shared.js",
+    "resources/spoof-css.js",
+    "resources/stack-trace.js",
+    "resources/utils.js",
+    "resources/vod.js",
+    "arglist-parser.js",
+    "jsonpath.js",
+    "urlskip.js",
+];
+/// Brave's own scriptlets, also at a fixed commit.
+const BRAVE_COMMIT: &str = "b5bca2ff2c8f1ab34ca2c173a8f2ba44a5058b68";
+/// Larger than any list or script file, so a broken server can't fill the memory.
+const MAX_DOWNLOAD: usize = 32 * 1024 * 1024;
+
 const REFRESH_AFTER: Duration = Duration::from_secs(4 * 24 * 3600);
+const REFRESH_DAILY: Duration = Duration::from_secs(24 * 3600);
+
+/// What has to be put into one page: scripts to run before the page's own, and CSS that hides
+/// what the lists name for it.
+#[derive(Default)]
+pub struct PageRules {
+    pub script: String,
+    pub css: String,
+    /// The general hiding rules apply too (see [`Shields::generic_css`]).
+    pub generic: bool,
+    exceptions: HashSet<String>,
+}
+
+fn hide(selectors: &[String]) -> String {
+    // One rule per group: a selector Chromium can't read only takes its own group with it.
+    selectors
+        .chunks(20)
+        .map(|chunk| format!("{}{{display:none!important}}", chunk.join(",")))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 pub fn extract_host(url: &str) -> String {
     let rest = url.split("://").nth(1).unwrap_or(url);
@@ -80,6 +235,8 @@ pub struct Shields {
     enabled: AtomicBool,
     allowlist: RwLock<HashSet<String>>,
     total_blocked: AtomicU64,
+    /// Goes up each time a new set of lists takes over.
+    generation: AtomicU64,
     per_tab: Mutex<HashMap<u64, u64>>,
     /// Holds the list of allowed sites.
     data_dir: PathBuf,
@@ -105,6 +262,7 @@ impl Shields {
             enabled: AtomicBool::new(true),
             allowlist: RwLock::new(HashSet::new()),
             total_blocked: AtomicU64::new(0),
+            generation: AtomicU64::new(0),
             per_tab: Mutex::new(HashMap::new()),
             data_dir,
             lists_dir,
@@ -210,24 +368,42 @@ impl Shields {
         self.total_blocked.load(Ordering::Relaxed)
     }
 
-    pub fn cosmetic_css(&self, page_url: &str) -> String {
-        if !self.is_enabled_for_url(page_url) {
-            return String::new();
+    pub fn page_rules(&self, page_url: &str) -> PageRules {
+        let web = page_url.starts_with("http://") || page_url.starts_with("https://");
+        if !web || !self.is_enabled_for_url(page_url) {
+            return PageRules::default();
         }
-        let engine = match self.engine.read().unwrap().clone() {
-            Some(e) => e,
-            None => return String::new(),
+        let Some(engine) = self.engine.read().unwrap().clone() else {
+            return PageRules::default();
         };
         let resources = engine.url_cosmetic_resources(page_url);
+        let script = if resources.injected_script.is_empty() {
+            String::new()
+        } else {
+            // uBlock's scriptlets expect `scriptletGlobals`, and nothing may leak into the page.
+            format!(
+                "(function(){{const scriptletGlobals={{}};\n{}\n}})();",
+                resources.injected_script
+            )
+        };
         let selectors: Vec<String> = resources.hide_selectors.into_iter().collect();
-        if selectors.is_empty() {
+        PageRules {
+            script,
+            css: hide(&selectors),
+            generic: !resources.generichide,
+            exceptions: resources.exceptions,
+        }
+    }
+
+    /// CSS for the general hiding rules that match classes and ids found on the page.
+    pub fn generic_css(&self, rules: &PageRules, classes: &[String], ids: &[String]) -> String {
+        let Some(engine) = self.engine.read().unwrap().clone() else {
+            return String::new();
+        };
+        if !rules.generic {
             return String::new();
         }
-        selectors
-            .chunks(100)
-            .map(|chunk| format!("{}{{display:none!important}}", chunk.join(",")))
-            .collect::<Vec<_>>()
-            .join("\n")
+        hide(&engine.hidden_class_id_selectors(classes, ids, &rules.exceptions))
     }
 
     fn allowlist_file(&self) -> PathBuf {
@@ -260,7 +436,8 @@ impl Shields {
         }
     }
 
-    /// Asynchronously fetch updated filter lists and re-initialize engine.
+    /// Loads the downloaded lists and scripts, then fetches what is missing or old and loads
+    /// them again. Runs on its own thread.
     pub fn update_filters_background(self: Arc<Self>) {
         std::thread::spawn(move || {
             let Ok(rt) = tokio::runtime::Builder::new_current_thread()
@@ -269,66 +446,153 @@ impl Shields {
             else {
                 return;
             };
-            rt.block_on(async move {
-                let _ = std::fs::create_dir_all(&self.lists_dir);
-                let client = match reqwest::Client::builder()
-                    .timeout(Duration::from_secs(30))
-                    .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Constellations/0.1")
-                    .build()
-                {
-                    Ok(c) => c,
-                    Err(_) => return,
-                };
-
-                let mut filter_texts = Vec::new();
-                for (name, url) in LIST_SOURCES {
-                    let cache_file = self.lists_dir.join(format!("{name}.txt"));
-                    let is_fresh = std::fs::metadata(&cache_file)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(|t| SystemTime::now().duration_since(t).ok())
-                        .map(|age| age < REFRESH_AFTER)
-                        .unwrap_or(false);
-
-                    if is_fresh && cache_file.exists() {
-                        let text = std::fs::read_to_string(&cache_file).unwrap_or_default();
-                        if !text.is_empty() {
-                            filter_texts.push(text);
-                            continue;
-                        }
-                    }
-
-                    let maybe_resp = match client.get(*url).send().await {
-                        Ok(r) if r.status().is_success() => Some(r),
-                        _ => None,
-                    };
-                    if let Some(resp) = maybe_resp {
-                        let text = resp.text().await.unwrap_or_default();
-                        if text.len() > 500 {
-                            let _ = std::fs::write(&cache_file, &text);
-                            filter_texts.push(text);
-                            continue;
-                        }
-                    }
-
-                    // Fallback to existing file if offline
-                    if let Ok(s) = std::fs::read_to_string(&cache_file) {
-                        filter_texts.push(s);
-                    }
-                }
-
-                if !filter_texts.is_empty() {
-                    let mut set = FilterSet::new(false);
-                    set.add_filter_list(DEFAULT_FILTER_RULES.to_string(), ParseOptions::default());
-                    for t in filter_texts {
-                        set.add_filter_list(t, ParseOptions::default());
-                    }
-                    let new_engine = Engine::new_with_filter_set(set);
-                    *self.engine.write().unwrap() = Some(Arc::new(new_engine));
-                }
-            });
+            let _ = std::fs::create_dir_all(&self.lists_dir);
+            // Blocking starts at once with what is already here.
+            self.load_downloaded();
+            if rt.block_on(self.download()) > 0 {
+                self.load_downloaded();
+            }
         });
     }
+
+    fn script_file(&self, commit: &str, name: &str) -> PathBuf {
+        let name = name.rsplit('/').next().unwrap_or(name);
+        self.lists_dir
+            .join(format!("scripts-{}", &commit[..8]))
+            .join(name)
+    }
+
+    /// Returns how many files changed.
+    async fn download(&self) -> usize {
+        let Ok(client) = reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .user_agent("Mozilla/5.0 Constellations")
+            .build()
+        else {
+            return 0;
+        };
+        let mut wanted = Vec::new();
+        for list in LISTS {
+            let file = self.lists_dir.join(format!("{}.txt", list.name));
+            let age = std::fs::metadata(&file)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| SystemTime::now().duration_since(t).ok());
+            let limit = if list.daily {
+                REFRESH_DAILY
+            } else {
+                REFRESH_AFTER
+            };
+            if age.is_none_or(|age| age >= limit) {
+                wanted.push((list.url.to_string(), file));
+            }
+        }
+        // A file of a fixed commit never changes: fetched once.
+        for name in UBO_FILES {
+            let url = format!(
+                "https://raw.githubusercontent.com/gorhill/uBlock/{UBO_COMMIT}/src/js/{name}"
+            );
+            wanted.push((url, self.script_file(UBO_COMMIT, name)));
+        }
+        let url = format!(
+            "https://raw.githubusercontent.com/brave/adblock-resources/{BRAVE_COMMIT}/dist/resources.json"
+        );
+        wanted.push((url, self.script_file(BRAVE_COMMIT, "resources.json")));
+
+        let mut jobs = tokio::task::JoinSet::new();
+        let mut changed = 0;
+        for (url, file) in wanted {
+            let fixed = file.parent() != Some(self.lists_dir.as_path());
+            if fixed && file.exists() {
+                continue;
+            }
+            // A few at a time.
+            while jobs.len() >= 6 {
+                changed += usize::from(matches!(jobs.join_next().await, Some(Ok(true))));
+            }
+            jobs.spawn(fetch(client.clone(), url, file));
+        }
+        while let Some(done) = jobs.join_next().await {
+            changed += usize::from(matches!(done, Ok(true)));
+        }
+        changed
+    }
+
+    fn load_downloaded(&self) {
+        let mut set = FilterSet::new(false);
+        set.add_filter_list(DEFAULT_FILTER_RULES.to_string(), ParseOptions::default());
+        let mut found = 0;
+        for list in LISTS {
+            let file = self.lists_dir.join(format!("{}.txt", list.name));
+            let Ok(text) = std::fs::read_to_string(file) else {
+                continue;
+            };
+            let options = ParseOptions {
+                permissions: if list.trusted {
+                    ubo::trusted()
+                } else {
+                    Default::default()
+                },
+                ..ParseOptions::default()
+            };
+            set.add_filter_list(ubo::preprocess(&text), options);
+            found += 1;
+        }
+        // The person's own rules, in the folder of the allowed sites.
+        if let Ok(own) = std::fs::read_to_string(self.data_dir.join(MY_FILTERS)) {
+            set.add_filter_list(own, ParseOptions::default());
+            found += 1;
+        }
+        if found == 0 {
+            return;
+        }
+        let mut engine = Engine::new_with_filter_set(set);
+
+        let mut resources: Vec<Resource> =
+            std::fs::read_to_string(self.script_file(BRAVE_COMMIT, "resources.json"))
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or_default();
+        let sources: Vec<String> = UBO_FILES
+            .iter()
+            .filter_map(|name| std::fs::read_to_string(self.script_file(UBO_COMMIT, name)).ok())
+            .collect();
+        resources.extend(ubo::scriptlets(&sources));
+        engine.use_resources(resources);
+        *self.engine.write().unwrap() = Some(Arc::new(engine));
+        self.generation.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Changes when new lists were loaded.
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Relaxed)
+    }
+}
+
+/// The person's own filter rules (uBlock's syntax), in the profile's shields folder. Not `.txt`:
+/// those are downloaded lists, which live in the cache folder.
+pub const MY_FILTERS: &str = "my-filters.rules";
+
+/// Downloads one file, keeping the old copy unless the new one arrived whole.
+async fn fetch(client: reqwest::Client, url: String, file: PathBuf) -> bool {
+    let Ok(response) = client.get(&url).send().await else {
+        return false;
+    };
+    if !response.status().is_success() {
+        return false;
+    }
+    let Ok(body) = response.bytes().await else {
+        return false;
+    };
+    // Not an error page, and not absurdly large.
+    if body.is_empty() || body.len() > MAX_DOWNLOAD || body.starts_with(b"<") {
+        return false;
+    }
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let part = file.with_extension("part");
+    std::fs::write(&part, &body).is_ok() && std::fs::rename(&part, &file).is_ok()
 }
 
 /// Addresses of "are you human" checks that must always load.

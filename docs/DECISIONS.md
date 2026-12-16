@@ -348,3 +348,9 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **Also needed for native Wayland, whichever is chosen:** window decorations (draw our own, or accept Chromium's), no `_NET_WM_WINDOW_TYPE`/WM_HINTS calls (`x11.rs` is X11-only; the ghost window for assistant screenshots needs another way), the Vulkan flags, screen capture through a portal, and testing of the IME protocol (text-input-v3).
 - **Recommendation:** stay on XWayland. Revisit only if (1) becomes possible upstream. Nothing to do now.
 
+## D-038 Shields: Brave's lists, uBlock's page scripts from a fixed commit. Proposed (16 Dec 2026)
+
+- **Lists:** Brave's default and privacy lists (its `list_catalog.json`), EasyList, EasyPrivacy, uBlock's, URLhaus, Peter Lowe. Downloaded at runtime, never shipped (Q-03). Daily for quick-fixes and URLhaus, otherwise every four days.
+- **Scripts (scriptlets):** Brave's published `resources.json` has only Brave's own, so uBlock's are read from its source files at a **fixed commit** (release 1.77.4) and cut apart in Rust (`app/shields/src/ubo.rs`); Brave's at a fixed commit too. Downloaded at runtime, not shipped, so no GPL code is distributed with the app. A newer uBlock means changing the commit in `lib.rs` and running `shields_blocking.py` again. Lists may name a scriptlet that the fixed version doesn't have: that rule does nothing.
+- **Injection:** DevTools `Page.addScriptToEvaluateOnNewDocument`, registered before the navigation; the page request is held (at most 600 ms) until it is confirmed. Web pages still get no channel to the app: class names for the general hiding rules are asked for from our side.
+- **Not done:** procedural hiding rules (`:has-text` and such), `$redirect` stand-ins, scripts in cross-site frames, a box to edit own rules (the file `shields/my-filters.rules` in the data folder works).

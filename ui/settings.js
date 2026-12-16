@@ -55,6 +55,7 @@ export const DEFAULT_SETTINGS = {
   showNavButtons: true,
   showReload: true,
   showGuideBar: true,
+  shieldsEnabled: true,
   floatingRail: false,
   answerFont: 'Sans',
   answerSize: 'Default',
@@ -688,8 +689,9 @@ export function renderSettings(container, state, onUpdate) {
 
     const listsInfo = el('div');
     listsInfo.style.cssText = 'font-size:13px;color:var(--text-soft);';
-    listsInfo.textContent = 'EasyList, EasyPrivacy, Peter Lowe, uBlock filters';
-    rows.append(makeRow('Active filter lists', 'Standard adblock lists loaded and cached locally.', listsInfo));
+    listsInfo.textContent = 'uBlock Origin, EasyList, EasyPrivacy, Brave, Peter Lowe, URLhaus';
+    listsInfo.style.maxWidth = '240px';
+    rows.append(makeRow('Filter lists', 'Downloaded to this computer and refreshed by themselves, with uBlock’s page scripts. No blocker catches everything.', listsInfo));
 
     content.append(rows);
   } else if (currentSection === 'Odysseus') {

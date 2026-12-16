@@ -2323,6 +2323,7 @@ impl Shell {
             FromUi::SaveSettings { settings } => {
                 let settings = settings::normalize(&settings);
                 engine.set_global_privacy_control(settings["globalPrivacyControl"] != false);
+                engine.set_shields_enabled(settings["shieldsEnabled"] != false);
                 self.publish_shortcuts(&settings, engine);
                 if let Some(c) = settings.get("connections").and_then(|v| v.as_u64()) {
                     segdl::set_connections(c as usize);
@@ -2345,6 +2346,7 @@ impl Shell {
                     segdl::set_connections(c as usize);
                 }
                 engine.set_global_privacy_control(settings["globalPrivacyControl"] != false);
+                engine.set_shields_enabled(settings["shieldsEnabled"] != false);
                 self.publish_shortcuts(&settings, engine);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
                 self.send_wallpaper(engine, None);

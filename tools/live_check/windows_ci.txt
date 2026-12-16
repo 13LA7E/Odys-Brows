@@ -25,3 +25,4 @@ window_buttons
 rail_shortcuts
 tab_icons
 floating_rail
+shields_blocking

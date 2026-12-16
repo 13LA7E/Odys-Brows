@@ -110,6 +110,12 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Sites that break: a per-site off switch that works immediately.
 - Never block our own local protocols, `localhost` or `127.0.0.1` (HANDOVER.md §4).
 - The counter in the notch resets per page and never shows nonsense (negative, huge).
+- CEF calls the request filter on its **network (IO) thread**: nothing per-thread may be used there (this had silently switched network blocking off).
+- The first visit to a site in a tab, from another site (new renderer process): scripts must already apply (`shields_blocking.py`).
+- A script the renderer still holds in its memory cache is not requested again, so no rule can stop it until the page is loaded anew.
+- Allowed site, the master switch off, private window: nothing injected, hidden or blocked where it shouldn't be.
+- The lists folder holds code that runs in pages: it must never be in a folder another user can write (the shared temp folder on Linux).
+- Lists not downloaded yet (first start, offline): the built-in rules and the person's own `my-filters.rules` work.
 
 ## §9 Tab sleeping and efficiency
 

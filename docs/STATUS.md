@@ -166,6 +166,17 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-16: Claude Code / Sonnet 5.5: N-07 Shields (lists, page scripts, and two controls that never worked)
+
+- **Found and fixed: network blocking had never worked in the running app.** CEF asks about requests on its IO thread; the blocker was in per-thread state, so every request passed and the corner count stayed 0. Unit tests called the blocker directly. It is global now.
+- **Found and fixed:** Settings > Shields > "Ad and tracker blocking" was not connected (it flipped back and did nothing). It is `shieldsEnabled` now.
+- Lists as Brave's plus URLhaus and Peter Lowe; uBlock and Brave scriptlets; hiding rules at document start and general ones from the page's class names (D-038, Proposed). Own rules: `shields/my-filters.rules`.
+- Fixed on the way: screenshots for the assistant failed once page scripts were added (DevTools message ids must only go up: one counter now). Private windows no longer read lists from the shared temp folder.
+- **Measured on YouTube, 16 Dec 2026** (Linux, signed out, three videos each): Shields off, every player response carried ad data (`adPlacements` 1 to 2, `playerAds` 1, one had 3 `adSlots`); on, all of it was 0 and the videos played. YouTube changes often and serves ads by account and country, so this is **not** "no ads ever"; no ad was actually on screen in either run.
+- Sites loaded with blocking on and showing content: Wikipedia, GitHub, Reddit, DuckDuckGo, the Guardian, Spiegel, Amazon.de, Stack Overflow (a load check, not use by hand).
+- `shields_blocking.py` 14/14, ai_control 22/22, chat_page 48/48, linux_page_basics 27/27, private_disk 6/6, private_ai 9/9, privacy_clear 17/17, linux_folders 13/13, check.sh PASS. `extensions.py` had its known restart flake once.
+- **Not measured:** memory and start-up cost of the larger lists. **Needs testing on:** Windows (same code; `shields_blocking` is in the CI list). Sites can now break where before nothing was ever blocked: the per-site switch is the way out.
+
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-03 to N-06 (window buttons, trail shortcuts, site icons, floating trail)
 
 - **N-03:** Settings > Appearance > Window buttons: Default (ours), Windows, Breeze, Circles (`windowButtons`; `window_buttons.py` 5/5). A choice of side was in my first task line and was not built.

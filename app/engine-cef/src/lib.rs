@@ -19,7 +19,6 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-#[cfg(any(windows, target_os = "linux"))]
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
@@ -27,6 +26,8 @@ mod ico;
 mod sandbox;
 #[cfg(any(target_os = "linux", test))]
 mod shape;
+#[cfg(any(windows, target_os = "linux"))]
+mod shields_page;
 #[cfg(target_os = "linux")]
 mod x11;
 /// Other systems have no private DevTools channel: every command says so.
@@ -84,6 +85,11 @@ pub struct KeyBinding {
 }
 
 /// Send `Sec-GPC: 1` (Global Privacy Control) with web requests (Settings > Privacy).
+/// Ad and tracker blocking. Global: CEF asks about requests on its network (IO) thread, where
+/// the per-thread state is empty.
+static SHIELDS: std::sync::OnceLock<Arc<shields::Shields>> = std::sync::OnceLock::new();
+/// Pages whose blocked count is waiting to be told to the shell.
+static COUNT_PENDING: std::sync::Mutex<Vec<ViewId>> = std::sync::Mutex::new(Vec::new());
 static GPC_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// True in a private window (set before CEF starts).
@@ -175,7 +181,6 @@ struct State {
     cef_downloads: HashMap<u32, DownloadItemCallback>,
     /// URL prefix of our UI folder; only frames under it get the bridge (P1-03).
     ui_prefix: String,
-    shields: Option<Arc<shields::Shields>>,
     /// Permission prompts waiting for the user's answer, by prompt id.
     perm_callbacks: HashMap<u64, PermissionPromptCallback>,
     /// Certificate errors waiting for the user's answer, by our own id.
@@ -1312,7 +1317,7 @@ fn send_capture(host: &BrowserHost, id: i32, clip: Option<(f64, f64, f64)>) {
 }
 
 wrap_dev_tools_message_observer! {
-    struct ShotObserver { view: ViewId, full: bool, base: i32 }
+    struct ShotObserver { view: ViewId, full: bool, base: i32, report: i32 }
     impl DevToolsMessageObserver {
         fn on_dev_tools_method_result(
             &self,
@@ -1360,7 +1365,7 @@ wrap_dev_tools_message_observer! {
             STATE.with(|s| {
                 s.borrow_mut().shot_regs.remove(&id);
             });
-            emit(Event::AgentResult { view: self.view, id: id as u64, json });
+            emit(Event::AgentResult { view: self.view, id: self.report as u64, json });
         }
     }
 }
@@ -1415,6 +1420,7 @@ wrap_life_span_handler! {
 
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             set_full_page(self.id, false);
+            shields_page::forget(self.id);
             let window = STATE.with(|s| s.borrow_mut().pages.remove(&self.id).and_then(|p| p.window));
             if let Some(w) = window {
                 w.close();
@@ -1670,17 +1676,7 @@ wrap_load_handler! {
             }
             f.execute_java_script(Some(&CefString::from(FORM_WATCH_JS)), None, 0);
             f.execute_java_script(Some(&CefString::from(LOGIN_WATCH_JS)), None, 0);
-            let shields = STATE.with(|s| s.borrow().shields.clone());
-            if let Some(sh) = shields {
-                let css = sh.cosmetic_css(&url_str);
-                if !css.is_empty() {
-                    let script = format!(
-                        "(function(){{try{{var s=document.createElement('style');s.setAttribute('data-constellations','shields');s.textContent={};(document.head||document.documentElement).appendChild(s);}}catch(e){{}}}})();",
-                        serde_json::to_string(&css).unwrap_or_else(|_| "''".into())
-                    );
-                    f.execute_java_script(Some(&CefString::from(script.as_str())), None, 0);
-                }
-            }
+            shields_page::after_load(self.id, &url_str);
         }
 
         fn on_load_error(
@@ -2091,6 +2087,29 @@ wrap_request_handler! {
             1
         }
 
+        fn on_before_browse(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _user_gesture: i32,
+            is_redirect: i32,
+        ) -> ::std::os::raw::c_int {
+            if let (Some(browser), Some(frame), Some(request)) = (browser, frame, request)
+                && frame.is_main() != 0
+            {
+                // The count is the current page's.
+                if is_redirect == 0
+                    && let Some(sh) = SHIELDS.get()
+                {
+                    sh.reset_tab(self.id);
+                }
+                let url = CefString::from(&request.url()).to_string();
+                shields_page::before_navigation(self.id, browser, &url);
+            }
+            0
+        }
+
         fn resource_request_handler(
             &self,
             _browser: Option<&mut Browser>,
@@ -2106,6 +2125,35 @@ wrap_request_handler! {
     }
 }
 
+wrap_task! {
+    struct CountTask { view: ViewId }
+
+    impl Task {
+        fn execute(&self) {
+            COUNT_PENDING.lock().unwrap().retain(|v| *v != self.view);
+            if let Some(sh) = SHIELDS.get() {
+                emit(Event::ShieldsCountChanged {
+                    view: self.view,
+                    count: sh.blocked_count_for_tab(self.view),
+                });
+            }
+        }
+    }
+}
+
+/// From the network thread: tell the shell the new count, a few times a second at most.
+fn count_changed(view: ViewId) {
+    {
+        let mut pending = COUNT_PENDING.lock().unwrap();
+        if pending.contains(&view) {
+            return;
+        }
+        pending.push(view);
+    }
+    let mut task = CountTask::new(view);
+    post_delayed_task(ThreadId::UI, Some(&mut task), 150);
+}
+
 wrap_resource_request_handler! {
     struct PageResourceRequest { id: ViewId }
 
@@ -2115,7 +2163,7 @@ wrap_resource_request_handler! {
             _browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
             request: Option<&mut Request>,
-            _callback: Option<&mut Callback>,
+            callback: Option<&mut Callback>,
         ) -> ReturnValue {
             let Some(req) = request else {
                 return ReturnValue::CONTINUE;
@@ -2135,9 +2183,13 @@ wrap_resource_request_handler! {
                 );
             }
 
-            let source_url = frame
-                .map(|f| CefString::from(&f.url()).to_string())
-                .unwrap_or_default();
+            let source_url = if req.resource_type() == ResourceType::MAIN_FRAME {
+                url_str.clone()
+            } else {
+                frame
+                    .map(|f| CefString::from(&f.url()).to_string())
+                    .unwrap_or_default()
+            };
 
             let res_type = match req.resource_type() {
                 ResourceType::MAIN_FRAME => "main_frame",
@@ -2156,23 +2208,18 @@ wrap_resource_request_handler! {
             };
             let method = CefString::from(&req.method()).to_string();
 
-            let shields = STATE.with(|s| s.borrow().shields.clone());
-            if let Some(sh) = shields {
-                let should_block = sh.check_network_request(
-                    &url_str,
-                    &source_url,
-                    res_type,
-                    &method,
-                    self.id,
-                );
-                if should_block {
-                    let count = sh.blocked_count_for_tab(self.id);
-                    emit(Event::ShieldsCountChanged {
-                        view: self.id,
-                        count,
-                    });
-                    return ReturnValue::CANCEL;
-                }
+            if let Some(sh) = SHIELDS.get()
+                && sh.check_network_request(&url_str, &source_url, res_type, &method, self.id)
+            {
+                count_changed(self.id);
+                return ReturnValue::CANCEL;
+            }
+
+            if req.resource_type() == ResourceType::MAIN_FRAME
+                && let Some(callback) = callback
+                && shields_page::hold_request(self.id, callback)
+            {
+                return ReturnValue::CONTINUE_ASYNC;
             }
 
             ReturnValue::CONTINUE
@@ -2517,7 +2564,10 @@ impl CefEngine {
     pub fn capture_screenshot(&self, view: ViewId, message_id: i32, full_page: bool) {
         with_browser(view, |b| {
             let Some(host) = b.host() else { return };
-            let mut observer = ShotObserver::new(view, full_page, message_id);
+            // DevTools wants message ids that only go up, for all of us who talk to this page.
+            let report = message_id;
+            let message_id = shields_page::next_id();
+            let mut observer = ShotObserver::new(view, full_page, message_id, report);
             let reg = host.add_dev_tools_message_observer(Some(&mut observer));
             if let Some(reg) = reg {
                 STATE.with(|s| {
@@ -2631,6 +2681,16 @@ impl CefEngine {
     }
 
     /// Turn the Global Privacy Control header on or off.
+    /// The switch in Settings > Shields: blocking, scripts and hiding, for every site.
+    pub fn set_shields_enabled(&self, on: bool) {
+        if let Some(sh) = SHIELDS.get()
+            && sh.is_enabled() != on
+        {
+            sh.set_enabled(on);
+            shields_page::reset_all();
+        }
+    }
+
     pub fn set_global_privacy_control(&self, on: bool) {
         GPC_ENABLED.store(on, std::sync::atomic::Ordering::Relaxed);
     }
@@ -2988,33 +3048,17 @@ impl Engine for CefEngine {
     }
 
     fn toggle_shields_exception(&mut self, host: &str) -> bool {
-        STATE.with(|s| {
-            s.borrow()
-                .shields
-                .as_ref()
-                .map(|sh| sh.toggle_exception(host))
-                .unwrap_or(true)
-        })
+        let active = SHIELDS.get().is_none_or(|sh| sh.toggle_exception(host));
+        shields_page::reset_all();
+        active
     }
 
     fn is_shields_active_for(&self, host: &str) -> bool {
-        STATE.with(|s| {
-            s.borrow()
-                .shields
-                .as_ref()
-                .map(|sh| !sh.is_host_exempt(host))
-                .unwrap_or(true)
-        })
+        SHIELDS.get().is_none_or(|sh| !sh.is_host_exempt(host))
     }
 
     fn shields_count(&self, view: ViewId) -> u64 {
-        STATE.with(|s| {
-            s.borrow()
-                .shields
-                .as_ref()
-                .map(|sh| sh.blocked_count_for_tab(view))
-                .unwrap_or(0)
-        })
+        SHIELDS.get().map_or(0, |sh| sh.blocked_count_for_tab(view))
     }
 
     fn sleep(&mut self, view: ViewId) {
@@ -3368,23 +3412,24 @@ pub fn run(
         },
         ..Default::default()
     };
-    let shields_dir = if options.in_memory || options.profile_dir.as_os_str().is_empty() {
-        std::env::temp_dir().join("constellations-shields")
+    // Never the shared temp folder: the lists folder holds scripts that run in pages, so it must
+    // be one only this user can write. A private window reads the lists the normal one fetched.
+    let shields_dir = if options.profile_dir.as_os_str().is_empty() {
+        options.cache_dir.join("shields")
     } else {
         options.profile_dir.join("shields")
     };
-    let lists_dir = if options.in_memory || options.cache_dir == options.profile_dir {
+    let lists_dir = if options.cache_dir == options.profile_dir {
         shields_dir.clone()
     } else {
         options.cache_dir.join("shields")
     };
-    let shields = Arc::new(shields::Shields::new(shields_dir, lists_dir));
+    let shields = SHIELDS.get_or_init(|| Arc::new(shields::Shields::new(shields_dir, lists_dir)));
     shields.clone().update_filters_background();
 
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.ui_prefix = ui_scheme::prefix();
-        s.shields = Some(shields);
         s.options = Some(options);
     });
     ON_READY.with(|r| *r.borrow_mut() = Some(Box::new(on_ready)));

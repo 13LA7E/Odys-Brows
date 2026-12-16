@@ -2524,6 +2524,7 @@ name = "shields"
 version = "0.1.2"
 dependencies = [
  "adblock",
+ "base64 0.22.1",
  "reqwest",
  "serde",
  "serde_json",
