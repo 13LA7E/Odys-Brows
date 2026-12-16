@@ -23,18 +23,23 @@ def covered(x_dip, y_dip, dpi):
             found.append(((r.right - r.left) * (r.bottom - r.top), h, r))
         return True
     u32.EnumWindows(cb, 0)
-    main = max(found, key=lambda w: w[0])[1]
+    # Page windows are owned by the main window. (A floating trail makes a page as large as it,
+    # so size alone does not tell them apart.)
+    u32.GetWindow.restype = wt.HWND
+    owners = [w for w in found if not u32.GetWindow(w[1], 4)] or found
+    main = max(owners, key=lambda w: w[0])[1]
     at = wt.POINT(0, 0); u32.ClientToScreen(main, ctypes.byref(at))
     sx, sy = at.x + int(x_dip * dpi), at.y + int(y_dip * dpi)
-    res = []
+    # The topmost window that has a region is the page on screen (the list is front to back).
+    # Its region is counted from its own corner, and a docked page does not start at the main one's.
     for _, h, r in found:
         rgn = g32.CreateRectRgn(0, 0, 0, 0)
-        # A window's region is counted from its own corner, and a docked page does not start at
-        # the main window's.
-        if h != main and u32.GetWindowRgn(h, rgn) >= 2:
-            res.append(bool(g32.PtInRegion(rgn, sx - r.left, sy - r.top)))
+        shaped = u32.GetWindowRgn(h, rgn) >= 2
+        inside = shaped and bool(g32.PtInRegion(rgn, sx - r.left, sy - r.top))
         g32.DeleteObject(rgn)
-    return any(res) if res else None
+        if shaped:
+            return inside
+    return None
 
 
 out = os.path.join(ROOT, 'out', 'live', 'floating-rail')

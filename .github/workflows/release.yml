@@ -67,11 +67,17 @@ jobs:
             } catch {}
           }
           Get-Process constellations -ErrorAction SilentlyContinue | Stop-Process -Force
+          # A process that is still on its way out keeps its program file locked.
+          foreach ($i in 1..30) { if (-not (Get-Process constellations -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Seconds 1 }
           if (-not $loaded) { throw "The installed browser did not load its UI (exited: $($app.HasExited))." }
           Start-Sleep -Seconds 3
           Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait
           foreach ($i in 1..30) { if (-not (Test-Path "$dir\constellations.exe")) { break }; Start-Sleep -Seconds 1 }
-          if (Test-Path "$dir\constellations.exe") { throw 'Uninstall left the program behind.' }
+          if (Test-Path "$dir\constellations.exe") {
+            $running = (Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$dir*" -or $_.Name -like 'constellations*' -or $_.Name -like 'Un_*' } | ForEach-Object { "$($_.Name) $($_.CommandLine)" }) -join ' | '
+            $left = (Get-ChildItem $dir -Recurse -File | Select-Object -First 20 -ExpandProperty Name) -join ', '
+            throw "Uninstall left the program behind. Running: [$running] Files: [$left]"
+          }
 
       - name: Publish the release
         if: github.ref_type == 'tag'
