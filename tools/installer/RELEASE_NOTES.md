@@ -1,4 +1,9 @@
-Constellations 0.1.4, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes "Sign in with Google" and similar windows, and checks the signature of every extension it installs. It also includes everything from 0.1.3, listed below.
+Constellations 0.1.5, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes Claude's side panel (it said it was not available on any page) and ad hiding that failed at random, YouTube's feed ads among them. It also includes everything from 0.1.4 and 0.1.3, listed below.
+
+## New in 0.1.5
+
+- **Claude's side panel starts.** It refused to run on every page, because the panel was reported to the extension as a tab. It is not one, as in Chrome.
+- **Ad hiding no longer fails at random.** Hiding rules were grouped, and one rule a page cannot read made it drop its whole group, so which ads stayed hidden changed from page to page. Each rule now stands alone. YouTube's ad elements are also in the built-in rules.
 
 ## New in 0.1.4
 
@@ -24,12 +29,12 @@ Constellations 0.1.4, a desktop web browser with tabs drawn as a trail of stars 
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.4.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.5.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.1.4_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.4_amd64.deb`.
-- `Constellations-0.1.4-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.1.5_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.5_amd64.deb`.
+- `Constellations-0.1.5-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
 Coming from an earlier version? Install this one over it by hand: the in-app update check does not offer it yet.
@@ -40,5 +45,6 @@ Coming from an earlier version? Install this one over it by hand: the in-app upd
 - Neither the Windows setup program nor the Linux packages are signed.
 - Blocking can break a site; the Shields button turns it off for that site. A page opened in the first seconds after starting may load before the filter lists are ready.
 - A large file that needs you to be signed in may not download correctly.
-- The Claude extension has not been tried beyond its sign-in screen.
+- The Claude extension has not been tried beyond its sign-in screen; its panel now starts, but nobody has used it signed in.
+- Rules that match on a page's text (`:has-text`) are not run, and YouTube changes its page often, so some ads can still show.
 - Linux: no hardware video decoding yet, and only X11 or XWayland.

@@ -11,7 +11,7 @@
 # default.
 
 pkgname=constellations
-pkgver=0.1.4
+pkgver=0.1.5
 pkgrel=1
 pkgdesc='Web browser with tabs drawn as a trail of stars (Chromium Embedded Framework)'
 arch=('x86_64')
