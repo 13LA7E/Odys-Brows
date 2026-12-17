@@ -146,12 +146,17 @@ fn now_ms() -> String {
 }
 
 fn new_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+    // Two entries made in the same instant (the clock is coarse on some machines, and tests run
+    // in parallel) must never share an id: on Linux the id names the password's keyring slot.
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    format!("{nanos:x}")
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{nanos:x}{n:04x}")
 }
 
 #[cfg(windows)]
@@ -681,6 +686,12 @@ mod tests {
         assert!(s.is_never("github.com"));
         s.remove_never("github.com");
         assert!(!s.is_never("github.com"));
+    }
+
+    #[test]
+    fn ids_made_in_the_same_instant_differ() {
+        let ids: std::collections::HashSet<String> = (0..1000).map(|_| new_id()).collect();
+        assert_eq!(ids.len(), 1000);
     }
 
     #[test]
