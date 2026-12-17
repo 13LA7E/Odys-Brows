@@ -154,6 +154,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - An extension that comes with the browser and is removed stays removed.
 - Side panel: pages give it room and take it back on close, on turning the extension off or removing it; hidden while a page is full screen; "the current tab" is the tab on screen, not the panel; the panel is never a tab, never sleeps one, never counts as the page the assistant works on. `chrome.tabs.getCurrent()` gives `undefined` in a panel (as in Chrome); otherwise Claude's panel says "isn't available on this page" everywhere.
 - An extension page as the very first URL at start-up fails until extensions have registered (`ERR_BLOCKED_BY_CLIENT`, found in P0-05): restore such tabs after extensions are ready.
+- An extension's sign-in step (a page with `redirect_uri=chrome-extension://...`, also inside a login page's `returnTo`) is never restored with the session or kept in "recently closed": the extension forgets that attempt when it restarts and refuses it ("no longer in progress"). `restore_sign_in.py`. The Claude extension keeps its login only in memory (`chrome.storage.session`), so it signs in again at every start; that part is the extension's, not ours.
 
 ## §11 AI
 
@@ -182,6 +183,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A page that paints no background is white; one with a dark `color-scheme` (style or meta tag) is dark, from the start of loading (`linux_page_colours.py`).
 - Starting the app while it is running (its menu entry clicked again) brings the window forward, also when minimised, and opens nothing else (`linux_relaunch.py`).
 - Default-browser registration and opening links from other apps (later phase, but don't block it in the design).
+- The interface's own start-up (`ui/startup.js`): the first load of `live.js` can fail right at start on a busy machine (seen: window black, only a restart fixed it). It is tried again with a new address (a failed module is remembered by the page), up to six times, then a plain message says to press Ctrl+R. `ui_start_retry.py`; reproduced by starting the app with every core busy.
 
 ## §13 Install and update
 

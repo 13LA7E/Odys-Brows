@@ -4787,6 +4787,81 @@ pub fn save_session_atomic(dir: &Path, session: &SessionData) -> std::io::Result
     Ok(())
 }
 
+/// An extension's sign-in step: a page that sends the result back to an extension
+/// (`redirect_uri=chrome-extension://...`), also inside a login page's `returnTo`. It belongs to
+/// one attempt that the extension keeps only until it restarts, so after a restart it can never
+/// be finished: the extension answers "this sign-in is no longer in progress".
+fn is_extension_sign_in(url: &str) -> bool {
+    fn decode_once(s: &str) -> String {
+        let b = s.as_bytes();
+        let mut out = Vec::with_capacity(b.len());
+        let mut i = 0;
+        while i < b.len() {
+            let hex = (b[i] == b'%').then(|| s.get(i + 1..i + 3)).flatten();
+            match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                Some(v) => {
+                    out.push(v);
+                    i += 3;
+                }
+                None => {
+                    out.push(b[i]);
+                    i += 1;
+                }
+            }
+        }
+        String::from_utf8_lossy(&out).to_lowercase()
+    }
+    let raw = url.to_lowercase();
+    let once = decode_once(url);
+    [&raw, &once]
+        .iter()
+        .any(|u| u.contains("redirect_uri=chrome-extension"))
+}
+
+/// Takes the sign-in steps of extensions out of a saved session (open and closed tabs), and
+/// keeps the other tabs' numbers right.
+fn drop_extension_sign_ins(session: &mut SessionData) {
+    let keep: Vec<bool> = session
+        .tabs
+        .iter()
+        .map(|t| !is_extension_sign_in(&t.url))
+        .collect();
+    if keep.iter().all(|k| *k) {
+        session.closed.retain(|c| !is_extension_sign_in(&c.url));
+        return;
+    }
+    // Old number -> new number, for the tabs that stay.
+    let mut new_index = vec![None; keep.len()];
+    let mut next = 0;
+    for (old, stays) in keep.iter().enumerate() {
+        if *stays {
+            new_index[old] = Some(next);
+            next += 1;
+        }
+    }
+    let mut old = 0;
+    session.tabs.retain(|_| {
+        old += 1;
+        keep[old - 1]
+    });
+    for tab in &mut session.tabs {
+        tab.opener_index = tab
+            .opener_index
+            .and_then(|o| new_index.get(o).copied().flatten());
+    }
+    session.active_tab_index = session
+        .active_tab_index
+        .and_then(|a| match new_index.get(a) {
+            Some(Some(n)) => Some(*n),
+            // The tab that was on screen is gone: the nearest one before it, or the first.
+            _ => (0..a.min(new_index.len()))
+                .rev()
+                .find_map(|i| new_index[i])
+                .or((next > 0).then_some(0)),
+        });
+    session.closed.retain(|c| !is_extension_sign_in(&c.url));
+}
+
 /// Load session data or fall back to defaults, creating a backup if corrupted (EDGE_CASES §1).
 pub fn load_session_or_default(dir: &Path) -> SessionData {
     let target = dir.join("session.json");
@@ -4801,6 +4876,7 @@ pub fn load_session_or_default(dir: &Path) -> SessionData {
                 {
                     *url = bridge::renamed_scheme(std::mem::take(url));
                 }
+                drop_extension_sign_ins(&mut session);
                 session
             }
             Err(e) => {
@@ -5383,6 +5459,100 @@ mod tests {
         assert_eq!(session.active_tab_index, Some(1));
         assert_eq!(session.rail_width, 264);
         assert_eq!(session.active_space, 0);
+    }
+
+    fn sample_closed() -> SavedClosed {
+        SavedClosed {
+            url: String::new(),
+            title: String::new(),
+            host: String::new(),
+            closed_at: 0,
+        }
+    }
+
+    fn saved(url: &str, opener: Option<usize>) -> SavedTab {
+        SavedTab {
+            url: url.into(),
+            title: String::new(),
+            opener_index: opener,
+            space: 0,
+            pinned: false,
+            icon: None,
+        }
+    }
+
+    const SIGN_IN: &str = "https://claude.ai/oauth/authorize?code=true&client_id=x&response_type=code&redirect_uri=chrome-extension%3A%2F%2Fabc%2Foauth_callback.html&state=s";
+    const LOGIN_FIRST: &str = "https://claude.ai/login?selectAccount=true&from=logout&returnTo=%2Foauth%2Fauthorize%3Fclient_id%3Dx%26redirect_uri%3Dchrome-extension%253A%252F%252Fabc%252Foauth_callback.html";
+
+    #[test]
+    fn an_extensions_sign_in_step_is_recognised_and_other_pages_are_not() {
+        assert!(is_extension_sign_in(SIGN_IN));
+        assert!(is_extension_sign_in(LOGIN_FIRST));
+        assert!(!is_extension_sign_in("https://claude.ai/new"));
+        assert!(!is_extension_sign_in(
+            "https://example.org/oauth/authorize?redirect_uri=https%3A%2F%2Fexample.org%2Fcb"
+        ));
+        assert!(!is_extension_sign_in("https://example.org/?q=redirect_uri"));
+    }
+
+    #[test]
+    fn stale_sign_in_tabs_are_not_restored_and_the_others_keep_their_places() {
+        let mut session = SessionData {
+            tabs: vec![
+                saved("https://a.example/", None),    // 0
+                saved(SIGN_IN, Some(0)),              // 1 gone
+                saved("https://b.example/", Some(1)), // 2 its opener is gone
+                saved(LOGIN_FIRST, None),             // 3 gone
+                saved("https://c.example/", Some(2)), // 4
+            ],
+            active_tab_index: Some(3),
+            rail_width: 264,
+            active_space: 0,
+            closed: vec![
+                SavedClosed {
+                    url: SIGN_IN.into(),
+                    title: String::new(),
+                    ..sample_closed()
+                },
+                SavedClosed {
+                    url: "https://old.example/".into(),
+                    title: String::new(),
+                    ..sample_closed()
+                },
+            ],
+        };
+        drop_extension_sign_ins(&mut session);
+        let urls: Vec<&str> = session.tabs.iter().map(|t| t.url.as_str()).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://a.example/",
+                "https://b.example/",
+                "https://c.example/"
+            ]
+        );
+        assert_eq!(session.tabs[1].opener_index, None);
+        assert_eq!(session.tabs[2].opener_index, Some(1));
+        // The one on screen was removed: the nearest before it.
+        assert_eq!(session.active_tab_index, Some(1));
+        assert_eq!(session.closed.len(), 1);
+        assert_eq!(session.closed[0].url, "https://old.example/");
+
+        // Nothing to drop: nothing changes.
+        let before = session.clone();
+        drop_extension_sign_ins(&mut session);
+        assert_eq!(session, before);
+
+        // Only sign-ins: an empty session, no active tab.
+        let mut only = SessionData {
+            tabs: vec![saved(SIGN_IN, None)],
+            active_tab_index: Some(0),
+            ..before
+        };
+        only.closed.clear();
+        drop_extension_sign_ins(&mut only);
+        assert!(only.tabs.is_empty());
+        assert_eq!(only.active_tab_index, None);
     }
 
     #[test]

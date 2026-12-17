@@ -33,3 +33,5 @@ extensions_update
 side_panel
 tab_menu
 popup_signin
+ui_start_retry
+restore_sign_in
