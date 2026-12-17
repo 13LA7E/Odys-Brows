@@ -751,6 +751,18 @@ fn may_be_opened_by_a_page(url: &str, opener_url: &str) -> bool {
         || (url.starts_with("file:") && !opener_url.starts_with("file:")))
 }
 
+/// Whether an unpacked extension's manifest asks for this permission.
+fn manifest_asks_for(dir: &str, permission: &str) -> bool {
+    std::fs::read_to_string(std::path::Path::new(dir).join("manifest.json"))
+        .ok()
+        .and_then(|t| {
+            serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok()
+        })
+        .and_then(|m| m.get("permissions").cloned())
+        .and_then(|p| p.as_array().cloned())
+        .is_some_and(|list| list.iter().any(|v| v.as_str() == Some(permission)))
+}
+
 /// Makes room for one more page view and returns its id.
 fn new_page() -> ViewId {
     STATE.with(|s| {
@@ -3075,6 +3087,12 @@ impl CefEngine {
         dtpipe::call(method, params, cb);
     }
 
+    /// Call this before starting an extension that has a side panel in the running browser, so its
+    /// background worker is helped from its first start (see `dtpipe::watch_workers`).
+    pub fn watch_extension_workers(&self) {
+        dtpipe::watch_workers();
+    }
+
     /// The same inside one target's session (see `dtpipe::call_in`).
     pub fn devtools_call_in(
         &self,
@@ -3731,6 +3749,15 @@ pub fn run(
 
     let options = options();
     let _ = EXTENSION_PATHS.set(options.extension_paths.clone());
+    // An extension with a side panel needs its worker helped as it starts, so this is set up now,
+    // before Chromium starts any (see `dtpipe::watch_workers`).
+    if options
+        .extension_paths
+        .iter()
+        .any(|dir| manifest_asks_for(dir, "sidePanel"))
+    {
+        dtpipe::watch_workers();
+    }
     PRIVATE_WINDOW.store(options.in_memory, std::sync::atomic::Ordering::Relaxed);
     if !options.in_memory && options.cache_dir != options.profile_dir {
         let _ = DISK_CACHE_DIR.set(options.cache_dir.to_string_lossy().into_owned());

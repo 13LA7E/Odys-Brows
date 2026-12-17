@@ -1128,6 +1128,10 @@ impl Shell {
         if self.is_private || self.live_ext.contains(&key) {
             return;
         }
+        if info.side_panel.is_some() {
+            // Its worker is helped from its first start (Claude's panel needs it).
+            CefEngine.watch_extension_workers();
+        }
         CefEngine.devtools_call(
             "Extensions.loadUnpacked",
             serde_json::json!({ "path": path }),

@@ -8,7 +8,7 @@
 
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 type Callback = Box<dyn FnOnce(Result<Value, String>) + Send>;
@@ -182,7 +182,8 @@ fn read_loop(end: usize) {
                 continue;
             };
             let Some(id) = v.get("id").and_then(Value::as_i64) else {
-                continue; // an event, not an answer
+                on_event(&v); // an event, not an answer
+                continue;
             };
             let cb = PENDING.lock().unwrap().as_mut().and_then(|m| m.remove(&id));
             if let Some(cb) = cb {
@@ -229,5 +230,178 @@ pub fn call_in(
         && let Some(cb) = PENDING.lock().unwrap().as_mut().and_then(|m| m.remove(&id))
     {
         cb(Err("Could not talk to the browser.".into()));
+    }
+}
+
+// ---- extension workers (side panels) --------------------------------------------------------
+//
+// Every tab of ours is a window of its own, so Chromium's tab groups do not work, and a side panel
+// is a tab as far as the extension can tell. Claude's panel needs both to be otherwise (see
+// `worker_shim.js`). The extension's background worker is caught as it starts, paused before its
+// first script, given that file, and let go. Only when an extension with a side panel is in use.
+
+/// What runs in the extension's worker before its own code.
+const WORKER_SHIM: &str = include_str!("worker_shim.js");
+
+static WATCHING: AtomicBool = AtomicBool::new(false);
+
+/// A worker caught at its start: its session, and the breakpoint that holds it before its first
+/// script.
+struct Caught {
+    breakpoint: Option<String>,
+    injected: bool,
+}
+
+static CAUGHT: Mutex<Option<HashMap<String, Caught>>> = Mutex::new(None);
+
+/// Starts catching extension workers as they start (once). Other workers are let go at once.
+pub fn watch_workers() {
+    if WATCHING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    *CAUGHT.lock().unwrap() = Some(HashMap::new());
+    call(
+        "Target.setAutoAttach",
+        json!({
+            "autoAttach": true,
+            "waitForDebuggerOnStart": true,
+            "flatten": true,
+            // Only workers: a page held at its start would be a blank tab.
+            "filter": [{ "type": "service_worker" }, { "exclude": true }],
+        }),
+        |_| {},
+    );
+}
+
+/// Lets a worker go and drops our session with it (a worker with a debugger attached is never
+/// put to sleep).
+fn release(session: &str) {
+    call_in(Some(session), "Debugger.disable", json!({}), |_| {});
+    call(
+        "Target.detachFromTarget",
+        json!({ "sessionId": session }),
+        |_| {},
+    );
+    if let Some(m) = CAUGHT.lock().unwrap().as_mut() {
+        m.remove(session);
+    }
+}
+
+fn on_event(v: &Value) {
+    match v.get("method").and_then(Value::as_str) {
+        Some("Target.attachedToTarget") => {
+            let params = &v["params"];
+            let session = params["sessionId"].as_str().unwrap_or_default().to_string();
+            let info = &params["targetInfo"];
+            if session.is_empty() || info["type"].as_str() != Some("service_worker") {
+                return;
+            }
+            let ours = info["url"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("chrome-extension://"));
+            if ours {
+                if let Some(m) = CAUGHT.lock().unwrap().as_mut() {
+                    m.insert(
+                        session.clone(),
+                        Caught {
+                            breakpoint: None,
+                            injected: false,
+                        },
+                    );
+                }
+                call_in(Some(&session), "Debugger.enable", json!({}), |_| {});
+                let for_session = session.clone();
+                call_in(
+                    Some(&session),
+                    "Debugger.setInstrumentationBreakpoint",
+                    json!({ "instrumentation": "beforeScriptExecution" }),
+                    move |res| {
+                        if let Ok(r) = res
+                            && let Some(id) = r["breakpointId"].as_str()
+                            && let Some(m) = CAUGHT.lock().unwrap().as_mut()
+                            && let Some(c) = m.get_mut(&for_session)
+                        {
+                            c.breakpoint = Some(id.to_string());
+                        }
+                    },
+                );
+                call_in(
+                    Some(&session),
+                    "Runtime.runIfWaitingForDebugger",
+                    json!({}),
+                    |_| {},
+                );
+                // Never leave a worker held: if it never reached a script, let it go.
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    let still = CAUGHT
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .is_some_and(|m| m.contains_key(&session));
+                    if still {
+                        release(&session);
+                    }
+                });
+            } else {
+                call_in(
+                    Some(&session),
+                    "Runtime.runIfWaitingForDebugger",
+                    json!({}),
+                    |_| {},
+                );
+                call(
+                    "Target.detachFromTarget",
+                    json!({ "sessionId": session }),
+                    |_| {},
+                );
+            }
+        }
+        Some("Debugger.paused") => {
+            let Some(session) = v.get("sessionId").and_then(Value::as_str) else {
+                return;
+            };
+            let (first, breakpoint) = {
+                let mut guard = CAUGHT.lock().unwrap();
+                let Some(c) = guard.as_mut().and_then(|m| m.get_mut(session)) else {
+                    return;
+                };
+                let first = !std::mem::replace(&mut c.injected, true);
+                (first, c.breakpoint.clone())
+            };
+            if first {
+                let frame = v["params"]["callFrames"][0]["callFrameId"]
+                    .as_str()
+                    .unwrap_or_default();
+                // A failure in the stand-in must never stop the extension's own code.
+                let expression =
+                    format!("try {{ {WORKER_SHIM} }} catch (e) {{ console.error(e) }}");
+                call_in(
+                    Some(session),
+                    "Debugger.evaluateOnCallFrame",
+                    json!({ "callFrameId": frame, "expression": expression }),
+                    |_| {},
+                );
+                if let Some(id) = breakpoint {
+                    call_in(
+                        Some(session),
+                        "Debugger.removeBreakpoint",
+                        json!({ "breakpointId": id }),
+                        |_| {},
+                    );
+                }
+            }
+            call_in(Some(session), "Debugger.resume", json!({}), |_| {});
+            if first {
+                // Not at once: letting go of a worker the moment it is resumed stalls the
+                // extension's pages that open while it starts (a side panel stayed blank).
+                let session = session.to_string();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    release(&session);
+                });
+            }
+        }
+        _ => {}
     }
 }
