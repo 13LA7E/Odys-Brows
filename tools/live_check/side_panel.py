@@ -32,6 +32,7 @@ try:
     pw = wait(lambda: page_ws('panel.html'), 15); time.sleep(2)
     check('the panel opens with its header', bool(pw) and ui("(document.querySelector('.side-head span')||{}).textContent") == 'Panel Test')
     check('the page makes room for it', full - width() == 380, (full, width()))
+    check('it is not a tab, as in Chrome (Claude\'s panel refuses to run otherwise)', ev(pw, 'chrome.tabs.getCurrent()') is None or ev(pw, 'chrome.tabs.getCurrent().then(t => t === undefined)') is True, ev(pw, 'chrome.tabs.getCurrent().then(t => String(t && t.id))'))
     check('it is 380 wide', ev(pw, 'innerWidth') == 380, ev(pw, 'innerWidth'))
     check('its first question about the current tab names the page on screen', ev(pw, 'window.first') == ['http://127.0.0.1:%d/a.html' % SRV], ev(pw, 'window.first'))
     check('...and it can work on that page', ev(pw, TITLE) == 'Page A', ev(pw, TITLE))

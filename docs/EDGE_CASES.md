@@ -151,7 +151,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A store package keeps the store's id only if the key in its header hashes to that id; installs made before keep the id they have (a new one would lose their data).
 - An update never replaces a running extension, a wrong or half download changes nothing, and switched-off stays switched off.
 - An extension that comes with the browser and is removed stays removed.
-- Side panel: pages give it room and take it back on close, on turning the extension off or removing it; hidden while a page is full screen; "the current tab" is the tab on screen, not the panel; the panel is never a tab, never sleeps one, never counts as the page the assistant works on.
+- Side panel: pages give it room and take it back on close, on turning the extension off or removing it; hidden while a page is full screen; "the current tab" is the tab on screen, not the panel; the panel is never a tab, never sleeps one, never counts as the page the assistant works on. `chrome.tabs.getCurrent()` gives `undefined` in a panel (as in Chrome); otherwise Claude's panel says "isn't available on this page" everywhere.
 - An extension page as the very first URL at start-up fails until extensions have registered (`ERR_BLOCKED_BY_CLIENT`, found in P0-05): restore such tabs after extensions are ready.
 
 ## §11 AI

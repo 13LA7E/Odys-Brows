@@ -11,6 +11,14 @@ if (location.protocol !== 'chrome-extension:') return;
 window.__constellationsPage = {url};
 const api = globalThis.chrome;
 if (!api || !api.tabs || !api.tabs.query) return;
+// A side panel is not a tab: Chrome answers "none", and Claude's panel refuses to run when it is
+// told it is one ("Claude isn't available on this page").
+if (api.tabs.getCurrent) {{
+  api.tabs.getCurrent = (callback) => {{
+    if (callback) {{ callback(undefined); return; }}
+    return Promise.resolve(undefined);
+  }};
+}}
 const query = api.tabs.query.bind(api.tabs);
 const shown = async () => {{
   const web = (await query({{}})).filter((t) => /^(https?|file):/.test(t.url || ''));

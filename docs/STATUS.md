@@ -166,6 +166,12 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-17: Claude Code / Sonnet 5.5: Claude's side panel said "isn't available on this page" (owner report)
+
+- **Cause:** Claude's panel checks `chrome.tabs.getCurrent()`. In Chrome it gives `undefined` in a side panel (a panel is not a tab). Ours returned the tab, so the panel refused to run on every page. The panel shim in `app/shell/src/side_panel.rs` now answers `undefined` (callback and promise forms). Windows is the same code path (needs testing on: Windows, `side_panel.py` is already in `windows_ci.txt`).
+- **Checked:** new line in `tools/live_check/side_panel.py` fails without the fix (returned a tab id), 12/12 with it; `check.sh` passes. Not testable here: Claude's panel after signing in (needs the owner's account), so more panel problems may show up.
+- Not in v0.1.4. On the branch only until the next release or a local install.
+
 ### 2026-12-17: Claude Code / Sonnet 5.5: N-15 Release 0.1.4
 
 - **Released (owner: "yes, publish it as 0.1.4 once the Windows checks pass"):** tag `v0.1.4` on `af0e8ff`: extension signature checks and the sign-in pop-up fix. CI, release rehearsal and all 34 Windows live checks green. `helm_autohide` failed one line on the first Windows run ("stays while the address bar has focus"); it passed on the rerun and 3 times on Linux (cause not found).
