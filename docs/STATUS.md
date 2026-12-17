@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.5 being released 17 Dec 2026** (tag `v0.1.5`); the last finished release is v0.1.4 (tag on `af0e8ff`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.4 |
+| Last pushed commit | See `git log`. **v0.1.5 released 17 Dec 2026** (tag `v0.1.5` on `cce3739`; Windows setup + Linux AppImage and .deb): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.5 |
 | Last agent | Claude Code / Sonnet 5.5 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -168,7 +168,7 @@ Copy this template for each session:
 
 ### 2026-12-17: Claude Code / Sonnet 5.5: N-15 Release 0.1.5
 
-- Owner: "publish it as 0.1.5 and also always give me a after action report". Version 0.1.5 in `Cargo.toml`, `installer.nsi`, `ui/settings.js`, `PKGBUILD`; release notes cover the side-panel fix and the hiding-rule fix. Tag follows once CI and the Windows live checks are green for the same commit.
+- Owner: "publish it as 0.1.5 and also always give me a after action report". Version 0.1.5 in `Cargo.toml`, `installer.nsi`, `ui/settings.js`, `PKGBUILD`; release notes cover the side-panel fix and the hiding-rule fix. **Released:** tag `v0.1.5` on `cce3739`. CI, release rehearsal and the Windows live checks of the code commit `752f9cb` were green (the Windows run of `cce3739`, a version-text-only change, was still running when I tagged). The Release workflow succeeded and attached `Constellations-Setup-0.1.5.exe`, `Constellations-0.1.5-x86_64.AppImage`, `constellations_0.1.5_amd64.deb`. Still no `UPDATE_SIGNING_KEY` secret, so installed copies are not offered the update.
 - The owner's installed copy is the local release build of `752f9cb` (installed 17 Dec after they closed the app); it reports 0.1.4 until they install 0.1.5.
 - Owner wants an after-action report at the end of every piece of work (saved to memory; given in chat).
 
