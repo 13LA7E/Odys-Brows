@@ -42,7 +42,20 @@
       event.hasListener = (fn) => hasReal(own.get(fn) || fn);
     }
   };
-  wrapEvent(api.runtime.onMessage, (fn) => (message, sender, respond) => fn(message, isPanel(sender) ? untabbed(sender) : sender, respond));
+  // What the panel asks of the worker and what it gets back goes to the debug log (type, ok and
+  // the error text only, never the content), so a panel that cannot reach its worker can be
+  // diagnosed from `chrome_debug.log`.
+  const note = (text) => { try { console.log('[constellations] ' + text); } catch { /* nothing to do */ } };
+  const answerLogged = (type, respond) => (reply) => {
+    note(type + ' -> ' + (reply && typeof reply === 'object' ? JSON.stringify({ ok: reply.ok, error: reply.error }) : typeof reply));
+    return respond(reply);
+  };
+  wrapEvent(api.runtime.onMessage, (fn) => (message, sender, respond) => {
+    const panelSender = isPanel(sender);
+    const type = message && typeof message.type === 'string' && message.type.startsWith('CIC_') ? message.type : null;
+    if (type) note(type + ' from ' + (panelSender ? 'the panel' : 'elsewhere'));
+    return fn(message, panelSender ? untabbed(sender) : sender, type && typeof respond === 'function' ? answerLogged(type, respond) : respond);
+  });
   wrapEvent(api.runtime.onConnect, (fn) => (port) => {
     if (!isPanel(port.sender)) return fn(port);
     const sender = untabbed(port.sender);
@@ -71,6 +84,7 @@
   const call = (impl) => (...args) => {
     const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null;
     const run = Promise.resolve().then(() => impl(...args));
+    run.catch((e) => note('a tab-group call failed: ' + String((e && e.message) || e)));
     if (!callback) return run;
     run.then((v) => callback(v), (e) => { api.runtime.lastError = { message: String(e.message || e) }; callback(); delete api.runtime.lastError; });
   };

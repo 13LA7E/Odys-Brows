@@ -166,6 +166,14 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-17: Claude Code / Sonnet 5.5: Claude's panel still says "Can't reach Claude in Chrome" after signing in (owner report)
+
+- Owner: signed in and authorised many times, the extension still says it can't be reached, and the Authorize window keeps coming back. The installed build of `da43ceb` (worker stand-in) did not change that.
+- **Looked at:** a private copy of the owner's profile is **not** signed in to claude.ai (its Authorize page redirects to the login page), so the signed-in path could not be reproduced here. Read the extension's worker: `CIC_IFRAME_BRIDGE_INIT` checks in order: sender is an extension page, `panelTabId` matches the sender's URL, the remote flag `chrome_ext_cowork_iframe` (fetched with the login), the stored consent `browserControlPermissionAccepted`, then makes a tab group. Any failure gives the same "didn't respond" in the panel. The exact tab-group calls it makes (`tabs.get`, `tabs.group` with `createProperties.windowId`, `tabGroups.update` with `Color.ORANGE`, `tabs.query({groupId})`, `tabs.ungroup`) all work with the stand-in (run by hand in the worker).
+- **Added:** the stand-in now writes one line per `CIC_*` request from the panel and one for its answer (`ok` and the error text only, never content) to `chrome_debug.log`, and a line when a tab-group call fails. Verified on a signed-out profile: the log shows `CIC_IFRAME_BRIDGE_INIT -> {"ok":false,"error":"cowork iframe transport is disabled (chrome_ext_cowork_iframe)"}`. `side_panel_worker` 7/7, `side_panel` 12/12, clippy clean.
+- **Next:** install, owner opens the panel once, read `~/.local/share/Constellations/chrome_debug.log` for `[constellations]` lines: that names the step that fails.
+- Needs testing on: Windows (same code).
+
 ### 2026-12-17: Claude Code / Sonnet 5.5: Claude's panel said "Can't reach Claude in Chrome" (owner report)
 
 - **Causes found in the real extension (v1.0.117, read from its files):** (1) its background worker groups tabs with `chrome.tabs.group` / `chrome.tabGroups`; every page of ours is its own window, so Chromium says "Tabs can only be moved to and from normal windows"; (2) the worker refuses a sender that has a `tab` ("sender is not an extension page"), and a side panel counts as a tab in our engine.
