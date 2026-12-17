@@ -125,6 +125,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - The lists folder holds code that runs in pages: it must never be in a folder another user can write (the shared temp folder on Linux).
 - Lists not downloaded yet (first start, offline): the built-in rules and the person's own `my-filters.rules` work.
 - Danger warning: another page must not be able to use its "continue" link; "Go back" with nothing behind it; a subdomain of a listed host; a single listed address on a good host; warnings off; our own computer is never listed.
+- Hiding rules: a selector Chromium can't read (uBlock's `:has-text()`, `:xpath()`, `:upward()` ...) is left out and never shares a rule with others, because a CSS rule with one unreadable selector is thrown away whole (it killed YouTube's in-feed ad rules at random). `shields_blocking.py` counts rules the page threw away: 0.
 
 ## §9 Tab sleeping and efficiency
 

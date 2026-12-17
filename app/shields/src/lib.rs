@@ -18,6 +18,16 @@ pub const DEFAULT_FILTER_RULES: &str = r#"
 ! Built-in baseline rules for immediate startup protection
 ! Google's cookie page waits for this request before it moves on: "Reject all" did nothing without it.
 @@||play.google.com/log^$domain=consent.google.com|consent.youtube.com
+! YouTube's ads inside the page (the feed, search results, the side list), whatever list is loaded.
+youtube.com##ytd-ad-slot-renderer
+youtube.com##ytd-in-feed-ad-layout-renderer
+youtube.com##ytd-display-ad-renderer
+youtube.com##ytd-promoted-sparkles-web-renderer
+youtube.com##ytd-promoted-video-renderer
+youtube.com##ytd-banner-promo-renderer
+youtube.com##ytd-rich-item-renderer:has(ytd-ad-slot-renderer)
+youtube.com##ytd-rich-item-renderer:has(ytd-in-feed-ad-layout-renderer)
+youtube.com###masthead-ad
 ||google-analytics.com^$third-party
 ||googletagmanager.com^$third-party
 ||doubleclick.net^$third-party
@@ -215,11 +225,37 @@ pub struct PageRules {
     exceptions: HashSet<String>,
 }
 
+/// uBlock's own selector extensions. They are not CSS: a rule that names one never matches in
+/// Chromium, and as part of a list it would drop the whole rule with it.
+const PROCEDURAL: &[&str] = &[
+    ":has-text(",
+    ":-abp-has(",
+    ":-abp-contains(",
+    ":contains(",
+    ":matches-css",
+    ":matches-media(",
+    ":matches-path(",
+    ":matches-attr(",
+    ":min-text-length(",
+    ":not(:has-text",
+    ":nth-ancestor(",
+    ":others(",
+    ":upward(",
+    ":watch-attr(",
+    ":xpath(",
+    ":remove(",
+    ":style(",
+    ":-abp-properties(",
+];
+
+/// The rule that hides these elements. One rule per selector: a selector Chromium can't read
+/// only takes its own rule with it (a list of them is dropped whole, which once left YouTube's
+/// ad rules dead because one of its neighbours was a `:has-text()` rule).
 fn hide(selectors: &[String]) -> String {
-    // One rule per group: a selector Chromium can't read only takes its own group with it.
     selectors
-        .chunks(20)
-        .map(|chunk| format!("{}{{display:none!important}}", chunk.join(",")))
+        .iter()
+        .filter(|s| !PROCEDURAL.iter().any(|p| s.contains(p)))
+        .map(|s| format!("{s}{{display:none!important}}"))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -704,6 +740,20 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn one_unreadable_selector_does_not_take_the_others_with_it() {
+        let css = hide(&[
+            "ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer)".to_string(),
+            ".row:has-text(Ad)".to_string(),
+            "#sticker-layer".to_string(),
+        ]);
+        assert!(!css.contains("has-text"), "{css}");
+        let rules: Vec<&str> = css.lines().collect();
+        assert_eq!(rules.len(), 2, "{css}");
+        assert!(rules[0].starts_with("ytd-rich-item-renderer:has("));
+        assert_eq!(rules[1], "#sticker-layer{display:none!important}");
+    }
 
     #[test]
     fn danger_lists_name_hosts_and_single_addresses() {

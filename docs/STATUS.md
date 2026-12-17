@@ -166,6 +166,13 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-17: Claude Code / Sonnet 5.5: ads still showing on YouTube's home feed (owner report)
+
+- **Cause found (a real bug, not the whole story):** the hiding rules for a page were written 20 selectors to a CSS rule. uBlock-style selectors Chromium can't read (`:has-text(...)`, there are several in the YouTube list) made it drop the **whole** rule, so up to 19 neighbours died with each one, and which ones depended on the random order of a set. YouTube's `ytd-rich-item-renderer:has(> ytd-ad-slot-renderer)` rules (the in-feed ad cards) were in that lottery. Proved in the live app: the injected style had 0 rules; `shields_blocking.py` now counts rules the page threw away (fails on the old code, 0 now).
+- **Fix** (`app/shields/src/lib.rs`): `hide()` writes one rule per selector and leaves out the ones that are not CSS. Added YouTube's ad elements to the built-in rules (`ytd-ad-slot-renderer`, `ytd-in-feed-ad-layout-renderer`, `ytd-display-ad-renderer`, `ytd-promoted-*`, the feed item that contains one, `#masthead-ad`), so they hold even before the lists are loaded. Unit test `one_unreadable_selector_does_not_take_the_others_with_it`.
+- **Not verified:** a real signed-in feed. A signed-out test profile shows no feed (history off), so I could not look at the actual card. If the card is made of other elements than these (YouTube changes them often), it will still show. `:has-text()` rules are not run at all (needs a script; not built).
+- Needs testing on: Windows (same code; `shields_blocking.py` is in `windows_ci.txt`).
+
 ### 2026-12-17: Claude Code / Sonnet 5.5: Claude's side panel said "isn't available on this page" (owner report)
 
 - **Cause:** Claude's panel checks `chrome.tabs.getCurrent()`. In Chrome it gives `undefined` in a side panel (a panel is not a tab). Ours returned the tab, so the panel refused to run on every page. The panel shim in `app/shell/src/side_panel.rs` now answers `undefined` (callback and promise forms). Windows is the same code path (needs testing on: Windows, `side_panel.py` is already in `windows_ci.txt`).

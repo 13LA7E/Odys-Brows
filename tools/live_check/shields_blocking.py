@@ -9,7 +9,7 @@ from scenario import *
 HOST = f'ads.test:{SRV}'
 open(os.path.join(site, 'ads.html'), 'w').write('''<!doctype html><title>Ads</title>
 <script>window.adsOn = true; window.seen = String(window.adsOn);</script>
-<div class="my-ad-box">hide me</div><p id="text">keep me</p>
+<div class="zz-site-only">hide me</div><p id="text">keep me</p>
 <div id="late"></div>
 <script>document.write('<script src="/own-ad-script.js?' + Date.now() + '"><\\/script>')</script>
 <script>setTimeout(() => { const d = document.createElement('div'); d.className = 'my-general-ad'; d.textContent = 'late'; document.getElementById('late').append(d) }, 500)</script>''')
@@ -20,7 +20,8 @@ mine = os.path.join(prof, 'Constellations', 'shields')
 os.makedirs(mine)
 open(os.path.join(mine, 'my-filters.rules'), 'w').write('''! rules for this check
 ads.test##+js(set-constant, adsOn, false)
-ads.test##.my-ad-box
+ads.test##.zz-site-only
+ads.test##p:has-text(nothing like this)
 ##.my-general-ad
 ||ads.test^*/own-ad-script.js
 ''')
@@ -33,10 +34,13 @@ def look():
     if not ws:
         return None
     return ev(ws, "({seen: window.seen, script: !!window.adScriptRan,"
-                  " box: getComputedStyle(document.querySelector('.my-ad-box')).display,"
+                  " box: getComputedStyle(document.querySelector('.zz-site-only')).display,"
                   " general: (document.querySelector('.my-general-ad') && getComputedStyle(document.querySelector('.my-general-ad')).display),"
                   " text: getComputedStyle(document.getElementById('text')).display,"
-                  " leaked: typeof window.scriptletGlobals + typeof window.safeSelf})")
+                  " leaked: typeof window.scriptletGlobals + typeof window.safeSelf,"
+                  # Rules we wrote that Chromium threw away (one it can't read takes its whole group).
+                  " dead: [...document.querySelectorAll('style[data-constellations]')].reduce((n, s) =>"
+                  " n + (s.textContent.split('{display:none!important}').length - 1 - (s.sheet ? s.sheet.cssRules.length : 0)), 0)})")
 
 
 def tab():
@@ -68,7 +72,8 @@ try:
     print('page:', got)
     check('a scriptlet runs before the page\'s own script (set-constant)', got and got['seen'] == 'false', got)
     check('the request a rule names is blocked', got and got['script'] is False, got)
-    check('an element the site\'s rule names is hidden', got and got['box'] == 'none', got)
+    check('an element the site\'s rule names is hidden, though another rule of the site is not plain CSS (:has-text)', got and got['box'] == 'none', got)
+    check('every hiding rule is readable by the page (none thrown away with its group)', got and got['dead'] == 0, got)
     check('a general rule hides an element added after loading', got and got['general'] == 'none', got)
     check('the rest of the page is untouched', got and got['text'] != 'none', got)
     count = ui('window.__uiState.shields')
