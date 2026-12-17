@@ -39,6 +39,11 @@ foreach ($file in $jsFiles) {
     }
 }
 Write-Host "Checked $($jsFiles.Count) JS files."
+& node (Join-Path $root "tools\test_frame_shim.js")
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "The frame stand-in test failed."
+    exit 1
+}
 
 Write-Host "=== 5/6: Token check (no raw hex colours outside tokens.css) ==="
 $cssFiles = Get-ChildItem -Path (Join-Path $root "ui\*.css") | Where-Object { $_.Name -ne 'tokens.css' }

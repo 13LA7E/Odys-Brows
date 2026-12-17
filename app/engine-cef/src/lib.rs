@@ -1294,6 +1294,9 @@ wrap_v8_handler! {
     }
 }
 
+/// Runs in frames of claude.ai that lack `chrome.runtime` (see `frame_shim.js`).
+const FRAME_SHIM: &str = include_str!("frame_shim.js");
+
 wrap_render_process_handler! {
     struct BridgeRenderer {}
 
@@ -1306,6 +1309,16 @@ wrap_render_process_handler! {
         ) {
             let (Some(frame), Some(context)) = (frame, context) else { return };
             if frame.is_main() == 0 {
+                // A frame of claude.ai (Claude's side panel) does not get chrome.runtime.
+                let mut result = None;
+                let mut exception = None;
+                context.eval(
+                    Some(&CefString::from(FRAME_SHIM)),
+                    Some(&CefString::from("constellations://frame-shim")),
+                    1,
+                    Some(&mut result),
+                    Some(&mut exception),
+                );
                 return;
             }
             let prefix = command_line_get_global()

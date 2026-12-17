@@ -166,6 +166,15 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-17: Claude Code / Sonnet 5.5: Claude's panel, second cause: claude.ai in the panel has no `chrome.runtime` (owner report)
+
+- **Owner's real log (logging build `d0d1536`):** the panel's `CIC_IFRAME_BRIDGE_INIT` now comes back `{"ok":true}`, so the first fix works and the remote flag and consent are fine for the owner's account. The panel still says "Can't reach Claude in Chrome".
+- **Cause found (checked on the panel's own iframe address):** the panel embeds `https://claude.ai/cic/new?surface=cic_sidepanel` in a sandboxed iframe. The extension answers `ping` to claude.ai pages through `chrome.runtime.sendMessage(<extension id>, ...)` (`onMessageExternal`). In our engine that frame has **no `chrome.runtime`** (log: `runtime=undefined` when the frame's script context is created; a claude.ai tab of its own has it and gets `{"success":true,"exists":true}`), so claude.ai cannot ask and says the extension did not respond. Why Chromium (CEF) leaves it out for that frame is **not known**; Chrome itself must give it.
+- **Fix:** `app/engine-cef/src/frame_shim.js`, run from the render process handler in every frame that is not a main frame: on https://claude.ai and https://*.claude.ai, if `chrome.runtime.sendMessage` is missing, it defines it. It answers `ping` for the Claude extension id with `{success:true, exists:true}`; any other ask is written to the debug log (type only) and fails with "Could not establish connection. Receiving end does not exist." (as before). Nothing is added to other sites, plain http, look-alike hosts, or pages that already have the real function. The extension id is written into the file (a stopgap, not a general mechanism).
+- **Checked:** `tools/test_frame_shim.js` (12 cases, run by `check.sh` and `check.ps1`). In the engine, on a signed-out profile: the real panel iframe address shows `runtime=undefined` before and a function after. `side_panel_worker` 7/7, `side_panel` 12/12, `linux_extensions` 11/11, `ext_live` 14/14, `popup_signin` 12/12, `linux_page_basics` 27/27, clippy clean.
+- **Not verified:** that the panel then works signed in. If claude.ai asks the extension for something other than `ping`, the log will say which (`[constellations] frame: sendMessage <type> (no answer)`), and that is the next thing to build. My earlier test that "iframes never get `chrome.runtime`" was wrong: that iframe had shown an error page (claude.ai refuses framing its login page).
+- Needs testing on: Windows (same code; the unit test runs in `check.ps1`).
+
 ### 2026-12-17: Claude Code / Sonnet 5.5: Claude's panel still says "Can't reach Claude in Chrome" after signing in (owner report)
 
 - Owner: signed in and authorised many times, the extension still says it can't be reached, and the Authorize window keeps coming back. The installed build of `da43ceb` (worker stand-in) did not change that.
