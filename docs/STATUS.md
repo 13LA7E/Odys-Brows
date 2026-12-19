@@ -166,6 +166,13 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-19 (evening): Claude Code / Sonnet 5.5: owner tried the Claude panel and Netflix with the logging build
+
+- **Netflix, confirmed by the log (`[constellations] eme:` lines, two attempts, 15:03 and 20:04):** Netflix asks Widevine only for H.264 video (`avc1.4d401e`, `avc1.4d0028`, `avc1.640028`) with `persistentState: required`, and AAC audio (`mp4a.40.5`, `mp4a.40.42`). `MediaSource.isTypeSupported` says false for every one of them, and every `requestMediaKeySystemAccess` answers `NotSupportedError`. So the cause of M7701-1003 is the missing H.264/AAC in stock CEF (Q-08). Not a Widevine problem. The fix is a CEF build with proprietary codecs: large, patent licensing, owner's decision. Nothing else to try in code.
+- **Claude panel:** the owner removed it ("not at all working"). The log of that run holds no `CIC_` and no `frame:` lines at all, so the panel never reached the worker in that run, and the Claude extension is no longer in `extensions.json`. The last two fixes (worker stand-in, claude.ai frame stand-in) are unproven on the owner's signed-in session and stay in the code. No further work on the panel without the owner asking. Known gap: Claude's side panel does not work on Linux.
+- **Log note (unverified cause):** the `chrome_debug.log` on disk was only 224 bytes (a zygote "Broken pipe" error, 15:45) while the running app still held the real log as a deleted file (read through `/proc/<pid>/fd`). Something started at 15:45 (most likely a second launch of the app while it was running) replaced the file. A second start should not replace the first one's log. Not fixed.
+- Docs only; no code change. Needs testing on: nothing new.
+
 ### 2026-12-19: Claude Code / Sonnet 5.5: Netflix says "Pardon the interruption", error M7701-1003 (owner report)
 
 - **Checked (private profile holding only a copy of the owner's Widevine module):** Widevine 4.10.3112.0 is installed and works for VP9 video + Opus audio (`SW_SECURE_CRYPTO` too). It refuses everything with H.264 (`avc1`) or AAC (`mp4a`) and `persistentState: required` with `persistent-license` sessions. This is the known Q-08 gap (stock CEF has no proprietary codecs).
