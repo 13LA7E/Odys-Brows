@@ -166,6 +166,15 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-19: Claude Code / Sonnet 5.5: Netflix says "Pardon the interruption", error M7701-1003 (owner report)
+
+- **Checked (private profile holding only a copy of the owner's Widevine module):** Widevine 4.10.3112.0 is installed and works for VP9 video + Opus audio (`SW_SECURE_CRYPTO` too). It refuses everything with H.264 (`avc1`) or AAC (`mp4a`) and `persistentState: required` with `persistent-license` sessions. This is the known Q-08 gap (stock CEF has no proprietary codecs).
+- **Not verified:** that this is what Netflix objects to. Netflix's page text ("visit chrome://settings/content/protectedContent") is its generic message; our app has no such page. Could not sign in to Netflix to see its request. Web search found no source tying M7701-1003 to a codec-free Chromium build, only Linux reports on other browsers and Netflix saying Chromium browsers are unsupported.
+- **Added diagnostics only:** `app/engine-cef/src/eme_log.js`, evaluated by the render process handler in every frame and self-gated to https://netflix.com and *.netflix.com. It writes to `chrome_debug.log` (`[constellations] eme: ...`): each `requestMediaKeySystemAccess` request (init data types, persistent state, identifier, session types, codec strings, robustness) and the engine's answer, `createMediaKeys` / `generateRequest` failures, and each unsupported codec asked about via `MediaSource.isTypeSupported` (once each). Codec names and ok/error names only; capped at 80 lines per page; changes nothing the page is told. `tools/test_eme_log.js` (9 cases, in `check.sh` and `check.ps1`). Tried on the real netflix.com login page in the engine: the lines appear.
+- **Environment:** a system update bumped `python-playwright` to 1.66.1, which wants browser build 1260; only 1259 was cached, so `visual_check.py` failed to start. Linked `~/.cache/ms-playwright/chromium_headless_shell-1260` to the 1259 folder (no download); scores are identical to before (Settings 4.3 of 5.0 as before).
+- **Next:** the owner opens a Netflix title once; the `eme:` lines show what Netflix asks for. If it is H.264/AAC, the fix is a CEF build with proprietary codecs (Q-08, owner decision, patent licensing).
+- Needs testing on: Windows (same code; the unit test runs in `check.ps1`).
+
 ### 2026-12-17: Claude Code / Sonnet 5.5: Claude's panel, second cause: claude.ai in the panel has no `chrome.runtime` (owner report)
 
 - **Owner's real log (logging build `d0d1536`):** the panel's `CIC_IFRAME_BRIDGE_INIT` now comes back `{"ok":true}`, so the first fix works and the remote flag and consent are fine for the owner's account. The panel still says "Can't reach Claude in Chrome".

@@ -35,6 +35,7 @@ for f in "$root"/ui/*.js; do
     fi
 done
 echo "Checked $js_count JS files."
+node "$root/tools/test_eme_log.js" || { echo "The Netflix log test failed." >&2; exit 1; }
 node "$root/tools/test_frame_shim.js" || { echo "The frame stand-in test failed." >&2; exit 1; }
 
 echo "=== 5/6: Token check (no raw hex colours outside tokens.css) ==="

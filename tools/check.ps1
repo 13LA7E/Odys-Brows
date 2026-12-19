@@ -39,6 +39,11 @@ foreach ($file in $jsFiles) {
     }
 }
 Write-Host "Checked $($jsFiles.Count) JS files."
+& node (Join-Path $root "tools\test_eme_log.js")
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "The Netflix log test failed."
+    exit 1
+}
 & node (Join-Path $root "tools\test_frame_shim.js")
 if ($LASTEXITCODE -ne 0) {
     Write-Error "The frame stand-in test failed."

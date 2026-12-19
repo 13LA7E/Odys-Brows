@@ -1297,6 +1297,9 @@ wrap_v8_handler! {
 /// Runs in frames of claude.ai that lack `chrome.runtime` (see `frame_shim.js`).
 const FRAME_SHIM: &str = include_str!("frame_shim.js");
 
+/// Writes what a netflix.com page asks for in protected video to the debug log (`eme_log.js`).
+const EME_LOG: &str = include_str!("eme_log.js");
+
 wrap_render_process_handler! {
     struct BridgeRenderer {}
 
@@ -1308,6 +1311,16 @@ wrap_render_process_handler! {
             context: Option<&mut V8Context>,
         ) {
             let (Some(frame), Some(context)) = (frame, context) else { return };
+            // Netflix diagnostics: the kinds of protected video a netflix.com page asks for.
+            let mut result = None;
+            let mut exception = None;
+            context.eval(
+                Some(&CefString::from(EME_LOG)),
+                Some(&CefString::from("constellations://eme-log")),
+                1,
+                Some(&mut result),
+                Some(&mut exception),
+            );
             if frame.is_main() == 0 {
                 // A frame of claude.ai (Claude's side panel) does not get chrome.runtime.
                 let mut result = None;
