@@ -211,6 +211,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - Linux: only an AppImage replaces itself; a package or source install is updated the way it was installed. `APPIMAGE`/`APPDIR` are inherited from whatever started us, so check we really run from inside. Programs we start must not get the AppImage's library folders.
 - A downloaded update never sits in a folder other users can write to.
+- Linux, a copy in `~/.local/opt`: the whole folder is swapped. A download that does not unpack changes nothing; a private window may still run from the old folder, so it is removed at a later start; a crash between download and restart leaves only `.constellations-update` (cleared by the next update).
 - Windows: `constellations.exe` is CEF's starter and `constellations.dll` is the program (D-043). They must come from the same build and CEF version, carry the same signature or none, and `chrome_elf.dll` must be beside them. An update replaces both.
 - Installing without admin rights; upgrading keeps the profile; uninstall asks whether to remove the profile (ask the owner what the default should be).
 - An update interrupted halfway; no network when checking for updates; a failed update must leave the old version working.

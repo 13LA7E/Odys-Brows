@@ -3,7 +3,9 @@
 # program, copies it with CEF's runtime to ~/.local/opt/constellations and adds an app-menu entry
 # with its icon. Run again to update. Your browsing data (~/.local/share/Constellations) is not
 # touched.
-#   bash tools/installer/install_local.sh [--skip-build]
+#   bash tools/installer/install_local.sh [--skip-build | --from-github]
+# --from-github builds nothing: it takes the newest release from GitHub. From 0.1.6 on, a copy
+# installed here also updates itself (Settings > About).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 dest="$HOME/.local/opt/constellations"
@@ -16,19 +18,39 @@ fi
 
 # shellcheck source=linux_runtime.sh
 source "$root/tools/installer/linux_runtime.sh"
-if [[ "${1:-}" != "--skip-build" ]]; then
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+if [[ "${1:-}" == "--from-github" ]]; then
+    api="https://api.github.com/repos/13LA7E/Odys-Brows/releases/latest"
+    curl -fsSL --proto '=https' "$api" -o "$work/release.json"
+    # The address and the SHA-256 GitHub keeps of the release's AppImage.
+    read -r url digest < <(python3 -I -c '
+import json, sys
+a = [a for a in json.load(open(sys.argv[1]))["assets"] if a["name"].endswith("-x86_64.AppImage")][0]
+print(a["browser_download_url"], a["digest"].removeprefix("sha256:"))' "$work/release.json")
+    echo "Downloading $url"
+    curl -fL --proto '=https' --retry 3 -o "$work/new.AppImage" "$url"
+    echo "$digest  $work/new.AppImage" | sha256sum -c --quiet -
+    chmod +x "$work/new.AppImage"
+    (cd "$work" && ./new.AppImage --appimage-extract >/dev/null)
+    program="$work/squashfs-root/usr/lib/constellations"
+    [[ -x "$program/constellations" && -f "$program/libcef.so" ]] || { echo "The download could not be unpacked." >&2; exit 1; }
+elif [[ "${1:-}" != "--skip-build" ]]; then
     # The program finds libcef.so beside itself through the rpath set in app/shell/build.rs.
     (cd "$root" && cargo build --release -p shell --bin constellations)
 fi
-cef="$(linux_cef_dir "$root")"
 
 new="$dest.new"
 rm -rf "$new"
 mkdir -p "$new"
-cp "$root/target/release/constellations" "$new/"
-stage_linux_runtime "$cef" "$new"
-cp "$root/tools/installer/CEF_LICENSE.txt" "$new/"
-cp -r "$root/ui" "$new/ui"
+if [[ -n "${program:-}" ]]; then
+    cp -r "$program/." "$new/"
+else
+    cp "$root/target/release/constellations" "$new/"
+    stage_linux_runtime "$(linux_cef_dir "$root")" "$new"
+    cp "$root/tools/installer/CEF_LICENSE.txt" "$new/"
+    cp -r "$root/ui" "$new/ui"
+fi
 cp "$root/tools/installer/uninstall_local.sh" "$new/uninstall.sh"
 rm -rf "$dest"
 mv "$new" "$dest"

@@ -47,12 +47,29 @@ changed version all fail.
 
 ## Linux: who updates what
 
-Only a copy running from an **AppImage** updates itself: the download (kept in our own cache folder, not
+Two kinds of copies update themselves. Both download the release's AppImage, checked as above.
+
+**The copy in `~/.local/opt/constellations`** (`tools/installer/install_local.sh`; self-updating from
+0.1.6 on). The AppImage is unpacked beside the folder right after the download; "Restart and install"
+swaps the two folders and starts the new program. If anything fails, the old folder stays. The replaced
+one (`.constellations-old`) is removed at a later start, once nothing runs from it (a private window may).
+`install_local.sh --from-github` puts the newest release there without building anything (it checks the
+SHA-256 GitHub lists for the file, over HTTPS; not our own signature). `linux_folder_update.py` 11/11, with a real AppImage.
+
+**An AppImage**: the download (kept in our own cache folder, not
 the shared `/tmp`) replaces that AppImage in one step and the new one is started. It counts as one only
 when `APPIMAGE` names a file and the program runs from inside `APPDIR`, so variables inherited from another
-AppImage are ignored. Every other copy (a package, `install_local.sh`, a build from source) just says that
+AppImage are ignored. Every other copy (a package, a build from source) just says that
 a new version exists and to update it the way it was installed. Tested with `linux_programs.py` standing in
 for an AppImage; **not yet with a real one**.
+
+### Trying it once the key is set
+
+1. Publish a release newer than the installed one (needs the owner's yes) and see that `releases/latest.json` appears.
+2. In the older copy: Settings > About > Check for updates > Download and check > Restart and install.
+
+v0.1.5 in `~/.local/opt` cannot do step 2 yet (it only says that a version exists): run
+`install_local.sh --from-github` once with the browser closed. The v0.1.5 **AppImage** can.
 
 ## Making a release
 

@@ -1118,6 +1118,7 @@ impl Shell {
                     });
                 }
             }));
+            let res = res.and_then(updater::prepare);
             CefEngine.post_ui(move || {
                 SHELL_REF.with(|r| {
                     if let Some(sh) = r.borrow().as_ref()
@@ -4794,6 +4795,7 @@ fn connect(
     // A quiet look for a newer version a little after start (not while testing the app itself).
     if !any_selftest && !is_private {
         CefEngine.after(20_000, || {
+            std::thread::spawn(updater::clean_up);
             SHELL_REF.with(|r| {
                 if let Some(sh) = r.borrow().as_ref()
                     && let Ok(mut s) = sh.try_borrow_mut()

@@ -175,6 +175,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-17: updates for the copy in ~/.local/opt
+- Did: `updater.rs`: a copy installed by `install_local.sh` now updates itself (unpack beside it, swap folders, start, clean up later). `install_local.sh --from-github` installs the newest release without building.
+- Verified (Linux): `linux_folder_update.py` 11/11 with a real AppImage and a throwaway home; 138 shell unit tests; clippy; `--from-github` run once into a scratch home (v0.1.5, 389 MB).
+- Not verified: the real chain (key in GitHub, signed `latest.json`, a real update). It needs the owner's key and a release.
+- The owner's installed copy was not touched, as asked. It is older than this change, so it needs `--from-github` once.
+- Next: owner answers (key, release 0.1.6, Bergamot for Q-09b); read the Windows live checks of the Q-16 push.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-16: Chromium's sandbox on Windows
 - Did: since CEF 138 the Windows sandbox only works when CEF's own `bootstrap.exe` starts the program. So `app/shell/src/main.rs` is now a library (`lib.rs`) plus a tiny `main.rs`; on Windows the library exports `RunWinMain`, and `engine_cef::use_sandbox` passes the pointer on. `tools/windows_sandbox.ps1` copies `bootstrap.exe` as `constellations.exe`, our library as `constellations.dll`, and our icon, version and manifest into the exe. The installer and the Windows live checks use it. `run-dev.ps1` still starts the ordinary program, without the sandbox.
 - Signing later: exe and dll must both be unsigned or both carry the same signature.

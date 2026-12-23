@@ -321,6 +321,106 @@ fn running_appimage() -> Option<PathBuf> {
     (mounted.is_absolute() && exe.starts_with(&mounted) && file.is_file()).then_some(file)
 }
 
+/// Linux: the folder `tools/installer/install_local.sh` put this program in, which an update
+/// replaces as a whole (Q-17). `None` for anything installed elsewhere.
+#[cfg(not(windows))]
+fn running_local_install() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let folder = home.join(".local/opt/constellations").canonicalize().ok()?;
+    let exe = std::env::current_exe().ok()?;
+    (exe.parent() == Some(&folder)).then_some(folder)
+}
+
+#[cfg(not(windows))]
+const UNPACKED: &str = ".constellations-update";
+#[cfg(not(windows))]
+const REPLACED: &str = ".constellations-old";
+
+/// Takes the program out of a checked AppImage, into a folder beside `folder` (so that swapping
+/// them is only a rename).
+#[cfg(not(windows))]
+fn unpack(appimage: &Path, folder: &Path) -> Result<PathBuf, String> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let work = folder.with_file_name(UNPACKED);
+    let failed = |what: &str, e: &dyn std::fmt::Display| format!("Could not {what}: {e}");
+    if work.exists() {
+        std::fs::remove_dir_all(&work).map_err(|e| failed("clear the last update", &e))?;
+    }
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&work)
+        .map_err(|e| failed("make room for the update", &e))?;
+    let new = (|| {
+        std::fs::set_permissions(appimage, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| failed("unpack the update", &e))?;
+        // An AppImage unpacks itself, into `squashfs-root` where it is started.
+        let done = crate::files::system_command(appimage)
+            .arg("--appimage-extract")
+            .current_dir(&work)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .status()
+            .map_err(|e| failed("unpack the update", &e))?;
+        let new = work.join("squashfs-root/usr/lib/constellations");
+        let whole = ["constellations", "libcef.so", "ui/index.html"]
+            .iter()
+            .all(|f| std::fs::symlink_metadata(new.join(f)).is_ok_and(|m| m.is_file()));
+        if !done.success() || !whole {
+            return Err("The update could not be unpacked. Is the disk full?".to_string());
+        }
+        let _ = std::fs::copy(folder.join("uninstall.sh"), new.join("uninstall.sh"));
+        Ok(new)
+    })();
+    if new.is_err() {
+        let _ = std::fs::remove_dir_all(&work);
+    }
+    let _ = std::fs::remove_file(appimage);
+    new
+}
+
+/// Puts the folder `new` where `folder` is. The old one stays beside it for [`clean_up`]: this
+/// program, and maybe a private window, still runs from it.
+#[cfg(not(windows))]
+fn replace_folder(new: &Path, folder: &Path) -> std::io::Result<()> {
+    let old = folder.with_file_name(REPLACED);
+    if old.exists() {
+        std::fs::remove_dir_all(&old)?;
+    }
+    std::fs::rename(folder, &old)?;
+    std::fs::rename(new, folder).inspect_err(|_| {
+        let _ = std::fs::rename(&old, folder);
+    })
+}
+
+/// What a checked download needs before "Restart and install" can be quick. Gives back what
+/// [`start_installer`] wants.
+pub fn prepare(download: PathBuf) -> Result<PathBuf, String> {
+    #[cfg(not(windows))]
+    if running_appimage().is_none()
+        && let Some(folder) = running_local_install()
+    {
+        return unpack(&download, &folder);
+    }
+    Ok(download)
+}
+
+/// Removes the version an update replaced, once nothing runs from it any more.
+pub fn clean_up() {
+    #[cfg(not(windows))]
+    if let Some(folder) = running_local_install() {
+        let old = folder.with_file_name(REPLACED);
+        let in_use = std::fs::read_dir("/proc").is_ok_and(|all| {
+            all.flatten()
+                .filter_map(|p| std::fs::read_link(p.path().join("exe")).ok())
+                .any(|exe| exe.starts_with(&old))
+        });
+        if old.is_dir() && !in_use {
+            let _ = std::fs::remove_dir_all(&old);
+            let _ = std::fs::remove_dir_all(folder.with_file_name(UNPACKED));
+        }
+    }
+}
+
 /// Whether this copy installs updates itself. On Linux a package manager owns any other install.
 pub fn can_self_update() -> bool {
     #[cfg(windows)]
@@ -329,7 +429,7 @@ pub fn can_self_update() -> bool {
     }
     #[cfg(not(windows))]
     {
-        running_appimage().is_some()
+        running_appimage().is_some() || running_local_install().is_some()
     }
 }
 
@@ -350,7 +450,8 @@ fn replace_program(new: &Path, old: &Path) -> std::io::Result<()> {
 }
 
 /// Starts the installer after this program has had a moment to close, then the caller quits.
-/// Windows: the NSIS setup with `/S` (silent). Linux: the new AppImage replaces the old and starts.
+/// Windows: the NSIS setup with `/S` (silent). Linux: the new AppImage, or the new program folder,
+/// replaces the old and starts.
 pub fn start_installer(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -365,10 +466,18 @@ pub fn start_installer(path: &Path) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let program = running_appimage().ok_or("This copy is updated the way it was installed.")?;
-        replace_program(path, &program)
-            .map_err(|e| format!("Could not replace {}: {e}", program.display()))?;
-        let _ = std::fs::remove_file(path);
+        let program = if let Some(program) = running_appimage() {
+            replace_program(path, &program)
+                .map_err(|e| format!("Could not replace {}: {e}", program.display()))?;
+            let _ = std::fs::remove_file(path);
+            program
+        } else if let Some(folder) = running_local_install() {
+            replace_folder(path, &folder)
+                .map_err(|e| format!("Could not replace {}: {e}", folder.display()))?;
+            folder.join("constellations")
+        } else {
+            return Err("This copy is updated the way it was installed.".to_string());
+        };
         // The shell only waits: the path is its argument, never part of the script.
         crate::files::system_command("sh")
             .args(["-c", "sleep 3; exec \"$0\""])
@@ -570,6 +679,48 @@ mod tests {
             0o755
         );
         assert!(!dir.join("My App.AppImage.new").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_new_folder_replaces_the_old_one_or_nothing_changes() {
+        let dir = std::env::temp_dir().join(format!("updater-folder-{}", std::process::id()));
+        let (old, new) = (dir.join("constellations"), dir.join("new"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("v"), "1").unwrap();
+        assert!(replace_folder(&new, &old).is_err(), "nothing was unpacked");
+        assert_eq!(std::fs::read_to_string(old.join("v")).unwrap(), "1");
+        for v in ["2", "3"] {
+            std::fs::create_dir_all(&new).unwrap();
+            std::fs::write(new.join("v"), v).unwrap();
+            replace_folder(&new, &old).unwrap();
+            assert_eq!(std::fs::read_to_string(old.join("v")).unwrap(), v);
+        }
+        assert_eq!(
+            std::fs::read_to_string(dir.join(REPLACED).join("v")).unwrap(),
+            "2",
+            "the one before stays until nothing runs from it"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_file_that_does_not_unpack_leaves_nothing_behind() {
+        let dir = std::env::temp_dir().join(format!("updater-unpack-{}", std::process::id()));
+        let folder = dir.join("constellations");
+        std::fs::create_dir_all(&folder).unwrap();
+        for bad in [
+            "#!/bin/sh\nexit 0\n",
+            "#!/bin/sh\nexit 1\n",
+            "not a program",
+        ] {
+            let file = dir.join("update.AppImage");
+            std::fs::write(&file, bad).unwrap();
+            assert!(unpack(&file, &folder).is_err(), "{bad}");
+            assert!(!dir.join(UNPACKED).exists() && !file.exists());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
