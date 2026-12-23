@@ -2258,6 +2258,8 @@ wrap_download_handler! {
     }
 }
 
+/// The kind of a "Forget on close" line in the list of site permissions.
+pub const FORGET_ON_CLOSE: &str = "close";
 const PERMISSIONS_PREF: &str = "profile.content_settings.exceptions";
 
 /// The kinds shown in Settings: Chromium's name in its preferences, the name we show, its number.
@@ -2362,6 +2364,27 @@ fn permissions_in(kept: &serde_json::Value) -> Vec<SitePermission> {
                 if !out.iter().any(|p| p.site == one.site && p.kind == one.kind) {
                     out.push(one);
                 }
+            }
+        }
+    }
+    // Cookies kept only until the browser closes (4: session only): "Forget on close".
+    for (pattern, value) in kept["cookies"].as_object().into_iter().flatten() {
+        if value["setting"].as_i64() == Some(4) {
+            let site = pattern.split(',').next().unwrap_or_default();
+            let site = site.split("://").last().unwrap_or(site).replace("[*.]", "");
+            let site = match site.rsplit_once(':') {
+                Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host.to_string(),
+                _ => site,
+            };
+            if !out
+                .iter()
+                .any(|p| p.kind == FORGET_ON_CLOSE && p.site == site)
+            {
+                out.push(SitePermission {
+                    site,
+                    kind: FORGET_ON_CLOSE.into(),
+                    allowed: true,
+                });
             }
         }
     }
@@ -3060,29 +3083,73 @@ impl CefEngine {
         });
     }
 
+    /// Chromium's own list of one kind of exception. It has a preference for each kind, and none
+    /// for all of them.
+    fn exceptions(name: &str) -> Option<serde_json::Value> {
+        let context = private_context().or_else(request_context_get_global_context)?;
+        let pref = format!("{PERMISSIONS_PREF}.{name}");
+        let mut value = context.preference(Some(&pref.as_str().into()))?;
+        let json = CefString::from(&write_json(Some(&mut value), JsonWriterOptions::default()));
+        serde_json::from_str(&json.to_string()).ok()
+    }
+
     /// What sites were allowed or refused (camera, location and so on), by site.
     pub fn site_permissions(&self) -> Vec<SitePermission> {
-        let context = private_context().or_else(request_context_get_global_context);
-        let Some(context) = context else {
-            return Vec::new();
-        };
-        // Chromium has one preference for each kind, and none for all of them.
-        let mut kept = serde_json::Map::new();
-        for name in SITE_PERMISSIONS.iter().flat_map(|(names, ..)| *names) {
-            let pref = format!("{PERMISSIONS_PREF}.{name}");
-            if let Some(mut value) = context.preference(Some(&pref.as_str().into())) {
-                let json =
-                    CefString::from(&write_json(Some(&mut value), JsonWriterOptions::default()));
-                if let Ok(value) = serde_json::from_str(&json.to_string()) {
-                    kept.insert(name.to_string(), value);
-                }
-            }
-        }
+        let names = SITE_PERMISSIONS.iter().flat_map(|(names, ..)| *names);
+        let kept: serde_json::Map<_, _> = names
+            .chain(&["cookies"])
+            .filter_map(|name| Some((name.to_string(), Self::exceptions(name)?)))
+            .collect();
         permissions_in(&kept.into())
+    }
+
+    /// Chromium's own rule for a whole site: what it keeps here (cookies, storage) lasts until the
+    /// browser closes. `site` is an address or a host of it.
+    pub fn set_forget_on_close(&self, site: &str, on: bool) {
+        use sys::{cef_content_setting_types_t as T, cef_content_setting_values_t as V};
+        // Sign-ins mostly belong to the whole domain, and cookies know no port: without both of
+        // these the storage went and the cookie stayed.
+        let origin = origin_of(site).unwrap_or_else(|| format!("https://{site}"));
+        let host = origin.split("://").last().unwrap_or_default();
+        let (host, port) = match host.rsplit_once(':') {
+            Some((h, p)) if p.bytes().all(|b| b.is_ascii_digit()) => (h, Some(p)),
+            _ => (host, None),
+        };
+        let site = shields::site_of(host);
+        let context = private_context().or_else(request_context_get_global_context);
+        let Some(context) = context else { return };
+        let value = if on {
+            V::CEF_CONTENT_SETTING_VALUE_SESSION_ONLY
+        } else {
+            V::CEF_CONTENT_SETTING_VALUE_DEFAULT
+        };
+        let mut places = vec![format!("https://{site}"), format!("http://{site}")];
+        // A server on a port of its own (as on a home network): its storage goes by the port.
+        places.extend(port.map(|p| format!("http://{site}:{p}")));
+        if !on && let Some(serde_json::Value::Object(kept)) = Self::exceptions("cookies") {
+            let ports = kept.keys().filter_map(|k| {
+                let place = k.split(',').next()?.split("://").last()?;
+                let port = place.trim_start_matches("[*.]").strip_prefix(&site)?;
+                port.starts_with(':')
+                    .then(|| format!("http://{site}{port}"))
+            });
+            places.extend(ports);
+        }
+        for place in places {
+            context.set_content_setting(
+                Some(&place.as_str().into()),
+                None,
+                T::CEF_CONTENT_SETTING_TYPE_COOKIES.into(),
+                value.into(),
+            );
+        }
     }
 
     /// Takes one back: the site has to ask again.
     pub fn forget_permission(&self, site: &str, kind: &str) {
+        if kind == FORGET_ON_CLOSE {
+            return self.set_forget_on_close(site, false);
+        }
         let Some((_, _, types)) = SITE_PERMISSIONS.iter().find(|(_, k, _)| *k == kind) else {
             return;
         };
@@ -4254,7 +4321,12 @@ mod permission_tests {
                 "*,*": {"setting": 1},
                 "http://localhost:80,*": {"setting": 0}
             },
-            "cookies": {"https://c.example:443,*": {"setting": 1}}
+            "cookies": {
+                "https://c.example:443,*": {"setting": 1},
+                "https://[*.]shop.example:443,*": {"setting": 4},
+                "[*.]shop.example,*": {"setting": 4},
+                "[*.]shop.example:8080,*": {"setting": 4}
+            }
         });
         let list = permissions_in(&kept);
         let short: Vec<_> = list
@@ -4267,6 +4339,7 @@ mod permission_tests {
                 ("https://a.example:8443", "location", true),
                 ("https://a.example:8443", "notifications", false),
                 ("https://b.example", "camera", true),
+                ("shop.example", "close", true),
             ]
         );
         assert!(permissions_in(&serde_json::Value::Null).is_empty());

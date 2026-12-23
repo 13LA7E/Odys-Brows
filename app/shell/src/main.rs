@@ -3009,6 +3009,14 @@ impl Shell {
                 });
             }
             FromUi::ListPermissions => self.send_permissions(),
+            FromUi::ForgetOnClose { view, on } => {
+                if self.is_web_tab(view)
+                    && let Some(url) = self.tab_urls.get(&view)
+                {
+                    engine.set_forget_on_close(url, on);
+                    self.send_permissions();
+                }
+            }
             FromUi::ForgetPermission { site, kind } => {
                 CefEngine.forget_permission(&site, &kind);
                 self.send_permissions();
@@ -3308,6 +3316,7 @@ impl Shell {
                 self.saving_power = battery_saver_on(&settings);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
                 self.send_bookmarks(None);
+                self.send_permissions();
                 self.send_performance(false);
                 self.send_wallpaper(engine, None);
                 for t in &self.tabs {

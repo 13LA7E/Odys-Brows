@@ -175,6 +175,12 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-13: forget on close
+- Did: tab menu "Forget on close" sets Chromium's own "session only" rule for the site's whole domain (`set_forget_on_close` in `engine-cef`, `shields::site_of`). First try covered only the exact address: storage went, the sign-in cookie stayed, because cookies know no port and mostly belong to the domain.
+- Verified (Linux): `forget_on_close.py` 9/9 with real restarts, unit tests.
+- Edge cases: another tab of the same site; a server on a port; undo. After a crash or kill: Chromium's rule, not checked.
+- Next: Q-14, then Q-12.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-11: backup file
 - Did: `app/shell/src/backup.rs` (AES-256-GCM, PBKDF2-HMAC-SHA256 with 600,000 rounds, both from `ring`, which we have), save and restore in Settings > General. `auth.rs`: on Linux the check that it's you is now polkit's dialog through `pkexec` running `true` (D-042); before, passwords could never be shown, exported or put in a backup there.
 - Verified (Linux): `backup_file.py` 14/14, unit tests (wrong password, every part changed, made-up files).

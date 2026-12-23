@@ -534,6 +534,11 @@ function tabMenu(root, state, tab) {
     item('Translate', null, () => { show(); window.odysseyBridge?.(JSON.stringify({ type: 'translate-page', view: tab.id })); });
     item('Picture in picture', { type: 'picture-in-picture', view: tab.id });
     item('Save as picture', { type: 'save-picture', view: tab.id });
+    if (!state.bookmarksReadOnly) { // a private window forgets everything anyway
+      const site = tab.url.split('/')[2].replace(/:\d+$/, '');
+      const on = (state.sitePermissions || []).some((p) => p.kind === 'close' && (site === p.site || site.endsWith(`.${p.site}`)));
+      item(on ? 'Keep after closing' : 'Forget on close', { type: 'forget-on-close', view: tab.id, on: !on });
+    }
     forgetItem(menu, tab, close);
   }
   const others = (state.tabs || []).some((t) => t.id !== tab.id && !t.pinned && (t.space ?? 0) === (tab.space ?? 0));

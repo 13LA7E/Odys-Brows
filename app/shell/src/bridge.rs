@@ -241,6 +241,11 @@ pub enum FromUi {
     },
     /// What sites may use (Q-10): the list, and taking one back.
     ListPermissions,
+    /// What this tab's site keeps lasts until the browser closes (Q-13).
+    ForgetOnClose {
+        view: ViewId,
+        on: bool,
+    },
     ForgetPermission {
         site: String,
         kind: String,

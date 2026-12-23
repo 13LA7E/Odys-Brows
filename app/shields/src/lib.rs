@@ -270,6 +270,26 @@ pub fn extract_host(url: &str) -> String {
     host_no_port.trim_start_matches("www.").to_lowercase()
 }
 
+/// The whole site a host belongs to: `example.co.uk` for `www.shop.example.co.uk`. Goes by the
+/// public list of domain endings the blocker carries.
+pub fn site_of(host: &str) -> String {
+    let host = host.trim_end_matches('.').to_lowercase();
+    if host.starts_with('[') || host.parse::<std::net::IpAddr>().is_ok() {
+        return host;
+    }
+    let page = format!("https://{host}/");
+    let mut site = host.as_str();
+    while let Some((_, parent)) = site.split_once('.') {
+        let same = Request::new(&page, &format!("https://{parent}/"), "other", "GET")
+            .is_ok_and(|r| !r.is_third_party);
+        if !same {
+            break;
+        }
+        site = parent;
+    }
+    site.to_string()
+}
+
 /// Why a site is warned about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Danger {
@@ -717,6 +737,21 @@ pub fn is_challenge_url(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_host_belongs_to_its_whole_site() {
+        for (host, site) in [
+            ("www.shop.example.co.uk", "example.co.uk"),
+            ("example.com", "example.com"),
+            ("Mail.Example.com.", "example.com"),
+            ("me.github.io", "me.github.io"),
+            ("localhost", "localhost"),
+            ("127.0.0.1", "127.0.0.1"),
+            ("[::1]", "[::1]"),
+        ] {
+            assert_eq!(site_of(host), site, "{host}");
+        }
+    }
+
     #[test]
     fn human_checks_are_never_blocked() {
         assert!(is_challenge_url(

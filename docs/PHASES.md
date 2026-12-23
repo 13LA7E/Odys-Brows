@@ -417,7 +417,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-10** Site permissions (Settings > Privacy): see and take back what sites may use. The card now also says so when a site asks for camera and microphone together (it only named the camera). `site_permissions.py` 10/10.
 - [x] **Q-11** Backup file (Settings > General): settings, bookmarks and passwords in one file, locked with a password. On Linux, showing and exporting passwords now works too: the desktop's own password dialog confirms it's you (D-042). `backup_file.py` 14/14. The dialog itself needs one try by hand.
 - [ ] **Q-12** Split view.
-- [ ] **Q-13** Forget on close, for chosen sites.
+- [x] **Q-13** Forget on close, for chosen sites (tab menu; the list is in Settings > Privacy). `forget_on_close.py` 9/9.
 - [ ] **Q-14** Reading view: text size, light version, read aloud.
 - [ ] **Q-15** Shields: more kinds of tracking stopped, measured. Downloads scanned, and pages that try to harm you stopped, without getting in the way.
 - [ ] **Q-16** Chromium's sandbox on Windows.

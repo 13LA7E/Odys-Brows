@@ -334,6 +334,7 @@ function backupRows(rows, state, rerender) {
 }
 
 const PERMISSION_NAMES = {
+  close: 'Forget on close',
   camera: 'Camera', microphone: 'Microphone', location: 'Location', notifications: 'Notifications', clipboard: 'Clipboard',
   network: 'Devices on your network', downloads: 'Several downloads', midi: 'Music devices', windows: 'Your screens', idle: 'Whether you are there',
 };
@@ -360,7 +361,8 @@ function sitePermissionRows(rows, state) {
     const site = item.site.replace(/^https:\/\//, '');
     const remove = makeButton('Remove', false, () => window.odysseyBridge?.(JSON.stringify({ type: 'forget-permission', site: item.site, kind: item.kind })));
     remove.setAttribute('aria-label', `Remove: ${PERMISSION_NAMES[item.kind] || item.kind}, ${site}`);
-    const row = makeRow(site, `${PERMISSION_NAMES[item.kind] || item.kind}: ${item.allowed ? 'allowed' : 'blocked'}`, remove);
+    const what = item.kind === 'close' ? 'Signed out and forgotten when you close Constellations' : `${PERMISSION_NAMES[item.kind] || item.kind}: ${item.allowed ? 'allowed' : 'blocked'}`;
+    const row = makeRow(site, what, remove);
     row.classList.add('site-permission');
     rows.append(row);
   }
