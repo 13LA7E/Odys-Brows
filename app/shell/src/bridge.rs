@@ -250,9 +250,17 @@ pub enum FromUi {
         site: String,
         kind: String,
     },
-    /// Into the language in Settings, by a model on this computer (Q-09). Again: back.
+    /// Into the language in Settings, on this computer (Q-09). Again: back.
     TranslatePage {
         view: ViewId,
+    },
+    /// The answer to `translate-texts`; without `texts` it failed.
+    TextsTranslated {
+        job: u64,
+        #[serde(default)]
+        texts: Option<Vec<String>>,
+        #[serde(default)]
+        error: String,
     },
     /// The whole page as a picture in the downloads folder (Q-06).
     SavePicture {
@@ -578,6 +586,14 @@ pub struct Suggestion {
     pub bookmark: bool,
 }
 
+/// One of the built-in translator's models: the kind and the name of each of its files.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TranslationModel {
+    pub from: String,
+    pub to: String,
+    pub files: Vec<(String, String)>,
+}
+
 /// One line of Settings > Privacy > Site permissions.
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct SitePermissionRow {
@@ -842,6 +858,14 @@ pub enum ToUi {
         models: Vec<String>,
         current: String,
         error: String,
+    },
+    /// Text for the built-in translator, which runs in workers of our UI (`ui/translator.js`).
+    TranslateTexts {
+        job: u64,
+        lane: usize,
+        fresh: bool,
+        models: Vec<TranslationModel>,
+        texts: Vec<String>,
     },
     /// The picture asked for with `capture-page`.
     PageCaptured {

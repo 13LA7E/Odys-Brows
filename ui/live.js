@@ -6,6 +6,7 @@ import { helmSuggestions } from './helm.js';
 import { initShortcuts, setShortcutTable } from './shortcuts.js';
 import { generateSky } from './sky.js';
 import { setWallpaper, wallpaperVersion } from './newtab.js';
+import { translateTexts } from './translator.js';
 import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
 
 export async function startLive() {
@@ -478,6 +479,8 @@ export async function startLive() {
     } else if (msg.type === 'ai-models') {
       state.aiModels = { models: msg.models || [], error: msg.error || '' };
       chatUpdate(state);
+    } else if (msg.type === 'translate-texts') {
+      translateTexts(msg);
     } else if (msg.type === 'page-captured') {
       chatCaptured(msg);
     } else if (msg.type === 'update-status') {

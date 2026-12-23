@@ -81,6 +81,15 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Reading view: buttons only take real clicks (a page could press them); the page keeps its scroll place and its own `overflow` afterwards; no voice installed; only online voices; you scroll away while it reads; code blocks are not read; closing or stopping while a voice still loads.
 - "Forget on close" is for the whole site: cookies know no port and mostly belong to the domain, storage belongs to the exact address.
 
+**Translating a page (Q-09, Q-09b)**
+- Chosen while the page is still arriving: the rest is translated too, and with all workers, not only the first.
+- The page stands still for longer than we wait for an answer: what was lost is asked for again.
+- A worker breaks down, a model file is damaged, there is no network: a new worker, a new download, or a message and an untouched page.
+- The page names the wrong language, or none; it is already in your language.
+- Links that change places, are cut in two or lost by the translator; code, footnotes, numbers and signs inside a sentence; `<br>`; web components; `translate=no`.
+- Sentence ends: "30. Januar", initials, short forms, a year at the start of a sentence, Chinese and Japanese without spaces.
+- Text that comes later or that the page changes itself; back to the original leaves the page exactly as it was.
+
 ## §5 Downloads
 
 - Server without Range support, or Range answered with 200: fall back to one connection.

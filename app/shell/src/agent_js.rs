@@ -166,6 +166,11 @@ pub fn literal(value: &impl serde::Serialize) -> Option<String> {
     )
 }
 
+/// `lib`, and then `call`, which reports by itself, later.
+pub fn quiet(lib: &str, call: &str) -> String {
+    format!("{lib}\n(function(){{try{{{call};}}catch(e){{}}}})();")
+}
+
 /// `lib`, and then `call`, whose value is reported as the answer `id`.
 pub fn reporting(lib: &str, call: &str, id: u64) -> String {
     format!(

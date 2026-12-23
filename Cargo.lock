@@ -2504,6 +2504,7 @@ dependencies = [
  "embed-resource",
  "engine-api",
  "engine-cef",
+ "futures-util",
  "history",
  "pdf-extract",
  "reqwest",

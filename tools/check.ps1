@@ -31,6 +31,7 @@ if (-not $jsFiles) {
     Write-Error "No JS files found in ui/"
     exit 1
 }
+$jsFiles = @($jsFiles) + (Get-Item (Join-Path $root "ui\translator\worker.js"), (Join-Path $root "app\shell\src\translate.js"))
 foreach ($file in $jsFiles) {
     & node --check $file.FullName
     if ($LASTEXITCODE -ne 0) {

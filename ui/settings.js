@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = {
   windowButtons: 'Default',
   helmPosition: 'Bottom',
   translateTo: 'English',
+  translateWith: 'Built-in',
   readingSize: 1,
   readingLight: false,
   tabIcons: 'Stars',
@@ -475,10 +476,19 @@ export function renderSettings(container, state, onUpdate) {
     // The same list as LANGUAGES in app/shell/src/translate.rs.
     rows.append(makeRow(
       'Translate pages to',
-      'Right-click a tab and choose Translate. A model on this computer does it; the page\'s text is not sent anywhere.',
+      'Right-click a tab and choose Translate. It happens on this computer; the page\'s text is not sent anywhere.',
       makeSelect(TRANSLATE_TO.map((n) => [n, n]), settings.translateTo || 'English', 'Translate pages to', (val) => {
         settings.translateTo = val;
         saveSettings(settings);
+      })
+    ));
+    rows.append(makeRow(
+      'Translate with',
+      'Built-in is Mozilla\'s translator: fast, 57 languages. The first time, a language is downloaded from Mozilla (22 to 70 MB). Local AI is the model you chose under Odysseus.',
+      makeSegmented(['Built-in', 'Local AI'], settings.translateWith || 'Built-in', (val) => {
+        settings.translateWith = val;
+        saveSettings(settings);
+        renderSettings(container, state, onUpdate);
       })
     ));
 

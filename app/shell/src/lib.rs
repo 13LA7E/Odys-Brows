@@ -32,6 +32,8 @@ mod settings;
 mod shortcuts;
 mod side_panel;
 mod translate;
+mod translate_language;
+mod translate_models;
 mod updater;
 mod vault_worker;
 mod wallpaper;
@@ -3185,13 +3187,19 @@ impl Shell {
                 if self.is_web_tab(view) {
                     let settings = load_settings_or_default(&dirs::config());
                     let language = settings["translateTo"].as_str().unwrap_or("English");
-                    translate::start(
-                        view,
-                        self.ai_client.clone(),
-                        self.ai_config.clone(),
-                        language.to_string(),
-                    );
+                    let with = if settings["translateWith"] == "Local AI" {
+                        translate::With::Ai(
+                            self.ai_client.clone(),
+                            Box::new(self.ai_config.clone()),
+                        )
+                    } else {
+                        translate::With::BuiltIn
+                    };
+                    translate::start(view, with, language.to_string(), self.saving_power);
                 }
+            }
+            FromUi::TextsTranslated { job, texts, error } => {
+                translate::job_done(job, texts, error);
             }
             FromUi::PictureInPicture { view } => {
                 if self.is_web_tab(view) {
@@ -5311,6 +5319,7 @@ pub fn main() {
             }
         }
     }
+    engine_cef::set_translation_models(translate_models::folder());
     let result = engine_cef::run(
         move || engine_cef::StartOptions {
             // Self-tests use a throwaway profile so they never touch real data.

@@ -386,3 +386,11 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Since CEF 138 Chromium's Windows sandbox is linked into `bootstrap.exe`, which CEF ships. It is renamed to the program's name and loads `<name>.dll` from its own folder, calling `RunWinMain` in every process (CEF's `cef_sandbox_win.h`). So the shell is a library with a tiny ordinary program beside it.
 - What is installed: `constellations.exe` (the bootstrap with our icon, version and manifest) and `constellations.dll`. Shortcuts, updates and relaunching keep using `constellations.exe`.
 - Linux is unchanged: the ordinary program, with user namespaces.
+
+## D-044 Pages are translated by Mozilla's offline translator, not by the AI, unless you choose so. Proposed (23 Dec 2026)
+
+- The owner agreed to the component on 23 Dec 2026 ("i want you to add it"); how it is used is proposed here.
+- Engine: Bergamot as Mozilla ships it with Firefox (WebAssembly, MPL-2.0, unchanged, `ui/translator/`, 5 MB, SHA-256 in LICENSE.txt). It runs in workers of our UI, up to four (a third of the cores; one on the battery saver), which end after 30 seconds without work. The page's text goes from the page to the shell to a worker and back; the page gets no way to call any of it, and a worker has no bridge to the shell.
+- Models: 114 directions, pinned with size and SHA-256 in `app/shell/src/translate_models.json` (from Firefox Remote Settings by `tools/update_translation_models.py`). Downloaded from Mozilla on first use, 22 to 70 MB, kept in the cache folder. Mozilla's server thereby sees which language is fetched, once, and never any text.
+- We made no language model of our own: that takes far more data and computing than there is here. What was slow or broke was around the model, and that part is ours.
+- Local AI stays as a choice in Settings > General ("Translate with"); it still has to be on this computer.

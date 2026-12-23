@@ -65,6 +65,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **P0-04 / D-009:** the Helm-over-page approach. Evidence: `spike/p0-04-helm/README.md`, `spike/shots/p0-04-overlay-win.png` (overlay: square corners), `spike/shots/p0-04-window.png` (owned window: rounded but aliased, no shadow). Proposal: off-screen Helm in a layered window (P0-04b); interim fallback square corners (Q-06). Left `[~]` in PHASES.
 - **P0-04b:** the off-screen Helm works on Windows (`spike/shots/p0-04b-osr.png`, numbers in `spike/p0-04-helm/README.md`). Needs: the owner's OK on the look and the 25–48 ms input-to-paint, and an IME test by someone with a Chinese/Japanese/Korean IME (`run.ps1 -AppArgs "--mode=osr"`, click the Helm, type with the IME). Left `[~]`.
 
+- **Q-09b / D-044:** the row "Translate with" in Settings > General, and the small bar on a translated page.
+
 ## Questions for the owner
 
 - **AUDIT-45 and the released Windows version:** private windows in v0.1.1 most likely leave their pages on disk in `%LOCALAPPDATA%\CEF\User Data` (**not verified on Windows**). If you used private windows there, you may want to delete that folder (other programs built on CEF can share it). A v0.1.2 release would fix this and AUDIT-43; nothing is released without your yes.
@@ -174,6 +176,17 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-23: Claude Code / Opus 5.6: Q-09b: translating without AI, faster and more dependable
+- Did: Mozilla's offline translator is the default (D-044). New: `ui/translator/`, `ui/translator.js`, `app/ai/src/pieces.rs` (fits the answer to the page's links again), `app/shell/src/translate_{language,models}.rs`, `translate_models.json`, `tools/update_translation_models.py`; `translate.rs` and `translate.js` rewritten. Setting "Translate with" (Built-in, Local AI). Reason for the new component: translation without any AI set up, on this computer; approved by the owner.
+- Speed (this laptop, 4 workers, English, model already there): 4,100 words: first text 0.2 s, all 3.1 s, with one worker broken on purpose. de.wikipedia Heidelberg (17,600 words) 21 s, 47 s before the text was cut into sentences. With the download: Heidelberg 26 s, tagesschau.de 3.2 s, lemonde.fr 11 s, ja.wikipedia Kyoto 34 s, NHK 12 s.
+- Found and fixed on the way: (1) chosen while a page was still arriving, one worker did everything, however much came later (one run took 74 s; reproduced with a slow server). That this was the cause of that one run is likely, not proven. (2) The browser being busy for a moment counted as "the page is gone" and ended a worker's part silently (from reading the code). (3) A call lost on a page that stood still left "Translating..." for ever. (4) Sentences that lost a link were translated in bits: 102 on the Heidelberg page, now 61, mostly in its list of sources.
+- Verified (Linux): `translate_offline.py` 25/25, `translate_page.py` 13/13, `cargo test`, clippy, `tools/check.sh`; looked at screenshots of de.wikipedia, tagesschau, Le Monde and the Settings row.
+- Edge cases: EDGE_CASES §4 "Translating a page", all with a test except: sentence ends in Chinese and Japanese (looked at on two sites), short forms in languages other than German and English (not handled).
+- Limits: the quality is that of Mozilla's small models: now and then a word is wrong ("mehrdeutig" became "arbigen", "z. B." stays). Translating between two languages other than English goes by way of English: slower (two workers) and less exact. Not tried: other languages than German, French and Japanese on real sites.
+- Needs testing on Windows: `translate_offline` is in the Windows list (German only there); a computer with several workers.
+- Decisions proposed: D-044.
+- Next: the owner's answers: signing key as a GitHub secret, release 0.1.6 (Q-17).
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-16, Q-12: what the Windows run said
 - Run `51400694716` (`c93becd`, the sandboxed program): 48 of 51 scripts passed. `sandbox` 6/6; `protection` 10/10 with the real Microsoft Defender (it names the EICAR test file); `site_permissions` 10/10 (it failed twice before; **why it passes now is not known**). The setup program was built, installed, started and removed (`51400694773`, nothing published). The runner is an administrator: Defender without administrator rights is still unverified.

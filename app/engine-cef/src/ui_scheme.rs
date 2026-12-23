@@ -45,6 +45,18 @@ fn percent_decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// Where the translation models are (Q-09b): `odyssey-ui://app/translation-models/<SHA-256>`.
+pub static MODELS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// A file of the models folder: only a name of 64 hex digits, so nothing else can be asked for.
+fn model(folder: &Path, url: &str) -> Option<PathBuf> {
+    let name = url
+        .strip_prefix(&prefix())?
+        .strip_prefix("translation-models/")?;
+    let right = name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit());
+    right.then(|| folder.join(name)).filter(|p| p.is_file())
+}
+
 /// Map a UI URL to a file inside `root`. `None` for anything outside the UI folder.
 pub fn resolve(root: &Path, url: &str) -> Option<PathBuf> {
     let rest = url.strip_prefix(&prefix())?;
@@ -81,6 +93,7 @@ pub fn mime_for(path: &Path) -> &'static str {
         "png" => "image/png",
         "woff2" => "font/woff2",
         "txt" => "text/plain",
+        "wasm" => "application/wasm",
         _ => "application/octet-stream",
     }
 }
@@ -142,7 +155,7 @@ wrap_scheme_handler_factory! {
     impl SchemeHandlerFactory {
         fn create(&self, _browser: Option<&mut Browser>, _frame: Option<&mut Frame>, _scheme_name: Option<&CefString>, request: Option<&mut Request>) -> Option<ResourceHandler> {
             let url = request.map(|r| CefString::from(&r.url()).to_string()).unwrap_or_default();
-            let body = match resolve(&self.root, &url).and_then(|p| std::fs::read(&p).ok().map(|d| (p, d))) {
+            let body = match resolve(&self.root, &url).or_else(|| model(MODELS.get()?, &url)).and_then(|p| std::fs::read(&p).ok().map(|d| (p, d))) {
                 Some((path, data)) => Body { status: 200, mime: mime_for(&path), data, offset: 0 },
                 None => {
                     eprintln!("ui scheme: not found or refused: {url}");
@@ -214,6 +227,28 @@ mod tests {
             assert_eq!(resolve(&ui, url), None, "{url}");
         }
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn only_models_come_from_the_models_folder() {
+        let root = tree();
+        let name = "0123456789abcdef".repeat(4);
+        std::fs::write(root.join(&name), "m").unwrap();
+        let at = |path: &str| model(&root, &format!("odyssey-ui://app/{path}"));
+        assert_eq!(
+            at(&format!("translation-models/{name}")),
+            Some(root.join(&name))
+        );
+        for bad in [
+            name.clone(),
+            format!("translation-models/{}", "f".repeat(64)),
+            "translation-models/secret.txt".to_string(),
+            format!("translation-models/../{name}"),
+            format!("translation-models/{name}?x"),
+        ] {
+            assert_eq!(at(&bad), None, "{bad}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

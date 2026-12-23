@@ -50,3 +50,4 @@ reading_view
 split_view
 protection
 sandbox
+translate_offline

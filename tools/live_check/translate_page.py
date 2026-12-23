@@ -66,6 +66,7 @@ try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     wait(lambda: page_ws('de.html') and text('z') == 'Ganz unten', 20)
 
+    bridge({'type': 'save-settings', 'settings': {**V('window.__uiState.settings'), 'translateWith': 'Local AI'}}); time.sleep(0.6)
     config(provider='cloud', api_key='k', endpoint='http://127.0.0.1:8773')
     translate(); time.sleep(1.5)
     check('a cloud AI is never asked', asked == [] and text('z') == 'Ganz unten', len(asked))

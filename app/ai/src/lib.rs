@@ -4,8 +4,10 @@
 //! Cloud (OpenAI-compatible & Anthropic), and Odysseus (ported from Odyssey).
 
 mod agent;
+mod pieces;
 mod translate;
 pub use agent::*;
+pub use pieces::*;
 pub use translate::*;
 
 use futures_util::StreamExt;

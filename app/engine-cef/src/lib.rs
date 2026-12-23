@@ -4274,6 +4274,11 @@ pub fn use_sandbox(info: *mut u8) {
     SANDBOX_INFO.store(info, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Where our UI finds the translation models (Q-09b). Before [`run`].
+pub fn set_translation_models(folder: std::path::PathBuf) {
+    let _ = ui_scheme::MODELS.set(folder);
+}
+
 /// Run the engine. In a helper process this returns [`Role::Helper`] at once. In the main
 /// process it opens the window, calls `on_ready` once the main window exists, and returns when
 /// the user closes it.
