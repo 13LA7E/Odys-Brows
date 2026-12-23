@@ -179,6 +179,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Password check-up: say what is sent before sending; with no connection the local part still shows. `password_check.py`.
 - Forgetting a site: cookies shared with its parent domain go too; the page is loaded anew only after its data is gone, else it writes it back. `tab_more.py`.
 - Clean links: only a page opened by another site loses tracking parts, only by exact name, only GET; order, encoding and fragment stay. A site's own links keep theirs (unsubscribe links need them). `privacy_options.py`.
+- Chromium keeps one page process ready before a website is opened. It started with the old options: tell it the new ones at the first page, and open that page again if they make a difference (`page_guard`). `fingerprint.py`.
+- Noise in what a page reads back must be the same each time it asks (a canvas read twice), and leave plain colours alone, or it gives itself away and spoils pictures. `fingerprint.py`.
 - A private window never protects less than the normal one: protection options are read from the saved settings there.
 - Everything inside a side panel is "not a tab" to the extension, also a website in a frame there (`sender.tab`, `tabs.query`, `getContexts`, the current tab); a tab an extension opens must be the one `tabs.create` returned. `side_panel_worker.py`.
 - An extension page as the very first URL at start-up fails until extensions have registered (`ERR_BLOCKED_BY_CLIENT`, found in P0-05): restore such tabs after extensions are ready.

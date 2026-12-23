@@ -471,6 +471,11 @@ impl Shields {
         active
     }
 
+    /// The websites whose Shields are off.
+    pub fn exempt_hosts(&self) -> Vec<String> {
+        self.allowlist.read().unwrap().iter().cloned().collect()
+    }
+
     pub fn is_host_exempt(&self, host: &str) -> bool {
         let clean = host.trim_start_matches("www.").to_lowercase();
         self.allowlist.read().unwrap().contains(&clean)

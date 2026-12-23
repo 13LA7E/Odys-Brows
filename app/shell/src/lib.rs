@@ -1337,6 +1337,7 @@ impl Shell {
     /// Every option that protects the user, handed to the engine.
     fn apply_protection(&mut self, engine: &CefEngine, settings: &serde_json::Value) {
         engine.set_global_privacy_control(settings["globalPrivacyControl"] != false);
+        engine.set_fingerprint_protection(settings["fingerprintProtection"] == true);
         engine.set_shields_enabled(settings["shieldsEnabled"] != false);
         engine.set_danger_warnings(settings["warnDangerousSites"] != false);
         engine.set_hide_cookie_notices(settings["hideCookieNotices"] != false);

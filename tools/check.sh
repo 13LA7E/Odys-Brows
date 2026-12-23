@@ -25,7 +25,7 @@ fi
 
 echo "=== 4/6: JS syntax check (node --check) ==="
 js_count=0
-for f in "$root"/ui/*.js "$root"/ui/translator/worker.js "$root"/app/shell/src/translate.js; do
+for f in "$root"/ui/*.js "$root"/ui/translator/worker.js "$root"/app/shell/src/translate.js "$root"/app/engine-cef/src/page_guard.js; do
     if [[ -f "$f" ]]; then
         if ! node --check "$f"; then
             echo "JS syntax check failed for $f" >&2

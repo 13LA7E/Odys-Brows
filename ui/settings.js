@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS = {
   blockThirdPartyCookies: false,
   cleanLinks: true,
   hideLocalAddress: false,
+  fingerprintProtection: false,
   secureDns: 'Automatic',
   clearHistoryOnExit: false,
   clearSiteDataOnExit: false,
@@ -1332,6 +1333,11 @@ export function renderSettings(container, state, onUpdate) {
         'Block third-party cookies',
         'Websites inside other websites can\'t recognise you. Some sign-ins may stop working.',
         makeSwitch(!!settings.blockThirdPartyCookies, toggle('blockThirdPartyCookies'))
+      ));
+      rows.append(makeRow(
+        'Fingerprint protection',
+        'Harder for websites to recognise this computer by how it draws and sounds. Some may ask more often whether you\'re human.',
+        makeSwitch(!!settings.fingerprintProtection, toggle('fingerprintProtection'))
       ));
       rows.append(makeRow(
         'Hide local address in calls',

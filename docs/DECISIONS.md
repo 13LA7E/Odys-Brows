@@ -394,3 +394,12 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Models: 114 directions, pinned with size and SHA-256 in `app/shell/src/translate_models.json` (from Firefox Remote Settings by `tools/update_translation_models.py`). Downloaded from Mozilla on first use, 22 to 70 MB, kept in the cache folder. Mozilla's server thereby sees which language is fetched, once, and never any text.
 - We made no language model of our own: that takes far more data and computing than there is here. What was slow or broke was around the model, and that part is ours.
 - Local AI stays as a choice in Settings > General ("Translate with"); it still has to be on this computer.
+
+## D-045 Fingerprint protection adds invisible noise per website, and is a choice. Proposed (23 Dec 2026)
+
+- Built because the owner asked for "anti fingerprinting" and a stronger "do not track" (23 Dec 2026). How is proposed here.
+- `app/engine-cef/src/page_guard.js` runs in every frame before the website's scripts, put there by our own code in the web page's process (`on_context_created`), so also in frames of other websites, which DevTools' script injection does not reach. What a page reads back from a canvas, WebGL or an audio buffer differs by one step in some edge pixels or by a few millionths; the same each time on one website, another one on the next website and after a restart (the idea is Brave's "farbling"). Single-coloured areas stay exact. The graphics card is "WebKit WebGL"; cores are 4 or 8 on larger computers; memory at most 8 GB.
+- The rules reach page processes as a switch and a message from the browser process. The way is one-directional: pages still can't send anything to us. Websites with Shields off are exempt and are passed on as numbers, not names.
+- **Off as installed.** Some "are you human" checks look for changed functions. We tried two pages and both worked, but neither proves much (one uses a dummy key), and a sign-in that stops working is worse than a fingerprint for most people. The owner can decide to switch it on for everybody.
+- Not covered, and the setting doesn't claim it: workers (a worker's own OffscreenCanvas and core count are the real ones), installed typefaces, screen size, time zone, languages. Real cover for those needs changes inside Chromium.
+- "Do not track" belongs to the Global Privacy Control switch (on as installed): `Sec-GPC: 1` and Chromium's own `DNT: 1`, and `navigator.globalPrivacyControl` and `navigator.doNotTrack` for scripts. Both are wishes; a website can ignore them.

@@ -25,6 +25,7 @@ mod danger;
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
+mod page_guard;
 #[cfg(target_os = "linux")]
 mod sandbox;
 #[cfg(any(target_os = "linux", test))]
@@ -104,6 +105,8 @@ pub struct PrivacyOptions {
     pub block_third_party_cookies: bool,
     /// Calls between browsers only use the address websites see anyway.
     pub hide_local_address: bool,
+    /// The older "do not track" wish: a header, and `navigator.doNotTrack` for scripts.
+    pub do_not_track: bool,
     /// Name look-ups: `Some("")` is off, `Some(template)` only through that service, `None` is
     /// Chromium's own choice (encrypted when the network's own service offers it).
     pub secure_dns: Option<String>,
@@ -1358,10 +1361,94 @@ wrap_v8_handler! {
 /// Writes what a netflix.com page asks for in protected video to the debug log (`eme_log.js`).
 const EME_LOG: &str = include_str!("eme_log.js");
 
+/// What the page's scripts are told about this computer, before any of them runs.
+fn guard_page(context: &mut V8Context) {
+    let run = |code: &str| {
+        let (mut result, mut exception) = (None, None);
+        context.eval(
+            Some(&CefString::from(code)),
+            Some(&CefString::from("constellations://page")),
+            1,
+            Some(&mut result),
+            Some(&mut exception),
+        );
+        result
+    };
+    let Some(rules) = page_guard::received(|| {
+        command_line_get_global()
+            .map(|c| {
+                CefString::from(&c.switch_value(Some(&CefString::from(page_guard::SWITCH))))
+                    .to_string()
+            })
+            .unwrap_or_default()
+    }) else {
+        return;
+    };
+    // The website in the address bar decides, also for what other websites show inside it.
+    let top = run("(() => { const a = location.ancestorOrigins; return a && a.length ? a[a.length - 1] : self.origin; })()")
+        .filter(|v| v.is_string() != 0)
+        .map(|v| CefString::from(&v.string_value()).to_string())
+        .unwrap_or_default();
+    if let Some(script) = rules.script_for(&top) {
+        run(&script);
+    }
+}
+
+/// Tell a frame's process the rules for pages it opens from now on.
+fn send_page_rules(frame: &Frame) {
+    if let Some(mut message) = process_message_create(Some(&CefString::from(page_guard::SWITCH))) {
+        if let Some(args) = message.argument_list() {
+            let rules = page_guard::current().to_text();
+            args.set_string(0, Some(&CefString::from(rules.as_str())));
+        }
+        frame.send_process_message(ProcessId::RENDERER, Some(&mut message));
+    }
+}
+
+/// The rules changed: tell every open page's process.
+fn page_rules_changed() {
+    let browsers: Vec<Browser> = STATE.with(|s| {
+        let s = s.borrow();
+        s.pages.values().filter_map(|p| p.browser.clone()).collect()
+    });
+    for frame in browsers.iter().filter_map(|b| b.main_frame()) {
+        send_page_rules(&frame);
+    }
+}
+
 wrap_render_process_handler! {
     struct BridgeRenderer {}
 
     impl RenderProcessHandler {
+        fn on_process_message_received(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            source_process: ProcessId,
+            message: Option<&mut ProcessMessage>,
+        ) -> i32 {
+            let Some(message) = message else { return 0 };
+            if source_process != ProcessId::BROWSER
+                || CefString::from(&message.name()).to_string() != page_guard::SWITCH
+            {
+                return 0;
+            }
+            if let Some(args) = message.argument_list() {
+                let first = page_guard::receive(&CefString::from(&args.string(0)).to_string());
+                // Chromium keeps a process ready for the next website. If the rules changed since it
+                // started, the first page in it got the old ones: open that page again.
+                if let (Some(old), Some(new), Some(frame)) = (first, page_guard::rules(), frame)
+                    && frame.is_main() != 0
+                {
+                    let url = CefString::from(&frame.url()).to_string();
+                    if old.script_for(&url) != new.script_for(&url) {
+                        frame.execute_java_script(Some(&CefString::from("location.reload()")), None, 0);
+                    }
+                }
+            }
+            1
+        }
+
         fn on_context_created(
             &self,
             _browser: Option<&mut Browser>,
@@ -1369,6 +1456,7 @@ wrap_render_process_handler! {
             context: Option<&mut V8Context>,
         ) {
             let (Some(frame), Some(context)) = (frame, context) else { return };
+            guard_page(context);
             // Netflix diagnostics: the kinds of protected video a netflix.com page asks for.
             let mut result = None;
             let mut exception = None;
@@ -1997,6 +2085,10 @@ wrap_load_handler! {
         }
 
         fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
+            // A process that Chromium kept ready may have started with older rules.
+            if let Some(f) = &frame {
+                send_page_rules(f);
+            }
             #[cfg(target_os = "linux")]
             if let Some(f) = frame
                 && f.is_main() != 0
@@ -3458,7 +3550,18 @@ impl CefEngine {
 
     /// Turn the Global Privacy Control header on or off.
     pub fn set_global_privacy_control(&self, on: bool) {
+        if page_guard::change(|r| r.gpc = on) {
+            page_rules_changed();
+        }
         GPC_ENABLED.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Settings > Privacy: what pages read back about this computer (`page_guard.rs`). For pages
+    /// opened from now on.
+    pub fn set_fingerprint_protection(&self, on: bool) {
+        if page_guard::change(|r| r.fingerprint = on) {
+            page_rules_changed();
+        }
     }
 
     /// Tracking parts of addresses go as a page loads.
@@ -3508,6 +3611,12 @@ impl CefEngine {
                 &mut refused,
                 "profile.cookie_controls_mode",
                 number(o.block_third_party_cookies.into()),
+            );
+            set_preference(
+                &pages,
+                &mut refused,
+                "enable_do_not_track",
+                boolean(o.do_not_track),
             );
             set_preference(
                 &pages,
@@ -4009,6 +4118,11 @@ impl Engine for CefEngine {
 
     fn toggle_shields_exception(&mut self, host: &str) -> bool {
         let active = SHIELDS.get().is_none_or(|sh| sh.toggle_exception(host));
+        if let Some(sh) = SHIELDS.get()
+            && page_guard::set_exempt(&sh.exempt_hosts())
+        {
+            page_rules_changed();
+        }
         shields_page::reset_all();
         active
     }
@@ -4148,6 +4262,11 @@ wrap_browser_process_handler! {
                 c.append_switch_with_value(
                     Some(&CefString::from(UI_PREFIX_SWITCH)),
                     Some(&CefString::from(prefix.as_str())),
+                );
+                // Also for the graphics and network helpers, which don't look at it.
+                c.append_switch_with_value(
+                    Some(&CefString::from(page_guard::SWITCH)),
+                    Some(&CefString::from(page_guard::current().to_text().as_str())),
                 );
             }
         }
@@ -4424,6 +4543,7 @@ pub fn run(
         options.cache_dir.join("shields")
     };
     let shields = SHIELDS.get_or_init(|| Arc::new(shields::Shields::new(shields_dir, lists_dir)));
+    page_guard::set_exempt(&shields.exempt_hosts());
     shields.clone().update_filters_background();
 
     STATE.with(|s| {

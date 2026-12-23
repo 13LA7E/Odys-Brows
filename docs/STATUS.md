@@ -65,6 +65,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **P0-04 / D-009:** the Helm-over-page approach. Evidence: `spike/p0-04-helm/README.md`, `spike/shots/p0-04-overlay-win.png` (overlay: square corners), `spike/shots/p0-04-window.png` (owned window: rounded but aliased, no shadow). Proposal: off-screen Helm in a layered window (P0-04b); interim fallback square corners (Q-06). Left `[~]` in PHASES.
 - **P0-04b:** the off-screen Helm works on Windows (`spike/shots/p0-04b-osr.png`, numbers in `spike/p0-04-helm/README.md`). Needs: the owner's OK on the look and the 25–48 ms input-to-paint, and an IME test by someone with a Chinese/Japanese/Korean IME (`run.ps1 -AppArgs "--mode=osr"`, click the Helm, type with the IME). Left `[~]`.
 
+- **Q-19 / D-045:** the row "Fingerprint protection" in Settings > Privacy, and whether it should be on as installed.
 - **Q-09b / D-044:** the row "Translate with" in Settings > General, and the small bar on a translated page.
 
 ## Questions for the owner
@@ -176,6 +177,14 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-23: Claude Code / Opus 5.6: Q-19: fingerprint protection and "do not track"
+- Did: `app/engine-cef/src/page_guard.{rs,js}`: a small script of ours runs in every frame before the website's own (D-045). Setting "Fingerprint protection" (Settings > Privacy, off as installed). With Global Privacy Control on, `DNT: 1` is sent too (Chromium's own `enable_do_not_track`) and scripts see `navigator.globalPrivacyControl` and `navigator.doNotTrack`. Before, only the `Sec-GPC` header was sent.
+- Verified (Linux): new `fingerprint.py` 20/20 (drawing, picture data, sound, graphics card, cores; same again, other website, frame of another website, Shields off, restart, both switches off); a 3840 x 2160 picture is read in 11 ms; unit tests, clippy; the row looked at in a screenshot. Two real pages with Cloudflare's check opened with it off and on, but one uses a dummy key, so this proves little.
+- Edge cases: the first page opened after switching ran in a process that still had the old setting (found by the test, fixed: that page is opened again once). If that page was the answer to a form, the reload may not happen or may ask first: not tested.
+- Limits: workers, typefaces, screen size and time zone are not covered.
+- Decisions proposed: D-045 (also: whether it should be on as installed).
+- Needs testing on Windows: `fingerprint` (in the list).
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-18: sites that are always forgotten
 - Owner: the new wishes (Q-18 to Q-21) come **before** 0.1.6 is released; the release itself is approved ("Okay, release it", then "I want these features before the release").
