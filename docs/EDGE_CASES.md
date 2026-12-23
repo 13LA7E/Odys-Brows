@@ -54,6 +54,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - More tabs than fit the window's height: 44 px steps as designed, then closer (28 narrow, 36 wide), then the tabs scroll and New tab stays put. Nothing may run under the space dots or Settings; the active tab is always in view. A low window counts too. (`tools/test_trail.py`)
 - The new-tab constellation: no crossing lines, no overlapping names, a new tab must not move the other stars (it does at 6, 10, 16, 26, 40… tabs, where the scale changes). (`tools/test_trail.py`)
+- Split view: closing or replacing one half; one half goes to a page of ours; another tab in between; full screen from one half; a page that takes the keyboard just by being shown is not a click; neither half may sleep; both stay usable in a narrow window.
 
 ## §3 Helm and addresses
 

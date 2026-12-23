@@ -195,6 +195,8 @@ struct State {
     full_page: Option<ViewId>,
     /// The extension side panel that is open, if any.
     side_panel: Option<ViewId>,
+    /// Two pages side by side (Q-12): left, right, and where the gap between them is (0 to 1).
+    split: Option<(ViewId, ViewId, f32)>,
     /// The window was already full screen when that page asked, so it stays so afterwards.
     was_full_screen: bool,
     cef_downloads: HashMap<u32, DownloadItemCallback>,
@@ -345,6 +347,25 @@ fn side_inset(s: &State) -> i32 {
     }
 }
 
+/// The gap between two pages side by side; our own window shows there, with the handle.
+const SPLIT_GAP: i32 = 8;
+
+/// Where the page `id` starts and how wide it is, in a page area from `x` on, `width` wide.
+fn page_span(s: &State, id: ViewId, x: i32, width: i32) -> (i32, i32) {
+    let Some((left, right, at)) = s.split else {
+        return (x, width.max(1));
+    };
+    let cut = (width as f32 * at).round() as i32;
+    if id == left {
+        (x, (cut - SPLIT_GAP / 2).max(1))
+    } else if id == right {
+        let from = cut + SPLIT_GAP / 2;
+        (x + from, (width - from).max(1))
+    } else {
+        (x, width.max(1))
+    }
+}
+
 fn maybe_quit() {
     let done = STATE.with(|s| {
         let s = s.borrow();
@@ -420,6 +441,8 @@ fn update_page_window_region(
     width: i32,
     height: i32,
     origin_x: i32,
+    // How far the main window goes on to the right of this page: the notch is in its corner.
+    beyond: i32,
     holes: &[(ViewRect, i32)],
     notch_height: f32,
     notch_width: f32,
@@ -469,10 +492,10 @@ fn update_page_window_region(
         // The UI notch sits NOTCH_SHIFT past the right edge (--notch-shift in tokens.css), so its
         // hole starts that much further right.
         const NOTCH_SHIFT: f32 = 0.0;
-        let shift = (NOTCH_SHIFT * dpi).round() as i32;
+        let shift = ((NOTCH_SHIFT + beyond as f32) * dpi).round() as i32;
         // Fully slid away: no hole at all (the page is whole; the corner is reached by the pointer
         // position, see cursor_in_main).
-        if shown > 0.05 {
+        if shown > 0.05 && w - notch_w + shift < w {
             let notch_rgn = win32::CreateRoundRectRgn(
                 (w - notch_w + shift).max(0),
                 -r2,
@@ -516,6 +539,8 @@ fn update_page_window_region(
     width: i32,
     height: i32,
     origin_x: i32,
+    // How far the main window goes on to the right of this page: the notch is in its corner.
+    beyond: i32,
     holes: &[(ViewRect, i32)],
     notch_height: f32,
     notch_width: f32,
@@ -542,9 +567,9 @@ fn update_page_window_region(
             224.0
         };
         cuts.push(shape::Cut {
-            left: w as f32 - (notch * scale).round(),
+            left: w as f32 - ((notch - beyond as f32) * scale).round(),
             top: 0.0,
-            right: w as f32,
+            right: w as f32 + beyond as f32 * scale,
             bottom: (shown * scale).round(),
             radius: [0.0, 0.0, 14.0 * scale, 0.0],
         });
@@ -636,8 +661,16 @@ fn set_full_page(id: ViewId, on: bool) {
         let page = STATE.with(|s| s.borrow().pages.get(&id).and_then(|p| p.window.clone()));
         place(id);
         // The side panel hides for a page in full screen and comes back after.
-        if let Some(panel) = STATE.with(|s| s.borrow().side_panel) {
+        // So does the page beside it.
+        let (panel, split) = STATE.with(|s| {
+            let s = s.borrow();
+            (s.side_panel, s.split)
+        });
+        if let Some(panel) = panel {
             place(panel);
+        }
+        if let Some((left, right, _)) = split {
+            place(if left == id { right } else { left });
         }
         // After `place`: the window has its full-screen size by now (CEF pins it to that size).
         #[cfg(target_os = "linux")]
@@ -690,16 +723,18 @@ fn refresh_holes() {
         let plain = |(id, p): &(&ViewId, &Page)| {
             p.visible && p.popup.is_none() && !p.ghost && s.full_page != Some(**id)
         };
-        for (_, page) in s.pages.iter().filter(plain) {
+        for (id, page) in s.pages.iter().filter(plain) {
             let Some(win) = page.window.as_ref() else {
                 continue;
             };
             let b = page.bounds;
+            let (x, width) = page_span(&s, *id, b.x, c.width - b.x - side_inset(&s));
             update_page_window_region(
                 win,
-                (c.width - b.x - side_inset(&s)).max(1),
+                width,
                 c.height.max(1),
-                b.x,
+                x,
+                c.width - x - width,
                 &s.overlay_holes,
                 s.notch_height,
                 s.notch_width,
@@ -875,19 +910,24 @@ fn place(id: ViewId) {
         } else {
             page.bounds
         };
-        let pw = (c.width - b.x - if full { 0 } else { side_inset(&s) }).max(1);
+        let (px, pw) = if full {
+            (0, c.width.max(1))
+        } else {
+            page_span(&s, id, b.x, c.width - b.x - side_inset(&s))
+        };
         let ph = c.height.max(1);
         set_window_bounds(
             id,
             win,
             Rect {
-                x: c.x + b.x,
+                x: c.x + px,
                 y: c.y + b.y,
                 width: pw,
                 height: ph,
             },
         );
-        if page.visible {
+        // The page beside one in full screen makes way for it.
+        if page.visible && (full || s.full_page.is_none()) {
             if full || page.ghost {
                 shape_whole_page(win, pw, ph, page.ghost);
             } else {
@@ -895,7 +935,8 @@ fn place(id: ViewId) {
                     win,
                     pw,
                     ph,
-                    b.x,
+                    px,
+                    c.width - px - pw,
                     &s.overlay_holes,
                     s.notch_height,
                     s.notch_width,
@@ -1431,6 +1472,12 @@ wrap_window_delegate! {
         fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: ::std::os::raw::c_int) {
             if active == 0 && STATE.with(|s| s.borrow().pages.get(&self.id).is_some_and(|p| p.popup.is_some())) {
                 emit(Event::PopupDeactivated { view: self.id });
+            }
+            // Side by side, the page you click is the one the address bar is about.
+            if active != 0
+                && STATE.with(|s| s.borrow().split.is_some_and(|(l, r, _)| l == self.id || r == self.id))
+            {
+                emit(Event::PageActivated { view: self.id });
             }
         }
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
@@ -3472,6 +3519,21 @@ impl CefEngine {
         }
         if let Some(ui) = ui {
             ui.request_focus();
+        }
+    }
+
+    /// Two pages side by side, or one again. Which of them are seen is up to `set_visible`.
+    pub fn set_split(&self, split: Option<(ViewId, ViewId, f32)>) {
+        let before = STATE.with(|s| std::mem::replace(&mut s.borrow_mut().split, split));
+        let mut views: Vec<ViewId> = before
+            .into_iter()
+            .chain(split)
+            .flat_map(|(l, r, _)| [l, r])
+            .collect();
+        views.sort_unstable();
+        views.dedup();
+        for view in views {
+            place(view);
         }
     }
 

@@ -38,6 +38,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .page-site { position: absolute; inset: 0; }
 .page-dim { position: absolute; left: var(--rail); top: 0; right: 0; bottom: 0; border-radius: var(--r-page); background: var(--page-dim); }
 
+/* Two pages side by side (Q-12): the gap between their windows, 8 units wide. */
+.split-area { position: absolute; left: var(--rail); top: 0; right: var(--panel, 0px); bottom: 0; z-index: 4; background: var(--bg); }
+.split-handle { position: absolute; top: 0; bottom: 0; left: calc(var(--at) * 100% - 4px); width: 8px; cursor: col-resize; display: flex; align-items: center; justify-content: center; touch-action: none; outline: 0; }
+.split-handle span { width: 2px; height: 40px; border-radius: 1px; background: var(--node); }
+.split-handle:hover span, .split-handle.dragging span, .split-handle:focus-visible span { background: var(--accent); }
+
 /* Where the Helm and the cards that belong to it start. The setting "Address bar position" (Q-08)
    moves them; the design's place is the middle, at the bottom. */
 #app {

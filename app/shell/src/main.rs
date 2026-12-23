@@ -374,6 +374,11 @@ fn save_ai_config(dir: &Path, config: &ai::AiConfig) {
 struct Shell {
     tabs: Vec<Tab>,
     shown: Option<ViewId>,
+    /// Two tabs that show side by side whenever one of them is chosen (Q-12): left, right, and
+    /// where the gap is.
+    split: Option<(ViewId, ViewId, f32)>,
+    /// Until then a page window that gets the keyboard got it by being shown, not from you.
+    split_settles: Option<std::time::Instant>,
     rail_width: i32,
     active_space: usize,
     /// The tab you were on last in each space (Home, Work, Personal), so switching back returns to it.
@@ -507,6 +512,8 @@ impl Default for Shell {
         Self {
             tabs: Vec::new(),
             shown: None,
+            split: None,
+            split_settles: None,
             rail_width: RAIL_WIDTH,
             active_space: 0,
             space_last: [None; 3],
@@ -1154,7 +1161,7 @@ impl Shell {
     /// Takes a screenshot of `view`. A page that is not being shown is brought up far off to the
     /// side for a moment (it is never visible on screen), because hidden pages draw nothing.
     fn start_capture(&mut self, engine: &mut CefEngine, view: ViewId, id: u64, full: bool) {
-        if self.shown == Some(view) {
+        if self.on_screen(view) {
             engine.capture_screenshot(view, id as i32, full, self.pictures.contains_key(&id));
             self.watch_capture(engine, view, id, full);
             return;
@@ -1823,7 +1830,7 @@ impl Shell {
     /// Puts a page that was brought up for a screenshot back into hiding.
     fn end_capture(&mut self, id: u64) {
         if let Some(view) = self.shot_hidden.remove(&id)
-            && self.shown != Some(view)
+            && !self.on_screen(view)
         {
             CefEngine.set_visible(view, false);
             CefEngine.set_ghost(view, false);
@@ -2513,12 +2520,16 @@ impl Shell {
             || url.starts_with("constellations://")
             || url.starts_with("odyssey-ui://")
         {
+            // One of ours is drawn by our own window, over the whole page area.
+            if self.partner(view).is_some() {
+                self.end_split(&mut CefEngine);
+            }
             if self.shown == Some(view) {
                 engine_api::Engine::set_visible(&mut CefEngine, view, false);
             }
             return;
         }
-        if self.shown == Some(view) {
+        if self.on_screen(view) {
             engine_api::Engine::set_bounds(
                 &mut CefEngine,
                 view,
@@ -2568,10 +2579,123 @@ impl Shell {
         self.persist_session();
     }
 
+    /// The tab that is side by side with `view`.
+    fn partner(&self, view: ViewId) -> Option<ViewId> {
+        self.split.and_then(|(left, right, _)| match view {
+            v if v == left => Some(right),
+            v if v == right => Some(left),
+            _ => None,
+        })
+    }
+
+    /// The tab that is shown, or the one beside it.
+    fn on_screen(&self, view: ViewId) -> bool {
+        self.shown
+            .is_some_and(|s| s == view || self.partner(s) == Some(view))
+    }
+
+    fn set_split(&mut self, engine: &mut CefEngine, split: Option<(ViewId, ViewId, f32)>) {
+        self.split = split;
+        engine.set_split(split);
+        let (left, right, at) = split.unwrap_or_default();
+        engine.send_to_ui(&bridge::to_json(&ToUi::SplitChanged { left, right, at }));
+    }
+
+    /// Whether a tab is a page of its own window, so that it can be beside another.
+    fn can_split(&self, view: ViewId) -> bool {
+        self.contains(view)
+            && self
+                .tab_urls
+                .get(&view)
+                .is_some_and(|u| u.starts_with("http") || u.starts_with("file:"))
+    }
+
+    /// Shows `view` on the right of the tab that is shown (or in place of the one beside it).
+    fn put_beside(&mut self, engine: &mut CefEngine, view: ViewId) {
+        let Some(shown) = self.shown.filter(|s| *s != view) else {
+            return;
+        };
+        if !self.can_split(view) || !self.can_split(shown) {
+            return;
+        }
+        let split = match self.split {
+            Some((left, right, at)) if left == shown || right == shown => {
+                let old = if left == shown { right } else { left };
+                if old != view {
+                    engine.set_visible(old, false);
+                }
+                if left == shown {
+                    (shown, view, at)
+                } else {
+                    (view, shown, at)
+                }
+            }
+            _ => (shown, view, 0.5),
+        };
+        self.set_split(engine, Some(split));
+        self.bring_up_beside(engine, view);
+        self.show(engine, shown);
+        // The new page's window took the keyboard; the page you were on keeps it.
+        engine.after(700, move || {
+            SHELL_REF.with(|r| {
+                if let Some(sh) = r.borrow().as_ref()
+                    && let Ok(s) = sh.try_borrow()
+                    && s.shown == Some(shown)
+                    && s.partner(shown) == Some(view)
+                {
+                    CefEngine.focus_page(shown);
+                }
+            });
+        });
+    }
+
+    /// One page again: the one you are on.
+    fn end_split(&mut self, engine: &mut CefEngine) {
+        let other = self.shown.and_then(|v| self.partner(v));
+        self.set_split(engine, None);
+        if let Some(other) = other {
+            engine.set_visible(other, false);
+        }
+    }
+
     fn show(&mut self, engine: &mut CefEngine, view: ViewId) {
         if !self.contains(view) {
             return;
         }
+        let beside = self.partner(view);
+        if let Some(old) = self.shown {
+            for gone in [Some(old), self.partner(old)].into_iter().flatten() {
+                if gone != view && Some(gone) != beside {
+                    engine.set_visible(gone, false);
+                }
+            }
+        }
+        if let Some(beside) = beside
+            && !self.on_screen(view)
+        {
+            self.bring_up_beside(engine, beside);
+        }
+        self.bring_up(engine, view);
+        self.shown = Some(view);
+        if self.is_web_tab(view) {
+            self.last_web = Some(view);
+        }
+        self.tell_side_panel();
+        if let Some(sp) = self.tabs.iter().find(|t| t.view == view).map(|t| t.space) {
+            self.space_last[sp.min(2)] = Some(view);
+        }
+        self.persist_session();
+    }
+
+    /// Showing a window can give it the keyboard, which is then not you choosing that page.
+    fn bring_up_beside(&mut self, engine: &mut CefEngine, view: ViewId) {
+        self.split_settles =
+            Some(std::time::Instant::now() + std::time::Duration::from_millis(600));
+        self.bring_up(engine, view);
+    }
+
+    /// Loads or wakes the tab if needed, and shows its page where it belongs.
+    fn bring_up(&mut self, engine: &mut CefEngine, view: ViewId) {
         let pending_url = self
             .tabs
             .iter_mut()
@@ -2602,9 +2726,6 @@ impl Shell {
                 }));
             }
         }
-        if let Some(old) = self.shown.filter(|v| *v != view) {
-            engine.set_visible(old, false);
-        }
         // Switching to a page while it is being screenshotted: it has to be seen again.
         if self.shot_hidden.values().any(|v| *v == view) {
             engine.set_ghost(view, false);
@@ -2623,15 +2744,6 @@ impl Shell {
             engine.set_bounds(view, page_bounds(engine, self.rail_width));
             engine.set_visible(view, true);
         }
-        self.shown = Some(view);
-        if self.is_web_tab(view) {
-            self.last_web = Some(view);
-        }
-        self.tell_side_panel();
-        if let Some(sp) = self.tabs.iter().find(|t| t.view == view).map(|t| t.space) {
-            self.space_last[sp.min(2)] = Some(view);
-        }
-        self.persist_session();
     }
 
     /// Every few seconds: the battery, tab sleeping and the memory limit (N-10).
@@ -2673,7 +2785,7 @@ impl Shell {
     /// Edge cases §9: never the tab on screen, a pinned one, one playing audio, with typed text or
     /// with a download in progress, or one already asleep.
     fn may_sleep(&self, tab: &Tab, downloading: &[ViewId]) -> bool {
-        !(Some(tab.view) == self.shown
+        !(self.on_screen(tab.view)
             || tab.pinned
             || tab.has_audio
             || tab.has_form_input
@@ -3321,7 +3433,10 @@ impl Shell {
                     return;
                 }
                 self.rail_width = width;
-                if let Some(view) = self.shown {
+                for view in [self.shown, self.shown.and_then(|v| self.partner(v))]
+                    .into_iter()
+                    .flatten()
+                {
                     engine.set_bounds(view, page_bounds(engine, self.rail_width));
                 }
                 self.persist_session();
@@ -3731,6 +3846,15 @@ impl Shell {
             FromUi::PrintPage { view } if known(self, view) => engine.print(view),
             FromUi::OpenDevTools { view } if known(self, view) => engine.open_devtools(view),
             FromUi::SwitchSpace { space } => self.switch_space(engine, space),
+            FromUi::Split { view } => self.put_beside(engine, view),
+            FromUi::SplitAt { at } => {
+                if let Some((left, right, _)) = self.split
+                    && at.is_finite()
+                {
+                    self.set_split(engine, Some((left, right, at.clamp(0.2, 0.8))));
+                }
+            }
+            FromUi::EndSplit => self.end_split(engine),
             FromUi::PinTab { view, pinned } => self.pin_tab(engine, view, pinned),
             FromUi::OpenPinnedSite { name } => self.open_pinned_site(engine, &name),
             FromUi::ToggleShieldsException { host } => {
@@ -3765,10 +3889,11 @@ impl Shell {
             }
             FromUi::SetTabSleeping { view, sleeping } => {
                 let waiting = self.waits_for_a_popup(view);
+                let on_screen = self.on_screen(view);
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.view == view) {
                     if sleeping
                         && !waiting
-                        && Some(view) != self.shown
+                        && !on_screen
                         && !tab.pinned
                         && !tab.has_audio
                         && !tab.has_form_input
@@ -4688,9 +4813,13 @@ fn connect(
                     .find(|t| t.view == *view && t.from_page && s.shown == Some(*view))
                     .and_then(|t| t.opener)
                     .filter(|o| s.contains(*o));
+                let beside = s.partner(*view).filter(|_| s.shown == Some(*view));
+                if s.partner(*view).is_some() {
+                    s.set_split(&mut CefEngine, None);
+                }
                 s.close_tab(*view);
                 if s.shown.is_none()
-                    && let Some(next) = back_to.or_else(|| s.tabs.last().map(|t| t.view))
+                    && let Some(next) = beside.or(back_to).or_else(|| s.tabs.last().map(|t| t.view))
                 {
                     s.show(&mut CefEngine, next);
                     CefEngine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: next }));
@@ -4763,6 +4892,15 @@ fn connect(
                 if s.popup == Some(*view) {
                     s.popup = None;
                     CefEngine.close_view(*view);
+                }
+            }
+            engine_api::Event::PageActivated { view } => {
+                let settling = s
+                    .split_settles
+                    .is_some_and(|until| std::time::Instant::now() < until);
+                if !settling && s.shown.and_then(|v| s.partner(v)) == Some(*view) {
+                    s.show(&mut CefEngine, *view);
+                    CefEngine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: *view }));
                 }
             }
             engine_api::Event::AgentResult { view, id, json } => {
@@ -4906,6 +5044,7 @@ fn connect(
                 | engine_api::Event::AppClosing
                 | engine_api::Event::AgentResult { .. }
                 | engine_api::Event::PopupDeactivated { .. }
+                | engine_api::Event::PageActivated { .. }
                 | engine_api::Event::Command { .. }
                 | engine_api::Event::NewWindowRequested { .. }
                 | engine_api::Event::PopupAdopted { .. }
@@ -5647,6 +5786,24 @@ mod tests {
         shell.active_downloads.clear();
         shell.check_tab_sleeping(&mut CefEngine, 600);
         assert!(shell.tabs[1].sleeping);
+    }
+
+    #[test]
+    fn both_tabs_side_by_side_stay_awake() {
+        let mut shell = Shell::default();
+        for id in 1..=3 {
+            shell.tabs.push(Tab::new(id, None));
+            shell.tabs.last_mut().unwrap().last_active = 0;
+        }
+        shell.split = Some((1, 2, 0.5));
+        shell.shown = Some(2);
+        assert_eq!(shell.partner(2), Some(1));
+        assert!(shell.on_screen(1) && shell.on_screen(2) && !shell.on_screen(3));
+        shell.check_tab_sleeping(&mut CefEngine, 600);
+        assert!(!shell.tabs[0].sleeping && !shell.tabs[1].sleeping && shell.tabs[2].sleeping);
+        // Another tab is shown: the pair is only remembered.
+        shell.shown = Some(3);
+        assert!(!shell.on_screen(1) && !shell.on_screen(2));
     }
 
     #[test]

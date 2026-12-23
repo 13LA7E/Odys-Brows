@@ -197,6 +197,7 @@ export function renderCollapsedRail(railEl, options = {}) {
     onExpand,
     pins = railPins(null, false),
     siteIcons = false,
+    beside = null, // the tab side by side with the active one
     onTabMenu,
     height = 800,
   } = options;
@@ -360,6 +361,10 @@ export function renderCollapsedRail(railEl, options = {}) {
     }
 
     if (tab.pinned) b.append(pinnedDot('right:3px;top:3px;'));
+    if (tab.id === beside) {
+      b.style.boxShadow = 'inset 0 0 0 1px var(--w-trail)';
+      b.setAttribute('aria-label', `Tab ${tabNum}, beside this page`);
+    }
     if (tab.title && !b.title) b.title = tab.title;
     b.addEventListener('click', () => {
       if (onSelectTab) onSelectTab(tab.id ?? tabNum);
@@ -440,6 +445,7 @@ export function renderExpandedRail(railEl, options = {}) {
     onOpenPinnedSite,
     pins = railPins(null, true),
     siteIcons = false,
+    beside = null, // the tab side by side with the active one
     onTabMenu,
   } = options;
 
@@ -557,6 +563,7 @@ export function renderExpandedRail(railEl, options = {}) {
       innerStar.append(svg('path', { d: STAR_PATH, fill: 'var(--accent)' }));
       listSvg.append(innerStar);
     } else {
+      if (r.tab.id === beside) listSvg.append(svg('circle', { cx, cy, r: 12, fill: 'var(--bg)', stroke: 'var(--w-trail)' }));
       listSvg.append(svg('circle', {
         cx, cy, r: 3.5, fill: 'var(--node)',
         ...(mo.fresh.has(r.tab.id)

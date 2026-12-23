@@ -368,6 +368,15 @@ pub enum FromUi {
     SwitchSpace {
         space: usize,
     },
+    /// Put this tab beside the one that is shown (Q-12).
+    Split {
+        view: ViewId,
+    },
+    /// The gap between two pages was dragged: 0 to 1, from the left.
+    SplitAt {
+        at: f32,
+    },
+    EndSplit,
     /// Pin or unpin a tab (N-05).
     PinTab {
         view: ViewId,
@@ -592,6 +601,12 @@ pub enum ToUi {
     },
     ViewShown {
         view: ViewId,
+    },
+    /// The two tabs that are side by side (0, 0: none), and where the gap is.
+    SplitChanged {
+        left: ViewId,
+        right: ViewId,
+        at: f32,
     },
     HelmFocus,
     /// The pointer is at the top-right corner ("top"), the bottom edge ("bottom"), on a page

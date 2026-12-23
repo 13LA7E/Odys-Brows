@@ -175,6 +175,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-12: split view
+- Did: two tabs side by side. The engine places them (`page_span`, `set_split`), our window shows in the 8-unit gap with a handle: drag, arrow keys, double-click for halves. A click in a page makes it the active tab (`Event::PageActivated`). The pair is remembered while you are on another tab. It ends by the menu, by closing one, or when one goes to a page of ours. Full screen hides the other one.
+- Also fixed: with a side panel open, the notch's hole was cut in the page although the notch isn't over it.
+- Verified (Linux): `split_view.py` 20/20 with a real click and drag, `linux_holes.py` 30/30, `side_panel.py` 12/12, all boards, clippy, unit tests.
+- Not done: the pair is not restored after a restart. Not checked: the setting "floating trail" with two pages; other scale factors.
+- Needs testing on Windows: a real click and a real drag of the handle (the CI check there covers the rest).
+- Next: Q-15.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-14: reading view
 - Did: six text sizes, a light version, Read aloud, in a small row of buttons at the top right (`reading.js`). They hide while you scroll down. Size and shade are kept in the settings (`readingSize`, `readingLight`). Only voices of this computer are used: an online voice would be sent the text. Linux: Chromium needs the switch `enable-speech-dispatcher` to look for voices.
 - Verified (Linux): `reading_view.py` 19/19 (stand-in voice), `tab_more.py` 22/22, clippy, 133 unit tests, Settings 4.3. By hand with speech-dispatcher 0.12.1 and espeak-ng 1.52 unpacked in a scratch folder, no sound: 14805 voices found, "German" chosen for a German page, five parts read one after another.

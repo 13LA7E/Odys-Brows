@@ -522,6 +522,9 @@ function tabMenu(root, state, tab) {
   };
   item(tab.pinned ? 'Unpin tab' : 'Pin tab', { type: 'pin-tab', view: tab.id, pinned: !tab.pinned });
   if (/^(https?|file):/.test(tab.url || '')) {
+    const now = (state.tabs || []).find((t) => t.id === state.activeTab);
+    if (state.split && (state.split.left === tab.id || state.split.right === tab.id)) item('End split view', { type: 'end-split' });
+    else if (now && now !== tab && /^(https?|file):/.test(now.url || '')) item('Open beside this page', { type: 'split', view: tab.id });
     item('Duplicate tab', { type: 'duplicate-tab', view: tab.id });
     item(tab.muted ? 'Unmute tab' : 'Mute tab', { type: 'mute-tab', view: tab.id, muted: !tab.muted }, () => { tab.muted = !tab.muted; });
     item('Copy address', null, () => { navigator.clipboard?.writeText(tab.url); });
@@ -549,6 +552,49 @@ function tabMenu(root, state, tab) {
   // A click on the web page lands in another window: our own only loses the focus.
   window.addEventListener('blur', close);
   return menu;
+}
+
+/** Two pages side by side (Q-12): our window shows in the gap between them; drag it, or double-click
+    for two equal halves. */
+function splitHandle(root, state) {
+  const handle = el('div', 'split-handle');
+  handle.setAttribute('role', 'separator');
+  handle.setAttribute('aria-orientation', 'vertical');
+  handle.setAttribute('aria-label', 'Between the two pages');
+  handle.setAttribute('aria-valuemin', '20');
+  handle.setAttribute('aria-valuemax', '80');
+  handle.tabIndex = 0;
+  handle.append(el('span'));
+  const show = (at) => { handle.style.setProperty('--at', at); handle.setAttribute('aria-valuenow', String(Math.round(at * 100))); };
+  show(state.split.at);
+  let asked = 0;
+  const move = (to) => {
+    const at = Math.min(0.8, Math.max(0.2, to));
+    show(at);
+    handle.dataset.at = at;
+    // The pages follow once per frame at most.
+    if (!asked) asked = requestAnimationFrame(() => { asked = 0; window.odysseyBridge?.(JSON.stringify({ type: 'split-at', at: Number(handle.dataset.at) })); });
+  };
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const area = handle.parentElement.getBoundingClientRect();
+    const drag = (m) => move((m.clientX - area.left) / area.width);
+    const end = () => { handle.removeEventListener('pointermove', drag); handle.classList.remove('dragging'); };
+    handle.classList.add('dragging');
+    handle.addEventListener('pointermove', drag);
+    handle.addEventListener('pointerup', end, { once: true });
+    handle.addEventListener('pointercancel', end, { once: true });
+  });
+  handle.addEventListener('dblclick', () => move(0.5));
+  handle.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -0.02, ArrowRight: 0.02 }[e.key];
+    if (step) { e.preventDefault(); move(Number(handle.style.getPropertyValue('--at')) + step); }
+  });
+  const area = el('div', 'split-area');
+  area.append(handle);
+  return area;
 }
 
 function tabsInSpace(state) {
@@ -596,6 +642,9 @@ export function renderShell(root, state) {
   }
 
   mountSky(state, add);
+  const sideBySide = state.split && state.page === 'web' && [state.split.left, state.split.right].includes(state.activeTab);
+  const beside = sideBySide ? (state.split.left === state.activeTab ? state.split.right : state.split.left) : null;
+  if (sideBySide) add(region('split', [state.split.left, state.split.right], () => splitHandle(root, state)));
   if (state.sidePanel) {
     // The header above the panel's own window (which starts 76 units down).
     const s = interfaceScale();
@@ -620,6 +669,7 @@ export function renderShell(root, state) {
     pins: railPins(state.live ? state.settings : null, state.rail === 'expanded'),
     siteIcons: state.settings?.tabIcons === 'Site icons',
     marks: (state.tabs || []).map((t) => [t.icon || '', !!t.pinned]),
+    beside,
   }, () => {
   const rail = el('nav', `rail rail-${state.rail}`);
   rail.setAttribute('aria-label', 'Trail');
@@ -629,6 +679,7 @@ export function renderShell(root, state) {
       pins: railPins(state.live ? state.settings : null, false),
       siteIcons: state.settings?.tabIcons === 'Site icons',
       height: railHeight,
+      beside,
       onTabMenu: (id, x, y) => {
         state.tabMenu = { id, x, y };
         renderShell(root, state);
@@ -717,6 +768,7 @@ export function renderShell(root, state) {
       pins: railPins(state.live ? state.settings : null, true),
       siteIcons: state.settings?.tabIcons === 'Site icons',
       height: railHeight,
+      beside,
       onTabMenu: (id, x, y) => {
         state.tabMenu = { id, x, y };
         renderShell(root, state);
