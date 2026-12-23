@@ -270,7 +270,14 @@ export function renderHelm(state, handlers = {}) {
     const pathSpan = el('span', null, state.address.path || '');
     pathSpan.style.color = 'var(--text-muted)';
     addrSpan.append(hostSpan, pathSpan);
-    displayBox.append(lockIcon, addrSpan);
+    displayBox.append(lockIcon);
+    if (state.bookmarked) {
+      const mark = svg('svg', { class: 'helm-bookmarked', width: 12, height: 12, viewBox: '0 0 24 24', fill: 'var(--accent)', role: 'img', 'aria-label': 'Bookmarked' });
+      mark.append(svg('path', { d: 'M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z' }));
+      mark.style.flex = 'none';
+      displayBox.append(mark);
+    }
+    displayBox.append(addrSpan);
   } else if (state.kind === 'address' && state.address.kind === 'internal') {
     const schemeSpan = el('span', null, 'constellations://');
     schemeSpan.style.color = 'var(--text-muted)';
@@ -286,7 +293,7 @@ export function renderHelm(state, handlers = {}) {
     inputEl.style.display = 'block';
     if (state.kind === 'address') {
       const full = state.address.kind === 'web'
-        ? `${state.address.host}${state.address.path || ''}`
+        ? (state.address.url || `${state.address.host}${state.address.path || ''}`) // whole, so a copy of it works
         : `constellations://${state.address.name}`;
       inputEl.value = full;
     } else {
@@ -326,7 +333,7 @@ export function renderHelm(state, handlers = {}) {
       row.style.cssText = `display:flex;gap:10px;align-items:baseline;padding:7px 12px;border-radius:var(--r-row);cursor:pointer;font-size:14px;white-space:nowrap;overflow:hidden;${i === sugSel ? 'background:var(--w-field);' : ''}`;
       const t = el('span', null, it.title || plainUrl(it.url));
       t.style.cssText = 'color:var(--text);overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;';
-      const u = el('span', null, it.tab != null ? `Open tab  ·  ${plainUrl(it.url)}` : plainUrl(it.url));
+      const u = el('span', null, `${it.tab != null ? 'Open tab  ·  ' : it.bookmark ? 'Bookmark  ·  ' : ''}${plainUrl(it.url)}`);
       u.style.cssText = 'color:var(--text-muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:0;';
       row.append(t, u);
       row.addEventListener('mousedown', (e) => {

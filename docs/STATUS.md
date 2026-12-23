@@ -175,6 +175,16 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-04, bookmarks
+
+- **Did:** Ctrl+D (or the tab menu) keeps a page; a small star beside the address says so. `constellations://bookmarks` (Ctrl+Shift+O): search, rename, folder (one level, by name), remove with Undo, import from Chrome, Edge, Brave, Vivaldi, Chromium, Opera and Firefox on this computer (all profiles; only when clicked, read only), import and export the HTML file every browser knows. The address bar offers bookmarks, and our own pages by name (typing "hist" offers History; they had no button). `app/shell/src/bookmarks.rs`, `history::firefox_bookmarks`, `ui/bookmarks.js`; stored in `bookmarks.json`.
+- **Bug fixed:** clicking into the address bar dropped everything after `?`, so a copied YouTube link was broken. It now holds the whole address.
+- **Verified:** `bookmarks` 18/18 (new, in `windows_ci.txt`), `tab_find` 7/7, five unit tests, `check.sh`.
+- **Edge cases:** scripts and pictures in an imported file never run or load; `javascript:` bookmarks are left out; the same address is kept once; an unreadable file is kept aside; a private window changes nothing; more than 400 shown at once: search (by reading only).
+- **Owner OK wanted:** `out/live/bookmarks-page-00.png`, `out/live/bookmark-star-00.png` (not in the design).
+- **Not verified:** a real Firefox or Edge profile (made-up ones only; the owner's were not read). What Firefox added in the last moments may be missing while it runs.
+- Needs testing on: Windows (same code; the folders of other browsers there are from their documentation and unverified).
+
 ### 2026-12-23: Claude Code / Opus 5.6: correction: the first private engine build must not be used
 
 - **The engine of the entry below crashes the app** (repeatable: a restart with an unpacked extension, `side_panel_worker.py` on that engine). It was built without `is_official_build=true`, so Chromium's developer assertions (DCHECK) are in it; one in `ToolbarActionsModel::SetActionVisibility` aborts the program. Such a build is also larger and slower. Stock CEF is not affected.

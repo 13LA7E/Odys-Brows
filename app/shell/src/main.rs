@@ -11,6 +11,7 @@
 mod agent_js;
 mod attachments;
 mod auth;
+mod bookmarks;
 mod brand;
 mod bridge;
 mod chats;
@@ -423,6 +424,7 @@ struct Shell {
     checked_downloads: std::collections::HashSet<u32>,
     /// The list that survives a restart, and which of its entries is which download of this run.
     downloads: downloads::Downloads,
+    bookmarks: bookmarks::Bookmarks,
     /// Whether the battery saver was at work the last time we looked.
     saving_power: bool,
     /// What Chromium was last told about privacy (Q-01).
@@ -530,6 +532,7 @@ impl Default for Shell {
             download_paths: HashMap::new(),
             checked_downloads: Default::default(),
             downloads: Default::default(),
+            bookmarks: Default::default(),
             saving_power: false,
             privacy_applied: None,
             crx_offers: HashMap::new(),
@@ -549,6 +552,19 @@ impl Default for Shell {
         }
     }
 }
+
+fn bookmark_note(text: String, added: Option<usize>, path: Option<String>) {
+    to_ui(ToUi::BookmarkNote { text, added, path });
+}
+
+const OUR_PAGES: [&str; 6] = [
+    "bookmarks",
+    "history",
+    "downloads",
+    "settings",
+    "extensions",
+    "chat",
+];
 
 /// How well a tab fits what was typed (lower case): 0 when the words stand together in its title
 /// or address, 1 when each is somewhere in them, `None` when one is missing.
@@ -884,6 +900,12 @@ impl Shell {
             }
             "history" => self.handle(engine, open("constellations://history")),
             "downloads" => self.handle(engine, open("constellations://downloads")),
+            "bookmark" => {
+                if let Some(view) = v {
+                    self.handle(engine, FromUi::ToggleBookmark { view });
+                }
+            }
+            "bookmarks" => self.handle(engine, open("constellations://bookmarks")),
             "settings" => self.handle(engine, open("constellations://settings")),
             "reload" => {
                 if let Some(v) = v {
@@ -1337,6 +1359,33 @@ impl Shell {
             self.downloads.save();
             self.send_downloads();
         }
+    }
+
+    fn send_bookmarks(&self, sources: Option<Vec<String>>) {
+        CefEngine.send_to_ui(&bridge::to_json(&ToUi::Bookmarks {
+            items: self.bookmarks.list().to_vec(),
+            sources,
+            undo: self.bookmarks.can_undo(),
+            read_only: self.bookmarks.read_only(),
+        }));
+    }
+
+    fn add_bookmarks(&mut self, found: Result<Vec<bookmarks::Bookmark>, String>) {
+        match found.and_then(|items| self.bookmarks.add(items)) {
+            Ok(added) => {
+                bookmark_note(String::new(), Some(added), None);
+                self.send_bookmarks(None);
+            }
+            Err(text) => bookmark_note(text, None, None),
+        }
+    }
+
+    /// Tells the UI about a change, or why there is none.
+    fn bookmarks_changed(&self, result: Result<(), String>) {
+        if let Err(text) = result {
+            bookmark_note(text, None, None);
+        }
+        self.send_bookmarks(None);
     }
 
     fn send_downloads(&self) {
@@ -2952,6 +3001,7 @@ impl Shell {
                 self.publish_shortcuts(&settings, engine);
                 self.saving_power = battery_saver_on(&settings);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
+                self.send_bookmarks(None);
                 self.send_performance(false);
                 self.send_wallpaper(engine, None);
                 for t in &self.tabs {
@@ -3029,6 +3079,46 @@ impl Shell {
                     if let Some((id, _)) = self.download_paths.iter().find(|(_, d)| **d == path) {
                         download_note(*id, e);
                     }
+                }
+            }
+            FromUi::ToggleBookmark { view } => {
+                let url = self.tab_urls.get(&view).cloned().unwrap_or_default();
+                if bookmarks::allowed(&url) {
+                    let title = self.tab_titles.get(&view).cloned().unwrap_or_default();
+                    let done = self.bookmarks.toggle(&url, &title);
+                    self.bookmarks_changed(done);
+                }
+            }
+            FromUi::QueryBookmarks => self.send_bookmarks(Some(bookmarks::sources())),
+            FromUi::EditBookmark { key, title, folder } => {
+                let done = self.bookmarks.edit(key, &title, &folder);
+                self.bookmarks_changed(done);
+            }
+            FromUi::RemoveBookmark { key } => {
+                let done = self.bookmarks.remove(key);
+                self.bookmarks_changed(done);
+            }
+            FromUi::UndoBookmark => {
+                let done = self.bookmarks.undo();
+                self.bookmarks_changed(done);
+            }
+            FromUi::AddBookmarks { items } => self.add_bookmarks(Ok(items)),
+            FromUi::ImportBookmarks { source } => {
+                // A big Firefox file takes a moment to read.
+                std::thread::spawn(move || {
+                    let found = bookmarks::read_from(&source);
+                    on_shell(move |shell| shell.add_bookmarks(found));
+                });
+            }
+            FromUi::ExportBookmarks => {
+                let name = "constellations-bookmarks.html";
+                let path = segdl::unique_path(&segdl::default_download_dir(), name);
+                match std::fs::write(&path, self.bookmarks.to_html()) {
+                    Ok(()) => {
+                        let path = path.to_string_lossy().into_owned();
+                        bookmark_note(format!("Saved {path}"), None, Some(path));
+                    }
+                    Err(e) => bookmark_note(format!("Not saved: {e}"), None, None),
                 }
             }
             FromUi::QueryDownloads => self.send_downloads(),
@@ -3125,12 +3215,39 @@ impl Shell {
                                 url,
                                 title,
                                 tab: Some(t.view),
+                                bookmark: false,
                             },
                         ));
                     }
                 }
                 items.sort_by_key(|i| i.0);
-                let mut items: Vec<_> = items.into_iter().take(3).map(|i| i.1).collect();
+                let mut items: Vec<_> = items.into_iter().take(2).map(|i| i.1).collect();
+                // Our own pages by name: most have no button.
+                items.extend(
+                    OUR_PAGES
+                        .iter()
+                        .filter(|p| q.len() >= 2 && p.starts_with(q.as_str()))
+                        .map(|p| bridge::Suggestion {
+                            url: format!("constellations://{p}"),
+                            title: internal_page_title(p),
+                            tab: None,
+                            bookmark: false,
+                        }),
+                );
+                // Then bookmarks.
+                let mut marks: Vec<_> = self
+                    .bookmarks
+                    .list()
+                    .iter()
+                    .filter_map(|b| Some((tab_match(&q, &b.title, &b.url)?, b)))
+                    .collect();
+                marks.sort_by_key(|m| m.0);
+                items.extend(marks.iter().take(2).map(|(_, b)| bridge::Suggestion {
+                    url: b.url.clone(),
+                    title: b.title.clone(),
+                    tab: None,
+                    bookmark: true,
+                }));
                 if !q.is_empty()
                     && q.len() <= 200
                     && let Some(h) = &self.history
@@ -3145,6 +3262,7 @@ impl Shell {
                             .to_lowercase()
                     };
                     visits.sort_by_key(|v| !plain(&v.url).starts_with(&q));
+                    seen.extend(items.iter().filter(|i| i.bookmark).map(|i| plain(&i.url)));
                     for v in visits {
                         if !v.url.starts_with("http") || !seen.insert(plain(&v.url)) {
                             continue;
@@ -3153,6 +3271,7 @@ impl Shell {
                             url: v.url,
                             title: v.title,
                             tab: None,
+                            bookmark: false,
                         });
                         if items.len() >= 6 {
                             break;
@@ -4073,6 +4192,7 @@ fn connect(
         downloads: downloads::Downloads::load(
             (!is_private).then(|| profile_dir().join("downloads.json")),
         ),
+        bookmarks: bookmarks::Bookmarks::load(profile_dir().join("bookmarks.json"), is_private),
         ..Shell::default()
     }));
 

@@ -407,6 +407,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-01** Protection options in Settings > Privacy, enforced by Chromium itself: clean links (on), secure connections only, block third-party cookies, hide the local address in calls, website look-ups (encrypted DNS service). They hold in private windows too. `privacy_options.py` 15/15.
 - [x] **Q-02** Tab menu: Reading view, Picture in picture, Forget this site (asks once more). `tab_more.py` 17/17. Owner OK on the reading view's look still wanted.
 - [x] **Q-03** The address bar finds open tabs, in every space. `tab_find.py` 7/7.
+- [x] **Q-04** Bookmarks, with import from other browsers and from a file. `bookmarks.py` 18/18.
 
 **Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.
 

@@ -47,6 +47,10 @@ export async function startLive() {
       } else if (name === 'downloads') {
         state.downloadQuery = '';
         window.odysseyBridge?.(JSON.stringify({ type: 'query-downloads' }));
+      } else if (name === 'bookmarks') {
+        state.bookmarkQuery = '';
+        state.bookmarkNote = null;
+        window.odysseyBridge?.(JSON.stringify({ type: 'query-bookmarks' }));
       } else if (name === 'chat' || name === 'ai') {
         window.odysseyBridge?.(JSON.stringify({ type: 'chat-list' }));
         if (state.chatOpenId) {
@@ -186,7 +190,7 @@ export async function startLive() {
         state.page = 'web';
         try {
           const u = new URL(url);
-          state.helm = { kind: 'address', address: { kind: 'web', host: u.host, path: u.pathname } };
+          state.helm = { kind: 'address', address: { kind: 'web', host: u.host, path: u.pathname, url: u.href } };
         } catch (_) {
           state.helm = { kind: 'address', address: { kind: 'web', host: url, path: '' } };
         }
@@ -208,7 +212,7 @@ export async function startLive() {
         state.page = 'web';
         try {
           const u = new URL(url);
-          state.helm = { kind: 'address', address: { kind: 'web', host: u.host, path: u.pathname } };
+          state.helm = { kind: 'address', address: { kind: 'web', host: u.host, path: u.pathname, url: u.href } };
         } catch (_) {
           state.helm = { kind: 'address', address: { kind: 'web', host: url, path: '' } };
         }
@@ -259,7 +263,7 @@ export async function startLive() {
               state.page = 'web';
               try {
                 const u = new URL(current.url);
-                state.helm = { kind: 'address', address: { kind: 'web', host: u.host, path: u.pathname } };
+                state.helm = { kind: 'address', address: { kind: 'web', host: u.host, path: u.pathname, url: u.href } };
               } catch (_) {
                 state.helm = { kind: 'address', address: { kind: 'web', host: current.url, path: '' } };
               }
@@ -310,7 +314,7 @@ export async function startLive() {
               state.helm = { kind: 'address', address: { kind: 'internal', name: u.hostname } };
             } else {
               state.page = 'web';
-              state.helm = { kind: 'address', address: { kind: 'web', host: u.host, path: u.pathname } };
+              state.helm = { kind: 'address', address: { kind: 'web', host: u.host, path: u.pathname, url: u.href } };
             }
           } catch (_) {
             if (msg.url.startsWith('constellations://')) {
@@ -377,6 +381,22 @@ export async function startLive() {
       state.savingPower = msg.saving;
       state.performance = { ...msg, at: Date.now() };
       if (saved !== msg.saving || state.pageName === 'settings') renderShellLive();
+    } else if (msg.type === 'bookmarks') {
+      const before = state.bookmarks;
+      state.bookmarks = msg.items;
+      state.bookmarkUndo = msg.undo;
+      state.bookmarksReadOnly = msg.read_only;
+      if (msg.sources) state.bookmarkSources = msg.sources;
+      renderShellLive();
+      // Ctrl+D on a page: the star beside the address says it worked.
+      if (before && before.length !== msg.items.length && state.page === 'web') revealHelm();
+    } else if (msg.type === 'bookmark-note') {
+      const added = msg.added;
+      if (added != null) {
+        const sum = (state.bookmarkNote?.sum || 0) + added;
+        state.bookmarkNote = { sum, text: sum ? `${sum} ${sum === 1 ? 'bookmark' : 'bookmarks'} added.` : 'You have them all already.' };
+      } else state.bookmarkNote = { text: msg.text, path: msg.path };
+      renderShellLive();
     } else if (msg.type === 'downloads-list') {
       state.downloadList = msg.items;
       if (state.pageName === 'downloads') renderShellLive();

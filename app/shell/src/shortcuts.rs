@@ -77,6 +77,16 @@ pub const COMMANDS: &[Command] = &[
         defaults: &["Ctrl+Shift+J"],
     },
     Command {
+        id: "bookmark",
+        label: "Bookmark this page",
+        defaults: &["Ctrl+D"],
+    },
+    Command {
+        id: "bookmarks",
+        label: "Bookmarks",
+        defaults: &["Ctrl+Shift+O"],
+    },
+    Command {
         id: "settings",
         label: "Settings",
         defaults: &["Ctrl+,"],

@@ -11,6 +11,7 @@ import { applySavedTheme, resolveTheme, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
 import { renderHistory, formatDayGroups } from './history.js';
 import { renderDownloadsPage } from './downloads.js';
+import { renderBookmarksPage } from './bookmarks.js';
 import { renderNewTab, wallpaperVersion } from './newtab.js';
 import { renderChatPage, chatUpdate } from './chat.js';
 import { renderErrorPage, renderPromptCard } from './pagebasics.js';
@@ -363,6 +364,7 @@ function panelSig(state) {
   if (isChatPage(state)) return { page: 'chat' };
   const o = {};
   for (const k of Object.keys(state)) if (!PANEL_EXCLUDE.has(k)) o[k] = state[k];
+  if (state.pageName !== 'bookmarks') delete o.bookmarks; // can be thousands
   return o;
 }
 
@@ -467,6 +469,10 @@ function pinnedExtensions(state) {
   return ids.map((id) => state.extensions.find((e) => e.id === id && e.enabled)).filter(Boolean);
 }
 
+function isBookmarked(state, url) {
+  return !!url && (state.bookmarks || []).some((b) => b.url === url);
+}
+
 /** Forgetting can't be undone, so the first click only says what it does. */
 function forgetItem(menu, tab, close) {
   const b = el('button', null, 'Forget this site');
@@ -519,6 +525,7 @@ function tabMenu(root, state, tab) {
     item('Copy address', null, () => { navigator.clipboard?.writeText(tab.url); });
   }
   if (/^https?:/.test(tab.url || '')) {
+    if (!state.bookmarksReadOnly) item(isBookmarked(state, tab.url) ? 'Remove bookmark' : 'Bookmark', { type: 'toggle-bookmark', view: tab.id });
     // Reading needs the page on screen.
     const show = () => { if (state.activeTab !== tab.id) window.odysseyBridge?.(JSON.stringify({ type: 'show', view: tab.id })); };
     item('Reading view', null, () => { show(); window.odysseyBridge?.(JSON.stringify({ type: 'reading-view', view: tab.id })); });
@@ -862,6 +869,40 @@ export function renderShell(root, state) {
           onRemove: (key) => send({ type: 'remove-download', key }),
           onClear: () => send({ type: 'clear-downloads' }),
         });
+      } else if (pageName === 'bookmarks') {
+        const send = (msg) => window.odysseyBridge?.(JSON.stringify(msg));
+        const say = (text) => { state.bookmarkNote = { text }; renderShell(root, state); };
+        renderBookmarksPage(panel, {
+          items: state.bookmarks || [], query: state.bookmarkQuery || '', sources: state.bookmarkSources,
+          undo: state.bookmarkUndo, readOnly: state.bookmarksReadOnly, note: state.bookmarkNote,
+        }, {
+          onSearch: (q) => { state.bookmarkQuery = q; },
+          onOpen: (url) => openLink(state, url),
+          onShow: (path) => send({ type: 'show-in-folder', path }),
+          onEdit: (key, title, folder) => send({ type: 'edit-bookmark', key, title, folder }),
+          onRemove: (key) => { state.bookmarkNote = null; send({ type: 'remove-bookmark', key }); },
+          onUndo: () => send({ type: 'undo-bookmark' }),
+          onImport: (source) => { state.bookmarkNote = null; send({ type: 'import-bookmarks', source }); },
+          onExport: () => send({ type: 'export-bookmarks' }),
+          onFile: (items) => {
+            if (!items) { say('That file is too large.'); return; }
+            if (!items.length) { say('No bookmarks in that file.'); return; }
+            state.bookmarkNote = null;
+            // Last part first, as each goes in front; a message has a size limit.
+            const parts = [];
+            let part = [];
+            let bytes = 0;
+            for (const i of items) {
+              const it = { url: i.url.slice(0, 5000), title: i.title.slice(0, 300), folder: i.folder.slice(0, 100) };
+              const n = JSON.stringify(it).length * 3;
+              if (part.length && bytes + n > 200000) { parts.push(part); part = []; bytes = 0; }
+              part.push(it);
+              bytes += n;
+            }
+            parts.push(part);
+            parts.reverse().forEach((p) => send({ type: 'add-bookmarks', items: p }));
+          },
+        });
       } else if (pageName === 'chat' || pageName === 'ai') {
         renderChatPage(panel, state, chatActions(root, state));
       } else if (pageName === 'settings' || (byData && state.settings)) {
@@ -989,9 +1030,11 @@ export function renderShell(root, state) {
   // Live: the download button stays while there is something to see (running, or finished and not cleared yet).
   const shownDls = state.live ? (state.downloads || []).filter((d) => !d.dismissed) : (state.downloads || []);
   const keepBtn = state.live && shownDls.length > 0;
-  const helmState = (activeDl || recentlyDone || keepBtn) && state.helm?.kind === 'address'
-    ? { ...state.helm, download: activeDl ? (activeDl.progress ?? 0) : 1, downloadDone: !activeDl && !!recentlyDone, downloadCount: shownDls.length }
-    : (state.helm || { kind: 'empty' });
+  const helm = state.helm?.kind === 'address' && isBookmarked(state, state.helm.address?.url)
+    ? { ...state.helm, bookmarked: true } : state.helm;
+  const helmState = (activeDl || recentlyDone || keepBtn) && helm?.kind === 'address'
+    ? { ...helm, download: activeDl ? (activeDl.progress ?? 0) : 1, downloadDone: !activeDl && !!recentlyDone, downloadCount: shownDls.length }
+    : (helm || { kind: 'empty' });
   // The ring's progress is updated in place below (so it can animate), not by rebuilding the Helm.
   const helmSig = { ...helmState, download: helmState.download != null ? 'ring' : null, downloadDone: !!helmState.downloadDone };
   add(region('helm', helmSig, () => renderHelm(helmState, {

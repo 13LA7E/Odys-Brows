@@ -92,6 +92,46 @@ fn extract_host(url: &str) -> String {
         .to_lowercase()
 }
 
+/// The bookmarks in a Firefox `places.sqlite`: address, title and folder name. Read only and
+/// without its locks, so it works while Firefox runs (what it added last may be missing).
+pub fn firefox_bookmarks(file: &Path) -> Result<Vec<(String, String, String)>, HistoryError> {
+    use rusqlite::OpenFlags;
+    let path = file.to_string_lossy().replace('\\', "/");
+    let mut address = String::from(if path.starts_with('/') {
+        "file:"
+    } else {
+        "file:/"
+    });
+    for c in path.chars() {
+        match c {
+            '%' => address.push_str("%25"),
+            '?' => address.push_str("%3f"),
+            '#' => address.push_str("%23"),
+            c => address.push(c),
+        }
+    }
+    address.push_str("?immutable=1");
+    let conn = Connection::open_with_flags(
+        address,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
+    )?;
+    // Tags are kept as folders too, under a root of their own. The roots have fixed ids.
+    let mut rows = conn.prepare(
+        "SELECT p.url, IFNULL(b.title, ''),
+                CASE WHEN f.guid LIKE '%\\_\\_\\_\\_' ESCAPE '\\' THEN '' ELSE IFNULL(f.title, '') END
+         FROM moz_bookmarks b
+         JOIN moz_places p ON p.id = b.fk
+         JOIN moz_bookmarks f ON f.id = b.parent
+         LEFT JOIN moz_bookmarks g ON g.id = f.parent
+         WHERE b.type = 1 AND p.url LIKE 'http%' AND IFNULL(g.guid, '') <> 'tags________'
+         ORDER BY b.parent, b.position",
+    )?;
+    let found = rows
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    Ok(found)
+}
+
 impl HistoryStore {
     /// Open or create SQLite history database file at `path`.
     pub fn open(path: &Path) -> Result<Self, HistoryError> {
@@ -538,5 +578,34 @@ mod tests {
 
         let visits = store.query_recent(1).unwrap();
         assert_eq!(visits[0].title, "Real Example Title");
+    }
+
+    #[test]
+    fn firefox_bookmarks_are_read_without_tags_and_root_names() {
+        let file = std::env::temp_dir().join(format!("ody #places-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let c = Connection::open(&file).unwrap();
+        c.execute_batch(
+            "CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT);
+             CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER,
+                parent INTEGER, position INTEGER, title TEXT, guid TEXT);
+             INSERT INTO moz_places VALUES (1,'https://a.org/'),(2,'https://b.org/'),(3,'place:x');
+             INSERT INTO moz_bookmarks VALUES
+                (1,2,NULL,0,0,'','root________'), (2,2,NULL,1,0,'menu','menu________'),
+                (3,2,NULL,1,1,'tags','tags________'), (4,2,NULL,2,0,'Work','abcdefghijkl'),
+                (5,2,NULL,3,0,'a tag','bbcdefghijkl'), (6,1,1,2,1,'A','c'), (7,1,2,4,0,NULL,'d'),
+                (8,1,1,5,0,NULL,'e'), (9,1,3,2,2,'Recent','f');",
+        )
+        .unwrap();
+        drop(c);
+        let row = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        assert_eq!(
+            firefox_bookmarks(&file).unwrap(),
+            [
+                row("https://a.org/", "A", ""),
+                row("https://b.org/", "", "Work")
+            ]
+        );
+        let _ = std::fs::remove_file(file);
     }
 }

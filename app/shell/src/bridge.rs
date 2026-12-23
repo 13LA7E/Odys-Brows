@@ -192,6 +192,29 @@ pub enum FromUi {
     CloseOtherTabs {
         view: ViewId,
     },
+    /// Bookmarks (Q-04). Bookmark a tab's page, or remove its bookmark.
+    ToggleBookmark {
+        view: ViewId,
+    },
+    QueryBookmarks,
+    EditBookmark {
+        key: u64,
+        title: String,
+        folder: String,
+    },
+    RemoveBookmark {
+        key: u64,
+    },
+    UndoBookmark,
+    /// From a file the UI has read; long lists come in parts.
+    AddBookmarks {
+        items: Vec<crate::bookmarks::Bookmark>,
+    },
+    /// From another browser on this computer.
+    ImportBookmarks {
+        source: String,
+    },
+    ExportBookmarks,
     /// More of the tab's menu (Q-02).
     ReadingView {
         view: ViewId,
@@ -503,6 +526,8 @@ pub struct Suggestion {
     /// The open tab this is (Q-03): choosing it goes there instead of loading the page again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tab: Option<ViewId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bookmark: bool,
 }
 
 /// Messages Rust sends to our UI.
@@ -603,6 +628,22 @@ pub enum ToUi {
         cancelled: bool,
         interrupted: bool,
         path: String,
+    },
+    Bookmarks {
+        items: Vec<crate::bookmarks::Bookmark>,
+        /// Other browsers they can be taken from; only when the page asked.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sources: Option<Vec<String>>,
+        undo: bool,
+        read_only: bool,
+    },
+    /// What came of an import, an export or a failed change.
+    BookmarkNote {
+        text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        added: Option<usize>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
     },
     HistoryLoaded {
         groups: Vec<history::DayGroup>,
