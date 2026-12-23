@@ -1,0 +1,19 @@
+{
+  "version": "0.1.6",
+  "notes": "Constellations 0.1.6, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version translates pages on your own computer, adds bookmarks, split view and stronger protection, and can update itself. It also includes everything from 0.1.5 and earlier, listed below.",
+  "pub_date": "2026-12-23T21:46:19Z",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.6/Constellations-Setup-0.1.6.exe",
+      "sha256": "e6882303a92496e474eae0f5cce4bbc5558b9e232ea364da4bc91cd00ef1f21a",
+      "size": 196981178,
+      "signature": "f538SYJiyPO376vMbGDtJ1amVWVUJb/q7Ap7pVMcZWjIz3Ev0mj1zblrPj/mzJnqlW1ujr67DPomjx95+LC7BQ=="
+    },
+    "linux-x86_64": {
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.6/Constellations-0.1.6-x86_64.AppImage",
+      "sha256": "e2a9e7a2bbe38448a0834fc6e69985b9725bbcb7521dac5ba90fe5079ae884e8",
+      "size": 156166648,
+      "signature": "O8vsrKWlBP/gS/ddr1Ev1wMZH1U7TC641ybMI2o86Pfj3luJ4z99XGti1m2aDX7C4LnCUkcuUB5Sy0vKkjOnBw=="
+    }
+  }
+}
