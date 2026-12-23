@@ -180,7 +180,8 @@ Copy this template for each session:
 - **Split view froze on Windows** (`split_view`: the UI stopped answering after switching to the page beside). Cause, from reading the code, not reproduced here: reacting to "this page was activated" brought its window up again, which on Windows activates a window before the call returns, and our event loop runs until the queue is empty. Now it only notes which page you are on (`now_on`) and drops activations that are over (`page_is_active`).
 - `download_safety` expected no scan on Windows, `privacy_options` used an address of this computer, which link cleaning leaves alone since Q-15: both tests fixed.
 - Verified (Linux): `split_view.py` 20/20, `privacy_options.py` 15/15, `download_safety.py` 8/8, clippy.
-- Next: see that `split_view` passes in the Windows run of this commit.
+- Windows run of `2679f04` (`51406023348`): **all 51 scripts passed**, `split_view` 17/17, `sandbox` 6/6; CI green on both systems.
+- Next: the owner answers: signing key as a GitHub secret (not there yet), release 0.1.6, Bergamot for Q-09b.
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-17: updates for the copy in ~/.local/opt
 - Did: `updater.rs`: a copy installed by `install_local.sh` now updates itself (unpack beside it, swap folders, start, clean up later). `install_local.sh --from-github` installs the newest release without building.
