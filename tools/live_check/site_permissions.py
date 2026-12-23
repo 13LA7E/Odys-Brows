@@ -1,0 +1,69 @@
+"""Q-10: Settings > Privacy > Site permissions: what a site was allowed or refused is listed, the
+card names camera and microphone together, and after Remove the site has to ask again."""
+import os, shutil, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from scenario import *
+
+V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
+prof = tempfile.mkdtemp(prefix='cons-prof-')
+open(os.path.join(prof, 'urls.txt'), 'w').write(f'http://localhost:{SRV}/a.html\n')
+p = launch([f'--urls-file={os.path.join(prof, "urls.txt")}', '--use-fake-device-for-media-stream'], prof)
+card = lambda: ui("(document.querySelector('.permission-card div')||{}).textContent||''")
+rows = lambda: V("[...document.querySelectorAll('.site-permission')].map(r=>r.innerText.split('\\n').filter(Boolean).slice(0,2).join(' | '))")
+page = lambda e: ev(page_ws('a.html'), e, gesture=True)
+LOCATION = "window.r='waiting';navigator.geolocation.getCurrentPosition(()=>r='ok',e=>r='error '+e.code);1"
+
+
+def press(label):
+    ui("[...document.querySelectorAll('.permission-card button')].find(b=>b.textContent==='%s').click();1" % label)
+    time.sleep(1)
+
+
+def settings():
+    bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(0.8)
+    ui("[...document.querySelectorAll('.settings-nav button')].find(b=>b.textContent==='Privacy').click();1"); time.sleep(0.8)
+
+
+try:
+    wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
+    wait(lambda: page_ws('a.html'), 20)
+    web = V('window.__uiState.activeTab')
+    settings()
+    check('nothing at first, said in words', rows() == [] and 'No site may use' in ui("document.querySelector('.settings-content').innerText"), rows())
+    bridge({'type': 'show', 'view': web}); time.sleep(0.6)
+
+    page(LOCATION)
+    check('the site asks for the location', wait(lambda: 'know your location' in card(), 6, 0.2), card())
+    press('Block')
+    page("Notification.requestPermission().then(x=>window.n=x);1")
+    check('and for notifications', wait(lambda: 'show notifications' in card(), 6, 0.2), card())
+    press('Allow')
+    check('allowed', page('window.n') == 'granted', page('window.n'))
+    page("navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(s=>{window.m='ok';s.getTracks().forEach(t=>t.stop())},e=>window.m=e.name);1")
+    asked = wait(lambda: 'camera' in card(), 6, 0.2)
+    check('camera and microphone together are both named', asked and 'camera and microphone' in card(), card())
+    if asked:
+        press('Allow')
+
+    settings()
+    listed = rows()
+    check('the list says what is allowed and what is blocked', any('Location: blocked' in r for r in listed) and any('Notifications: allowed' in r for r in listed) and all(r.startswith('http://localhost') for r in listed), listed)
+    check('camera and microphone are there too', any('Camera: allowed' in r for r in listed) and any('Microphone: allowed' in r for r in listed), listed)
+    if os.environ.get('SHOTS') and not WINDOWS:
+        ui("document.querySelector('.site-permissions').scrollIntoView();1"); time.sleep(0.4)
+        host.capture(os.path.join(os.environ['SHOTS'], 'permissions'), 1)
+
+    for kind in ('Location', 'Notifications', 'Camera', 'Microphone'):
+        ui("[...document.querySelectorAll('.site-permission button')].find(b=>b.getAttribute('aria-label').includes('%s'))?.click();1" % kind); time.sleep(0.6)
+    check('removed, all of them', wait(lambda: rows() == [], 4, 0.2), rows())
+    bridge({'type': 'show', 'view': web}); time.sleep(0.6)
+    check('the site has lost the permission', page('Notification.permission') == 'default', page('Notification.permission'))
+    page(LOCATION)
+    check('and has to ask again', wait(lambda: 'know your location' in card(), 6, 0.2), (card(), page('window.r')))
+finally:
+    kill(p)
+    shutil.rmtree(prof, ignore_errors=True)
+
+good = sum(1 for r in results if r[1])
+print('\nSUMMARY', good, '/', len(results))
+sys.exit(0 if good == len(results) else 1)

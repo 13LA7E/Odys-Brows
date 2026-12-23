@@ -1789,6 +1789,19 @@ impl Shell {
         }
     }
 
+    fn send_permissions(&self) {
+        let items = CefEngine
+            .site_permissions()
+            .into_iter()
+            .map(|p| bridge::SitePermissionRow {
+                site: p.site,
+                kind: p.kind,
+                allowed: p.allowed,
+            })
+            .collect();
+        CefEngine.send_to_ui(&bridge::to_json(&ToUi::SitePermissions { items }));
+    }
+
     fn is_web_tab(&self, view: ViewId) -> bool {
         self.tab_urls
             .get(&view)
@@ -2837,6 +2850,11 @@ impl Shell {
                     engine.run_page_script(view, include_str!("reading.js"));
                 }
             }
+            FromUi::ListPermissions => self.send_permissions(),
+            FromUi::ForgetPermission { site, kind } => {
+                CefEngine.forget_permission(&site, &kind);
+                self.send_permissions();
+            }
             FromUi::TranslatePage { view } => {
                 if self.is_web_tab(view) {
                     let settings = load_settings_or_default(&dirs::config());
@@ -3069,7 +3087,19 @@ impl Shell {
                     .collect();
                 engine.set_overlay_rects(rects);
             }
-            FromUi::AnswerPermission { request, allow } => engine.answer_permission(request, allow),
+            FromUi::AnswerPermission { request, allow } => {
+                engine.answer_permission(request, allow);
+                // Settings may be open in another tab: it lists what was kept.
+                engine.after(700, || {
+                    SHELL_REF.with(|r| {
+                        if let Some(shell) = r.borrow().as_ref()
+                            && let Ok(s) = shell.try_borrow()
+                        {
+                            s.send_permissions();
+                        }
+                    });
+                });
+            }
             FromUi::AnswerCertificate { request, proceed } => {
                 engine.answer_certificate_error(request, proceed)
             }

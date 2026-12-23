@@ -38,10 +38,27 @@ pub enum NewWindowKind {
 pub enum PermissionKind {
     Camera,
     Microphone,
+    /// Asked for together: one answer grants both.
+    CameraAndMicrophone,
     Location,
     Notifications,
     Clipboard,
+    /// An embedded site wants the cookies it has as a site of its own.
+    Storage,
+    /// Other devices on your network, or programs on this computer.
+    LocalNetwork,
+    Files,
+    Downloads,
     Other,
+}
+
+/// What a site was allowed or refused, kept by the engine until it is taken back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SitePermission {
+    pub site: String,
+    /// The engine's own name for the kind, to hand back to it.
+    pub kind: String,
+    pub allowed: bool,
 }
 
 /// A download's state, reported as it changes.

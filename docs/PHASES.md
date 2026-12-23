@@ -414,7 +414,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-08** Setting: where the address bar sits (Bottom, Bottom left, Bottom right, Top, Top left). `helm_position.py` 30/30.
 - [x] **Q-09a** Translate a page with your local AI (tab menu > Translate; language in Settings > General). The text never leaves the computer: a cloud AI or one on another computer is refused. `translate_page.py` 13/13, with a stand-in model.
 - [ ] **Q-09b** Translate without any AI set up: Mozilla's offline translator (Bergamot, MPL-2.0; engine 5 MB, about 23 to 37 MB per language, 59 languages into English). Tried on this PC: works, about 960 words a second. **New dependency: needs the owner's OK.**
-- [ ] **Q-10** Site permissions page: see and remove which sites may use camera, microphone, location, notifications.
+- [x] **Q-10** Site permissions (Settings > Privacy): see and take back what sites may use. The card now also says so when a site asks for camera and microphone together (it only named the camera). `site_permissions.py` 10/10.
 - [ ] **Q-11** Backup file: bookmarks, settings and passwords in one encrypted file.
 - [ ] **Q-12** Split view.
 - [ ] **Q-13** Forget on close, for chosen sites.

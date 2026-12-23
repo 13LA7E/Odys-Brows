@@ -12,7 +12,8 @@
 
 use cef::*;
 use engine_api::{
-    DownloadInfo, Engine, Event, NewWindowKind, PermissionKind, Rect as ViewRect, ViewId,
+    DownloadInfo, Engine, Event, NewWindowKind, PermissionKind, Rect as ViewRect, SitePermission,
+    ViewId,
 };
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -2257,10 +2258,128 @@ wrap_download_handler! {
     }
 }
 
+const PERMISSIONS_PREF: &str = "profile.content_settings.exceptions";
+
+/// The kinds shown in Settings: Chromium's name in its preferences, the name we show, its number.
+const SITE_PERMISSIONS: &[(&[&str], &str, &[sys::cef_content_setting_types_t])] = {
+    use sys::cef_content_setting_types_t as T;
+    &[
+        (
+            &["media_stream_camera"],
+            "camera",
+            &[T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA],
+        ),
+        (
+            &["media_stream_mic"],
+            "microphone",
+            &[T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC],
+        ),
+        (
+            &["geolocation", "geolocation_with_options"],
+            "location",
+            &[
+                T::CEF_CONTENT_SETTING_TYPE_GEOLOCATION,
+                T::CEF_CONTENT_SETTING_TYPE_GEOLOCATION_WITH_OPTIONS,
+            ],
+        ),
+        (
+            &["notifications"],
+            "notifications",
+            &[T::CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS],
+        ),
+        (
+            &["clipboard"],
+            "clipboard",
+            &[T::CEF_CONTENT_SETTING_TYPE_CLIPBOARD_READ_WRITE],
+        ),
+        (
+            &["local_network", "loopback_network", "local_network_access"],
+            "network",
+            &[
+                T::CEF_CONTENT_SETTING_TYPE_LOCAL_NETWORK,
+                T::CEF_CONTENT_SETTING_TYPE_LOOPBACK_NETWORK,
+                T::CEF_CONTENT_SETTING_TYPE_LOCAL_NETWORK_ACCESS,
+            ],
+        ),
+        (
+            &["automatic_downloads"],
+            "downloads",
+            &[T::CEF_CONTENT_SETTING_TYPE_AUTOMATIC_DOWNLOADS],
+        ),
+        (
+            &["midi_sysex", "midi"],
+            "midi",
+            &[
+                T::CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX,
+                T::CEF_CONTENT_SETTING_TYPE_MIDI,
+            ],
+        ),
+        (
+            &["window_placement"],
+            "windows",
+            &[T::CEF_CONTENT_SETTING_TYPE_WINDOW_MANAGEMENT],
+        ),
+        (
+            &["idle_detection"],
+            "idle",
+            &[T::CEF_CONTENT_SETTING_TYPE_IDLE_DETECTION],
+        ),
+    ]
+};
+
+/// Reads Chromium's own list: `{kind: {"https://site:443,*": {"setting": 1}}}` (1 allow, 2 block).
+fn permissions_in(kept: &serde_json::Value) -> Vec<SitePermission> {
+    let mut out: Vec<SitePermission> = Vec::new();
+    for (names, kind, _) in SITE_PERMISSIONS {
+        for name in *names {
+            for (pattern, value) in kept[name].as_object().into_iter().flatten() {
+                let site = pattern.split(',').next().unwrap_or_default();
+                let site = match site.strip_prefix("https://") {
+                    Some(s) => format!("https://{}", s.strip_suffix(":443").unwrap_or(s)),
+                    None => site.strip_suffix(":80").unwrap_or(site).to_string(),
+                };
+                if !site.starts_with("http") {
+                    continue; // our own interface, an extension, or everything
+                }
+                // Location keeps {"precise": 1, "approximate": 1}: allowed if either is.
+                let allowed = match &value["setting"] {
+                    serde_json::Value::Number(n) => n.as_i64(),
+                    serde_json::Value::Object(o) => o
+                        .values()
+                        .filter_map(|v| v.as_i64())
+                        .filter(|n| *n > 0)
+                        .min(),
+                    _ => None,
+                };
+                let Some(allowed) = allowed.filter(|n| *n == 1 || *n == 2) else {
+                    continue;
+                };
+                let one = SitePermission {
+                    site,
+                    kind: kind.to_string(),
+                    allowed: allowed == 1,
+                };
+                if !out.iter().any(|p| p.site == one.site && p.kind == one.kind) {
+                    out.push(one);
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        let bare = |s: &str| s.split("://").last().unwrap_or(s).to_string();
+        bare(&a.site).cmp(&bare(&b.site))
+    });
+    out
+}
+
 /// The permission kind we show the user for CEF's permission bit mask.
 fn permission_kind(mask: u32) -> PermissionKind {
     use sys::cef_permission_request_types_t as T;
-    if mask & T::CEF_PERMISSION_TYPE_CAMERA_STREAM as u32 != 0 {
+    let camera_and_microphone =
+        T::CEF_PERMISSION_TYPE_CAMERA_STREAM as u32 | T::CEF_PERMISSION_TYPE_MIC_STREAM as u32;
+    if mask & camera_and_microphone == camera_and_microphone {
+        PermissionKind::CameraAndMicrophone
+    } else if mask & T::CEF_PERMISSION_TYPE_CAMERA_STREAM as u32 != 0 {
         PermissionKind::Camera
     } else if mask & T::CEF_PERMISSION_TYPE_MIC_STREAM as u32 != 0 {
         PermissionKind::Microphone
@@ -2270,6 +2389,23 @@ fn permission_kind(mask: u32) -> PermissionKind {
         PermissionKind::Notifications
     } else if mask & T::CEF_PERMISSION_TYPE_CLIPBOARD as u32 != 0 {
         PermissionKind::Clipboard
+    } else if mask
+        & (T::CEF_PERMISSION_TYPE_STORAGE_ACCESS as u32
+            | T::CEF_PERMISSION_TYPE_TOP_LEVEL_STORAGE_ACCESS as u32)
+        != 0
+    {
+        PermissionKind::Storage
+    } else if mask
+        & (T::CEF_PERMISSION_TYPE_LOCAL_NETWORK as u32
+            | T::CEF_PERMISSION_TYPE_LOOPBACK_NETWORK as u32
+            | T::CEF_PERMISSION_TYPE_LOCAL_NETWORK_ACCESS_DEPRECATED as u32)
+        != 0
+    {
+        PermissionKind::LocalNetwork
+    } else if mask & T::CEF_PERMISSION_TYPE_FILE_SYSTEM_ACCESS as u32 != 0 {
+        PermissionKind::Files
+    } else if mask & T::CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS as u32 != 0 {
+        PermissionKind::Downloads
     } else {
         PermissionKind::Other
     }
@@ -2922,6 +3058,46 @@ impl CefEngine {
                 Some(&mut params),
             );
         });
+    }
+
+    /// What sites were allowed or refused (camera, location and so on), by site.
+    pub fn site_permissions(&self) -> Vec<SitePermission> {
+        let context = private_context().or_else(request_context_get_global_context);
+        let Some(context) = context else {
+            return Vec::new();
+        };
+        // Chromium has one preference for each kind, and none for all of them.
+        let mut kept = serde_json::Map::new();
+        for name in SITE_PERMISSIONS.iter().flat_map(|(names, ..)| *names) {
+            let pref = format!("{PERMISSIONS_PREF}.{name}");
+            if let Some(mut value) = context.preference(Some(&pref.as_str().into())) {
+                let json =
+                    CefString::from(&write_json(Some(&mut value), JsonWriterOptions::default()));
+                if let Ok(value) = serde_json::from_str(&json.to_string()) {
+                    kept.insert(name.to_string(), value);
+                }
+            }
+        }
+        permissions_in(&kept.into())
+    }
+
+    /// Takes one back: the site has to ask again.
+    pub fn forget_permission(&self, site: &str, kind: &str) {
+        let Some((_, _, types)) = SITE_PERMISSIONS.iter().find(|(_, k, _)| *k == kind) else {
+            return;
+        };
+        let context = private_context().or_else(request_context_get_global_context);
+        let Some(context) = context else { return };
+        for t in *types {
+            // No value: the exception is removed (the plain "default" one does not take the kinds
+            // that keep more than yes or no).
+            context.set_website_setting(
+                Some(&site.into()),
+                Some(&site.into()),
+                ContentSettingTypes::from(*t),
+                None,
+            );
+        }
     }
 
     /// Removes what the site shown in `view` keeps on this computer: its cookies (also the ones
@@ -4060,5 +4236,54 @@ mod tests {
         ] {
             assert!(!super::is_store_install(other), "{other}");
         }
+    }
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+
+    #[test]
+    fn chromiums_list_is_read() {
+        let kept = serde_json::json!({
+            "media_stream_camera": {"https://b.example:443,*": {"setting": 1}},
+            "geolocation_with_options": {"https://a.example:8443,*": {"setting": {"approximate": 1, "precise": 2}}},
+            "notifications": {
+                "https://a.example:8443,*": {"setting": 2},
+                "chrome-extension://abc/,*": {"setting": 1},
+                "*,*": {"setting": 1},
+                "http://localhost:80,*": {"setting": 0}
+            },
+            "cookies": {"https://c.example:443,*": {"setting": 1}}
+        });
+        let list = permissions_in(&kept);
+        let short: Vec<_> = list
+            .iter()
+            .map(|p| (p.site.as_str(), p.kind.as_str(), p.allowed))
+            .collect();
+        assert_eq!(
+            short,
+            [
+                ("https://a.example:8443", "location", true),
+                ("https://a.example:8443", "notifications", false),
+                ("https://b.example", "camera", true),
+            ]
+        );
+        assert!(permissions_in(&serde_json::Value::Null).is_empty());
+    }
+
+    #[test]
+    fn camera_and_microphone_together_are_named_together() {
+        use sys::cef_permission_request_types_t as T;
+        let (camera, mic) = (
+            T::CEF_PERMISSION_TYPE_CAMERA_STREAM as u32,
+            T::CEF_PERMISSION_TYPE_MIC_STREAM as u32,
+        );
+        assert_eq!(permission_kind(camera), PermissionKind::Camera);
+        assert_eq!(permission_kind(mic), PermissionKind::Microphone);
+        assert_eq!(
+            permission_kind(camera | mic),
+            PermissionKind::CameraAndMicrophone
+        );
     }
 }

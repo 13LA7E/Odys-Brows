@@ -43,3 +43,4 @@ bookmarks
 password_check
 helm_position
 translate_page
+site_permissions

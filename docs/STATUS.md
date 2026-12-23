@@ -175,6 +175,12 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-10: site permissions
+- Did: `site_permissions`/`forget_permission` in `engine-cef` (Chromium's own list; it has one preference per kind, `profile.content_settings.exceptions.<kind>`, none for all), list in Settings > Privacy. Fixed: a request for camera **and** microphone was shown as camera only; storage, local network, files and several downloads have words of their own now.
+- Verified (Linux): `site_permissions.py` 10/10, unit tests.
+- Not verified / unsure: a private window lists its own (empty) context; not checked live.
+- Next: Q-11.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-09a: translate a page with the local AI (owner request)
 - Did: `app/shell/src/translate.js` (collects paragraphs nearest to the screen, puts answers back as text only, small bar with progress, Stop, Show original), `translate.rs` (the loop), `app/ai/src/translate.rs` (prompt, tags that keep links in place, only a model on this computer). Setting `translateTo`.
 - Verified (Linux): `translate_page.py` 13/13, unit tests.

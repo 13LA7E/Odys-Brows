@@ -258,6 +258,39 @@ function makeTextInput(value, placeholder, isPassword, onInput) {
   return input;
 }
 
+const PERMISSION_NAMES = {
+  camera: 'Camera', microphone: 'Microphone', location: 'Location', notifications: 'Notifications', clipboard: 'Clipboard',
+  network: 'Devices on your network', downloads: 'Several downloads', midi: 'Music devices', windows: 'Your screens', idle: 'Whether you are there',
+};
+let permissionsAsked = false;
+
+/** What sites were allowed or refused, with a button to take it back (Q-10). */
+function sitePermissionRows(rows, state) {
+  // Asked for once each time the section is opened.
+  if (!permissionsAsked) {
+    permissionsAsked = true;
+    window.odysseyBridge?.(JSON.stringify({ type: 'list-permissions' }));
+  }
+  const group = el('div', 'site-permissions', 'Site permissions');
+  group.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:28px 0 2px 0;';
+  rows.append(group);
+  const items = state.sitePermissions || [];
+  if (!items.length) {
+    const none = el('p', null, 'No site may use your camera, microphone, location or notifications. When one asks, your answer is kept here.');
+    none.style.cssText = 'margin:8px 0 0;max-width:560px;font-size:13.5px;line-height:1.5;color:var(--text-muted);';
+    rows.append(none);
+    return;
+  }
+  for (const item of items) {
+    const site = item.site.replace(/^https:\/\//, '');
+    const remove = makeButton('Remove', false, () => window.odysseyBridge?.(JSON.stringify({ type: 'forget-permission', site: item.site, kind: item.kind })));
+    remove.setAttribute('aria-label', `Remove: ${PERMISSION_NAMES[item.kind] || item.kind}, ${site}`);
+    const row = makeRow(site, `${PERMISSION_NAMES[item.kind] || item.kind}: ${item.allowed ? 'allowed' : 'blocked'}`, remove);
+    row.classList.add('site-permission');
+    rows.append(row);
+  }
+}
+
 function makeButton(text, isAccent, onClick) {
   const btn = el('button', null, text);
   btn.style.cssText = isAccent
@@ -277,6 +310,7 @@ export function renderSettings(container, state, onUpdate) {
 
   const settings = state.settings || DEFAULT_SETTINGS;
   const currentSection = state.settingsSection || 'Appearance';
+  if (currentSection !== 'Privacy') permissionsAsked = false;
 
   // Left nav: left 44, top 64, width 200, gap 2
   const nav = el('div', 'settings-nav');
@@ -1236,6 +1270,7 @@ export function renderSettings(container, state, onUpdate) {
       clearRow.append(st);
     }
     rows.append(clearRow);
+    if (!document.documentElement.classList.contains('fixture')) sitePermissionRows(rows, state);
 
     // Nothing to switch: this says what the engine already does. Not in the approved design, so
     // fixture mode leaves it out.

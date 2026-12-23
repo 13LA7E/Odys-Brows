@@ -226,6 +226,12 @@ pub enum FromUi {
     PictureInPicture {
         view: ViewId,
     },
+    /// What sites may use (Q-10): the list, and taking one back.
+    ListPermissions,
+    ForgetPermission {
+        site: String,
+        kind: String,
+    },
     /// Into the language in Settings, by a model on this computer (Q-09). Again: back.
     TranslatePage {
         view: ViewId,
@@ -545,6 +551,14 @@ pub struct Suggestion {
     pub bookmark: bool,
 }
 
+/// One line of Settings > Privacy > Site permissions.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct SitePermissionRow {
+    pub site: String,
+    pub kind: String,
+    pub allowed: bool,
+}
+
 /// Messages Rust sends to our UI.
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -606,6 +620,10 @@ pub enum ToUi {
         url: String,
         code: i32,
         text: String,
+    },
+    /// What sites were allowed or refused.
+    SitePermissions {
+        items: Vec<SitePermissionRow>,
     },
     PermissionRequest {
         view: ViewId,

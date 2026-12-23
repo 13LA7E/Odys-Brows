@@ -206,9 +206,14 @@ export function renderPromptCard(prompt, onAnswer) {
   const verbs = {
     camera: 'use your camera',
     microphone: 'use your microphone',
+    cameraandmicrophone: 'use your camera and microphone',
     location: 'know your location',
     notifications: 'show notifications',
     clipboard: 'see what is on your clipboard',
+    storage: 'use its cookies inside this page',
+    localnetwork: 'reach devices on your network',
+    files: 'use files on your computer',
+    downloads: 'download several files',
     other: 'use a browser feature',
   };
   const heading = {
