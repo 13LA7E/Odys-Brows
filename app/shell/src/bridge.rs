@@ -103,6 +103,10 @@ pub enum FromUi {
     OpenPrivateWindow,
     /// Export every saved login to a CSV file in the Downloads folder.
     VaultExport,
+    /// The password check-up; `leaks` also asks the leak service.
+    VaultCheck {
+        leaks: bool,
+    },
     /// Import logins from the text of a CSV file (Chrome, Brave, Edge, Firefox layouts).
     VaultImport {
         csv: String,
@@ -220,6 +224,10 @@ pub enum FromUi {
         view: ViewId,
     },
     PictureInPicture {
+        view: ViewId,
+    },
+    /// The whole page as a picture in the downloads folder (Q-06).
+    SavePicture {
         view: ViewId,
     },
     ForgetSite {
@@ -806,6 +814,15 @@ pub enum ToUi {
     VaultRevealDenied {
         id: String,
         message: String,
+    },
+    /// Which saved logins need a new password. Never a password or its hash.
+    VaultChecked {
+        findings: Vec<crate::password_check::Finding>,
+        total: usize,
+        unreadable: usize,
+        leaks: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        problem: Option<String>,
     },
     VaultExported {
         ok: bool,

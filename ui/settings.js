@@ -143,6 +143,7 @@ export function applyAccent(accentName) {
 
 let lastSection = null;
 let pwAddOpen = false;
+let pwCheckConfirm = false;
 let pwExportConfirm = false;
 
 function makeRow(label, desc, controlEl) {
@@ -996,7 +997,36 @@ export function renderSettings(container, state, onUpdate) {
     });
     bar.append(makeButton('Import', false, () => fileInput.click()), fileInput);
     bar.append(makeButton('Export', false, () => { pwExportConfirm = !pwExportConfirm; rerender(); }));
+    if ((state.vaultEntries || []).length) {
+      bar.append(makeButton('Check', false, () => { pwCheckConfirm = !pwCheckConfirm; rerender(); }));
+    }
     rows.append(bar);
+
+    if (pwCheckConfirm) {
+      const box = el('div', 'password-check-ask');
+      box.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border-radius:12px;background:var(--w-field);margin-bottom:16px;';
+      const msg = el('div', null, 'Leaks are looked up at haveibeenpwned.com. It gets 5 characters of a scrambled copy of each password, never the password or the site.');
+      msg.style.cssText = 'flex:1;min-width:220px;font-size:13.5px;line-height:1.5;color:var(--text-soft);';
+      const run = (leaks) => { pwCheckConfirm = false; state.vaultCheck = { running: true }; send({ type: 'vault-check', leaks }); rerender(); };
+      box.append(msg, makeButton('Without leaks', false, () => run(false)), makeButton('Check', true, () => run(true)));
+      rows.append(box);
+    }
+    const findings = new Map();
+    if (state.vaultCheck) {
+      const c = state.vaultCheck;
+      const now = new Map((state.vaultEntries || []).map((e) => [e.id, e.updated_at]));
+      (c.findings || []).filter((f) => now.has(f.id) && now.get(f.id) === f.at).forEach((f) => findings.set(f.id, f));
+      const n = findings.size;
+      const line = c.running ? 'Checking' : [
+        n ? `${n} of ${c.total} ${n === 1 ? 'needs' : 'need'} a new password.` : `Nothing found in ${c.total} ${c.total === 1 ? 'password' : 'passwords'}.`,
+        c.problem ? `${c.problem} Leaks were not checked.` : (c.leaks ? '' : 'Leaks were not checked.'),
+        c.unreadable ? `${c.unreadable} could not be read.` : '',
+      ].filter(Boolean).join(' ');
+      const st = el('div', 'password-check', line);
+      st.setAttribute('role', 'status');
+      st.style.cssText = 'font-size:13.5px;color:var(--text-soft);margin-bottom:16px;';
+      rows.append(st);
+    }
 
     if (pwExportConfirm) {
       const box = el('div');
@@ -1063,8 +1093,16 @@ export function renderSettings(container, state, onUpdate) {
       const user = el('div', null, e.username);
       user.style.cssText = 'font-size:13px;color:var(--text-muted);margin-top:2px;';
       info.append(orig, user);
+      const f = findings.get(e.id);
+      if (f) {
+        const why = [f.leaked ? 'Known from a leak' : '', f.sites > 1 ? `Used on ${f.sites} sites` : '', f.weak ? 'Easy to guess' : ''].filter(Boolean).join('  ·  ');
+        const note = el('div', 'password-finding', why);
+        note.style.cssText = 'font-size:13px;color:var(--accent);margin-top:4px;';
+        info.append(note);
+      }
       const actions = el('div');
       actions.style.cssText = 'display:flex;gap:8px;align-items:center;';
+      if (f) actions.append(makeButton('Open site', false, () => send({ type: 'open', url: /^https?:/.test(e.origin) ? e.origin : `https://${e.origin}` })));
       actions.append(
         makeButton(state.revealedPassword && state.revealedPassword.id === e.id ? 'Hide' : 'Reveal', false, () => {
           if (state.revealedPassword && state.revealedPassword.id === e.id) {

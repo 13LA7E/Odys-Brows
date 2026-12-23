@@ -243,6 +243,7 @@ export function renderHelm(state, handlers = {}) {
   const inputEl = el('input');
   inputEl.type = 'text';
   inputEl.className = 'helm-input';
+  inputEl.dataset.page = state.address ? (state.address.url || state.address.name || state.address.host || '') : '';
   inputEl.style.cssText = 'display:none;width:100%;height:100%;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:15px;padding:0;';
   inputEl.setAttribute('aria-label', 'Address or search');
 

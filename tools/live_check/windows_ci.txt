@@ -40,3 +40,4 @@ privacy_options
 tab_more
 tab_find
 bookmarks
+password_check

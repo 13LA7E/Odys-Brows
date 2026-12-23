@@ -1539,14 +1539,16 @@ wrap_browser_view_delegate! {
 
 // A one-shot listener for the answer to a screenshot request (DevTools `Page.captureScreenshot`).
 // For a full-page capture it first asks for the page size (`Page.getLayoutMetrics`), then captures
-// that whole area; the second call uses `id | SHOT_STEP2` so the two never share a message id.
-const SHOT_STEP2: i32 = 0x4000_0000;
-const SHOT_STEPS: i32 = SHOT_STEP2;
+// that whole area. Each call has its own number: CEF replaces one that is not above all earlier ones,
+// so a made-up high number for the second call broke every later call to that page.
 /// Largest side of a full-page picture in pixels, and the tallest page that is captured.
 const SHOT_MAX_SIDE: f64 = 2600.0;
 const SHOT_MAX_PAGE_HEIGHT: f64 = 9000.0;
 
-fn send_capture(host: &BrowserHost, id: i32, clip: Option<(f64, f64, f64)>) {
+/// The tallest picture that keeps its size (Chromium draws no surface over 16384).
+pub const SHARP_MAX_HEIGHT: f64 = 16_000.0;
+
+fn send_capture(host: &BrowserHost, id: i32, clip: Option<(f64, f64, f64)>, sharp: bool) {
     let Some(mut params) = dictionary_value_create() else {
         return;
     };
@@ -1554,7 +1556,10 @@ fn send_capture(host: &BrowserHost, id: i32, clip: Option<(f64, f64, f64)>) {
         Some(&CefString::from("format")),
         Some(&CefString::from("jpeg")),
     );
-    params.set_int(Some(&CefString::from("quality")), 60);
+    params.set_int(
+        Some(&CefString::from("quality")),
+        if sharp { 90 } else { 60 },
+    );
     if let Some((w, h, scale)) = clip {
         params.set_bool(Some(&CefString::from("captureBeyondViewport")), 1);
         if let Some(mut c) = dictionary_value_create() {
@@ -1574,7 +1579,15 @@ fn send_capture(host: &BrowserHost, id: i32, clip: Option<(f64, f64, f64)>) {
 }
 
 wrap_dev_tools_message_observer! {
-    struct ShotObserver { view: ViewId, full: bool, base: i32, report: i32 }
+    struct ShotObserver {
+        view: ViewId,
+        full: bool,
+        sharp: bool,
+        base: i32,
+        // The number of the second call, 0 before it is made.
+        second: std::sync::Arc<std::sync::atomic::AtomicI32>,
+        report: i32,
+    }
     impl DevToolsMessageObserver {
         fn on_dev_tools_method_result(
             &self,
@@ -1584,14 +1597,17 @@ wrap_dev_tools_message_observer! {
             result: Option<&[u8]>,
         ) {
             // Every listener hears every answer for this page: only act on our own request.
-            if message_id & !SHOT_STEPS != self.base {
+            use std::sync::atomic::Ordering::Relaxed;
+            let second = self.second.load(Relaxed);
+            if message_id != if second == 0 { self.base } else { second } {
                 return;
             }
-            let step = message_id & SHOT_STEPS;
             let text = result.map(|r| String::from_utf8_lossy(r).into_owned()).unwrap_or_default();
             let host = browser.and_then(|b| b.host());
             // Step 1 of a full-page capture: the page size is known, now capture all of it.
-            if self.full && step == 0 {
+            if self.full && second == 0 {
+                let next = shields_page::next_id();
+                self.second.store(next, Relaxed);
                 let size = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| {
                     let c = v.get("cssContentSize").or_else(|| v.get("contentSize"))?;
                     Some((c.get("width")?.as_f64()?, c.get("height")?.as_f64()?))
@@ -1601,14 +1617,18 @@ wrap_dev_tools_message_observer! {
                     && let Some(host) = &host
                 {
                     let w = w.clamp(100.0, 4000.0);
-                    let h = h.clamp(100.0, SHOT_MAX_PAGE_HEIGHT);
-                    let scale = (SHOT_MAX_SIDE / w.max(h)).min(1.0);
-                    send_capture(host, message_id | SHOT_STEP2, Some((w, h, scale)));
+                    let (h, scale) = if self.sharp {
+                        (h.clamp(100.0, SHARP_MAX_HEIGHT), 1.0)
+                    } else {
+                        let h = h.clamp(100.0, SHOT_MAX_PAGE_HEIGHT);
+                        (h, (SHOT_MAX_SIDE / w.max(h)).min(1.0))
+                    };
+                    send_capture(host, next, Some((w, h, scale)), self.sharp);
                     return;
                 }
                 // The size could not be read: fall back to what is on screen.
                 if let Some(host) = &host {
-                    send_capture(host, message_id | SHOT_STEP2, None);
+                    send_capture(host, next, None, self.sharp);
                     return;
                 }
             }
@@ -1617,10 +1637,9 @@ wrap_dev_tools_message_observer! {
             } else {
                 "{\"error\":\"The page could not be captured.\"}".to_string()
             };
-            let id = message_id & !SHOT_STEPS;
             // The listener is not needed any more.
             STATE.with(|s| {
-                s.borrow_mut().shot_regs.remove(&id);
+                s.borrow_mut().shot_regs.remove(&self.base);
             });
             emit(Event::AgentResult { view: self.view, id: self.report as u64, json });
         }
@@ -2932,13 +2951,21 @@ impl CefEngine {
     /// Take a screenshot of a page (what its renderer draws, even under our overlays) as a JPEG:
     /// the visible part, or with `full_page` the whole page (up to 9000 px tall).
     /// The answer, `{"data": "<base64>"}`, arrives as [`Event::AgentResult`] with `id` = `message_id`.
-    pub fn capture_screenshot(&self, view: ViewId, message_id: i32, full_page: bool) {
+    /// With `sharp` it is not made smaller (for a file, not for the assistant).
+    pub fn capture_screenshot(&self, view: ViewId, message_id: i32, full_page: bool, sharp: bool) {
         with_browser(view, |b| {
             let Some(host) = b.host() else { return };
             // DevTools wants message ids that only go up, for all of us who talk to this page.
             let report = message_id;
             let message_id = shields_page::next_id();
-            let mut observer = ShotObserver::new(view, full_page, message_id, report);
+            let mut observer = ShotObserver::new(
+                view,
+                full_page,
+                sharp,
+                message_id,
+                Default::default(),
+                report,
+            );
             let reg = host.add_dev_tools_message_observer(Some(&mut observer));
             if let Some(reg) = reg {
                 STATE.with(|s| {
@@ -2952,7 +2979,7 @@ impl CefEngine {
                     None,
                 );
             } else {
-                send_capture(&host, message_id, None);
+                send_capture(&host, message_id, None, sharp);
             }
         });
     }

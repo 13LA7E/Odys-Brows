@@ -1,4 +1,5 @@
-"""Q-02: the tab menu's Reading view, Picture in picture and Forget this site."""
+"""Q-02, Q-06: the tab menu's Reading view, Picture in picture, Save as picture and Forget this
+site; the address bar after opening Settings from a fresh tab."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
@@ -67,6 +68,25 @@ try:
     ev(w, "window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); 1")
     check('Esc closes it', ev(w, "!window.__layer.host.isConnected") is True)
 
+    # Save as picture: the whole page at its own size, and a page too long for one picture.
+    from PIL import Image
+    folder = downloads_dir(prof)
+    for name, tall in (('Tall page', 5000), ('Endless page', 20000)):
+        open(os.path.join(site, 'tall.html'), 'w').write('<!doctype html><title>%s</title><body style="margin:0;background:#fff"><div style="height:%dpx"></div><script>document.body.style.background="linear-gradient(#fff 90%%,#00f 90%%)"</script>' % (name, tall))
+        w = go('tall.html?%d' % tall); wide = ev(w, 'innerWidth * 1')
+        menu('Save as picture')
+        file = os.path.join(folder, name + '.jpg')
+        wait(lambda: os.path.isfile(file) and os.path.getsize(file) > 0, 15); time.sleep(0.8)
+        pic = Image.open(file).convert('RGB') if os.path.isfile(file) else None
+        card = V("window.__uiState.downloads[0]")
+        if tall == 5000:
+            check('the whole page is in the picture, at its own size', pic and pic.height >= 5000 and pic.width >= wide - 20 and pic.getpixel((50, pic.height - 20))[2] > 200 and pic.getpixel((50, pic.height - 20))[0] < 60, pic and pic.size)
+            check('...and it is shown like a download', card['done'] and card['name'] == 'Tall page.jpg' and card['path'] == file, card)
+            if not WINDOWS: host.capture(os.path.join(ROOT, 'out', 'live', 'save-picture'), 1)
+        else:
+            check('a page too long for one says so', pic and pic.height == 16000 and 'first part' in card['detail'], [pic and pic.size, card['detail']])
+        if WINDOWS and pic: os.remove(file)
+
     if video:
         w = go('film.html'); time.sleep(1.5)
         menu('Picture in picture'); time.sleep(1)
@@ -88,6 +108,10 @@ try:
     check('two clicks: cookie and storage are gone and the page is loaded anew', ev(w, 'window.first') == '|', ev(w, 'window.first'))
     left = visits()
     check('its visits are gone too', 'story.html' not in left and 'b.html' not in left, left[:300])
+    ui("window.odysseyBridge(JSON.stringify({type: 'run-command', id: 'newTab'})); 1"); time.sleep(1.5)
+    check('(a new tab: the address bar has the keyboard)', ui("document.activeElement.className") == 'helm-input')
+    bridge({'type': 'run-command', 'id': 'settings'}); time.sleep(1.5)
+    check('Settings from there: the address bar says so', 'settings' in ui("document.querySelector('.helm-address').innerText"), ui("document.querySelector('.helm-address').innerText"))
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

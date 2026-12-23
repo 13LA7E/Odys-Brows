@@ -415,7 +415,7 @@ function captureFocus(root) {
   if (!a || !root.contains(a) || !(a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return null;
   return {
     tag: a.tagName, cls: a.className, ph: a.placeholder, value: a.value,
-    start: a.selectionStart, end: a.selectionEnd,
+    start: a.selectionStart, end: a.selectionEnd, page: a.dataset.page,
   };
 }
 
@@ -424,6 +424,8 @@ function restoreFocus(root, f) {
   const target = [...root.querySelectorAll(f.tag.toLowerCase())]
     .find((e) => e.className === f.cls && e.placeholder === f.ph);
   if (!target) return;
+  // Another page while nothing was typed: show its address instead of an empty field.
+  if (target.classList.contains('helm-input') && !f.value && target.dataset.page !== f.page) return;
   if (target.classList.contains('helm-input') && target.style.display === 'none') {
     // The address field was being used: show it again, as it was
     target.style.display = 'block';
@@ -530,6 +532,7 @@ function tabMenu(root, state, tab) {
     const show = () => { if (state.activeTab !== tab.id) window.odysseyBridge?.(JSON.stringify({ type: 'show', view: tab.id })); };
     item('Reading view', null, () => { show(); window.odysseyBridge?.(JSON.stringify({ type: 'reading-view', view: tab.id })); });
     item('Picture in picture', { type: 'picture-in-picture', view: tab.id });
+    item('Save as picture', { type: 'save-picture', view: tab.id });
     forgetItem(menu, tab, close);
   }
   const others = (state.tabs || []).some((t) => t.id !== tab.id && !t.pinned && (t.space ?? 0) === (tab.space ?? 0));

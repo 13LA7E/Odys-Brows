@@ -515,6 +515,11 @@ export async function startLive() {
           renderShellLive();
         }
       }, 30000);
+    } else if (msg.type === 'vault-checked') {
+      const dates = new Map((state.vaultEntries || []).map((e) => [e.id, e.updated_at]));
+      // A login changed since then is no longer what was checked.
+      state.vaultCheck = { ...msg, findings: msg.findings.map((f) => ({ ...f, at: dates.get(f.id) })) };
+      renderShellLive();
     } else if (msg.type === 'vault-reveal-denied') {
       state.revealedPassword = null;
       state.vaultAuth = { message: msg.message };

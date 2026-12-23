@@ -22,7 +22,9 @@ mod extensions_update;
 mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
+mod password_check;
 mod performance;
+mod picture;
 mod privacy;
 mod rail;
 mod scan;
@@ -400,6 +402,8 @@ struct Shell {
     last_web: Option<ViewId>,
     /// Screenshots the UI asked for (to attach to a message): DevTools id -> (tab, UI request id).
     ui_captures: HashMap<u64, (ViewId, u64)>,
+    /// Pages being saved as a picture: DevTools id -> tab.
+    pictures: HashMap<u64, ViewId>,
     /// Pages brought up off to the side for a screenshot: DevTools id -> tab (a page that is not
     /// shown draws no frames, so it cannot be captured until it is shown).
     shot_hidden: HashMap<u64, ViewId>,
@@ -516,6 +520,7 @@ impl Default for Shell {
             update_file: None,
             last_web: None,
             ui_captures: HashMap::new(),
+            pictures: HashMap::new(),
             shot_hidden: HashMap::new(),
             shot_partial: std::collections::HashSet::new(),
             tab_titles: HashMap::new(),
@@ -1110,7 +1115,7 @@ impl Shell {
     /// side for a moment (it is never visible on screen), because hidden pages draw nothing.
     fn start_capture(&mut self, engine: &mut CefEngine, view: ViewId, id: u64, full: bool) {
         if self.shown == Some(view) {
-            engine.capture_screenshot(view, id as i32, full);
+            engine.capture_screenshot(view, id as i32, full, self.pictures.contains_key(&id));
             self.watch_capture(engine, view, id, full);
             return;
         }
@@ -1126,7 +1131,8 @@ impl Shell {
                     && let Ok(s) = sh.try_borrow()
                     && s.shot_hidden.contains_key(&id)
                 {
-                    CefEngine.capture_screenshot(view, id as i32, full);
+                    let sharp = s.pictures.contains_key(&id);
+                    CefEngine.capture_screenshot(view, id as i32, full, sharp);
                 }
             });
         });
@@ -1681,7 +1687,7 @@ impl Shell {
                     && (s.ui_captures.contains_key(&id) || s.agent_pending.contains_key(&id))
                 {
                     s.shot_partial.insert(id);
-                    CefEngine.capture_screenshot(view, id as i32, false);
+                    CefEngine.capture_screenshot(view, id as i32, false, false);
                 }
             });
         });
@@ -1695,6 +1701,9 @@ impl Shell {
                     if let Some((_, tx)) = s.agent_pending.remove(&id) {
                         let _ = tx.send("Not done: the page could not be captured.".into());
                     }
+                    if let Some(view) = s.pictures.remove(&id) {
+                        s.picture_done(id, view, "");
+                    }
                     if let Some((_, request)) = s.ui_captures.remove(&id) {
                         CefEngine.send_to_ui(&bridge::to_json(&ToUi::PageCaptured {
                             request,
@@ -1707,6 +1716,67 @@ impl Shell {
                     }
                 }
             });
+        });
+    }
+
+    /// Shows a picture being saved the way a download is shown, first running and then done.
+    fn picture_progress(&mut self, id: u64, saved: Option<Result<picture::Saved, String>>) {
+        // Far from the engine's own numbers, which count up from 1.
+        let id = 0x4000_0000 | u32::try_from(id & 0x3FFF_FFFF).unwrap_or(0);
+        let mut info = engine_api::DownloadInfo {
+            id,
+            view: None,
+            url: String::new(),
+            file_name: "Picture of the page".into(),
+            received_bytes: 0,
+            total_bytes: None,
+            bytes_per_second: 0,
+            complete: false,
+            cancelled: false,
+            interrupted: false,
+            path: String::new(),
+        };
+        let mut note = None;
+        match saved {
+            None => {}
+            Some(Ok(done)) => {
+                info.file_name = done
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                info.received_bytes = done.bytes;
+                info.total_bytes = Some(done.bytes);
+                info.complete = true;
+                info.path = done.path.to_string_lossy().into_owned();
+                self.download_paths.insert(id, info.path.clone());
+                if done.cut {
+                    note = Some("The page is longer than a picture can be: the first part.".into());
+                }
+            }
+            Some(Err(text)) => {
+                info.interrupted = true;
+                note = Some(text);
+            }
+        }
+        if info.complete {
+            self.record_download(&info);
+        }
+        if let Some(msg) = bridge::event_to_ui(&engine_api::Event::Download(info)) {
+            CefEngine.send_to_ui(&bridge::to_json(&msg));
+        }
+        if let Some(text) = note {
+            download_note(id, text);
+        }
+    }
+
+    fn picture_done(&mut self, id: u64, view: ViewId, answer: &str) {
+        let title = self.tab_titles.get(&view).cloned().unwrap_or_default();
+        let answer = answer.to_string();
+        // A long page is several megabytes.
+        std::thread::spawn(move || {
+            let saved = picture::save(&answer, &title, &segdl::default_download_dir());
+            on_shell(move |s| s.picture_progress(id, Some(saved)));
         });
     }
 
@@ -2775,6 +2845,15 @@ impl Shell {
                     engine.run_page_script_for_user(view, include_str!("pip.js"));
                 }
             }
+            FromUi::SavePicture { view } => {
+                if self.is_web_tab(view) {
+                    self.agent_next += 1;
+                    let id = self.agent_next & 0x7FFF_FFFF;
+                    self.pictures.insert(id, view);
+                    self.picture_progress(id, None);
+                    self.start_capture(engine, view, id, true);
+                }
+            }
             FromUi::ForgetSite { view } => {
                 let Some(url) = self.tab_urls.get(&view).cloned() else {
                     return;
@@ -2872,6 +2951,33 @@ impl Shell {
                 self.change_vault(move |v| {
                     v.remove_never(&host);
                     Ok(())
+                });
+            }
+            FromUi::VaultCheck { leaks } => {
+                self.vault.run(move |v| {
+                    let mut logins = Vec::new();
+                    let unreadable = v.inspect(|e, password| {
+                        logins.push(password_check::checked(&e.id, &e.origin, password));
+                    });
+                    // The network part must not hold up saving and filling.
+                    std::thread::spawn(move || {
+                        let total = logins.len();
+                        let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build()
+                        else {
+                            return;
+                        };
+                        let (findings, problem) =
+                            rt.block_on(password_check::findings(logins, leaks));
+                        to_ui(ToUi::VaultChecked {
+                            findings,
+                            total,
+                            unreadable,
+                            leaks: leaks && problem.is_none(),
+                            problem,
+                        });
+                    });
                 });
             }
             FromUi::VaultExport => {
@@ -4407,6 +4513,10 @@ fn connect(
             }
             engine_api::Event::AgentResult { view, id, json } => {
                 s.end_capture(*id);
+                if let Some(view) = s.pictures.remove(id) {
+                    s.picture_done(*id, view, json);
+                    return;
+                }
                 if let Some((v, request)) = s.ui_captures.remove(id) {
                     let data = serde_json::from_str::<serde_json::Value>(json)
                         .ok()

@@ -566,6 +566,18 @@ impl VaultStore {
         Ok(())
     }
 
+    /// Shows every saved login with its password to `look`; returns how many could not be read.
+    pub fn inspect(&self, mut look: impl FnMut(&VaultEntry, &str)) -> usize {
+        let mut unreadable = 0;
+        for e in &self.entries {
+            match self.reveal(&e.id) {
+                Ok(password) => look(e, &password),
+                Err(_) => unreadable += 1,
+            }
+        }
+        unreadable
+    }
+
     pub fn reveal(&self, id: &str) -> Result<String, String> {
         let entry = self
             .entries

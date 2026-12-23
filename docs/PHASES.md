@@ -408,6 +408,9 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-02** Tab menu: Reading view, Picture in picture, Forget this site (asks once more). `tab_more.py` 17/17. Owner OK on the reading view's look still wanted.
 - [x] **Q-03** The address bar finds open tabs, in every space. `tab_find.py` 7/7.
 - [x] **Q-04** Bookmarks, with import from other browsers and from a file. `bookmarks.py` 18/18.
+- [x] **Q-05** Password check-up: easy to guess, used on several sites, known from a leak. `password_check.py` 9/9.
+- [x] **Q-06** Save a whole page as a picture. `tab_more.py` 22/22.
+- Ideas not built: split view (two pages side by side), import of passwords straight from another browser (a CSV file works), sync between computers.
 
 **Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.
 

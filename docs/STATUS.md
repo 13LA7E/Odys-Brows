@@ -175,6 +175,16 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-05 password check-up, Q-06 save a page as a picture
+
+- **Q-05:** Settings > Passwords > Check marks saved passwords that are easy to guess, used on several sites, or known from a leak, with a button to open the site. The first two are worked out on this computer. For leaks, the first five characters of each password's SHA-1 go to Have I Been Pwned (range search, padded answers, no account); the page says so before anything is sent, and it can be left out. `app/shell/src/password_check.rs`. No password and no hash reaches the UI or the log.
+- **Q-06:** tab menu > Save as picture: the whole page at its own size as a JPEG in the downloads folder, shown like a download. Pages over 16,000 px are cut, and it says so. `app/shell/src/picture.rs`.
+- **Bugs found and fixed:** (1) every second whole-page screenshot of a tab failed, **also the assistant's**: the second DevTools call used a made-up high number and CEF replaces any number that is not above all earlier ones. (2) The address bar stayed empty when Settings was opened by shortcut from a fresh tab.
+- **Verified:** `password_check` 9/9 (new, in `windows_ci.txt`; a local server plays the leak service and shows exactly what was sent), `tab_more` 22/22, `tab_menu` 18/18, `passwords` 18/18, `passwords_page` 4/4, `shortcuts` 23/23, `check.sh`. The real service was asked once by hand with its public example ("password").
+- **Edge cases:** no connection, unreadable entries (by reading only), a login changed after the check loses its mark, the same password twice on one site is not "several sites": handled + tested unless noted.
+- **Owner OK wanted:** `out/live/password-check-00.png`, `out/live/save-picture-00.png`.
+- Needs testing on: Windows (same code).
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-04, bookmarks
 
 - **Did:** Ctrl+D (or the tab menu) keeps a page; a small star beside the address says so. `constellations://bookmarks` (Ctrl+Shift+O): search, rename, folder (one level, by name), remove with Undo, import from Chrome, Edge, Brave, Vivaldi, Chromium, Opera and Firefox on this computer (all profiles; only when clicked, read only), import and export the HTML file every browser knows. The address bar offers bookmarks, and our own pages by name (typing "hist" offers History; they had no button). `app/shell/src/bookmarks.rs`, `history::firefox_bookmarks`, `ui/bookmarks.js`; stored in `bookmarks.json`.
