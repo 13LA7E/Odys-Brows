@@ -467,6 +467,25 @@ function pinnedExtensions(state) {
   return ids.map((id) => state.extensions.find((e) => e.id === id && e.enabled)).filter(Boolean);
 }
 
+/** Forgetting can't be undone, so the first click only says what it does. */
+function forgetItem(menu, tab, close) {
+  const b = el('button', null, 'Forget this site');
+  b.setAttribute('role', 'menuitem');
+  b.style.cssText = 'border:0;background:none;color:var(--text);font:inherit;font-size:13px;text-align:left;width:100%;min-height:32px;padding:0 12px;display:flex;align-items:center;cursor:pointer;';
+  let sure = false;
+  b.addEventListener('click', () => {
+    if (!sure) {
+      sure = true;
+      b.textContent = 'Sign out and forget?';
+      b.style.color = 'var(--accent)';
+      return;
+    }
+    window.odysseyBridge?.(JSON.stringify({ type: 'forget-site', view: tab.id }));
+    close();
+  });
+  menu.append(b);
+}
+
 /** What you can do with the tab that was right-clicked, beside it. A click elsewhere or Esc closes it. */
 function tabMenu(root, state, tab) {
   const menu = el('div', 'tab-menu');
@@ -498,6 +517,13 @@ function tabMenu(root, state, tab) {
     item('Duplicate tab', { type: 'duplicate-tab', view: tab.id });
     item(tab.muted ? 'Unmute tab' : 'Mute tab', { type: 'mute-tab', view: tab.id, muted: !tab.muted }, () => { tab.muted = !tab.muted; });
     item('Copy address', null, () => { navigator.clipboard?.writeText(tab.url); });
+  }
+  if (/^https?:/.test(tab.url || '')) {
+    // Reading needs the page on screen.
+    const show = () => { if (state.activeTab !== tab.id) window.odysseyBridge?.(JSON.stringify({ type: 'show', view: tab.id })); };
+    item('Reading view', null, () => { show(); window.odysseyBridge?.(JSON.stringify({ type: 'reading-view', view: tab.id })); });
+    item('Picture in picture', { type: 'picture-in-picture', view: tab.id });
+    forgetItem(menu, tab, close);
   }
   const others = (state.tabs || []).some((t) => t.id !== tab.id && !t.pinned && (t.space ?? 0) === (tab.space ?? 0));
   if (others) item('Close other tabs', { type: 'close-other-tabs', view: tab.id });

@@ -2885,6 +2885,50 @@ impl CefEngine {
         });
     }
 
+    /// A script of ours that needs a person's click behind it (picture in picture): the person
+    /// chose it in our own menu, so Chromium is told so.
+    pub fn run_page_script_for_user(&self, view: ViewId, script: &str) {
+        with_browser(view, |b| {
+            let (Some(host), Some(mut params)) = (b.host(), dictionary_value_create()) else {
+                return;
+            };
+            params.set_string(Some(&"expression".into()), Some(&script.into()));
+            params.set_bool(Some(&"userGesture".into()), 1);
+            host.execute_dev_tools_method(
+                shields_page::next_id(),
+                Some(&"Runtime.evaluate".into()),
+                Some(&mut params),
+            );
+        });
+    }
+
+    /// Removes what the site shown in `view` keeps on this computer: its cookies (also the ones
+    /// it shares with its parent domain) and its storage. Then loads the page anew.
+    pub fn forget_site(&self, view: ViewId, url: &str) {
+        let Some(origin) = origin_of(url) else { return };
+        let context = private_context().or_else(request_context_get_global_context);
+        if let Some(cookies) = context.and_then(|c| c.cookie_manager(None)) {
+            let mut all = EveryCookie::new();
+            cookies.visit_url_cookies(Some(&url.into()), 1, Some(&mut all));
+        }
+        with_browser(view, |b| {
+            let (Some(host), Some(mut params)) = (b.host(), dictionary_value_create()) else {
+                return;
+            };
+            params.set_string(Some(&"origin".into()), Some(&origin.as_str().into()));
+            params.set_string(Some(&"storageTypes".into()), Some(&"all".into()));
+            host.execute_dev_tools_method(
+                shields_page::next_id(),
+                Some(&"Storage.clearDataForOrigin".into()),
+                Some(&mut params),
+            );
+        });
+        // The page may write again as it leaves; it is loaded once the old data is gone.
+        self.after(600, move || {
+            with_browser(view, |b| b.reload_ignore_cache());
+        });
+    }
+
     /// Take a screenshot of a page (what its renderer draws, even under our overlays) as a JPEG:
     /// the visible part, or with `full_page` the whole page (up to 9000 px tall).
     /// The answer, `{"data": "<base64>"}`, arrives as [`Event::AgentResult`] with `id` = `message_id`.
@@ -3255,6 +3299,33 @@ wrap_task! {
             {
                 job();
             }
+        }
+    }
+}
+
+/// `https://host:port` of a web address.
+fn origin_of(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
+    (matches!(scheme, "http" | "https") && !authority.is_empty())
+        .then(|| format!("{scheme}://{authority}"))
+}
+
+wrap_cookie_visitor! {
+    struct EveryCookie {}
+
+    impl CookieVisitor {
+        fn visit(
+            &self,
+            _cookie: Option<&Cookie>,
+            _count: ::std::os::raw::c_int,
+            _total: ::std::os::raw::c_int,
+            delete_cookie: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            if let Some(delete) = delete_cookie {
+                *delete = 1;
+            }
+            1
         }
     }
 }

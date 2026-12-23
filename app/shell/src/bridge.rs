@@ -192,6 +192,16 @@ pub enum FromUi {
     CloseOtherTabs {
         view: ViewId,
     },
+    /// More of the tab's menu (Q-02).
+    ReadingView {
+        view: ViewId,
+    },
+    PictureInPicture {
+        view: ViewId,
+    },
+    ForgetSite {
+        view: ViewId,
+    },
     /// Open an extension's side panel; no id closes the open one.
     SidePanel {
         #[serde(default)]

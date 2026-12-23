@@ -50,7 +50,7 @@ try:
     os.makedirs(shots, exist_ok=True)
     if not WINDOWS:
         host.capture(os.path.join(shots, 'menu'), 1)
-    check('the menu has the new actions', items == ['Pin tab', 'Duplicate tab', 'Mute tab', 'Copy address', 'Close other tabs', 'Close tab'], items)
+    check('the menu has the new actions', items == ['Pin tab', 'Duplicate tab', 'Mute tab', 'Copy address', 'Reading view', 'Picture in picture', 'Forget this site', 'Close other tabs', 'Close tab'], items)
     choose('Duplicate tab')
     check('duplicate opens the same page in a new tab', names().count('a.html') == 2, names())
 

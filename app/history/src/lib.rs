@@ -358,6 +358,19 @@ impl HistoryStore {
         Ok(())
     }
 
+    /// Forget every visit to one host. Visits opened from it stay, as visits of their own.
+    pub fn forget_host(&self, host: &str) -> Result<usize, HistoryError> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE visits SET opener_id = NULL WHERE opener_id IN (SELECT id FROM visits WHERE host = ?1)",
+            params![host],
+        )?;
+        let gone = tx.execute("DELETE FROM visits WHERE host = ?1", params![host])?;
+        tx.commit()?;
+        Ok(gone)
+    }
+
     /// Clear all history.
     pub fn clear_all(&self) -> Result<(), HistoryError> {
         let conn = self.conn.lock().unwrap();
@@ -378,6 +391,20 @@ fn format_day_label(secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forgetting_a_host_leaves_the_others_and_what_was_opened_from_it() {
+        let h = HistoryStore::open_in_memory().unwrap();
+        let a = h.record("https://a.test/1", "A", None).unwrap();
+        h.record("https://b.test/", "B", Some(a)).unwrap();
+        h.record("https://a.test/2", "A2", None).unwrap();
+        h.record("https://sub.a.test/", "S", None).unwrap();
+        assert_eq!(h.forget_host("a.test").unwrap(), 2);
+        let left = h.query_recent(10).unwrap();
+        assert_eq!(left.len(), 2);
+        assert!(left.iter().all(|v| v.opener_id.is_none()));
+        assert!(!left.iter().any(|v| v.url.contains("//a.test")));
+    }
 
     #[test]
     fn record_and_query_recent() {

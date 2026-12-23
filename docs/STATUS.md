@@ -12,7 +12,7 @@
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`. **v0.1.5 released 17 Dec 2026** (tag `v0.1.5` on `cce3739`; Windows setup + Linux AppImage and .deb): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.5 |
-| Last agent | Claude Code / Sonnet 5.5 |
+| Last agent | Claude Code / Opus 5.6 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
 ## Gate 0 check (19 Nov 2026, autopilot)
@@ -165,6 +165,25 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 Copy this template for each session:
 
 ```
+### YYYY-MM-DD: <agent tool> / <model>: <task ID(s)>
+- Did: <what changed, file paths>
+- Verified: <commands run and their result, screenshot paths, visual_check scores>
+- Edge cases: <each case for this area: handled + tested / handled + checked by hand / not handled (why)>
+- Not verified / unsure: <anything you couldn't check, marked unverified>
+- Decisions proposed: <D-xxx or none>
+- Next: <the exact next step for the next agent>
+- Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
+```
+
+### 2026-12-23: Claude Code / Opus 5.6: Q-02, more in the tab menu
+
+- **Did:** right-click a tab: **Reading view** (`app/shell/src/reading.js`: the article alone on a quiet dark layer; built anew from known elements, so no script, form or style of the page comes along; Esc or the same item closes it), **Picture in picture** (`pip.js`, the page's largest video), **Forget this site** (asks once more, then removes its cookies, storage, visits and closed tabs, and loads the page anew).
+- **Verified:** `tab_more` 16/16 (new, in `windows_ci.txt`), `tab_menu` 18/18, `check.sh` passes, unit test for `History::forget_host`.
+- **Edge cases:** pages that forbid styles, links that run code, no article, several videos: handled + tested, except several videos (by reading only). Forgetting a site also removes the cookies it shares with its parent domain (`mail.example.org` signs out of `example.org`): intended, else it would still be signed in.
+- **Owner OK wanted:** `out/live/reading-view-00.png` (new look, not in the design; always dark). The small video window is Chromium's own.
+- **Not verified:** reading view on real news sites (local test pages only); storage of other origins inside the site's frames is not cleared.
+- Needs testing on: Windows (same code).
+- The log template above had swallowed all entries in its code block; it is closed again.
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-01, protection options
 
@@ -811,17 +830,6 @@ Owner asked for a GitHub release with a Windows setup.exe.
 - **Not verified:** nothing was run in the live app (no rebuild of `dist`, no test page run, no screenshots). AUDIT-01 (occlusion flags) is a hypothesis fix. Linux not built; the `keyring` features for Linux (`sync-secret-service`, `crypto-rust`, `vendored`) are unverified. New dependency `keyring 3.6` (reason: OS secure store for AUDIT-10 and AUDIT-13).
 - **Edge cases:** vault corrupt file and interrupted write handled and tested; filename with `&` handled and tested; sleeping-tab URL handled and tested; zoom handled and tested; popup without a user gesture handled in code, not tested.
 - **Questions for the owner:** (1) If the AUDIT-01 flags do not fix the blank Helm, may we move the Helm, notch and popovers to a layered overlay window (settles D-009)? (2) Should the Stage E motion decision be added to DECISIONS.md now? (3) Is `VaultReveal` sending the plain password to the UI wanted?
-
-### YYYY-MM-DD: <agent tool> / <model>: <task ID(s)>
-- Did: <what changed, file paths>
-- Verified: <commands run and their result, screenshot paths, visual_check scores>
-- Edge cases: <each case for this area: handled + tested / handled + checked by hand / not handled (why)>
-- Not verified / unsure: <anything you couldn't check, marked unverified>
-- Decisions proposed: <D-xxx or none>
-- Next: <the exact next step for the next agent>
-- Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
-```
-
 ### 2026-11-20: Google Antigravity / Gemini 3.8 Flash: Fix Layout Mutual Recursion Stack Overflow, Navigation Visibility, Dev Runner Build Step, and Sky Uniformity
 - Did:
   1. Fixed stack overflow crash: Added `IN_PLACE_ALL` thread-local re-entrancy guard to `place_all()` in `app/engine-cef/src/lib.rs`. Previously `place_all()` called `main.layout()`, which synchronously invoked `ViewDelegate::on_layout_changed()`, calling `place_all()` again and causing an infinite mutual recursion stack overflow crash (STATUS_STACK_OVERFLOW 0xC00000FD).

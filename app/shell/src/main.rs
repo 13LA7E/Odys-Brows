@@ -2696,6 +2696,34 @@ impl Shell {
                     engine.set_muted(view, muted);
                 }
             }
+            FromUi::ReadingView { view } => {
+                if self.is_web_tab(view) {
+                    engine.run_page_script(view, include_str!("reading.js"));
+                }
+            }
+            FromUi::PictureInPicture { view } => {
+                if self.is_web_tab(view) {
+                    engine.run_page_script_for_user(view, include_str!("pip.js"));
+                }
+            }
+            FromUi::ForgetSite { view } => {
+                let Some(url) = self.tab_urls.get(&view).cloned() else {
+                    return;
+                };
+                if !self.is_web_tab(view) {
+                    return;
+                }
+                let host = shields::extract_host(&url);
+                engine.forget_site(view, &url);
+                if let Some(h) = &self.history
+                    && let Err(e) = h.forget_host(&host)
+                {
+                    eprintln!("Could not forget the visits: {e}");
+                }
+                self.closed_tabs
+                    .retain(|c| shields::extract_host(&c.url) != host);
+                self.persist_session();
+            }
             FromUi::CloseOtherTabs { view } => {
                 // The other tabs of its space; pinned ones are kept on purpose.
                 let space = self.space_of(view);
