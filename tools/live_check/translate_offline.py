@@ -80,13 +80,14 @@ html = lambda i: page(f"document.getElementById('{i}').innerHTML")
 translate = lambda: bridge({'type': 'translate-page', 'view': V('window.__uiState.activeTab')})
 # The bar is closed to the page, so what it says is read where it is written.
 SPY = "(()=>{const d=Object.getOwnPropertyDescriptor(Node.prototype,'textContent');window.said=[];Object.defineProperty(Node.prototype,'textContent',{...d,set(v){if(this.localName==='span')if(said.at(-1)!==v)said.push(v);d.set.call(this,v)}});return 1})()"
-said = lambda: json.loads(page('JSON.stringify(window.said)'))
+said = lambda: json.loads(page('JSON.stringify(window.said||[])'))
 
+LOADED = "document.readyState === 'complete' && location.href.includes('%s')"
 
 def go(name):
     now['page'] = name
     bridge({'type': 'navigate', 'view': V('window.__uiState.activeTab'), 'url': f'http://127.0.0.1:{SRV}/{name}?{time.time()}'})
-    wait(lambda: page_ws(name) and page('document.readyState') == 'complete', 15, 0.1)
+    wait(lambda: page_ws(name) and page(LOADED % name) is True, 15, 0.1)
     page(SPY)
 
 
@@ -97,13 +98,18 @@ def shot(name):
 
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
-    wait(lambda: page_ws('de.html') and page('document.readyState') == 'complete', 20)
+    # A tab starts with an empty page, which is "complete" too.
+    wait(lambda: page_ws('de.html') and page(LOADED % 'de.html') is True, 20)
     page(SPY)
     before = page('document.body.innerHTML')
     ui("(()=>{const W=window.Worker;let n=0;window.used=new Set();window.Worker=function(u,o){const w=new W(u,o);const send=w.postMessage.bind(w);const no=++n;w.postMessage=(m)=>{used.add(no);send(m)};return w};return 1})()")
     start = time.time()
     translate()
     check('a German page that says it is English is translated', wait(lambda: 'train' in text('p'), 60, 0.1), (text('p'), said()[-2:]))
+    if not results[-1][1]:
+        # What to look at when this fails on a machine nobody can sit at.
+        print('  page:', page('location.href+" "+document.readyState+" "+Math.round(performance.now())'), '| models served:', served, '| workers used:', ui('used.size'), '| address:', V('(window.__uiState.tabs||[]).map(t=>t.url)'))
+        print(open(os.path.join(prof, 'stderr.txt'), errors='replace').read()[-3000:])
     print(f'  first time, with the download: {time.time() - start:.1f} s')
     got = said()
     check('the bar says that the language is downloaded, and how far it is', any(re.search(r'Getting German from Mozilla, only this once: \d+% of 38 MB', s) for s in got), got[:4])
