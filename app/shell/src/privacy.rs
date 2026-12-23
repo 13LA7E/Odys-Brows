@@ -9,7 +9,10 @@
 //! skipped (unverified for future versions: the unit test only uses a made-up profile).
 
 use serde_json::Value;
+use std::collections::BTreeSet;
+use std::io::Read;
 use std::path::Path;
+use std::sync::Mutex;
 
 const LOCK: &str = "running.lock";
 
@@ -133,6 +136,135 @@ pub fn clear(profile: &Path, cache: &Path, flags: Flags) -> Report {
     report
 }
 
+/// Files of Chromium's that name sites and that nothing of ours needs; it makes them anew.
+const NAME_SITES: &[&str] = &[
+    "Top Sites",
+    "Top Sites-journal",
+    "Visited Links",
+    "Shortcuts",
+    "Shortcuts-journal",
+    "Network Action Predictor",
+    "Network Action Predictor-journal",
+    "Sessions",
+    "Sessions_Encrypted",
+    "DIPS",
+    "DIPS-wal",
+    "Reporting and NEL",
+    "Reporting and NEL-journal",
+    "Network Persistent State",
+    "Network/Reporting and NEL",
+    "Network/Reporting and NEL-journal",
+    "Network/Network Persistent State",
+    "Site Characteristics Database",
+    // Only for a session of Chromium's own; our tabs start with a new one.
+    "Session Storage",
+];
+
+/// Sites to take out of Chromium's files once it has closed.
+static TO_FORGET: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+pub fn forget_when_closed(site: &str) {
+    TO_FORGET.lock().unwrap().insert(site.to_string());
+}
+
+pub fn to_forget() -> Vec<String> {
+    TO_FORGET.lock().unwrap().iter().cloned().collect()
+}
+
+/// The sites with "Forget on close", from Chromium's settings file (for after a crash, before it
+/// starts).
+pub fn forgotten_in(profile: &Path) -> Vec<String> {
+    let settings: Option<Value> = std::fs::read(profile.join("Default/Preferences"))
+        .ok()
+        .and_then(|data| serde_json::from_slice(&data).ok());
+    let rules = settings
+        .as_ref()
+        .and_then(|s| s.pointer("/profile/content_settings/exceptions/cookies"));
+    let mut sites: Vec<String> = rules
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, rule)| rule["setting"] == 4) // only until the browser closes
+        .filter_map(|(place, _)| {
+            let place = place.split(',').next()?.split("://").last()?;
+            let place = place.trim_start_matches("[*.]");
+            let host = match place.rsplit_once(':') {
+                Some((h, port)) if port.bytes().all(|b| b.is_ascii_digit()) => h,
+                _ => place,
+            };
+            (!host.is_empty()).then(|| host.to_string())
+        })
+        .collect();
+    sites.sort();
+    sites.dedup();
+    sites
+}
+
+/// Takes `sites` out of what Chromium writes down by itself. Only while it is not running.
+pub fn forget_sites(profile: &Path, cache: &Path, sites: &[String]) {
+    if sites.is_empty() {
+        return;
+    }
+    let mut report = Report::default();
+    let folder = profile.join("Default");
+    if let Err(e) = history::forget_in_chromium(&folder, sites) {
+        // Better no such file than one that names the site: we have our own history.
+        eprintln!("Chromium's history: {e}");
+        for name in ["History", "History-journal", "Favicons", "Favicons-journal"] {
+            remove(&folder.join(name), &mut report);
+        }
+    }
+    for name in NAME_SITES {
+        remove(&folder.join(name), &mut report);
+    }
+    // What Chromium notes about how it is used, with addresses.
+    remove(&profile.join("segmentation_platform"), &mut report);
+    for name in CACHES {
+        forget_cached(&cache.join("Default").join(name), sites, &mut report);
+    }
+    if !report.failed.is_empty() {
+        eprintln!("Couldn't forget everything: {:?}", report.failed);
+    }
+}
+
+/// On Linux every cached file starts with the addresses it belongs to. On Windows they share big
+/// files, so there the whole cache goes.
+fn forget_cached(folder: &Path, sites: &[String], report: &mut Report) {
+    if cfg!(windows) {
+        remove(folder, report);
+        return;
+    }
+    let Ok(list) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in list.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            forget_cached(&path, sites, report);
+            continue;
+        }
+        let mut start = [0u8; 2048];
+        let length = std::fs::File::open(&path)
+            .and_then(|mut f| f.read(&mut start))
+            .unwrap_or(0);
+        if names_site(&start[..length], sites) {
+            remove(&path, report);
+        }
+    }
+}
+
+/// Whether an address of one of `sites` is in `data`.
+fn names_site(data: &[u8], sites: &[String]) -> bool {
+    let text = String::from_utf8_lossy(data);
+    text.split("://").skip(1).any(|rest| {
+        let host: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+            .collect();
+        sites.iter().any(|s| history::belongs_to(&host, s))
+    })
+}
+
 /// The "reopen closed tab" list is history too: drop it from `session.json` (open tabs stay).
 fn forget_closed_tabs(profile: &Path, report: &mut Report) {
     let path = profile.join("session.json");
@@ -228,6 +360,43 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0)
+    }
+
+    #[test]
+    fn a_forgotten_site_leaves_chromiums_files() {
+        let p = fake_profile();
+        std::fs::remove_file(p.join("Default/History")).unwrap();
+        std::fs::remove_file(p.join("Default/Favicons")).unwrap();
+        std::fs::write(
+            p.join("Default/Preferences"),
+            r#"{"profile":{"content_settings":{"exceptions":{"cookies":{
+                "https://[*.]shop.org,*":{"setting":4},"http://[*.]shop.org:81,*":{"setting":4},
+                "https://[*.]kept.org,*":{"setting":1}}}}}}"#,
+        )
+        .unwrap();
+        assert_eq!(forgotten_in(&p), ["shop.org"]);
+        let cache = p.join("Default/Cache/Cache_Data");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(
+            cache.join("1"),
+            "\u{1}1/0/_dk_https://shop.org https://cdn.net/a.js",
+        )
+        .unwrap();
+        std::fs::write(
+            cache.join("2"),
+            "1/0/_dk_https://kept.org https://myshop.org/a.js",
+        )
+        .unwrap();
+        std::fs::write(p.join("Default/Top Sites"), "x").unwrap();
+        forget_sites(&p, &p, &forgotten_in(&p));
+        assert!(!p.join("Default/Top Sites").exists());
+        assert!(!cache.join("1").exists());
+        assert_eq!(cache.join("2").exists(), !cfg!(windows));
+        assert!(
+            p.join("Default/Network/Cookies").exists(),
+            "Chromium's own rule does those"
+        );
+        std::fs::remove_dir_all(p).unwrap();
     }
 
     #[test]

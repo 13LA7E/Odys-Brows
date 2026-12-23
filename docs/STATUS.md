@@ -177,6 +177,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-18: sites that are always forgotten
+- Owner: the new wishes (Q-18 to Q-21) come **before** 0.1.6 is released; the release itself is approved ("Okay, release it", then "I want these features before the release").
+- Did: "Forget on close" now also keeps a site out of the history, the closed tabs and `session.json`, and clears it when its last tab closes (`forget_data` in `engine-cef`: cookies of the whole domain, storage of the places visited). After closing, `privacy::forget_sites` takes the site out of Chromium's own `History` and `Favicons` and removes its other files that name sites (`NAME_SITES`, `segmentation_platform`); after a crash at the next start. "Forget this site" uses it too. Deleted history is now overwritten (`secure_delete`, journal emptied).
+- Verified (Linux): `forget_on_close.py` 20/20 twice; it searches every file of the profile for the site's name. Unit tests for the files.
+- Edge cases: two tabs of the site on different hosts; an open tab when the browser closes; the site chosen after it was visited.
+- Limits: local storage is one LevelDB for all sites. The site's entries are deleted, but the raw file can still hold their text until Chromium tidies it up (cleaning it ourselves would need a new component). On Windows the whole web cache is removed when such a site was visited. Pages of the site inside other sites (frames) keep their storage until the browser closes.
+- Needs testing on Windows: `forget_on_close` (in the list).
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-09b: translating without AI, faster and more dependable
 - Did: Mozilla's offline translator is the default (D-044). New: `ui/translator/`, `ui/translator.js`, `app/ai/src/pieces.rs` (fits the answer to the page's links again), `app/shell/src/translate_{language,models}.rs`, `translate_models.json`, `tools/update_translation_models.py`; `translate.rs` and `translate.js` rewritten. Setting "Translate with" (Built-in, Local AI). Reason for the new component: translation without any AI set up, on this computer; approved by the owner.
 - Speed (this laptop, 4 workers, English, model already there): 4,100 words: first text 0.2 s, all 3.1 s, with one worker broken on purpose. de.wikipedia Heidelberg (17,600 words) 21 s, 47 s before the text was cut into sentences. With the download: Heidelberg 26 s, tagesschau.de 3.2 s, lemonde.fr 11 s, ja.wikipedia Kyoto 34 s, NHK 12 s.

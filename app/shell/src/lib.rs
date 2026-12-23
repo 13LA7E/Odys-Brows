@@ -419,6 +419,10 @@ struct Shell {
     tab_icons: HashMap<ViewId, String>,
     closed_tabs: VecDeque<ClosedTabRecord>,
     next_closed_id: u64,
+    /// The sites with "Forget on close". `None`: not asked for yet.
+    forgotten: Option<Vec<String>>,
+    /// Which of them each tab was on: the site, and the places (`https://host:port`) of it.
+    forget_later: HashMap<ViewId, std::collections::HashSet<(String, String)>>,
     extensions: extensions::ExtensionsStore,
     /// Store ids of extensions running in this browser right now (no restart needed for these).
     live_ext: std::collections::HashSet<String>,
@@ -536,6 +540,8 @@ impl Default for Shell {
             tab_titles: HashMap::new(),
             tab_icons: HashMap::new(),
             closed_tabs: VecDeque::new(),
+            forgotten: None,
+            forget_later: HashMap::new(),
             next_closed_id: 1,
             extensions: extensions::ExtensionsStore::default(),
             live_ext: std::collections::HashSet::new(),
@@ -1908,7 +1914,38 @@ impl Shell {
         CefEngine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
     }
 
-    fn send_permissions(&self) {
+    /// The site of `url`, if it has "Forget on close".
+    fn forgotten_site(&mut self, url: &str) -> Option<String> {
+        let host = history_host(url)?;
+        // Nothing to forget in a private window: it keeps nothing.
+        if self.is_private || cfg!(test) && self.forgotten.is_none() {
+            return None;
+        }
+        let sites = self
+            .forgotten
+            .get_or_insert_with(|| CefEngine.forgotten_sites());
+        sites
+            .iter()
+            .find(|s| history::belongs_to(&host, s))
+            .cloned()
+    }
+
+    /// The tab is gone: what its forgotten sites kept goes too, unless another tab is on them.
+    fn forget_after(&mut self, view: ViewId) {
+        for (site, place) in self.forget_later.remove(&view).unwrap_or_default() {
+            let mut others = self.forget_later.values_mut();
+            // Then that tab takes care of this place too.
+            match others.find(|places| places.iter().any(|(s, _)| *s == site)) {
+                Some(places) => {
+                    places.insert((site, place));
+                }
+                None => CefEngine.forget_data(&site, &[place]),
+            }
+        }
+    }
+
+    fn send_permissions(&mut self) {
+        self.forgotten = Some(CefEngine.forgotten_sites());
         let items = CefEngine
             .site_permissions()
             .into_iter()
@@ -2156,6 +2193,47 @@ impl Shell {
         self.tabs.iter().any(|t| t.view == view)
     }
 
+    /// The site just got "Forget on close" (`on`), or lost it: what was written down about it goes
+    /// at once, and its open tabs are remembered for later.
+    fn forget_from_now(&mut self, url: &str, on: bool) {
+        if !on {
+            let still = self.forgotten.clone().unwrap_or_default();
+            for places in self.forget_later.values_mut() {
+                places.retain(|(site, _)| still.contains(site));
+            }
+            self.persist_session();
+            return;
+        }
+        let Some(site) = self.forgotten_site(url) else {
+            return;
+        };
+        if let Some(h) = &self.history
+            && let Err(e) = h.forget_site(&site)
+        {
+            eprintln!("Could not forget the visits: {e}");
+        }
+        self.closed_tabs
+            .retain(|c| !history_host(&c.url).is_some_and(|h| history::belongs_to(&h, &site)));
+        for (view, url) in self.tab_urls.clone() {
+            self.note_forgotten(view, &url);
+        }
+        self.persist_session();
+    }
+
+    /// Remembers that the tab is on a site to be forgotten. True: write nothing down about it.
+    fn note_forgotten(&mut self, view: ViewId, url: &str) -> bool {
+        let Some(site) = self.forgotten_site(url) else {
+            return false;
+        };
+        privacy::forget_when_closed(&site);
+        self.tab_visit_id.remove(&view);
+        if let Some(place) = engine_cef::origin_of(url) {
+            let places = self.forget_later.entry(view).or_default();
+            places.insert((site, place));
+        }
+        true
+    }
+
     fn close_tab(&mut self, view: ViewId) -> Option<ClosedTabRecord> {
         let parent_opener = self
             .tabs
@@ -2185,6 +2263,13 @@ impl Shell {
             || url.starts_with("constellations://")
             || url.starts_with("odyssey-ui://")
         {
+            self.forget_after(view);
+            return None;
+        }
+        let forgotten = self.forgotten_site(&url).is_some();
+        self.forget_after(view);
+        if forgotten {
+            self.persist_session();
             return None;
         }
 
@@ -2344,15 +2429,20 @@ impl Shell {
     }
 
     fn to_session_data(&self) -> SessionData {
-        let tabs = self
-            .tabs
+        let forgotten = |view: &ViewId| {
+            let host = self.tab_urls.get(view).and_then(|u| history_host(u));
+            let sites = self.forgotten.iter().flatten();
+            host.is_some_and(|h| sites.into_iter().any(|s| history::belongs_to(&h, s)))
+        };
+        let kept: Vec<&Tab> = self.tabs.iter().filter(|t| !forgotten(&t.view)).collect();
+        let tabs = kept
             .iter()
             .map(|t| {
                 let url = self.tab_urls.get(&t.view).cloned().unwrap_or_default();
                 let title = self.tab_titles.get(&t.view).cloned().unwrap_or_default();
                 let opener_index = t
                     .opener
-                    .and_then(|op| self.tabs.iter().position(|other| other.view == op));
+                    .and_then(|op| kept.iter().position(|other| other.view == op));
                 SavedTab {
                     icon: self.tab_icons.get(&t.view).cloned(),
                     url,
@@ -2366,7 +2456,7 @@ impl Shell {
 
         let active_tab_index = self
             .shown
-            .and_then(|v| self.tabs.iter().position(|t| t.view == v));
+            .and_then(|v| kept.iter().position(|t| t.view == v));
 
         let now = unix_now();
         let closed = self
@@ -2545,6 +2635,10 @@ impl Shell {
             return;
         }
         self.last_recorded.insert(view, url.to_string());
+        if self.note_forgotten(view, url) {
+            self.persist_session();
+            return;
+        }
         let opener_visit_id = self
             .tabs
             .iter()
@@ -3175,8 +3269,10 @@ impl Shell {
                 if self.is_web_tab(view)
                     && let Some(url) = self.tab_urls.get(&view)
                 {
-                    engine.set_forget_on_close(url, on);
+                    let url = url.clone();
+                    engine.set_forget_on_close(&url, on);
                     self.send_permissions();
+                    self.forget_from_now(&url, on);
                 }
             }
             FromUi::ForgetPermission { site, kind } => {
@@ -3231,6 +3327,12 @@ impl Shell {
                 }
                 self.closed_tabs
                     .retain(|c| shields::extract_host(&c.url) != host);
+                // Chromium's own lists, once it has closed.
+                if !self.is_private
+                    && let Some(host) = history_host(&url)
+                {
+                    privacy::forget_when_closed(&host);
+                }
                 self.persist_session();
             }
             FromUi::CloseOtherTabs { view } => {
@@ -3427,7 +3529,7 @@ impl Shell {
                 engine.after(700, || {
                     SHELL_REF.with(|r| {
                         if let Some(shell) = r.borrow().as_ref()
-                            && let Ok(s) = shell.try_borrow()
+                            && let Ok(mut s) = shell.try_borrow_mut()
                         {
                             s.send_permissions();
                         }
@@ -5313,6 +5415,7 @@ pub fn main() {
         let profile = profile_dir();
         if privacy::mark_running(&profile) {
             let flags = privacy::Flags::from_settings(&load_settings_or_default(&dirs::config()));
+            privacy::forget_sites(&profile, &dirs::cache(), &privacy::forgotten_in(&profile));
             let report = privacy::clear(&profile, &dirs::cache(), flags);
             if !report.failed.is_empty() {
                 eprintln!("Couldn't clear everything: {:?}", report.failed);
@@ -5385,6 +5488,7 @@ pub fn main() {
                 let profile = profile_dir();
                 let flags =
                     privacy::Flags::from_settings(&load_settings_or_default(&dirs::config()));
+                privacy::forget_sites(&profile, &dirs::cache(), &privacy::to_forget());
                 let report = privacy::on_clean_exit(&profile, &dirs::cache(), flags);
                 if !report.failed.is_empty() {
                     eprintln!("Couldn't clear everything: {:?}", report.failed);
@@ -5540,6 +5644,17 @@ impl Default for SessionData {
 }
 
 /// Atomically write session data to disk (EDGE_CASES §1 & §6).
+/// The host of a web address, as history and Chromium's rules know it.
+fn history_host(url: &str) -> Option<String> {
+    let place = engine_cef::origin_of(url)?;
+    let host = place.split("://").last()?;
+    let host = match host.rsplit_once(':') {
+        Some((h, port)) if port.bytes().all(|b| b.is_ascii_digit()) => h,
+        _ => host,
+    };
+    Some(host.to_lowercase())
+}
+
 pub fn save_session_atomic(dir: &Path, session: &SessionData) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let target = dir.join("session.json");

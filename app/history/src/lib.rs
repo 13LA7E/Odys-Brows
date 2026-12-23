@@ -152,6 +152,8 @@ impl HistoryStore {
         // WAL mode for performance and concurrent read safety
         let _ = conn.pragma_update(None, "journal_mode", "WAL");
         let _ = conn.pragma_update(None, "synchronous", "NORMAL");
+        // What is deleted is overwritten, not only marked as free.
+        let _ = conn.pragma_update(None, "secure_delete", true);
 
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS visits (
@@ -383,6 +385,7 @@ impl HistoryStore {
 
         // Delete the visit
         conn.execute("DELETE FROM visits WHERE id = ?1", params![id])?;
+        Self::empty_journal(&conn);
 
         Ok(())
     }
@@ -395,7 +398,13 @@ impl HistoryStore {
             "DELETE FROM visits WHERE timestamp >= ?1 AND timestamp < ?2",
             params![day_start_secs, day_start_secs + DAY_SECS],
         )?;
+        Self::empty_journal(&conn);
         Ok(())
+    }
+
+    /// Deleted visits also stand in the journal until it is written over: do that now.
+    fn empty_journal(conn: &Connection) {
+        let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }
 
     /// Forget every visit to one host. Visits opened from it stay, as visits of their own.
@@ -408,6 +417,22 @@ impl HistoryStore {
         )?;
         let gone = tx.execute("DELETE FROM visits WHERE host = ?1", params![host])?;
         tx.commit()?;
+        Self::empty_journal(&conn);
+        Ok(gone)
+    }
+
+    /// Forget every visit to a whole site: its host and all below it.
+    pub fn forget_site(&self, site: &str) -> Result<usize, HistoryError> {
+        let hosts: Vec<String> = {
+            let conn = self.conn.lock().unwrap();
+            let mut all = conn.prepare("SELECT DISTINCT host FROM visits")?;
+            let hosts = all.query_map([], |r| r.get::<_, String>(0))?;
+            hosts.filter_map(Result::ok).collect()
+        };
+        let mut gone = 0;
+        for host in hosts.iter().filter(|h| belongs_to(h, site)) {
+            gone += self.forget_host(host)?;
+        }
         Ok(gone)
     }
 
@@ -415,8 +440,118 @@ impl HistoryStore {
     pub fn clear_all(&self) -> Result<(), HistoryError> {
         let conn = self.conn.lock().unwrap();
         conn.execute("DELETE FROM visits", [])?;
+        Self::empty_journal(&conn);
         Ok(())
     }
+}
+
+/// Whether `host` is `site` or below it.
+pub fn belongs_to(host: &str, site: &str) -> bool {
+    host.strip_suffix(site)
+        .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+}
+
+/// The host of an address, without its port.
+fn host_in(url: &str) -> &str {
+    let rest = url.split_once("://").map_or("", |(_, r)| r);
+    let place = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let place = place.rsplit('@').next().unwrap_or("");
+    match place.rsplit_once(':') {
+        Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host,
+        _ => place,
+    }
+}
+
+/// Takes `sites` out of the history and icons that Chromium keeps for itself (`History` and
+/// `Favicons` in `folder`), while it is not running. Its tables change over time: what isn't there
+/// is left out.
+pub fn forget_in_chromium(folder: &Path, sites: &[String]) -> Result<usize, HistoryError> {
+    let ours = |url: &str| sites.iter().any(|s| belongs_to(host_in(url), s));
+    let mut gone = 0;
+    // The table with addresses, its key, and then what hangs on that key.
+    let ids = |conn: &Connection, sql: &str| -> Vec<i64> {
+        let Ok(mut all) = conn.prepare(sql) else {
+            return Vec::new();
+        };
+        let rows = all.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1).unwrap_or_default(),
+            ))
+        });
+        let rows = rows.into_iter().flatten().filter_map(Result::ok);
+        rows.filter(|(_, url)| ours(url))
+            .map(|(id, _)| id)
+            .collect()
+    };
+    let history = folder.join("History");
+    if history.is_file() {
+        let mut conn = Connection::open(&history)?;
+        conn.pragma_update(None, "secure_delete", true)?;
+        let urls = ids(&conn, "SELECT id, url FROM urls");
+        let links = ids(&conn, "SELECT id, top_level_url FROM visited_links");
+        let frames = ids(&conn, "SELECT id, frame_url FROM visited_links");
+        let chains = ids(&conn, "SELECT id, url FROM downloads_url_chains");
+        let tabs = ids(&conn, "SELECT id, tab_url FROM downloads");
+        let tx = conn.transaction()?;
+        for id in &urls {
+            for sql in [
+                "DELETE FROM content_annotations WHERE visit_id IN (SELECT id FROM visits WHERE url = ?1)",
+                "DELETE FROM context_annotations WHERE visit_id IN (SELECT id FROM visits WHERE url = ?1)",
+                "DELETE FROM clusters_and_visits WHERE visit_id IN (SELECT id FROM visits WHERE url = ?1)",
+                "DELETE FROM visit_source WHERE id IN (SELECT id FROM visits WHERE url = ?1)",
+                "DELETE FROM segment_usage WHERE segment_id IN (SELECT id FROM segments WHERE url_id = ?1)",
+                "DELETE FROM segments WHERE url_id = ?1",
+                "DELETE FROM keyword_search_terms WHERE url_id = ?1",
+                "DELETE FROM visited_links WHERE link_url_id = ?1",
+                "DELETE FROM visits WHERE url = ?1",
+            ] {
+                let _ = tx.execute(sql, params![id]);
+            }
+            gone += tx.execute("DELETE FROM urls WHERE id = ?1", params![id])?;
+        }
+        for id in links.iter().chain(&frames) {
+            tx.execute("DELETE FROM visited_links WHERE id = ?1", params![id])?;
+        }
+        for id in chains.iter().chain(&tabs) {
+            for sql in [
+                "DELETE FROM downloads_url_chains WHERE id = ?1",
+                "DELETE FROM downloads_slices WHERE download_id = ?1",
+                "DELETE FROM downloads WHERE id = ?1",
+            ] {
+                let _ = tx.execute(sql, params![id]);
+            }
+        }
+        tx.commit()?;
+        conn.execute("VACUUM", [])?;
+    }
+    let icons = folder.join("Favicons");
+    if icons.is_file() {
+        let mut conn = Connection::open(&icons)?;
+        conn.pragma_update(None, "secure_delete", true)?;
+        let pages = ids(&conn, "SELECT id, page_url FROM icon_mapping");
+        let own = ids(&conn, "SELECT id, url FROM favicons");
+        let tx = conn.transaction()?;
+        for id in &pages {
+            gone += tx.execute("DELETE FROM icon_mapping WHERE id = ?1", params![id])?;
+        }
+        for id in &own {
+            tx.execute("DELETE FROM icon_mapping WHERE icon_id = ?1", params![id])?;
+            tx.execute("DELETE FROM favicons WHERE id = ?1", params![id])?;
+        }
+        // Icons no page uses any more.
+        tx.execute(
+            "DELETE FROM favicons WHERE id NOT IN (SELECT icon_id FROM icon_mapping)",
+            [],
+        )?;
+        tx.execute(
+            "DELETE FROM favicon_bitmaps WHERE icon_id NOT IN (SELECT id FROM favicons)",
+            [],
+        )?;
+        tx.commit()?;
+        conn.execute("VACUUM", [])?;
+    }
+    Ok(gone)
 }
 
 fn format_day_label(secs: i64) -> String {
@@ -431,6 +566,87 @@ fn format_day_label(secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_site_is_its_host_and_all_below() {
+        for (host, yes) in [
+            ("shop.org", true),
+            ("www.shop.org", true),
+            ("myshop.org", false),
+            ("shop.org.evil.com", false),
+            ("", false),
+        ] {
+            assert_eq!(belongs_to(host, "shop.org"), yes, "{host}");
+        }
+        assert_eq!(
+            host_in("https://me@www.shop.org:8080/a?b=c.org"),
+            "www.shop.org"
+        );
+        let h = HistoryStore::open_in_memory().unwrap();
+        for url in [
+            "https://shop.org/a",
+            "https://my.shop.org/b",
+            "https://myshop.org/c",
+        ] {
+            h.record(url, "", None).unwrap();
+        }
+        assert_eq!(h.forget_site("shop.org").unwrap(), 2);
+        let left = h.query_recent(9).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].url, "https://myshop.org/c");
+    }
+
+    #[test]
+    fn a_site_leaves_no_trace_in_the_files() {
+        let dir = std::env::temp_dir().join(format!("forget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Our own.
+        let h = HistoryStore::open(&dir.join("history.db")).unwrap();
+        h.record("https://www.secret-shop.org/x", "", None).unwrap();
+        h.record("https://other.org/", "", None).unwrap();
+        h.forget_site("secret-shop.org").unwrap();
+        // Chromium's, with the tables that matter here; others are missing on purpose.
+        let c = Connection::open(dir.join("History")).unwrap();
+        c.execute_batch(
+            "CREATE TABLE urls(id INTEGER PRIMARY KEY, url TEXT);
+             CREATE TABLE visits(id INTEGER PRIMARY KEY, url INTEGER);
+             CREATE TABLE keyword_search_terms(url_id INTEGER, term TEXT);
+             INSERT INTO urls VALUES(1,'https://secret-shop.org/a'),(2,'https://other.org/');
+             INSERT INTO visits VALUES(5,1),(6,2);
+             INSERT INTO keyword_search_terms VALUES(1,'secret-shop.org things');",
+        )
+        .unwrap();
+        drop(c);
+        let c = Connection::open(dir.join("Favicons")).unwrap();
+        c.execute_batch(
+            "CREATE TABLE icon_mapping(id INTEGER PRIMARY KEY, page_url TEXT, icon_id INTEGER);
+             CREATE TABLE favicons(id INTEGER PRIMARY KEY, url TEXT);
+             CREATE TABLE favicon_bitmaps(id INTEGER PRIMARY KEY, icon_id INTEGER);
+             INSERT INTO icon_mapping VALUES(1,'https://secret-shop.org/a',1),(2,'https://other.org/',2);
+             INSERT INTO favicons VALUES(1,'https://cdn.net/1.ico'),(2,'https://other.org/2.ico');
+             INSERT INTO favicon_bitmaps VALUES(1,1),(2,2);",
+        )
+        .unwrap();
+        drop(c);
+        assert_eq!(
+            forget_in_chromium(&dir, &["secret-shop.org".into()]).unwrap(),
+            2
+        );
+        let c = Connection::open(dir.join("Favicons")).unwrap();
+        let left: i64 = c
+            .query_row("SELECT count(*) FROM favicon_bitmaps", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 1);
+        drop(c);
+        for file in std::fs::read_dir(&dir).unwrap().flatten() {
+            let data = std::fs::read(file.path()).unwrap();
+            let named = data.windows(11).any(|w| w == b"secret-shop");
+            assert!(!named, "{:?}", file.path());
+        }
+        assert_eq!(h.query_recent(9).unwrap().len(), 1);
+        drop(h);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn forgetting_a_host_leaves_the_others_and_what_was_opened_from_it() {

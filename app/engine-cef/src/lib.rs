@@ -3214,6 +3214,42 @@ impl CefEngine {
         }
     }
 
+    /// The sites with "Forget on close" (the whole site: `example.org`).
+    pub fn forgotten_sites(&self) -> Vec<String> {
+        let kept = Self::exceptions("cookies").map(|c| serde_json::json!({ "cookies": c }));
+        permissions_in(&kept.unwrap_or_default())
+            .into_iter()
+            .map(|p| p.site)
+            .collect()
+    }
+
+    /// Removes everything a whole site keeps here: the cookies of its domain and of every host
+    /// below it, and the storage of `origins`. No page of it is needed.
+    pub fn forget_data(&self, site: &str, origins: &[String]) {
+        let context = private_context().or_else(request_context_get_global_context);
+        if let Some(cookies) = context.and_then(|c| c.cookie_manager(None)) {
+            let mut visitor = CookiesOfSite::new(site.to_string());
+            cookies.visit_all_cookies(Some(&mut visitor));
+        }
+        // Storage goes by the profile, so any page can be asked; ours is always there.
+        let ours = STATE.with(|s| s.borrow().ui.as_ref().and_then(|v| v.browser()));
+        let Some(host) = ours.and_then(|b| b.host()) else {
+            return;
+        };
+        for origin in origins {
+            let Some(mut params) = dictionary_value_create() else {
+                return;
+            };
+            params.set_string(Some(&"origin".into()), Some(&origin.as_str().into()));
+            params.set_string(Some(&"storageTypes".into()), Some(&"all".into()));
+            host.execute_dev_tools_method(
+                shields_page::next_id(),
+                Some(&"Storage.clearDataForOrigin".into()),
+                Some(&mut params),
+            );
+        }
+    }
+
     /// Removes what the site shown in `view` keeps on this computer: its cookies (also the ones
     /// it shares with its parent domain) and its storage. Then loads the page anew.
     pub fn forget_site(&self, view: ViewId, url: &str) {
@@ -3657,7 +3693,7 @@ wrap_task! {
 }
 
 /// `https://host:port` of a web address.
-fn origin_of(url: &str) -> Option<String> {
+pub fn origin_of(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
     (matches!(scheme, "http" | "https") && !authority.is_empty())
@@ -3676,6 +3712,29 @@ wrap_cookie_visitor! {
             delete_cookie: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
             if let Some(delete) = delete_cookie {
+                *delete = 1;
+            }
+            1
+        }
+    }
+}
+
+wrap_cookie_visitor! {
+    struct CookiesOfSite { site: String }
+
+    impl CookieVisitor {
+        fn visit(
+            &self,
+            cookie: Option<&Cookie>,
+            _count: ::std::os::raw::c_int,
+            _total: ::std::os::raw::c_int,
+            delete_cookie: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            let domain = cookie.map(|c| c.domain.to_string()).unwrap_or_default();
+            let rest = domain.trim_start_matches('.').strip_suffix(self.site.as_str());
+            if let Some(delete) = delete_cookie
+                && rest.is_some_and(|r| r.is_empty() || r.ends_with('.'))
+            {
                 *delete = 1;
             }
             1

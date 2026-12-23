@@ -1,6 +1,8 @@
 """Q-13: "Forget on close" for one site: after closing and opening again its cookies, storage and
-databases are gone, also the cookies of its whole domain; other sites keep theirs; it can be undone."""
-import os, shutil, sys
+databases are gone, also the cookies of its whole domain; other sites keep theirs; it can be undone.
+Q-18: that already happens when its last tab closes, it is never in the history, the closed tabs or
+the saved session, and after closing no file of the profile names it (but the rule itself)."""
+import os, re, shutil, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
 
@@ -53,6 +55,40 @@ try:
     check('the choice is remembered, and can be undone', menu('Keep after closing') is True and V('window.__uiState.sitePermissions||[]') == [], V('window.__uiState.sitePermissions||[]'))
     close(); start()
     check('undone: the site keeps its things again', 'mine=1' in kept('a.html') and kept('a.html').endswith('|1'), kept('a.html'))
+
+    # Q-18: from here on every file is searched for the site's name.
+    db = lambda: sqlite3.connect('file:%s?mode=ro' % os.path.join(prof, 'Constellations', 'history.db').replace(os.sep, '/'), uri=True).execute('SELECT url FROM visits').fetchall()
+    tab = lambda name: next((t['id'] for t in V('window.__uiState.tabs') if name in (t.get('url') or '')), None)
+    wait(lambda: any('shop' in u for u, in db()), 5)
+    check('before: the visit is in the history', any('shop' in u for u, in db()), db())
+    ev(page_ws('a.html'), SET + ";fetch('/a.html?cached').then(r=>r.text());1"); time.sleep(0.5)
+    check('chosen again', menu('Forget on close') is True)
+    time.sleep(1.2)
+    check('its visits are gone at once, the others stay', not any('shop' in u for u, in db()) and any('b.html' in u for u, in db()), db())
+    bridge({'type': 'open', 'url': SHOP.replace('www.', 'my.').replace('a.html', 'c.html')})
+    wait(lambda: page_ws('c.html'), 10); time.sleep(1)
+    ev(page_ws('c.html'), "localStorage.k='1';1")
+    check('new visits are not written down', not any('shop' in u for u, in db()), db())
+    bridge({'type': 'close', 'view': tab('a.html')}); time.sleep(1.5)
+    check('one tab of the site is still open: the site stays signed in', 'whole=1' in ev(page_ws('c.html'), 'document.cookie'), ev(page_ws('c.html'), 'document.cookie'))
+    bridge({'type': 'close', 'view': tab('c.html')}); time.sleep(1.5)
+    check('closed tabs do not offer it', 'shop' not in ui('JSON.stringify(window.__uiState.closedTabs||[])') and 'b.html' in ui('JSON.stringify(window.__uiState.tabs)'), ui('JSON.stringify(window.__uiState.closedTabs||[])'))
+    bridge({'type': 'open', 'url': SHOP}); wait(lambda: page_ws('a.html'), 10); time.sleep(1)
+    check('its last tab closed: signed out, without closing the browser', kept('a.html') == '|', kept('a.html'))
+    check('the other site is still signed in', kept('b.html') == 'mine=1|1', kept('b.html'))
+    ev(page_ws('a.html'), SET); time.sleep(1.5)
+    session = open(os.path.join(prof, 'Constellations', 'session.json'), encoding='utf-8').read()
+    check('an open tab of it is not in the saved session', 'shop' not in session and 'b.html' in session, session[:300])
+    check('it closes', close())
+    os.remove(os.path.join(prof, 'urls.txt'))
+    named = []
+    for folder, _, files in os.walk(prof):
+        for f in files:
+            at = os.path.join(folder, f)
+            # (Local storage is one file for all sites: Chromium writes deletions at its end, and tidies up later.)
+            if f not in ('Preferences', 'stderr.txt') and 'leveldb' not in folder and re.search(rb'shop\.localhost|s\0h\0o\0p\0\.\0l', open(at, 'rb').read()):
+                named.append(os.path.relpath(at, prof))
+    check('no file of the profile names the site', named == [], named)
 finally:
     if p and p.poll() is None:
         kill(p)

@@ -365,7 +365,7 @@ function sitePermissionRows(rows, state) {
     const site = item.site.replace(/^https:\/\//, '');
     const remove = makeButton('Remove', false, () => window.odysseyBridge?.(JSON.stringify({ type: 'forget-permission', site: item.site, kind: item.kind })));
     remove.setAttribute('aria-label', `Remove: ${PERMISSION_NAMES[item.kind] || item.kind}, ${site}`);
-    const what = item.kind === 'close' ? 'Signed out and forgotten when you close Constellations' : `${PERMISSION_NAMES[item.kind] || item.kind}: ${item.allowed ? 'allowed' : 'blocked'}`;
+    const what = item.kind === 'close' ? 'Signed out and forgotten when its last tab closes; never in your history' : `${PERMISSION_NAMES[item.kind] || item.kind}: ${item.allowed ? 'allowed' : 'blocked'}`;
     const row = makeRow(site, what, remove);
     row.classList.add('site-permission');
     rows.append(row);
