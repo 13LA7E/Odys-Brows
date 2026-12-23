@@ -19,7 +19,22 @@ if (api.tabs.getCurrent) {{
     return Promise.resolve(undefined);
   }};
 }}
-const query = api.tabs.query.bind(api.tabs);
+const isPanel = (address) => (address || '').split(/[?#]/)[0] === location.origin + location.pathname;
+const allTabs = api.tabs.query.bind(api.tabs);
+// Nor is it in the list of tabs.
+const query = (info) => allTabs(info).then((t) => t.filter((x) => !isPanel(x.url || x.pendingUrl)));
+// Chrome calls it SIDE_PANEL among the extension's open pages.
+if (api.runtime.getContexts) {{
+  const contexts = api.runtime.getContexts.bind(api.runtime);
+  api.runtime.getContexts = (filter, callback) => {{
+    const {{ contextTypes, tabIds, ...rest }} = filter || {{}};
+    const run = contexts(rest).then((all) => all
+      .map((c) => (c.contextType === 'TAB' && isPanel(c.documentUrl) ? {{ ...c, contextType: 'SIDE_PANEL', tabId: -1, frameId: -1 }} : c))
+      .filter((c) => (!contextTypes || contextTypes.includes(c.contextType)) && (!tabIds || tabIds.includes(c.tabId))));
+    if (!callback) return run;
+    run.then(callback);
+  }};
+}}
 const shown = async () => {{
   const web = (await query({{}})).filter((t) => /^(https?|file):/.test(t.url || ''));
   return web.find((t) => t.url === window.__constellationsPage) || web[0];

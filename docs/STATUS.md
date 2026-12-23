@@ -166,6 +166,16 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: N-12b, the Claude panel's real cause (owner report: "same issue as before")
+
+- **State found:** the Claude extension is not in the owner's profile (`extensions.json` lists only Plasma Integration) and the only app run in the log lasted 5 s (22 Dec), so there was no new evidence there. Worked from the store's current package (1.0.122) in a throwaway profile, with a local HTTPS page standing in for claude.ai (`--host-resolver-rules`, own certificate), and from Chromium's source.
+- **The diagnosis of 17 Dec ("claude.ai in the panel has no `chrome.runtime`") was wrong.** That was read in CEF's `OnContextCreated`, which runs before Chromium adds its extension functions; a moment later the frame has the real, native `sendMessage`. `frame_shim.js` and its test are **removed**.
+- **Real cause:** Chromium gives a message a `sender.tab` when its page is a tab (`message_service.cc`, `MaybeGetTabInfo`). Our panel is a window with a tab in it, so claude.ai in its frame looked like a page in a tab. For such a sender the extension leaves out `accountUuid` and answers `get_sidepanel_host_info` with `capabilities: []`. With the fix the real extension answers `["open_options","set_locale"]`, which it only does for a side panel.
+- **Same root, also fixed in `worker_shim.js` / `side_panel.rs`:** the panel was in `tabs.query({})` and was the "current tab" while in focus; `runtime.getContexts` called it TAB, not SIDE_PANEL; page windows were "popup", not "normal"; `tabs.create` returned the id of a tab that is gone at once (ours reopens the page in its own window), so anything the extension did next with it failed.
+- **Checked:** `side_panel_worker` 25/25 (18 new lines), `side_panel` 12/12, `linux_extensions` 11/11, `check.sh` passes. The panel's claude.ai frame does get the login cookies (Lax, None and plain ones; local stand-in).
+- **Not verified:** the panel signed in, with the real claude.ai (needs the owner's account). The log now names every question claude.ai asks from the panel and its ok/error (types only).
+- Needs testing on: Windows (same code; `side_panel_worker.py` is in `windows_ci.txt`).
+
 ### 2026-12-19 (evening): Claude Code / Sonnet 5.5: owner tried the Claude panel and Netflix with the logging build
 
 - **Netflix, confirmed by the log (`[constellations] eme:` lines, two attempts, 15:03 and 20:04):** Netflix asks Widevine only for H.264 video (`avc1.4d401e`, `avc1.4d0028`, `avc1.640028`) with `persistentState: required`, and AAC audio (`mp4a.40.5`, `mp4a.40.42`). `MediaSource.isTypeSupported` says false for every one of them, and every `requestMediaKeySystemAccess` answers `NotSupportedError`. So the cause of M7701-1003 is the missing H.264/AAC in stock CEF (Q-08). Not a Widevine problem. The fix is a CEF build with proprietary codecs: large, patent licensing, owner's decision. Nothing else to try in code.

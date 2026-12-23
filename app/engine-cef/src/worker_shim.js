@@ -5,8 +5,13 @@
 // them: tab.groupId, tabs.query({groupId}), tabs.group/ungroup and chrome.tabGroups. Nothing is
 // drawn; our trail has no groups. It also tells the worker that a side panel is not a tab: ours
 // is a window of its own, so Chromium names a tab as the sender, and Claude's worker refuses
-// messages from a panel that has one. Runs once per worker start, before the extension's own
-// code (see `dtpipe::watch_workers`), and only for an extension that asks for the side panel.
+// messages from a panel that has one. The same goes for everything inside the panel: claude.ai
+// runs there in a frame, and Claude's worker keeps its account and abilities from a page in a tab.
+// So for the worker, as in Chrome: the panel is in no list of tabs and is never the current tab,
+// `runtime.getContexts` calls it SIDE_PANEL, our page windows are "normal" windows, and
+// `tabs.create` gives the tab that opened (ours opens the page in a window of its own, so the one
+// Chromium names is gone at once). Runs once per worker start, before the extension's own code
+// (see `dtpipe::watch_workers`), and only for an extension that asks for the side panel.
 (() => {
   const api = globalThis.chrome;
   if (!api || !api.tabs || !api.tabGroups || globalThis.__constellationsGroups) return;
@@ -16,14 +21,20 @@
   const PANEL_PATHS = ['/sidepanel.html', '/side_panel.html', ...(panel ? ['/' + String(panel).replace(/^\//, '')] : [])];
   globalThis.__constellationsGroups = true;
 
-  const isPanel = (sender) => {
-    if (!sender || !sender.tab || !sender.url) return false;
+  const isPanelUrl = (address) => {
     try {
-      const u = new URL(sender.url);
+      const u = new URL(address);
       return u.origin === `chrome-extension://${api.runtime.id}` && PANEL_PATHS.includes(u.pathname);
     } catch { return false; }
   };
-  const untabbed = (sender) => { const { tab, ...rest } = sender; return rest; };
+  const isPanelTab = (tab) => !!tab && (isPanelUrl(tab.url) || isPanelUrl(tab.pendingUrl));
+  // The panel's own page, or anything in a frame inside it.
+  const isPanel = (sender) => !!(sender && sender.tab) && (isPanelUrl(sender.url) || isPanelTab(sender.tab));
+  // Chrome names a frame and document only together with a tab.
+  const untabbed = (sender) => {
+    const { tab, frameId, documentId, documentLifecycle, ...rest } = sender;
+    return rest;
+  };
   const wrapEvent = (event, wrapListener) => {
     if (!event || !event.addListener) return;
     const real = event.addListener.bind(event);
@@ -50,19 +61,24 @@
     note(type + ' -> ' + (reply && typeof reply === 'object' ? JSON.stringify({ ok: reply.ok, error: reply.error }) : typeof reply));
     return respond(reply);
   };
-  wrapEvent(api.runtime.onMessage, (fn) => (message, sender, respond) => {
+  const heard = (fn) => (message, sender, respond) => {
     const panelSender = isPanel(sender);
-    const type = message && typeof message.type === 'string' && message.type.startsWith('CIC_') ? message.type : null;
+    const named = message && typeof message.type === 'string' ? message.type.slice(0, 40) : null;
+    const type = named && (named.startsWith('CIC_') || (panelSender && !isPanelUrl(sender.url))) ? named : null;
     if (type) note(type + ' from ' + (panelSender ? 'the panel' : 'elsewhere'));
     return fn(message, panelSender ? untabbed(sender) : sender, type && typeof respond === 'function' ? answerLogged(type, respond) : respond);
-  });
-  wrapEvent(api.runtime.onConnect, (fn) => (port) => {
+  };
+  const connected = (fn) => (port) => {
     if (!isPanel(port.sender)) return fn(port);
     const sender = untabbed(port.sender);
     return fn(new Proxy(port, {
       get: (target, key) => (key === 'sender' ? sender : typeof target[key] === 'function' ? target[key].bind(target) : target[key]),
     }));
-  });
+  };
+  wrapEvent(api.runtime.onMessage, heard);
+  wrapEvent(api.runtime.onMessageExternal, heard);
+  wrapEvent(api.runtime.onConnect, connected);
+  wrapEvent(api.runtime.onConnectExternal, connected);
   const NONE = -1;
   const groups = new Map(); // id -> { id, title, color, collapsed, windowId }
   const members = new Map(); // tab id -> group id
@@ -102,15 +118,96 @@
   const tabIdsOf = (v) => (Array.isArray(v) ? v : [v]);
 
   const realTabs = {};
-  for (const m of ['query', 'get', 'group', 'ungroup']) realTabs[m] = api.tabs[m] && api.tabs[m].bind(api.tabs);
+  for (const m of ['query', 'get', 'create']) realTabs[m] = api.tabs[m] && api.tabs[m].bind(api.tabs);
   const mark = (tab) => { if (tab && typeof tab === 'object') tab.groupId = members.has(tab.id) ? members.get(tab.id) : NONE; return tab; };
 
+  const pages = async (info) => (await realTabs.query(info)).filter((t) => !isPanelTab(t));
+  // Every page is the active tab of its own window; the one on screen was looked at last.
+  const onScreen = async () => (await pages({})).reduce((a, b) => (!a || (b.lastAccessed || 0) > (a.lastAccessed || 0) ? b : a), undefined);
+  const CURRENT = -2;
   api.tabs.query = call(async (info = {}) => {
-    const { groupId, ...rest } = info;
-    const all = await realTabs.query(rest);
+    const { groupId, currentWindow, lastFocusedWindow, windowType, ...rest } = info;
+    let all;
+    if (currentWindow === true || lastFocusedWindow === true || rest.windowId === CURRENT) {
+      const here = await onScreen();
+      all = here ? await pages({ ...rest, windowId: here.windowId }) : [];
+    } else {
+      all = await pages(rest);
+      if (currentWindow === false || lastFocusedWindow === false) {
+        const here = await onScreen();
+        all = all.filter((t) => !here || t.windowId !== here.windowId);
+      }
+    }
+    if (windowType) {
+      const kinds = await Promise.all(all.map((t) => windowKind(t.windowId)));
+      all = all.filter((_, i) => kinds[i] === windowType);
+    }
     all.forEach(mark);
     return groupId === undefined ? all : all.filter((t) => t.groupId === groupId);
   });
+  api.tabs.create = call(async (options = {}) => {
+    const before = new Set((await realTabs.query({})).map((t) => t.id));
+    const made = await realTabs.create(options);
+    const wanted = options.url ? new URL(options.url, api.runtime.getURL('')).href : '';
+    for (let i = 0; i < 40; i++) {
+      const fresh = (await pages({})).filter((t) => !before.has(t.id) && t.id !== made.id);
+      const found = fresh.find((t) => wanted && (t.pendingUrl === wanted || t.url === wanted)) || (i > 9 ? fresh[0] : undefined);
+      if (found) return mark(found);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return mark(await realTabs.get(made.id).catch(() => made));
+  });
+
+  // Windows: ours are Chromium "popup" windows, one per page. A window the extension asked for as a
+  // popup stays one.
+  const popups = new Set();
+  const realWindows = {};
+  if (api.windows) for (const m of ['get', 'getAll', 'getCurrent', 'getLastFocused', 'create']) realWindows[m] = api.windows[m] && api.windows[m].bind(api.windows);
+  const ALL_KINDS = ['normal', 'popup', 'app', 'panel', 'devtools'];
+  const asNormal = (w) => {
+    if (w && w.type === 'popup' && !popups.has(w.id)) w.type = 'normal';
+    if (w && w.tabs) w.tabs = w.tabs.filter((t) => !isPanelTab(t)).map(mark);
+    return w;
+  };
+  const windowKind = async (id) => (realWindows.get ? (asNormal(await realWindows.get(id, { windowTypes: ALL_KINDS }).catch(() => null)) || {}).type : 'normal');
+  if (api.windows) {
+    const wide = (info) => { const { windowTypes, ...rest } = info || {}; return { ...rest, windowTypes: ALL_KINDS }; };
+    const current = async (info) => {
+      const all = await realWindows.getAll(wide());
+      const here = await onScreen();
+      if (!here) return asNormal(await realWindows.getLastFocused(wide(info)));
+      const w = asNormal(await realWindows.get(here.windowId, wide(info)));
+      // The panel is part of the window it sits beside.
+      w.focused = all.some((x) => x.focused);
+      return w;
+    };
+    api.windows.get = call(async (id, info) => (id === CURRENT ? current(info) : asNormal(await realWindows.get(id, wide(info)))));
+    api.windows.getCurrent = call(current);
+    api.windows.getLastFocused = call(current);
+    api.windows.getAll = call(async (info) => {
+      const panels = new Set((await realTabs.query({})).filter(isPanelTab).map((t) => t.windowId));
+      const all = (await realWindows.getAll(wide(info))).filter((w) => !panels.has(w.id)).map(asNormal);
+      return info && info.windowTypes ? all.filter((w) => info.windowTypes.includes(w.type)) : all;
+    });
+    api.windows.create = call(async (options = {}) => {
+      const w = await realWindows.create(options);
+      if (w && options.type === 'popup') popups.add(w.id);
+      return asNormal(w);
+    });
+  }
+
+  // The open panel is a tab to Chromium; an extension looks for its panel among the contexts.
+  if (api.runtime.getContexts) {
+    const realContexts = api.runtime.getContexts.bind(api.runtime);
+    api.runtime.getContexts = call(async (filter = {}) => {
+      const { contextTypes, tabIds, windowIds, ...rest } = filter;
+      const here = await onScreen();
+      const all = (await realContexts(rest)).map((c) => (c.contextType === 'TAB' && isPanelUrl(c.documentUrl)
+        ? { ...c, contextType: 'SIDE_PANEL', tabId: -1, frameId: -1, windowId: here ? here.windowId : c.windowId } : c));
+      return all.filter((c) => (!contextTypes || contextTypes.includes(c.contextType)) &&
+        (!tabIds || tabIds.includes(c.tabId)) && (!windowIds || windowIds.includes(c.windowId)));
+    });
+  }
   api.tabs.get = call(async (id) => mark(await realTabs.get(id)));
   api.tabs.group = call(async (options = {}) => {
     const ids = tabIdsOf(options.tabIds);
