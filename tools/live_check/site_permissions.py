@@ -36,7 +36,18 @@ try:
     check('the site asks for the location', wait(lambda: 'know your location' in card(), 6, 0.2), card())
     press('Block')
     page("Notification.requestPermission().then(x=>window.n=x);1")
-    check('and for notifications', wait(lambda: 'show notifications' in card(), 6, 0.2), card())
+    asked_at = time.time()
+    asked = wait(lambda: 'show notifications' in card(), 6, 0.2)
+    check('and for notifications', asked, card())
+    if not asked:   # seen on Windows: which of these brings it?
+        for what, do in (('waiting longer', lambda: None),
+                         ('showing the page again', lambda: bridge({'type': 'show', 'view': web})),
+                         ('another tab and back', lambda: (settings(), bridge({'type': 'show', 'view': web})))):
+            print('  page:', page('[document.visibilityState, document.hasFocus(), Notification.permission, String(window.n)].join()'))
+            do()
+            if wait(lambda: 'show notifications' in card(), 10, 0.2):
+                print(f'  it came after {time.time() - asked_at:.1f} s, by', what)
+                break
     press('Allow')
     check('allowed', page('window.n') == 'granted', page('window.n'))
     page("navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(s=>{window.m='ok';s.getTracks().forEach(t=>t.stop())},e=>window.m=e.name);1")

@@ -11,7 +11,8 @@ import atexit, os, shlex, shutil, signal, subprocess, sys, tempfile, time
 WINDOWS = os.name == 'nt'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
-EXE = os.path.join(ROOT, 'target', 'debug', 'constellations.exe' if WINDOWS else 'constellations')
+# On Windows, CONSTELLATIONS_EXE names the sandboxed program (tools/windows_sandbox.ps1).
+EXE = os.environ.get('CONSTELLATIONS_EXE') or os.path.join(ROOT, 'target', 'debug', 'constellations.exe' if WINDOWS else 'constellations')
 _launched = []
 PRIVATE = os.environ.get('CONSTELLATIONS_PRIVATE_SESSION') == '1'
 
@@ -126,7 +127,8 @@ def app_env(profile):
     env = dict(os.environ)
     if WINDOWS:
         env['LOCALAPPDATA'] = profile
-        env['PATH'] = cef_dir() + os.pathsep + env['PATH']
+        if not os.path.exists(os.path.join(os.path.dirname(EXE), 'libcef.dll')):
+            env['PATH'] = cef_dir() + os.pathsep + env['PATH']
         return env
     # Settings and data in one place, so a check finds both under its profile. `linux_folders.py`
     # keeps them apart.

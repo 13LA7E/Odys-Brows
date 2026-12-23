@@ -4,19 +4,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 
-Write-Host "=== Step 1: Build release binary ==="
-Push-Location $root
-try {
-    & cargo build --release -p shell
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "Release build failed."
-        exit 1
-    }
-} finally {
-    Pop-Location
-}
-
-Write-Host "=== Step 2: Stage installer payload ==="
+Write-Host "=== Step 1: Stage installer payload ==="
 $outDir = Join-Path $root "out\installer"
 $payloadDir = Join-Path $outDir "payload"
 
@@ -25,8 +13,9 @@ if (Test-Path $payloadDir) {
 }
 New-Item -ItemType Directory -Path $payloadDir -Force | Out-Null
 
-# 1. Main executable
-Copy-Item (Join-Path $root "target\release\constellations.exe") -Destination $payloadDir
+# 1. The program: constellations.exe (CEF's bootstrap, which brings Chromium's sandbox) and
+# constellations.dll (ours), built and put together by the script (Q-16).
+& (Join-Path $root "tools\windows_sandbox.ps1") -Release -ProgramOnly -Out $payloadDir
 
 # 2. CEF Runtime DLLs & resources
 # cef-dll-sys unpacks the runtime into target\<profile>\build\cef-dll-sys\<hash>\out\cef_windows_x86_64.
@@ -68,7 +57,7 @@ Copy-Item (Join-Path $root "ui") -Destination $uiDest -Recurse -Force
 
 Write-Host "Payload staged at $payloadDir"
 
-Write-Host "=== Step 3: Run NSIS compiler ==="
+Write-Host "=== Step 2: Run NSIS compiler ==="
 $nsisExe = Get-Command makensis.exe -ErrorAction SilentlyContinue
 if (-not $nsisExe) {
     # Check default install path

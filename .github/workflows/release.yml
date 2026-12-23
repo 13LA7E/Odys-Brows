@@ -54,7 +54,7 @@ jobs:
           $setup = "out\installer\Constellations-Setup-$env:VERSION.exe"
           $dir = "$env:LOCALAPPDATA\Programs\Constellations"
           Start-Process $setup -ArgumentList '/S' -Wait
-          foreach ($f in 'constellations.exe', 'libcef.dll', 'vcruntime140.dll', 'ui\index.html', 'uninstall.exe') {
+          foreach ($f in 'constellations.exe', 'constellations.dll', 'libcef.dll', 'vcruntime140.dll', 'ui\index.html', 'uninstall.exe') {
             if (-not (Test-Path "$dir\$f")) { throw "Missing after install: $f" }
           }
           $app = Start-Process "$dir\constellations.exe" -ArgumentList '--remote-debugging-port=9333' -PassThru

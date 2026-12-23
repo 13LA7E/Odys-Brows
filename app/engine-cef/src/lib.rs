@@ -4259,6 +4259,15 @@ wrap_app! {
     }
 }
 
+/// What CEF's `bootstrap.exe` hands over for the sandbox on Windows; null without it.
+static SANDBOX_INFO: std::sync::atomic::AtomicPtr<u8> =
+    std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+
+/// Windows: before [`run`], with the pointer `RunWinMain` got. Chromium's sandbox is on then.
+pub fn use_sandbox(info: *mut u8) {
+    SANDBOX_INFO.store(info, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Run the engine. In a helper process this returns [`Role::Helper`] at once. In the main
 /// process it opens the window, calls `on_ready` once the main window exists, and returns when
 /// the user closes it.
@@ -4267,6 +4276,7 @@ pub fn run(
     on_ready: impl FnOnce(CefEngine) + 'static,
 ) -> Result<Role, StartError> {
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
+    let sandbox_info = SANDBOX_INFO.load(std::sync::atomic::Ordering::Relaxed);
     let args = args::Args::new();
     let cmd_line = args.as_cmd_line().ok_or(StartError::BadCommandLine)?;
 
@@ -4277,7 +4287,7 @@ pub fn run(
     let code = execute_process(
         Some(args.as_main_args()),
         Some(&mut helper_app),
-        std::ptr::null_mut(),
+        sandbox_info,
     );
     if !is_browser {
         return Ok(Role::Helper(code.max(0)));
@@ -4320,8 +4330,8 @@ pub fn run(
     }
     let settings = Settings {
         // Linux: Chromium's own sandbox (user namespaces; it refuses to start without one).
-        // Windows: off until the bootstrap layout is set up (D-007/D-013, P9-01).
-        no_sandbox: i32::from(!cfg!(target_os = "linux")),
+        // Windows: on when CEF's bootstrap program started us, which is how it is installed (Q-16).
+        no_sandbox: i32::from(!cfg!(target_os = "linux") && sandbox_info.is_null()),
         // Also set for private windows: left empty, CEF uses a shared folder in the user's
         // settings. Their pages are off the record whatever this says (`private_context`).
         root_cache_path: if options.profile_dir.as_os_str().is_empty() {
@@ -4358,7 +4368,7 @@ pub fn run(
         Some(args.as_main_args()),
         Some(&settings),
         Some(&mut app),
-        std::ptr::null_mut(),
+        sandbox_info,
     ) != 1
     {
         return Err(StartError::InitializeFailed);

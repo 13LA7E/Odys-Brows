@@ -380,3 +380,9 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Showing, exporting and backing up saved passwords needs proof that it's you. On Linux there was none, so all three were refused (D-031). Now we run `/usr/bin/pkexec --user <you> /usr/bin/true`: polkit shows the desktop's own dialog and only then runs `true`, which does nothing. We never see the password.
 - Why not an action of our own in polkit: it needs a file installed as root, which the AppImage can't do. Cost: the dialog speaks of running a program, and on an account without admin rights it asks for an administrator's password.
 - Only the tools in `/usr/bin` or `/bin` that root owns and nobody else can write are used. No dialog, no agent or no `pkexec`: refused, as before.
+
+## D-043 On Windows CEF's bootstrap starts the browser, with the sandbox. Proposed (23 Dec 2026)
+
+- Since CEF 138 Chromium's Windows sandbox is linked into `bootstrap.exe`, which CEF ships. It is renamed to the program's name and loads `<name>.dll` from its own folder, calling `RunWinMain` in every process (CEF's `cef_sandbox_win.h`). So the shell is a library with a tiny ordinary program beside it.
+- What is installed: `constellations.exe` (the bootstrap with our icon, version and manifest) and `constellations.dll`. Shortcuts, updates and relaunching keep using `constellations.exe`.
+- Linux is unchanged: the ordinary program, with user namespaces.

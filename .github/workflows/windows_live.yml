@@ -5,7 +5,7 @@ name: Windows live checks
 # result of every script goes to the job summary and its log is kept as an artifact. This workflow
 # is informational: it stays green when a script fails, so a runner quirk never blocks a push, and
 # the person reading the summary decides. Runs when the checks, the engine, the shell or the UI
-# change.
+# change. Three machines share the list, so it is done sooner.
 on:
   push:
     branches:
@@ -13,13 +13,22 @@ on:
     paths:
       - '.github/workflows/windows_live.yml'
       - 'tools/live_check/**'
+      - 'tools/windows_sandbox.ps1'
       - 'app/**'
       - 'ui/**'
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Run only these scripts (names without .py, separated by spaces)'
+        default: ''
 
 jobs:
   live:
-    name: Live checks
+    name: Live checks ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -37,18 +46,28 @@ jobs:
       - name: Python packages for the update check
         run: pip install cryptography pillow
 
+      # The program as it is installed: started by CEF's bootstrap, with Chromium's sandbox (Q-16).
       - name: Build the program
-        run: cargo build --bin constellations
+        shell: powershell
+        run: |
+          .\tools\windows_sandbox.ps1
+          "CONSTELLATIONS_EXE=$env:GITHUB_WORKSPACE\target\debug\sandboxed\constellations.exe" | Out-File $env:GITHUB_ENV -Append -Encoding ascii
 
       - name: Run the live checks
         shell: bash
+        env:
+          PART: ${{ matrix.part }}
+          ONLY: ${{ inputs.only }}
         run: |
           mkdir -p out/live
           {
             echo "| script | result | last line |"
             echo "|---|---|---|"
           } > out/live/summary.md
-          for s in $(grep -v '^#' tools/live_check/windows_ci.txt | tr -d '\r'); do
+          all="$(grep -v '^#' tools/live_check/windows_ci.txt | tr -d '\r')"
+          # Names only: nothing typed into the form can be anything but a script of ours.
+          if [ -n "$ONLY" ]; then all="$(printf '%s\n' $ONLY | grep -E '^[a-z_]+$')"; fi
+          for s in $(printf '%s\n' $all | awk -v part="$PART" 'NR % 3 == part % 3'); do
             echo "::group::$s"
             if timeout 900 python -u "tools/live_check/$s.py" > "out/live/$s.log" 2>&1; then r=PASS; else r="FAIL ($?)"; fi
             # Some scripts exit 0 although a check failed: a FAIL line counts too.
@@ -67,6 +86,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-live-${{ github.sha }}
+          name: windows-live-${{ github.sha }}-${{ matrix.part }}
           path: out/live
           retention-days: 14

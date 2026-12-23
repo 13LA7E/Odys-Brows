@@ -8,7 +8,7 @@
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
 | Current task | **L-21** is the last open Linux task (AppArmor profile and a project licence need the owner). L-01 to L-20, L-22, L-23 and L-24 are done. L-14 is done except a **real microphone** (try once by hand). Windows: see the live-checks workflow result in the log. |
-| State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux (still off on Windows). Not ready for daily use. |
+| State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`. **v0.1.5 released 17 Dec 2026** (tag `v0.1.5` on `cce3739`; Windows setup + Linux AppImage and .deb): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.5 |
@@ -174,6 +174,15 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-23: Claude Code / Opus 5.6: Q-16: Chromium's sandbox on Windows
+- Did: since CEF 138 the Windows sandbox only works when CEF's own `bootstrap.exe` starts the program. So `app/shell/src/main.rs` is now a library (`lib.rs`) plus a tiny `main.rs`; on Windows the library exports `RunWinMain`, and `engine_cef::use_sandbox` passes the pointer on. `tools/windows_sandbox.ps1` copies `bootstrap.exe` as `constellations.exe`, our library as `constellations.dll`, and our icon, version and manifest into the exe. The installer and the Windows live checks use it. `run-dev.ps1` still starts the ordinary program, without the sandbox.
+- Signing later: exe and dll must both be unsigned or both carry the same signature.
+- Windows live checks: three machines share the list (it took over an hour on one); `gh workflow run "Windows live checks" --ref Constellations -f only="sandbox tab_menu"` runs only some.
+- From the Windows run of `2388318`: `tab_menu` expected an old menu (test fixed). `helm_position`: in a low window the clock sat 4 px under an address bar at the top (`ui/app.css`, fixed). `site_permissions`: after a location question was refused, the notifications question did not show within 6 s on Windows; the check now prints what brings it. **Open.**
+- Verified (Linux): `sandbox.py` 7/7 (new: looks at the processes themselves), `tab_menu.py` 18/18, `helm_position.py` 30/30, `site_permissions.py` 10/10, unit tests, clippy, all boards.
+- Not verified until the Windows run is read: everything about Windows here. Not checked: antivirus reactions to an exe with changed resources.
+- Next: read that run, then Q-17.
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-15: Shields, download scan
 - Did (Shields): `disguised.rs` (AdGuard's list of trackers under a site's own name, MIT, kept as hashes), `detours.rs` (Brave's debounce and clean-urls lists; rules with regular expressions are left out), `languages.rs` (lists from Brave's catalogue for the system's languages), cookie lists behind the setting `hideCookieNotices` (on). Lists were only refreshed at start: now also every few hours, the danger lists twice a day.
