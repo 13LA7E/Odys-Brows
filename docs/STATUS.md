@@ -175,6 +175,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-14: reading view
+- Did: six text sizes, a light version, Read aloud, in a small row of buttons at the top right (`reading.js`). They hide while you scroll down. Size and shade are kept in the settings (`readingSize`, `readingLight`). Only voices of this computer are used: an online voice would be sent the text. Linux: Chromium needs the switch `enable-speech-dispatcher` to look for voices.
+- Verified (Linux): `reading_view.py` 19/19 (stand-in voice), `tab_more.py` 22/22, clippy, 133 unit tests, Settings 4.3. By hand with speech-dispatcher 0.12.1 and espeak-ng 1.52 unpacked in a scratch folder, no sound: 14805 voices found, "German" chosen for a German page, five parts read one after another.
+- Not verified: real sound; Windows voices; whether muting a tab also mutes the voice.
+- CI: Windows CI of `2388318` failed in `test_trail.py`, page not loaded, one commit after passing. Probable cause: its server took one connection at a time with a queue of five. Now parallel, and failed requests are printed. Proof only once Windows CI is green.
+- Needs (Linux, for sound): `speech-dispatcher` and `espeak-ng`; the view says so when no voice is there.
+- Next: Q-12, Q-15.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-13: forget on close
 - Did: tab menu "Forget on close" sets Chromium's own "session only" rule for the site's whole domain (`set_forget_on_close` in `engine-cef`, `shields::site_of`). First try covered only the exact address: storage went, the sign-in cookie stayed, because cookies know no port and mostly belong to the domain.
 - Verified (Linux): `forget_on_close.py` 9/9 with real restarts, unit tests.

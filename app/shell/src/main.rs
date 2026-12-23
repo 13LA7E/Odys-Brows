@@ -387,6 +387,9 @@ struct Shell {
     tab_urls: HashMap<ViewId, String>,
     /// Page scripts the assistant started, waiting for the page's answer: request id -> (tab, reply).
     agent_pending: HashMap<u64, (ViewId, tokio::sync::oneshot::Sender<String>)>,
+    /// The reading view opened last (Q-14): its tab, the id its choices come in under, and how many
+    /// more are taken (a page could send them too).
+    reading: Option<(ViewId, u64, u8)>,
     /// Questions to the user ("allow this click?") waiting for the answer.
     agent_confirms: HashMap<u64, tokio::sync::oneshot::Sender<String>>,
     agent_next: u64,
@@ -513,6 +516,7 @@ impl Default for Shell {
             tab_visit_id: HashMap::new(),
             tab_urls: HashMap::new(),
             agent_pending: HashMap::new(),
+            reading: None,
             agent_confirms: HashMap::new(),
             agent_next: 0,
             popup: None,
@@ -1873,6 +1877,29 @@ impl Shell {
         });
     }
 
+    /// The size and shade chosen in the reading view, for the next one. From a page's side, so only
+    /// these two are read, and `settings::normalize` checks them.
+    fn keep_reading_look(&mut self, json: &str) {
+        let Ok(look) = serde_json::from_str::<serde_json::Value>(json) else {
+            return;
+        };
+        if self.is_private || !look["size"].is_u64() || !look["light"].is_boolean() {
+            return;
+        }
+        let was = load_settings_or_default(&dirs::config());
+        let mut settings = was.clone();
+        settings["readingSize"] = look["size"].clone();
+        settings["readingLight"] = look["light"].clone();
+        let settings = settings::normalize(&settings);
+        if settings == was {
+            return;
+        }
+        if let Err(e) = save_settings_atomic(&dirs::config(), &settings) {
+            eprintln!("Failed to save settings: {e}");
+        }
+        CefEngine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
+    }
+
     fn send_permissions(&self) {
         let items = CefEngine
             .site_permissions()
@@ -2931,7 +2958,24 @@ impl Shell {
             }
             FromUi::ReadingView { view } => {
                 if self.is_web_tab(view) {
-                    engine.run_page_script(view, include_str!("reading.js"));
+                    let id = self.next_agent_id();
+                    self.reading = Some((view, id, 60));
+                    let settings = load_settings_or_default(&dirs::config());
+                    let look = serde_json::json!({
+                        "size": settings["readingSize"], "light": settings["readingLight"],
+                    });
+                    let no_voice = if cfg!(windows) {
+                        "This computer has no voice. Add one in Windows: Settings > Time & language > Speech."
+                    } else {
+                        "This computer has no voice. Install speech-dispatcher and espeak-ng, then start Constellations again."
+                    };
+                    engine.run_page_script(
+                        view,
+                        &format!(
+                            "{}({look}, (l) => console.debug('__ody_agent__:{id}:' + JSON.stringify(l)), {no_voice:?});",
+                            include_str!("reading.js").trim_end()
+                        ),
+                    );
                 }
             }
             FromUi::BackupSave {
@@ -4723,6 +4767,15 @@ fn connect(
             }
             engine_api::Event::AgentResult { view, id, json } => {
                 s.end_capture(*id);
+                if let Some((v, i, left)) = s.reading
+                    && (v, i) == (*view, *id)
+                {
+                    if left > 0 {
+                        s.reading = Some((v, i, left - 1));
+                        s.keep_reading_look(json);
+                    }
+                    return;
+                }
                 if let Some(view) = s.pictures.remove(id) {
                     s.picture_done(*id, view, json);
                     return;

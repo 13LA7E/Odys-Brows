@@ -77,6 +77,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - External protocols (`mailto:`, app links): ask before launching another program.
 - Pages that never finish loading; infinite redirects; very heavy pages.
 - The Helm and popovers must never block page content the user needs: the bottom of pages should remain reachable (scrolling, cookie banners stuck to the bottom). Verify on real sites.
+- Reading view: buttons only take real clicks (a page could press them); the page keeps its scroll place and its own `overflow` afterwards; no voice installed; only online voices; you scroll away while it reads; code blocks are not read; closing or stopping while a voice still loads.
+- "Forget on close" is for the whole site: cookies know no port and mostly belong to the domain, storage belongs to the exact address.
 
 ## §5 Downloads
 

@@ -46,3 +46,4 @@ translate_page
 site_permissions
 backup_file
 forget_on_close
+reading_view

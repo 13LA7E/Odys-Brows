@@ -2,7 +2,6 @@
 the bottom, New tab and the active tab are always in view, no lines cross and no names overlap."""
 import functools
 import http.server
-import socketserver
 import sys
 import threading
 from pathlib import Path
@@ -14,6 +13,12 @@ ROOT = Path(__file__).resolve().parent.parent
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+
+class Server(http.server.ThreadingHTTPServer):
+    # One connection at a time and a queue of five is too little for a browser: on Windows a file
+    # of the page was refused once, and the page stayed empty.
+    request_queue_size = 64
 
 
 RAIL = '''async () => {
@@ -77,12 +82,14 @@ SKY = '''async () => {
   return bad;
 }'''
 
-httpd = socketserver.TCPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(ROOT)))
+httpd = Server(('127.0.0.1', 0), functools.partial(Quiet, directory=str(ROOT)))
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 try:
     with sync_playwright() as p:
         browser = p.chromium.launch(args=['--no-sandbox'])
         page = browser.new_page(viewport={'width': 1280, 'height': 1200})
+        page.on('requestfailed', lambda r: print('   not loaded:', r.url, r.failure))
+        page.on('pageerror', lambda e: print('   page error:', e))
         page.goto(f'http://127.0.0.1:{httpd.server_address[1]}/ui/index.html?fixture=Main', wait_until='networkidle')
         page.wait_for_selector('.newtab-header')
         page.evaluate("document.getElementById('app').style.height = '1200px'")

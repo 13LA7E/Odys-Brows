@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS = {
   windowButtons: 'Default',
   helmPosition: 'Bottom',
   translateTo: 'English',
+  readingSize: 1,
+  readingLight: false,
   tabIcons: 'Stars',
   railMail: 'Gmail',
   railCalendar: 'Google',

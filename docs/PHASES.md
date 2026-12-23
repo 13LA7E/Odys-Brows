@@ -418,7 +418,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-11** Backup file (Settings > General): settings, bookmarks and passwords in one file, locked with a password. On Linux, showing and exporting passwords now works too: the desktop's own password dialog confirms it's you (D-042). `backup_file.py` 14/14. The dialog itself needs one try by hand.
 - [ ] **Q-12** Split view.
 - [x] **Q-13** Forget on close, for chosen sites (tab menu; the list is in Settings > Privacy). `forget_on_close.py` 9/9.
-- [ ] **Q-14** Reading view: text size, light version, read aloud.
+- [x] **Q-14** Reading view: text size, light version, read aloud with a voice of this computer. `reading_view.py` 19/19, and once with a real voice on Linux. Owner OK on the look wanted.
 - [ ] **Q-15** Shields: more kinds of tracking stopped, measured. Downloads scanned, and pages that try to harm you stopped, without getting in the way.
 - [ ] **Q-16** Chromium's sandbox on Windows.
 - [ ] **Q-17** Updates through GitHub work for the owner's own installed copy; how to add the key.

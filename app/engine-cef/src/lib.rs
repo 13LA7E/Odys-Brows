@@ -4083,6 +4083,11 @@ wrap_app! {
                         Some(&CefString::from(paths.join(",").as_str())),
                     );
                 }
+                // Reading aloud (Q-14): on Linux Chromium only asks the system for voices when told to.
+                #[cfg(target_os = "linux")]
+                if is_browser {
+                    cmd.append_switch(Some(&CefString::from("enable-speech-dispatcher")));
+                }
                 // Never take in extensions that other programs register for Chrome (the Windows
                 // registry, Linux's shared folders): Chromium would download and run them (L-13).
                 if is_browser {
