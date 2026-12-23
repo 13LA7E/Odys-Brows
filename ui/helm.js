@@ -145,6 +145,7 @@ export function renderHelm(state, handlers = {}) {
     onNavigate,
     onOpenDownloads,
     onSuggest,
+    onShowTab,
   } = handlers;
 
   const h = el('div', 'helm');
@@ -325,13 +326,16 @@ export function renderHelm(state, handlers = {}) {
       row.style.cssText = `display:flex;gap:10px;align-items:baseline;padding:7px 12px;border-radius:var(--r-row);cursor:pointer;font-size:14px;white-space:nowrap;overflow:hidden;${i === sugSel ? 'background:var(--w-field);' : ''}`;
       const t = el('span', null, it.title || plainUrl(it.url));
       t.style.cssText = 'color:var(--text);overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;';
-      const u = el('span', null, plainUrl(it.url));
+      const u = el('span', null, it.tab != null ? `Open tab  ·  ${plainUrl(it.url)}` : plainUrl(it.url));
       u.style.cssText = 'color:var(--text-muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:0;';
       row.append(t, u);
       row.addEventListener('mousedown', (e) => {
         e.preventDefault();
-        const c = classifyInput(it.url);
-        if (c && onNavigate) onNavigate(c);
+        if (it.tab != null) onShowTab?.(it.tab);
+        else {
+          const c = classifyInput(it.url);
+          if (c && onNavigate) onNavigate(c);
+        }
         deactivateInput();
       });
       sugBox.append(row);
@@ -388,8 +392,12 @@ export function renderHelm(state, handlers = {}) {
       inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
       typed = inputEl.value;
     } else if (e.key === 'Enter') {
-      const classified = classifyInput(inputEl.value);
-      if (classified && onNavigate) onNavigate(classified);
+      const picked = sugItems[sugSel];
+      if (picked?.tab != null && inputEl.value === plainUrl(picked.url)) onShowTab?.(picked.tab);
+      else {
+        const classified = classifyInput(inputEl.value);
+        if (classified && onNavigate) onNavigate(classified);
+      }
       deactivateInput();
     } else if (e.key === 'Escape') {
       deactivateInput();

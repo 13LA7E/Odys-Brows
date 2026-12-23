@@ -500,6 +500,9 @@ pub enum FromUi {
 pub struct Suggestion {
     pub url: String,
     pub title: String,
+    /// The open tab this is (Q-03): choosing it goes there instead of loading the page again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab: Option<ViewId>,
 }
 
 /// Messages Rust sends to our UI.

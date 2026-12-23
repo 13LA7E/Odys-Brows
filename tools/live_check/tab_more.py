@@ -40,6 +40,13 @@ def go(page):
     return w
 
 
+def visits():
+    ui('window.__uiState.history = null; 1')
+    bridge({'type': 'query-history'})
+    wait(lambda: V('window.__uiState.history') is not None, 8)
+    return json.dumps(V('window.__uiState.history'))
+
+
 p = launch(['--urls-file=' + os.path.join(prof, 'urls.txt')], prof)
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); wait(lambda: page_ws('/a.html'), 15); time.sleep(2)
@@ -71,15 +78,16 @@ try:
 
     go('keep.html?set'); w = go('keep.html')
     check('(a site keeps a cookie and storage)', ev(w, 'window.first') == 'c=1|v', ev(w, 'window.first'))
+    left = visits()
+    check('(its visits are in the history)', 'story.html' in left and 'b.html' in left, left[:300])
     said = menu('Forget this site')
     check('one click only asks', said == ['Sign out and forget?'] and ev(w, 'document.cookie') == 'c=1', said)
     ui("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); 1"); time.sleep(0.5)
     menu('Forget this site', 2); time.sleep(2.5)
     w = page_ws('/keep.html')
     check('two clicks: cookie and storage are gone and the page is loaded anew', ev(w, 'window.first') == '|', ev(w, 'window.first'))
-    bridge({'type': 'load-history'}); time.sleep(1)
-    left = V("(window.__uiState.historyGroups || []).flatMap(g => g.visits.map(v => v.url))")
-    check('its visits are gone too', not any('story.html' in u or 'film.html' in u for u in left), left)
+    left = visits()
+    check('its visits are gone too', 'story.html' not in left and 'b.html' not in left, left[:300])
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

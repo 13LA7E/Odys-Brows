@@ -38,3 +38,4 @@ restore_sign_in
 side_panel_worker
 privacy_options
 tab_more
+tab_find

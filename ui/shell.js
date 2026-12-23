@@ -1010,6 +1010,9 @@ export function renderShell(root, state) {
         window.odysseyBridge(JSON.stringify({ type: 'reload', view: state.activeTab }));
       }
     },
+    onShowTab: (view) => {
+      window.odysseyBridge?.(JSON.stringify({ type: 'show', view }));
+    },
     onSuggest: (query) => {
       if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'suggest', query }));
     },

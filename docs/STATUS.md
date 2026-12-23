@@ -175,10 +175,26 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-08, a CEF build with H.264/AAC for the owner's own computer
+
+- **Private use only. It must never go into a release, an installer or CI** until the owner has settled the patent licences (Q-08). Nothing of it is in this repository; releases keep using stock CEF.
+- **Built** on the owner's laptop in 2 h 32 min: CEF `156.0.35+gee5e2fa`, Chromium `156.0.8078.149`, `proprietary_codecs=true ffmpeg_branding=Chrome`. It is in `~/cef-build` (146 GB), the files the app needs in `~/cef-build/runtime` (507 MB `libcef.so`, stock 278 MB). The C headers match our pinned version except the version files and `cef_scheme_capi.h`; the app runs with it without being rebuilt (the files are swapped).
+- **Verified (same app, engine swapped):** stock: no H.264/AAC, an MP4 file fails, requests like Netflix's are refused. New engine: `avc1.4d401e`, `avc1.640028`, `mp4a.40.2`, `mp4a.40.5` work, an MP4 plays with sound, requests like Netflix's are granted, and a Widevine-protected test stream plays as H.264 + AAC. `mp4a.40.42` (xHE-AAC) is still not supported.
+- **Not verified:** Netflix itself (needs the owner signed in).
+- **To keep in mind:** security updates of the engine then need a new build each time.
+
+### 2026-12-23: Claude Code / Opus 5.6: Q-03, open tabs in the address bar
+
+- **Did:** typing in the address bar also finds open tabs, by words in the title and address, from every space (up to three, best match first, marked "Open tab"). Choosing one goes there, and to its space, instead of loading the page again. An address typed in full still opens in the tab you are on. Works in private windows too (they have no history, so tabs are all they get). `tab_match` in `main.rs`, `Suggestion.tab`, `ui/helm.js`.
+- **Verified:** `tab_find` 7/7 (new, in `windows_ci.txt`), unit test, `check.sh`.
+- **Owner OK wanted:** `out/live/tab-find-00.png` (the existing list with the words "Open tab").
+- **Edge cases:** a tab in another space, the tab you are on (not offered), the same page in history and open (both rows): handled + tested. Private window: by reading only.
+- Needs testing on: Windows (same code).
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-02, more in the tab menu
 
 - **Did:** right-click a tab: **Reading view** (`app/shell/src/reading.js`: the article alone on a quiet dark layer; built anew from known elements, so no script, form or style of the page comes along; Esc or the same item closes it), **Picture in picture** (`pip.js`, the page's largest video), **Forget this site** (asks once more, then removes its cookies, storage, visits and closed tabs, and loads the page anew).
-- **Verified:** `tab_more` 16/16 (new, in `windows_ci.txt`), `tab_menu` 18/18, `check.sh` passes, unit test for `History::forget_host`.
+- **Verified:** `tab_more` 17/17 (new, in `windows_ci.txt`), `tab_menu` 18/18, `check.sh` passes, unit test for `History::forget_host`.
 - **Edge cases:** pages that forbid styles, links that run code, no article, several videos: handled + tested, except several videos (by reading only). Forgetting a site also removes the cookies it shares with its parent domain (`mail.example.org` signs out of `example.org`): intended, else it would still be signed in.
 - **Owner OK wanted:** `out/live/reading-view-00.png` (new look, not in the design; always dark). The small video window is Chromium's own.
 - **Not verified:** reading view on real news sites (local test pages only); storage of other origins inside the site's frames is not cleared.

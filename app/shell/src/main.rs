@@ -550,6 +550,16 @@ impl Default for Shell {
     }
 }
 
+/// How well a tab fits what was typed (lower case): 0 when the words stand together in its title
+/// or address, 1 when each is somewhere in them, `None` when one is missing.
+fn tab_match(query: &str, title: &str, url: &str) -> Option<u8> {
+    let text = format!("{title} {}", url.split_once("://").map_or(url, |u| u.1)).to_lowercase();
+    if query.is_empty() || !query.split_whitespace().all(|word| text.contains(word)) {
+        return None;
+    }
+    Some(u8::from(!text.contains(query)))
+}
+
 impl Shell {
     /// Moves one Chrome zoom step (`dir` < 0 out, > 0 in, 0 reset) and returns the factor.
     fn zoom_step(&mut self, view: ViewId, dir: i32) -> f64 {
@@ -2678,6 +2688,16 @@ impl Shell {
                 {
                     self.show(engine, v);
                     engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: v }));
+                    // A tab found by searching can be in another space: go there with it.
+                    if let Some(t) = self.tabs.iter().find(|t| t.view == v)
+                        && !t.pinned
+                        && t.space != self.active_space
+                    {
+                        self.active_space = t.space;
+                        engine.send_to_ui(&bridge::to_json(&ToUi::SpaceChanged {
+                            space: self.active_space,
+                        }));
+                    }
                 }
             }
             FromUi::DuplicateTab { view } => {
@@ -3090,7 +3110,27 @@ impl Shell {
                 // Pages you visited that match, best first: address starts with it, then the rest;
                 // one row per page. Private windows have no history, so no suggestions.
                 let q = query.trim().to_lowercase();
-                let mut items: Vec<bridge::Suggestion> = Vec::new();
+                let mut items: Vec<(u8, bridge::Suggestion)> = Vec::new();
+                // Open tabs first, from every space, but not the one you are on.
+                for t in &self.tabs {
+                    if Some(t.view) == self.shown || !self.is_web_tab(t.view) {
+                        continue;
+                    }
+                    let url = self.tab_urls.get(&t.view).cloned().unwrap_or_default();
+                    let title = self.tab_titles.get(&t.view).cloned().unwrap_or_default();
+                    if let Some(rank) = tab_match(&q, &title, &url) {
+                        items.push((
+                            rank,
+                            bridge::Suggestion {
+                                url,
+                                title,
+                                tab: Some(t.view),
+                            },
+                        ));
+                    }
+                }
+                items.sort_by_key(|i| i.0);
+                let mut items: Vec<_> = items.into_iter().take(3).map(|i| i.1).collect();
                 if !q.is_empty()
                     && q.len() <= 200
                     && let Some(h) = &self.history
@@ -3112,6 +3152,7 @@ impl Shell {
                         items.push(bridge::Suggestion {
                             url: v.url,
                             title: v.title,
+                            tab: None,
                         });
                         if items.len() >= 6 {
                             break;
@@ -5017,6 +5058,18 @@ fn open_private_window() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tab_is_found_by_words_in_its_title_and_address() {
+        let find = |q| tab_match(q, "Page B", "https://example.org/Notes");
+        assert_eq!(find("page b"), Some(0));
+        assert_eq!(find("example.org/no"), Some(0));
+        assert_eq!(find("notes page"), Some(1));
+        assert_eq!(find("page a"), Some(1)); // "a" is in "page": listed, but after "Page A"
+        assert_eq!(find("https"), None);
+        assert_eq!(find("page c0"), None);
+        assert_eq!(find(""), None);
+    }
 
     #[test]
     fn only_web_pages_and_files_are_opened_from_outside() {
