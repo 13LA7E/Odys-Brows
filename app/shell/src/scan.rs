@@ -1,5 +1,6 @@
-//! Looking at a finished download (N-08): its SHA-256, and a virus scan by ClamAV when the person
-//! has it installed. We carry no scanner or signatures of our own.
+//! Looking at a finished download (N-08, Q-15): its SHA-256, and a virus scan by the scanners this
+//! computer has: Microsoft Defender on Windows, ClamAV where it is installed. We carry no scanner
+//! or signatures of our own.
 
 use sha2::{Digest, Sha256};
 use std::io::Read;
@@ -9,14 +10,71 @@ use std::time::Duration;
 #[derive(Debug, PartialEq, Eq)]
 pub enum Scan {
     Clean,
-    /// The name ClamAV gives what it found.
+    /// The name the scanner gives what it found.
     Found(String),
     /// A scanner is there but could not finish.
     Failed,
 }
 
-/// The scanners installed, the quicker one (with its background service) first.
-fn scanners() -> Vec<PathBuf> {
+/// Defender's own command-line tool: the newest version it keeps for itself, else the one that
+/// came with Windows (Microsoft's documentation prefers them in this order).
+fn defender() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let folder = |var: &str| std::env::var_os(var).map(PathBuf::from);
+    let versions = folder("ProgramData")?.join(r"Microsoft\Windows Defender\Platform");
+    // Folders like 4.18.25100.9008-0: compared by their numbers.
+    let number = |p: &PathBuf| -> Vec<u32> {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .split(['.', '-'])
+            .filter_map(|n| n.parse().ok())
+            .collect()
+    };
+    let mut found: Vec<PathBuf> = std::fs::read_dir(versions)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    found.sort_by_key(number);
+    found
+        .into_iter()
+        .rev()
+        .chain(folder("ProgramFiles").map(|p| p.join("Windows Defender")))
+        .map(|dir| dir.join("MpCmdRun.exe"))
+        .find(|p| p.is_file())
+}
+
+/// Defender answers 2 for a find and for an error alike: only a named threat is a find.
+fn defender_verdict(code: Option<i32>, report: &str) -> Scan {
+    let name = report.lines().find_map(|l| {
+        let (key, value) = l.split_once(':')?;
+        (key.trim() == "Threat" && !value.trim().is_empty()).then(|| value.trim().to_string())
+    });
+    match (code, name) {
+        (_, Some(name)) => Scan::Found(name),
+        (Some(0), None) => Scan::Clean,
+        _ => Scan::Failed,
+    }
+}
+
+/// The names of the scanners that look at downloads here.
+pub fn names() -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if defender().is_some() {
+        out.push("Microsoft Defender");
+    }
+    if !clamav().is_empty() {
+        out.push("ClamAV");
+    }
+    out
+}
+
+/// ClamAV's programs, the quicker one (with its background service) first.
+fn clamav() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
@@ -54,15 +112,80 @@ fn verdict(code: Option<i32>, report: &str) -> Scan {
     }
 }
 
-/// None when no scanner is installed. Slow: call off the UI thread.
-pub fn scan(file: &Path) -> Option<Scan> {
+/// What every scanner here says, by its name. Slow: call off the UI thread.
+pub fn scan(file: &Path) -> Vec<(&'static str, Scan)> {
+    let mut out = Vec::new();
+    if let Some(program) = defender() {
+        let mut command = crate::files::system_command(&program);
+        quiet(&mut command);
+        // It only looks: what happens to the file is up to the person (and to Windows' own guard).
+        command
+            .args(["-Scan", "-ScanType", "3", "-DisableRemediation", "-File"])
+            .arg(file);
+        out.push((
+            "Microsoft Defender",
+            match command.output() {
+                Ok(o) => defender_verdict(o.status.code(), &String::from_utf8_lossy(&o.stdout)),
+                Err(_) => Scan::Failed,
+            },
+        ));
+    }
+    out.extend(scan_with_clamav(file).map(|s| ("ClamAV", s)));
+    out
+}
+
+/// No black window flashes up for a console program.
+fn quiet(command: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
+/// One line about a finished download, and whether it is harmful.
+pub fn summary(results: &[(&'static str, Scan)], runs_code: bool) -> Option<(String, bool)> {
+    const CAUTION: &str = "It can run programs: open it only if you trust where it came from.";
+    let by = |wanted: &dyn Fn(&Scan) -> bool| {
+        results
+            .iter()
+            .filter(|(_, s)| wanted(s))
+            .map(|(n, _)| *n)
+            .collect::<Vec<_>>()
+            .join(" and ")
+    };
+    if let Some((who, Scan::Found(name))) =
+        results.iter().find(|(_, s)| matches!(s, Scan::Found(_)))
+    {
+        return Some((format!("{who} found {name}. Don't open this file."), true));
+    }
+    let clean = by(&|s| *s == Scan::Clean);
+    let text = match (clean.is_empty(), runs_code) {
+        (false, true) => format!("Done. {clean} found nothing. {CAUTION}"),
+        (false, false) => format!("Done. {clean} found nothing harmful."),
+        (true, _) if !results.is_empty() => {
+            let failed = by(&|s| *s == Scan::Failed);
+            let caution = if runs_code { CAUTION } else { "" };
+            format!("Done. {failed} could not scan this file. {caution}")
+        }
+        (true, true) => format!("Done. {CAUTION}"),
+        (true, false) => return None,
+    };
+    Some((text.trim_end().to_string(), false))
+}
+
+fn scan_with_clamav(file: &Path) -> Option<Scan> {
     let mut answer = None;
-    for program in scanners() {
+    for program in clamav() {
         let mut command = crate::files::system_command(&program);
         // The service runs as another user: it gets the file handed over.
         if program.file_stem().is_some_and(|n| n == "clamdscan") && cfg!(unix) {
             command.arg("--fdpass");
         }
+        quiet(&mut command);
         // As arguments, never through a shell; `--` ends the options.
         let out = command.arg("--no-summary").arg("--").arg(file).output();
         let found = match out {
@@ -116,6 +239,47 @@ mod tests {
         );
         assert_eq!(verdict(Some(2), "ERROR"), Scan::Failed);
         assert_eq!(verdict(None, ""), Scan::Failed);
+    }
+
+    #[test]
+    fn reads_defender_reports() {
+        let found = "Scan starting...\r\nScan finished.\r\nScanning C:\\a found 1 threats.\r\n\r\nThreat                  : Virus:DOS/EICAR_Test_File\r\nResources               : 1 total\r\n";
+        assert_eq!(
+            defender_verdict(Some(2), found),
+            Scan::Found("Virus:DOS/EICAR_Test_File".into())
+        );
+        assert_eq!(
+            defender_verdict(Some(0), "Scanning C:\\a found no threats.\r\n"),
+            Scan::Clean
+        );
+        // The same code for "could not scan": never called a find, never called clean.
+        assert_eq!(
+            defender_verdict(Some(2), "CmdTool: Failed with hr = 0x80508023."),
+            Scan::Failed
+        );
+    }
+
+    #[test]
+    fn says_what_was_found_and_by_whom() {
+        let both = [
+            ("Microsoft Defender", Scan::Clean),
+            ("ClamAV", Scan::Found("X".into())),
+        ];
+        assert_eq!(
+            summary(&both, true),
+            Some(("ClamAV found X. Don't open this file.".into(), true))
+        );
+        let half = [
+            ("Microsoft Defender", Scan::Failed),
+            ("ClamAV", Scan::Clean),
+        ];
+        assert_eq!(
+            summary(&half, false),
+            Some(("Done. ClamAV found nothing harmful.".into(), false))
+        );
+        let (text, bad) = summary(&half[..1], false).unwrap();
+        assert!(text.ends_with("Microsoft Defender could not scan this file.") && !bad);
+        assert_eq!(summary(&[], false), None);
     }
 
     #[test]

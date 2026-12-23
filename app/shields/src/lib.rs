@@ -3,6 +3,9 @@
 //! Handles filter list caching and updating, network request interception,
 //! per-site allowlist exceptions, and cosmetic filtering (P5-01 / EDGE_CASES §8).
 
+mod detours;
+mod disguised;
+mod languages;
 pub mod links;
 
 use adblock::Engine;
@@ -65,7 +68,7 @@ struct List {
     name: &'static str,
     url: &'static str,
     trusted: bool,
-    /// Lists that change within the day are fetched daily, the rest every four days.
+    /// Lists that change within the day are fetched twice a day, the rest every four days.
     daily: bool,
 }
 
@@ -135,6 +138,11 @@ const LISTS: &[List] = &[
     list!("ubo-quick-fixes", ubo_list!("quick-fixes.txt"), true, daily),
     list!("brave-unbreak", brave_list!("brave-unbreak.txt"), true),
     list!(
+        "brave-firstparty",
+        brave_list!("brave-lists/brave-firstparty.txt"),
+        true
+    ),
+    list!(
         "brave-specific",
         brave_list!("brave-lists/brave-specific.txt"),
         true
@@ -167,6 +175,62 @@ const LISTS: &[List] = &[
         false
     ),
 ];
+
+/// Banners that ask about cookies are hidden (Q-15), with the lists Brave has on by default. Their
+/// rules that answer for you are taken out: see [`without_answers`].
+const COOKIE_LISTS: &[List] = &[
+    list!(
+        "cookie-notices",
+        "https://secure.fanboy.co.nz/fanboy-cookiemonster_ubo.txt",
+        false
+    ),
+    list!(
+        "ubo-cookie-notices",
+        ubo_list!("annoyances-cookies.txt"),
+        true
+    ),
+    list!(
+        "brave-cookie-notices",
+        brave_list!("brave-lists/brave-cookie-specific.txt"),
+        true
+    ),
+    list!(
+        "brave-cookie-exceptions",
+        brave_list!("brave-lists/brave-cookie-notice-blocker-exceptions.txt"),
+        true
+    ),
+];
+
+/// The cookie lists also have rules that press a site's button or store its answer, and on many
+/// sites that answer is "accept all". Agreeing to be tracked is yours to do: such rules are left
+/// out, and where a site insists, its question stays.
+fn without_answers(list: &str) -> String {
+    const ANSWERS: &[&str] = &["click-element", "set-cookie", "storage-item"];
+    list.lines()
+        .filter(|l| !(l.contains("#+js(") && ANSWERS.iter().any(|a| l.contains(a))))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Files that are not filter lists: see `disguised` and `detours`.
+const DISGUISED: &[(&str, &str)] = &[
+    (
+        "disguised-trackers.txt",
+        "https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_trackers.txt",
+    ),
+    (
+        "disguised-ads.txt",
+        "https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_ads.txt",
+    ),
+];
+const DETOURS: (&str, &str) = (
+    "detours.json",
+    "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/debounce.json",
+);
+const FOLLOWERS: (&str, &str) = (
+    "clean-urls.json",
+    "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/clean-urls.json",
+);
 
 /// uBlock's scriptlet sources at release 1.77.4. A commit, not a branch: what runs in pages is
 /// exactly what was tried with this version of the browser.
@@ -214,7 +278,11 @@ const BRAVE_COMMIT: &str = "b5bca2ff2c8f1ab34ca2c173a8f2ba44a5058b68";
 const MAX_DOWNLOAD: usize = 32 * 1024 * 1024;
 
 const REFRESH_AFTER: Duration = Duration::from_secs(4 * 24 * 3600);
-const REFRESH_DAILY: Duration = Duration::from_secs(24 * 3600);
+const REFRESH_DAILY: Duration = Duration::from_secs(12 * 3600);
+/// The names of disguised trackers are 10 MB and change little.
+const REFRESH_SELDOM: Duration = Duration::from_secs(14 * 24 * 3600);
+/// How often a running browser looks whether a list is old. It can stay open for weeks.
+const LOOK_AGAIN: Duration = Duration::from_secs(3 * 3600);
 
 /// What has to be put into one page: scripts to run before the page's own, and CSS that hides
 /// what the lists name for it.
@@ -320,6 +388,14 @@ pub struct Shields {
     /// Goes up each time a new set of lists takes over.
     generation: AtomicU64,
     per_tab: Mutex<HashMap<u64, u64>>,
+    disguised: RwLock<Arc<disguised::Disguised>>,
+    link_rules: RwLock<Arc<detours::LinkRules>>,
+    cookie_notices: AtomicBool,
+    /// The lists were read once, so a changed choice has to read them again.
+    loaded: AtomicBool,
+    /// One reading at a time.
+    loading: Mutex<()>,
+    languages: Vec<String>,
     /// Holds the list of allowed sites.
     data_dir: PathBuf,
     /// Holds the downloaded filter lists.
@@ -347,6 +423,12 @@ impl Shields {
             generation: AtomicU64::new(0),
             dangers: RwLock::new(Vec::new()),
             per_tab: Mutex::new(HashMap::new()),
+            disguised: RwLock::default(),
+            link_rules: RwLock::default(),
+            cookie_notices: AtomicBool::new(true),
+            loaded: AtomicBool::new(false),
+            loading: Mutex::new(()),
+            languages: languages::of_this_computer(),
             data_dir,
             lists_dir,
         };
@@ -424,7 +506,9 @@ impl Shields {
         };
 
         let blocker = engine.check_network_request(&req);
-        if blocker.should_block() {
+        if blocker.should_block()
+            || (blocker.exception.is_none() && self.is_disguised(url, source_url))
+        {
             self.total_blocked.fetch_add(1, Ordering::Relaxed);
             let mut per_tab = self.per_tab.lock().unwrap();
             let count = per_tab.entry(tab_id).or_insert(0);
@@ -432,6 +516,36 @@ impl Shields {
             true
         } else {
             false
+        }
+    }
+
+    /// A tracker under a name of the site itself. Not when that name is the site you are on.
+    fn is_disguised(&self, url: &str, source_url: &str) -> bool {
+        let host = extract_host(url);
+        host != extract_host(source_url) && self.disguised.read().unwrap().has(&host)
+    }
+
+    /// The address to load instead of `url`, which a page at `from` (or another program, or you)
+    /// leads to: past a tracker's detour, and without the parts that only follow you.
+    pub fn better_link(&self, url: &str, from: &str) -> Option<String> {
+        if !(url.starts_with("https://") || url.starts_with("http://")) || is_this_computer(url) {
+            return None;
+        }
+        let rules = self.link_rules.read().unwrap().clone();
+        let direct = rules.direct(url);
+        let at = direct.as_deref().unwrap_or(url);
+        links::clean_for_load(at, from, &|name| rules.follows(at, name)).or(direct)
+    }
+
+    /// Settings > Shields: hide what asks about cookies.
+    pub fn set_cookie_notices(self: &Arc<Self>, hide: bool) {
+        if self.cookie_notices.swap(hide, Ordering::Relaxed) != hide
+            && self.loaded.load(Ordering::Relaxed)
+        {
+            let me = self.clone();
+            std::thread::spawn(move || {
+                me.load_downloaded();
+            });
         }
     }
 
@@ -561,8 +675,11 @@ impl Shields {
             let _ = std::fs::create_dir_all(&self.lists_dir);
             // Blocking starts at once with what is already here.
             self.load_downloaded();
-            if rt.block_on(self.download()) > 0 {
-                self.load_downloaded();
+            loop {
+                if rt.block_on(self.download()) > 0 {
+                    self.load_downloaded();
+                }
+                std::thread::sleep(LOOK_AGAIN);
             }
         });
     }
@@ -584,20 +701,32 @@ impl Shields {
             return 0;
         };
         let mut wanted = Vec::new();
-        for list in LISTS {
-            let file = self.lists_dir.join(format!("{}.txt", list.name));
+        let mut want = |name: String, url: &str, limit: Duration| {
+            let file = self.lists_dir.join(name);
             let age = std::fs::metadata(&file)
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|t| SystemTime::now().duration_since(t).ok());
+            if age.is_none_or(|age| age >= limit) {
+                wanted.push((url.to_string(), file));
+            }
+        };
+        for list in LISTS.iter().chain(COOKIE_LISTS) {
             let limit = if list.daily {
                 REFRESH_DAILY
             } else {
                 REFRESH_AFTER
             };
-            if age.is_none_or(|age| age >= limit) {
-                wanted.push((list.url.to_string(), file));
-            }
+            want(format!("{}.txt", list.name), list.url, limit);
+        }
+        for (name, url) in languages::wanted(&self.languages) {
+            want(format!("{name}.txt"), url, REFRESH_AFTER);
+        }
+        for (name, url) in DISGUISED {
+            want(name.to_string(), url, REFRESH_SELDOM);
+        }
+        for (name, url) in [DETOURS, FOLLOWERS] {
+            want(name.to_string(), url, REFRESH_AFTER);
         }
         // A file of a fixed commit never changes: fetched once.
         for name in UBO_FILES {
@@ -631,22 +760,43 @@ impl Shields {
     }
 
     fn load_downloaded(&self) {
+        let _one = self.loading.lock().unwrap();
+        self.loaded.store(true, Ordering::Relaxed);
         self.load_dangers();
+        let read = |name: &str| std::fs::read_to_string(self.lists_dir.join(name)).ok();
+        let names: Vec<String> = DISGUISED.iter().filter_map(|(n, _)| read(n)).collect();
+        *self.disguised.write().unwrap() = Arc::new(disguised::Disguised::read(&names));
+        drop(names);
+        *self.link_rules.write().unwrap() = Arc::new(detours::LinkRules::read(
+            &read(DETOURS.0).unwrap_or_default(),
+            &read(FOLLOWERS.0).unwrap_or_default(),
+        ));
         let mut set = FilterSet::new(false);
         set.add_filter_list(DEFAULT_FILTER_RULES.to_string(), ParseOptions::default());
         let mut found = 0;
-        for list in LISTS {
-            let file = self.lists_dir.join(format!("{}.txt", list.name));
+        let hide_cookie_notices = self.cookie_notices.load(Ordering::Relaxed);
+        let lists = LISTS
+            .iter()
+            .chain(COOKIE_LISTS.iter().filter(|_| hide_cookie_notices))
+            .map(|l| (l.name, l.trusted))
+            .chain(languages::wanted(&self.languages).map(|(name, _)| (name, false)));
+        for (name, trusted) in lists {
+            let file = self.lists_dir.join(format!("{name}.txt"));
             let Ok(text) = std::fs::read_to_string(file) else {
                 continue;
             };
             let options = ParseOptions {
-                permissions: if list.trusted {
+                permissions: if trusted {
                     ubo::trusted()
                 } else {
                     Default::default()
                 },
                 ..ParseOptions::default()
+            };
+            let text = if COOKIE_LISTS.iter().any(|l| l.name == name) {
+                without_answers(&text)
+            } else {
+                text
             };
             set.add_filter_list(ubo::preprocess(&text), options);
             found += 1;
@@ -952,5 +1102,100 @@ mod tests {
         assert_eq!(shields.blocked_count_for_tab(42), 1);
         shields.reset_tab(42);
         assert_eq!(shields.blocked_count_for_tab(42), 0);
+    }
+
+    #[test]
+    fn nothing_agrees_to_cookies_for_you() {
+        let list = "a.example##+js(trusted-click-element, button[title=\"Accept all\"])\n\
+            a.example##+js(set-cookie, consent, accept)\n\
+            a.example##+js(trusted-set-local-storage-item, ok, 1)\n\
+            a.example##+js(remove-class, modal-open, body)\n\
+            a.example##.cookie-banner\n||consent.example^";
+        assert_eq!(
+            without_answers(list).lines().collect::<Vec<_>>(),
+            [
+                "a.example##+js(remove-class, modal-open, body)",
+                "a.example##.cookie-banner",
+                "||consent.example^"
+            ]
+        );
+    }
+
+    /// Not a check but a measurement (Q-15), run by hand:
+    /// `SHIELDS_MEASURE=<folder> SHIELDS_HOSTS=<file> cargo test --release -p shields measure -- --ignored --nocapture`
+    /// The folder gets the real lists; the file names one advertising or tracking server per line.
+    #[test]
+    #[ignore = "downloads the real lists"]
+    fn measure() {
+        let dir = PathBuf::from(std::env::var("SHIELDS_MEASURE").unwrap());
+        let hosts = std::fs::read_to_string(std::env::var("SHIELDS_HOSTS").unwrap()).unwrap();
+        let shields = Shields::new(dir.clone(), dir.clone());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        println!("fetched {} files", rt.block_on(shields.download()));
+        let memory = || {
+            std::fs::read_to_string("/proc/self/status")
+                .unwrap_or_default()
+                .lines()
+                .find_map(|l| l.strip_prefix("VmRSS:").map(|v| v.trim().to_string()))
+                .unwrap_or_default()
+        };
+        let before = memory();
+        let start = std::time::Instant::now();
+        shields.load_downloaded();
+        println!(
+            "read in {:?}, memory {before} -> {}, disguised names {}",
+            start.elapsed(),
+            memory(),
+            shields.disguised.read().unwrap().len()
+        );
+        // The lists Brave has on by default that are about requests, with the same engine.
+        let brave = |l: &&List| !["peter-lowe", "urlhaus", "phishing"].contains(&l.name);
+        let mut set = FilterSet::new(false);
+        for list in LISTS.iter().filter(brave).chain(COOKIE_LISTS) {
+            let text = std::fs::read_to_string(dir.join(format!("{}.txt", list.name)));
+            let options = ParseOptions {
+                permissions: if list.trusted {
+                    ubo::trusted()
+                } else {
+                    Default::default()
+                },
+                ..ParseOptions::default()
+            };
+            set.add_filter_list(ubo::preprocess(&text.unwrap_or_default()), options);
+        }
+        let brave = Engine::new_with_filter_set(set);
+        let page = "https://news.example/";
+        let (mut all, mut theirs, mut ours, mut left) = (0, 0, 0, Vec::new());
+        for host in hosts
+            .lines()
+            .map(|l| l.trim().trim_start_matches("0.0.0.0 ").trim())
+            .filter(|l| l.contains('.') && !l.starts_with(['#', '!']) && !l.contains(' '))
+        {
+            let url = format!("https://{host}/x.js");
+            all += 1;
+            let request = Request::new(&url, page, "script", "GET").unwrap();
+            theirs += usize::from(brave.check_network_request(&request).should_block());
+            if shields.check_network_request(&url, page, "script", "GET", 1) {
+                ours += 1;
+            } else {
+                left.push(host);
+            }
+        }
+        println!("servers {all}: Brave's default lists stop {theirs}, ours {ours}");
+        println!("not stopped by ours: {left:?}");
+        let start = std::time::Instant::now();
+        for i in 0..20_000 {
+            shields.check_network_request(
+                &format!("https://cdn{i}.example/app.js"),
+                page,
+                "script",
+                "GET",
+                1,
+            );
+        }
+        println!("one request: {:?}", start.elapsed() / 20_000);
     }
 }

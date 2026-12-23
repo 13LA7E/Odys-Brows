@@ -99,6 +99,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Events from the multi-connection downloader come from its own threads: they must be posted to the UI thread or they vanish. Check large files (8 MB and up), not only small ones.
 - Linux Show in folder: ask `org.freedesktop.FileManager1`, fall back to opening the folder; neither may block the window or leave dead processes.
 
+- A scanner that fails is not "clean", and an error is not a find. A clean scan doesn't take back the warning about the address.
+
 ## §6 History, closed tabs and sessions
 
 - Private windows never write history, closed tabs or session data.
@@ -132,6 +134,10 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Lists not downloaded yet (first start, offline): the built-in rules and the person's own `my-filters.rules` work.
 - Danger warning: another page must not be able to use its "continue" link; "Go back" with nothing behind it; a subdomain of a listed host; a single listed address on a good host; warnings off; our own computer is never listed.
 - Hiding rules: a selector Chromium can't read (uBlock's `:has-text()`, `:xpath()`, `:upward()` ...) is left out and never shares a rule with others, because a CSS rule with one unreadable selector is thrown away whole (it killed YouTube's in-feed ad rules at random). `shields_blocking.py` counts rules the page threw away: 0.
+- Lists must never answer a question for the person (cookie rules that press "Accept all").
+- A disguised tracker's name can be the site you are visiting: then nothing of it is stopped.
+- A link past a tracker leads only to another website: never to a program, a file, this computer or back to the tracker.
+- A browser left open for weeks still gets fresh danger lists.
 
 ## §9 Tab sleeping and efficiency
 

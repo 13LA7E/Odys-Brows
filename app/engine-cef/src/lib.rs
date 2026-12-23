@@ -2729,7 +2729,7 @@ wrap_resource_request_handler! {
                 && CefString::from(&req.method()).to_string() == "GET"
             {
                 let from = CefString::from(&req.referrer_url()).to_string();
-                if let Some(clean) = shields::links::clean_for_load(&url_str, &from) {
+                if let Some(clean) = SHIELDS.get().and_then(|s| s.better_link(&url_str, &from)) {
                     // CEF answers a changed address with a redirect to it.
                     req.set_url(Some(&CefString::from(clean.as_str())));
                     return ReturnValue::CONTINUE;
@@ -3401,6 +3401,18 @@ impl CefEngine {
             sh.set_enabled(on);
             shields_page::reset_all();
         }
+    }
+
+    /// Settings > Shields: hide what asks about cookies.
+    pub fn set_hide_cookie_notices(&self, on: bool) {
+        if let Some(shields) = SHIELDS.get() {
+            shields.set_cookie_notices(on);
+        }
+    }
+
+    /// The names of the danger lists an address is on, for a finished download.
+    pub fn dangerous_address(&self, url: &str) -> bool {
+        SHIELDS.get().is_some_and(|s| s.danger(url).is_some())
     }
 
     /// Settings > Shields: a warning before sites on the danger lists.

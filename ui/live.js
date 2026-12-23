@@ -370,6 +370,8 @@ export async function startLive() {
     } else if (msg.type === 'settings-loaded') {
       state.settings = msg.settings;
       renderShellLive();
+    } else if (msg.type === 'scanners') {
+      state.scanners = msg.names;
     } else if (msg.type === 'space-changed') {
       state.activeSpace = msg.space;
       renderShellLive();

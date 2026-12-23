@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS = {
   showGuideBar: true,
   shieldsEnabled: true,
   warnDangerousSites: true,
+  hideCookieNotices: true,
   floatingRail: false,
   answerFont: 'Sans',
   answerSize: 'Default',
@@ -887,6 +888,16 @@ export function renderSettings(container, state, onUpdate) {
     ));
 
     rows.append(makeRow(
+      'Hide cookie notices',
+      'Hides the banners that ask about cookies. It never agrees for you: where a site insists on an answer, its question stays.',
+      makeSwitch(settings.hideCookieNotices !== false, (val) => {
+        settings.hideCookieNotices = val;
+        saveSettings(settings);
+        renderSettings(container, state, onUpdate);
+      })
+    ));
+
+    rows.append(makeRow(
       'Warn about dangerous sites',
       'Shows a warning instead of sites reported for malware (URLhaus) or password theft (phishing-filter). Checked on this computer; no list knows every bad site.',
       makeSwitch(settings.warnDangerousSites !== false, (val) => {
@@ -896,9 +907,17 @@ export function renderSettings(container, state, onUpdate) {
       })
     ));
 
+    if (state.scanners) {
+      const who = el('div', null, state.scanners.join(', ') || 'No scanner found');
+      who.style.cssText = 'font-size:13px;color:var(--text-soft);';
+      rows.append(makeRow('Virus scan of downloads', state.scanners.length
+        ? 'Every finished download is scanned on this computer, and its address is checked against the list of harmful software.'
+        : 'Addresses are checked against the list of harmful software. Install ClamAV to have the files themselves scanned too.', who));
+    }
+
     const listsInfo = el('div');
     listsInfo.style.cssText = 'font-size:13px;color:var(--text-soft);';
-    listsInfo.textContent = 'uBlock Origin, EasyList, EasyPrivacy, Brave, Peter Lowe, URLhaus';
+    listsInfo.textContent = 'uBlock Origin, EasyList, EasyPrivacy, Brave, AdGuard, Peter Lowe, URLhaus, and one for your language';
     listsInfo.style.maxWidth = '240px';
     rows.append(makeRow('Filter lists', 'Downloaded to this computer and refreshed by themselves, with uBlock’s page scripts. No blocker catches everything.', listsInfo));
 

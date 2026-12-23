@@ -419,7 +419,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-12** Split view: right-click another tab > Open beside this page. `split_view.py` 20/20. Owner OK on the look wanted. Not kept over a restart.
 - [x] **Q-13** Forget on close, for chosen sites (tab menu; the list is in Settings > Privacy). `forget_on_close.py` 9/9.
 - [x] **Q-14** Reading view: text size, light version, read aloud with a voice of this computer. `reading_view.py` 19/19, and once with a real voice on Linux. Owner OK on the look wanted.
-- [ ] **Q-15** Shields: more kinds of tracking stopped, measured. Downloads scanned, and pages that try to harm you stopped, without getting in the way.
+- [x] **Q-15** Shields: trackers in disguise (312,750 names), links through a tracker go straight on, Brave's fuller link cleaning, cookie notices hidden (never answered for you), lists for your language, all refreshed while the browser runs. Downloads: Microsoft Defender on Windows, ClamAV where installed, and the malware list for the file's address. `protection.py` 8/8 on Linux. Measured: 97 of 131 servers on an independent list, Brave's default lists 91. Not built: fingerprint protection as in Brave.
 - [ ] **Q-16** Chromium's sandbox on Windows.
 - [ ] **Q-17** Updates through GitHub work for the owner's own installed copy; how to add the key.
 - Ideas not built: import of passwords straight from another browser (a CSV file works), sync between computers.

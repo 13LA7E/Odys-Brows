@@ -45,8 +45,9 @@ fn is_tracker(name: &str) -> bool {
     name.starts_with("utm_") || TRACKERS.contains(&name.as_str())
 }
 
-/// The address without tracking parts, or `None` when there is nothing to remove.
-pub fn clean(url: &str) -> Option<String> {
+/// The address without tracking parts, or `None` when there is nothing to remove. `more` names
+/// parts beyond our own list.
+pub fn clean(url: &str, more: &dyn Fn(&str) -> bool) -> Option<String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return None;
     }
@@ -57,7 +58,10 @@ pub fn clean(url: &str) -> Option<String> {
     let (base, query) = rest.split_once('?')?;
     let kept: Vec<&str> = query
         .split('&')
-        .filter(|part| !is_tracker(part.split('=').next().unwrap_or("")))
+        .filter(|part| {
+            let name = part.split('=').next().unwrap_or("");
+            !is_tracker(name) && !more(name)
+        })
         .collect();
     if kept.len() == query.split('&').count() {
         return None;
@@ -76,7 +80,7 @@ pub fn clean(url: &str) -> Option<String> {
 
 /// For a page load: a site's own links keep everything (it may need its own newsletter ids, for
 /// example to unsubscribe); only what another site or program added goes.
-pub fn clean_for_load(url: &str, from: &str) -> Option<String> {
+pub fn clean_for_load(url: &str, from: &str, more: &dyn Fn(&str) -> bool) -> Option<String> {
     let host = |u: &str| {
         let rest = u.split_once("://")?.1;
         let authority = rest.split(['/', '?', '#']).next()?;
@@ -85,7 +89,7 @@ pub fn clean_for_load(url: &str, from: &str) -> Option<String> {
     if host(url).is_some() && host(url) == host(from) {
         return None;
     }
-    clean(url)
+    clean(url, more)
 }
 
 #[cfg(test)]
@@ -95,15 +99,19 @@ mod tests {
     #[test]
     fn trackers_go_and_everything_else_stays_as_it_was() {
         assert_eq!(
-            clean("https://a.test/p?id=7&utm_source=x&q=a%20b+c&fbclid=abc#part").as_deref(),
+            clean(
+                "https://a.test/p?id=7&utm_source=x&q=a%20b+c&fbclid=abc#part",
+                &|_| false
+            )
+            .as_deref(),
             Some("https://a.test/p?id=7&q=a%20b+c#part")
         );
         assert_eq!(
-            clean("https://a.test/?gclid=1").as_deref(),
+            clean("https://a.test/?gclid=1", &|_| false).as_deref(),
             Some("https://a.test/")
         );
         assert_eq!(
-            clean("https://a.test/?UTM_Medium=1&b").as_deref(),
+            clean("https://a.test/?UTM_Medium=1&b", &|_| false).as_deref(),
             Some("https://a.test/?b")
         );
     }
@@ -122,16 +130,19 @@ mod tests {
             "data:text/html,?gclid=1",
             "",
         ] {
-            assert_eq!(clean(u), None, "{u}");
+            assert_eq!(clean(u, &|_| false), None, "{u}");
         }
     }
 
     #[test]
     fn a_sites_own_links_are_left_alone() {
         let u = "https://news.test/unsubscribe?mc_eid=5";
-        assert_eq!(clean_for_load(u, "https://NEWS.test/mail"), None);
-        assert!(clean_for_load(u, "https://mail.test/").is_some());
-        assert!(clean_for_load(u, "").is_some());
-        assert!(clean_for_load(u, "https://news.test@evil.test/").is_some());
+        assert_eq!(
+            clean_for_load(u, "https://NEWS.test/mail", &|_| false),
+            None
+        );
+        assert!(clean_for_load(u, "https://mail.test/", &|_| false).is_some());
+        assert!(clean_for_load(u, "", &|_| false).is_some());
+        assert!(clean_for_load(u, "https://news.test@evil.test/", &|_| false).is_some());
     }
 }

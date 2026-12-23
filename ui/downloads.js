@@ -20,7 +20,7 @@ const host = (url) => {
 
 const day = (secs) => (secs ? new Date(secs * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-const STATE_WORDS = { active: 'Downloading', cancelled: 'Cancelled', failed: 'Did not finish', infected: 'ClamAV found something harmful' };
+const STATE_WORDS = { active: 'Downloading', cancelled: 'Cancelled', failed: 'Did not finish', infected: 'Harmful' };
 
 function note(item) {
   const state = STATE_WORDS[item.state] || (item.exists ? '' : 'File moved or deleted');

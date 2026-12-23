@@ -175,6 +175,15 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-15: Shields, download scan
+- Did (Shields): `disguised.rs` (AdGuard's list of trackers under a site's own name, MIT, kept as hashes), `detours.rs` (Brave's debounce and clean-urls lists; rules with regular expressions are left out), `languages.rs` (lists from Brave's catalogue for the system's languages), cookie lists behind the setting `hideCookieNotices` (on). Lists were only refreshed at start: now also every few hours, the danger lists twice a day.
+- **Cookie rules that press a button or store an answer are taken out** (`without_answers`, about 4,700 rules). On the Guardian and heise they press "Accept all". Agreeing is the person's to do. Do not put them back.
+- Did (downloads): `scan.rs` runs Defender's `MpCmdRun.exe -Scan -ScanType 3 -DisableRemediation -File` on Windows and ClamAV where installed. Defender's code 2 means "found" or "error", so only a named threat counts as a find. A download from an address on the malware list is marked harmful. Settings > Shields says which scanner is used.
+- Measured (`measure` in `shields`, release build): 131 servers of d3ward's list: Brave's default lists stop 91, ours 97, same engine. Reading all lists 0.19 s and 13 MB, one request 5 microseconds. This compares lists only. Brave also changes fingerprints and looks up disguised names live; we don't.
+- Verified (Linux): `protection.py` 8/8, `shields_blocking.py` 15/15, `download_safety.py` 8/8, `danger_warning.py` 8/8, unit tests, clippy, Settings 4.3. By hand with the real lists: Stack Overflow, the Guardian and heise load; the last two show their own "agree or pay" question.
+- Not verified: Defender (runs in the Windows live checks with the EICAR test file); Defender without administrator rights: Microsoft's page doesn't say; ClamAV itself (a stand-in is used).
+- Next: Q-16, Q-17.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-12: split view
 - Did: two tabs side by side. The engine places them (`page_span`, `set_split`), our window shows in the 8-unit gap with a handle: drag, arrow keys, double-click for halves. A click in a page makes it the active tab (`Event::PageActivated`). The pair is remembered while you are on another tab. It ends by the menu, by closing one, or when one goes to a page of ours. Full screen hides the other one.
 - Also fixed: with a side panel open, the notch's hole was cut in the page although the notch isn't over it.

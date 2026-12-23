@@ -108,40 +108,40 @@ fn note_on_download(id: u32, text: String, closed: bool) {
     }));
 }
 
-/// A download is complete: warn when it can run programs, and have ClamAV look if it is there.
-fn check_download(id: u32, path: PathBuf) {
+/// A download is complete: warn when it can run programs or came from an address on a danger list,
+/// and have the scanners of this computer look at it.
+fn check_download(id: u32, path: PathBuf, from_danger: bool) {
     std::thread::spawn(move || {
         if !scan::wait_for(&path) {
             return;
         }
-        let risky = files::runs_code(&path);
-        let caution = "It can run programs: open it only if you trust where it came from.";
-        if risky {
-            let text = format!("Done. {caution}");
-            CefEngine.post_ui(move || download_note(id, text));
+        let runs_code = files::runs_code(&path);
+        let first = if from_danger {
+            Some((
+                "The address this came from is on a list of harmful software. Don't open this file."
+                    .to_string(),
+                true,
+            ))
+        } else {
+            // Said at once: a scan can take a while.
+            scan::summary(&[], runs_code)
+        };
+        let show = |(text, harmful): (String, bool)| {
+            CefEngine.post_ui(move || {
+                if harmful {
+                    on_shell(move |s| s.mark_infected(id));
+                }
+                note_on_download(id, text, harmful);
+            });
+        };
+        first.into_iter().for_each(show);
+        let results = scan::scan(&path);
+        match scan::summary(&results, runs_code) {
+            // A scan that finds nothing does not take the warning about the address back.
+            Some((_, false)) if from_danger => {}
+            Some(found) if !results.is_empty() => show(found),
+            _ => {}
         }
-        let Some(result) = scan::scan(&path) else {
-            return;
-        };
-        let text = match &result {
-            scan::Scan::Clean if risky => format!("Done. ClamAV found nothing. {caution}"),
-            scan::Scan::Clean => "Done. ClamAV found nothing harmful.".to_string(),
-            scan::Scan::Found(name) => format!("ClamAV found {name}. Don't open this file."),
-            scan::Scan::Failed => "Done. ClamAV could not scan this file.".to_string(),
-        };
-        let infected = matches!(result, scan::Scan::Found(_));
-        CefEngine.post_ui(move || {
-            if infected {
-                SHELL_REF.with(|r| {
-                    if let Some(shell) = r.borrow().as_ref()
-                        && let Ok(mut s) = shell.try_borrow_mut()
-                    {
-                        s.mark_infected(id);
-                    }
-                });
-            }
-            note_on_download(id, text, infected);
-        });
     });
 }
 
@@ -1333,6 +1333,7 @@ impl Shell {
         engine.set_global_privacy_control(settings["globalPrivacyControl"] != false);
         engine.set_shields_enabled(settings["shieldsEnabled"] != false);
         engine.set_danger_warnings(settings["warnDangerousSites"] != false);
+        engine.set_hide_cookie_notices(settings["hideCookieNotices"] != false);
         engine.set_clean_links(settings["cleanLinks"] != false);
         let wanted = settings::privacy_options(settings);
         // Other settings are saved often; Chromium only hears of a change.
@@ -3474,6 +3475,9 @@ impl Shell {
                 self.publish_shortcuts(&settings, engine);
                 self.saving_power = battery_saver_on(&settings);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
+                engine.send_to_ui(&bridge::to_json(&ToUi::Scanners {
+                    names: scan::names(),
+                }));
                 self.send_bookmarks(None);
                 self.send_permissions();
                 self.send_performance(false);
@@ -3543,7 +3547,7 @@ impl Shell {
             FromUi::OpenDownload { path } => {
                 let p = PathBuf::from(&path);
                 let opened = if self.downloads.infected(&path) {
-                    Err("Not opened: ClamAV found something harmful in this file.".to_string())
+                    Err("Not opened: this file is known to be harmful.".to_string())
                 } else {
                     files::open_file(&p)
                 };
@@ -4869,7 +4873,11 @@ fn connect(
                     && !info.path.is_empty()
                     && s.checked_downloads.insert(info.id)
                 {
-                    check_download(info.id, PathBuf::from(&info.path));
+                    check_download(
+                        info.id,
+                        PathBuf::from(&info.path),
+                        CefEngine.dangerous_address(&info.url),
+                    );
                 }
                 if info.complete || info.cancelled || info.interrupted {
                     s.active_downloads.remove(&info.id);

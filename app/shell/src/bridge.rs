@@ -689,6 +689,10 @@ pub enum ToUi {
     SettingsLoaded {
         settings: serde_json::Value,
     },
+    /// What scans downloads on this computer.
+    Scanners {
+        names: Vec<&'static str>,
+    },
     DownloadProgress {
         id: u32,
         url: String,

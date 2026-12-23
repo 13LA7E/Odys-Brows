@@ -48,3 +48,4 @@ backup_file
 forget_on_close
 reading_view
 split_view
+protection
