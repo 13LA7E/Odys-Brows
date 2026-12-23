@@ -35,7 +35,7 @@ jobs:
           python-version: '3.12'
 
       - name: Python packages for the update check
-        run: pip install cryptography
+        run: pip install cryptography pillow
 
       - name: Build the program
         run: cargo build --bin constellations
