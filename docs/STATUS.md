@@ -175,6 +175,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-16, Q-12: what the Windows run said
+- Run `51400694716` (`c93becd`, the sandboxed program): 48 of 51 scripts passed. `sandbox` 6/6; `protection` 10/10 with the real Microsoft Defender (it names the EICAR test file); `site_permissions` 10/10 (it failed twice before; **why it passes now is not known**). The setup program was built, installed, started and removed (`51400694773`, nothing published). The runner is an administrator: Defender without administrator rights is still unverified.
+- **Split view froze on Windows** (`split_view`: the UI stopped answering after switching to the page beside). Cause, from reading the code, not reproduced here: reacting to "this page was activated" brought its window up again, which on Windows activates a window before the call returns, and our event loop runs until the queue is empty. Now it only notes which page you are on (`now_on`) and drops activations that are over (`page_is_active`).
+- `download_safety` expected no scan on Windows, `privacy_options` used an address of this computer, which link cleaning leaves alone since Q-15: both tests fixed.
+- Verified (Linux): `split_view.py` 20/20, `privacy_options.py` 15/15, `download_safety.py` 8/8, clippy.
+- Next: see that `split_view` passes in the Windows run of this commit.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-17: updates for the copy in ~/.local/opt
 - Did: `updater.rs`: a copy installed by `install_local.sh` now updates itself (unpack beside it, swap folders, start, clean up later). `install_local.sh --from-github` installs the newest release without building.
 - Verified (Linux): `linux_folder_update.py` 11/11 with a real AppImage and a throwaway home; 138 shell unit tests; clippy; `--from-github` run once into a scratch home (v0.1.5, 389 MB).

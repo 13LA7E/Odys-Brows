@@ -71,7 +71,7 @@ try:
         time.sleep(1)
         check('...and asking to open it anyway is refused', any('Not opened' in d for n, d in rows() if n.startswith('bad')), rows())
     else:
-        check('an ordinary file is left alone', note == 'Done' or 'ClamAV' in (note or ''), note)
+        check('an ordinary file is left alone', note == 'Done' or 'found nothing harmful' in (note or ''), note)
 finally:
     kill(p)
     for f in set(os.listdir(dl_dir)) - before:

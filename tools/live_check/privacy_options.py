@@ -51,16 +51,17 @@ def start(extra=()):
 p = start()
 try:
     # As installed
-    go(BASE + '/b.html?id=7&utm_source=x&fbclid=abc#part', '/b.html'); time.sleep(1)
-    check('a link loses its tracking parts and nothing else', ev(page_ws('/b.html'), 'location.href') == BASE + '/b.html?id=7#part', ev(page_ws('/b.html'), 'location.href'))
-    go(BASE + '/link.html', '/link.html'); time.sleep(0.8)
+    # (Addresses of this computer itself are left as they are, so another name for it.)
+    go('http://plain.test/b.html?id=7&utm_source=x&fbclid=abc#part', '/b.html'); time.sleep(1)
+    check('a link loses its tracking parts and nothing else', ev(page_ws('/b.html'), 'location.href') == 'http://plain.test/b.html?id=7#part', ev(page_ws('/b.html'), 'location.href'))
+    go('http://plain.test/link.html', '/link.html'); time.sleep(0.8)
     ev(page_ws('/link.html'), 'document.getElementById("own").click()', True); time.sleep(1.5)
     check("a site's own link is left alone", ev(page_ws('/b.html'), 'location.search') == '?utm_source=x&k=1', ev(page_ws('/b.html'), 'location.href'))
     check('other websites in a page may keep cookies', cookie_in_frame() == 'third=1', cookie_in_frame())
     check('a page without https opens', plain_site() == 'Page A', plain_site())
     # Switched on while it runs
     save(cleanLinks=False)
-    go(BASE + '/c.html?utm_source=x', '/c.html'); time.sleep(1)
+    go('http://plain.test/c.html?utm_source=x', '/c.html'); time.sleep(1)
     check('switched off, a link stays as it was', ev(page_ws('/c.html'), 'location.search') == '?utm_source=x', ev(page_ws('/c.html'), 'location.href'))
     save(blockThirdPartyCookies=True)
     ev(page_ws('/c.html'), '1')

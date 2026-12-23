@@ -3549,6 +3549,12 @@ impl CefEngine {
         }
     }
 
+    /// Whether this page's window is the one you are in.
+    pub fn page_is_active(&self, view: ViewId) -> bool {
+        let window = STATE.with(|s| s.borrow().pages.get(&view).and_then(|p| p.window.clone()));
+        window.is_some_and(|w| w.is_active() != 0)
+    }
+
     /// Give a page the keyboard. Switching tabs shows another window, which does not by itself
     /// take the keys, so the next shortcut would go nowhere.
     pub fn focus_page(&self, view: ViewId) {

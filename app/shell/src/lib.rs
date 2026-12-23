@@ -2675,6 +2675,11 @@ impl Shell {
             self.bring_up_beside(engine, beside);
         }
         self.bring_up(engine, view);
+        self.now_on(view);
+    }
+
+    /// `view` is the page you are on from here. Touches no window.
+    fn now_on(&mut self, view: ViewId) {
         self.shown = Some(view);
         if self.is_web_tab(view) {
             self.last_web = Some(view);
@@ -4905,8 +4910,14 @@ fn connect(
                 let settling = s
                     .split_settles
                     .is_some_and(|until| std::time::Instant::now() < until);
-                if !settling && s.shown.and_then(|v| s.partner(v)) == Some(*view) {
-                    s.show(&mut CefEngine, *view);
+                // Both are on screen already, so nothing is brought up here: that would activate
+                // windows again, on Windows before this returns, and never end. An activation
+                // that is over by now says nothing about where you are.
+                if !settling
+                    && s.shown.and_then(|v| s.partner(v)) == Some(*view)
+                    && CefEngine.page_is_active(*view)
+                {
+                    s.now_on(*view);
                     CefEngine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: *view }));
                 }
             }
