@@ -92,6 +92,21 @@ static SHIELDS: std::sync::OnceLock<Arc<shields::Shields>> = std::sync::OnceLock
 /// Pages whose blocked count is waiting to be told to the shell.
 static COUNT_PENDING: std::sync::Mutex<Vec<ViewId>> = std::sync::Mutex::new(Vec::new());
 static GPC_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// Take tracking parts out of addresses as pages load (Q-01).
+static CLEAN_LINKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// The privacy options that Chromium enforces itself (Q-01).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PrivacyOptions {
+    /// Try https first and warn before a page without it.
+    pub https_only: bool,
+    pub block_third_party_cookies: bool,
+    /// Calls between browsers only use the address websites see anyway.
+    pub hide_local_address: bool,
+    /// Name look-ups: `Some("")` is off, `Some(template)` only through that service, `None` is
+    /// Chromium's own choice (encrypted when the network's own service offers it).
+    pub secure_dns: Option<String>,
+}
 
 /// True in a private window (set before CEF starts).
 static PRIVATE_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -2480,6 +2495,18 @@ wrap_resource_request_handler! {
                 );
             }
 
+            if CLEAN_LINKS.load(std::sync::atomic::Ordering::Relaxed)
+                && req.resource_type() == ResourceType::MAIN_FRAME
+                && CefString::from(&req.method()).to_string() == "GET"
+            {
+                let from = CefString::from(&req.referrer_url()).to_string();
+                if let Some(clean) = shields::links::clean_for_load(&url_str, &from) {
+                    // CEF answers a changed address with a redirect to it.
+                    req.set_url(Some(&CefString::from(clean.as_str())));
+                    return ReturnValue::CONTINUE;
+                }
+            }
+
             let source_url = if req.resource_type() == ResourceType::MAIN_FRAME {
                 url_str.clone()
             } else {
@@ -3002,7 +3029,6 @@ impl CefEngine {
         STATE.with(|s| s.borrow_mut().key_bindings = bindings);
     }
 
-    /// Turn the Global Privacy Control header on or off.
     /// The switch in Settings > Shields: blocking, scripts and hiding, for every site.
     pub fn set_shields_enabled(&self, on: bool) {
         if let Some(sh) = SHIELDS.get()
@@ -3018,8 +3044,85 @@ impl CefEngine {
         danger::WARN.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// Turn the Global Privacy Control header on or off.
     pub fn set_global_privacy_control(&self, on: bool) {
         GPC_ENABLED.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Tracking parts of addresses go as a page loads.
+    pub fn set_clean_links(&self, on: bool) {
+        CLEAN_LINKS.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Hands the privacy options to Chromium. Returns the ones it refused, with its reason.
+    pub fn apply_privacy(&self, o: &PrivacyOptions) -> Vec<String> {
+        let mut refused = Vec::new();
+        // Chromium isn't running (the shell's unit tests): nobody to tell.
+        if STATE.with(|s| s.borrow().options.is_none()) {
+            return refused;
+        }
+        let boolean = |on: bool| {
+            let v = value_create();
+            if let Some(v) = &v {
+                v.set_bool(on.into());
+            }
+            v
+        };
+        let number = |n: i32| {
+            let v = value_create();
+            if let Some(v) = &v {
+                v.set_int(n);
+            }
+            v
+        };
+        let text = |s: &str| {
+            let v = value_create();
+            if let Some(v) = &v {
+                v.set_string(Some(&s.into()));
+            }
+            v
+        };
+        // A private window's pages have a context of their own.
+        if let Some(pages) = private_context().or_else(request_context_get_global_context) {
+            set_preference(
+                &pages,
+                &mut refused,
+                "https_only_mode_enabled",
+                boolean(o.https_only),
+            );
+            // 1 blocks them everywhere, 0 leaves them (`CookieControlsMode`).
+            set_preference(
+                &pages,
+                &mut refused,
+                "profile.cookie_controls_mode",
+                number(o.block_third_party_cookies.into()),
+            );
+            set_preference(
+                &pages,
+                &mut refused,
+                "webrtc.ip_handling_policy",
+                text(if o.hide_local_address {
+                    "default_public_interface_only"
+                } else {
+                    "default"
+                }),
+            );
+        }
+        if let Some(program) = preference_manager_get_global() {
+            let (mode, service) = match o.secure_dns.as_deref() {
+                None => ("automatic", ""),
+                Some("") => ("off", ""),
+                Some(t) => ("secure", t),
+            };
+            set_preference(
+                &program,
+                &mut refused,
+                "dns_over_https.templates",
+                text(service),
+            );
+            set_preference(&program, &mut refused, "dns_over_https.mode", text(mode));
+        }
+        refused
     }
 
     /// The main window's native handle (0 when not known), for dialogs shown over it.
@@ -3153,6 +3256,20 @@ wrap_task! {
                 job();
             }
         }
+    }
+}
+
+/// Sets one Chromium preference; a refusal and its reason go to `refused`.
+fn set_preference(
+    manager: &impl ImplPreferenceManager,
+    refused: &mut Vec<String>,
+    name: &str,
+    mut value: Option<Value>,
+) {
+    // Not `default()`: that is a null pointer, and CEF refuses the call without a word.
+    let mut error = CefString::from("");
+    if manager.set_preference(Some(&name.into()), value.as_mut(), Some(&mut error)) == 0 {
+        refused.push(format!("{name}: {error}"));
     }
 }
 

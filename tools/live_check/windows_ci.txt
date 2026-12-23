@@ -36,3 +36,4 @@ popup_signin
 ui_start_retry
 restore_sign_in
 side_panel_worker
+privacy_options

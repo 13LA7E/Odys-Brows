@@ -3,6 +3,8 @@
 //! Handles filter list caching and updating, network request interception,
 //! per-site allowlist exceptions, and cosmetic filtering (P5-01 / EDGE_CASES §8).
 
+pub mod links;
+
 use adblock::Engine;
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;

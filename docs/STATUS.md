@@ -166,6 +166,16 @@ Copy this template for each session:
 
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-01, protection options
+
+- Settings > Privacy has five new choices. Clean links (on by default; `app/shields/src/links.rs`) takes `utm_*`, `fbclid`, `gclid` and similar names out of an address when a page is opened from elsewhere; a site's own links are left alone. The other four are Chromium preferences (names read in Chromium's source): `https_only_mode_enabled`, `profile.cookie_controls_mode`, `webrtc.ip_handling_policy`, `dns_over_https.mode` + `.templates`. All off / automatic by default, because each can stop some site from working.
+- **Private windows used the defaults for every setting**; the protection options now follow the user's choice there (`settings::for_private`).
+- Found on the way: CEF refuses `set_preference` without a reason when the error string is `CefString::default()` (a null pointer).
+- **Checked:** `privacy_options` 15/15 (new, in `windows_ci.txt`): each option switched while running, after a restart, and in a private window. `privacy_clear` 17/17, `private_disk` 6/6, `settings_fixes` 11/11 (its import wait was a fixed 1.5 s, too short on a busy machine), `popup_signin` 12/12, `danger_warning`, `check.sh`.
+- **Owner OK wanted:** `out/live/privacy-options-00.png` (the new rows) and `out/live/https-only-00.png` (the "not secure" question is Chromium's own dialog, not our look).
+- **Not verified:** that look-ups really go to Quad9 / Cloudflare / Mullvad (only that Chromium took and kept the setting), and the effect on a real video call.
+- Needs testing on: Windows (same code).
+
 ### 2026-12-23: Claude Code / Opus 5.6: N-12b, the Claude panel's real cause (owner report: "same issue as before")
 
 - **State found:** the Claude extension is not in the owner's profile (`extensions.json` lists only Plasma Integration) and the only app run in the log lasted 5 s (22 Dec), so there was no new evidence there. Worked from the store's current package (1.0.122) in a throwaway profile, with a local HTTPS page standing in for claude.ai (`--host-resolver-rules`, own certificate), and from Chromium's source.

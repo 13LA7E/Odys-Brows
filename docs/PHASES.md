@@ -402,5 +402,9 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
   - Proposed, not built (each is a task of its own; the owner picks): bookmarks (there are none yet); import of bookmarks and passwords from another browser; tab search; split view (two pages side by side); reader mode; a picture-in-picture button for video; cookies and referrer for the large-file downloader (EDGE_CASES §5).
 - [x] **N-15** Release: v0.1.3, 16 Dec 2026. Signing for the in-app update waits for the `UPDATE_SIGNING_KEY` secret.
 
+## Phase Q: more features and protection (owner request, 23 Dec 2026: "full reign, keep the design philosophy")
+
+- [x] **Q-01** Protection options in Settings > Privacy, enforced by Chromium itself: clean links (on), secure connections only, block third-party cookies, hide the local address in calls, website look-ups (encrypted DNS service). They hold in private windows too. `privacy_options.py` 15/15.
+
 **Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.
 

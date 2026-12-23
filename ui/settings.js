@@ -28,6 +28,11 @@ export const DEFAULT_SETTINGS = {
   connections: 8,
   sleepMinutes: 10,
   globalPrivacyControl: true,
+  httpsOnly: false,
+  blockThirdPartyCookies: false,
+  cleanLinks: true,
+  hideLocalAddress: false,
+  secureDns: 'Automatic',
   clearHistoryOnExit: false,
   clearSiteDataOnExit: false,
   offerSavePasswords: true,
@@ -1115,6 +1120,39 @@ export function renderSettings(container, state, onUpdate) {
       'Tell websites not to sell or share your data (sent with every web request).',
       makeSwitch(settings.globalPrivacyControl !== false, toggle('globalPrivacyControl'))
     ));
+
+    // Added after the approved design (Q-01), so fixture mode leaves them out.
+    if (!document.documentElement.classList.contains('fixture')) {
+      rows.append(makeRow(
+        'Clean links',
+        'Remove the parts of an address that only follow you between websites.',
+        makeSwitch(settings.cleanLinks !== false, toggle('cleanLinks'))
+      ));
+      rows.append(makeRow(
+        'Secure connections only',
+        'Use https everywhere and ask before opening a page without it.',
+        makeSwitch(!!settings.httpsOnly, toggle('httpsOnly'))
+      ));
+      rows.append(makeRow(
+        'Block third-party cookies',
+        'Websites inside other websites can\'t recognise you. Some sign-ins may stop working.',
+        makeSwitch(!!settings.blockThirdPartyCookies, toggle('blockThirdPartyCookies'))
+      ));
+      rows.append(makeRow(
+        'Hide local address in calls',
+        'Video calls only use the address websites already see.',
+        makeSwitch(!!settings.hideLocalAddress, toggle('hideLocalAddress'))
+      ));
+      const dns = {
+        Automatic: 'Encrypted when your network\'s own service supports it.',
+        Off: 'Not encrypted: your network can read the names of the websites you visit.',
+      };
+      rows.append(makeRow(
+        'Website look-ups',
+        dns[settings.secureDns] || `Always encrypted, through ${settings.secureDns}. If it can't be reached, websites won't open.`,
+        makeSelect(['Automatic', 'Cloudflare', 'Quad9', 'Mullvad', 'Off'].map((v) => [v, v]), settings.secureDns || 'Automatic', 'Website look-ups', toggle('secureDns'))
+      ));
+    }
 
     const group = el('div', null, 'Clear when Constellations closes');
     group.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:22px 0 2px 0;';

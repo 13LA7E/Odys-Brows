@@ -425,6 +425,8 @@ struct Shell {
     downloads: downloads::Downloads,
     /// Whether the battery saver was at work the last time we looked.
     saving_power: bool,
+    /// What Chromium was last told about privacy (Q-01).
+    privacy_applied: Option<engine_cef::PrivacyOptions>,
     /// The open extension side panel: its view and whose it is.
     side_panel: Option<(ViewId, String)>,
     /// Extension packages waiting for the user's yes, by download.
@@ -529,6 +531,7 @@ impl Default for Shell {
             checked_downloads: Default::default(),
             downloads: Default::default(),
             saving_power: false,
+            privacy_applied: None,
             crx_offers: HashMap::new(),
             side_panel: None,
             download_keys: HashMap::new(),
@@ -1238,6 +1241,22 @@ impl Shell {
             width: shown.as_ref().map_or(0, |_| engine_cef::SIDE_PANEL_WIDTH),
             name: shown.unwrap_or_default(),
         }));
+    }
+
+    /// Every option that protects the user, handed to the engine.
+    fn apply_protection(&mut self, engine: &CefEngine, settings: &serde_json::Value) {
+        engine.set_global_privacy_control(settings["globalPrivacyControl"] != false);
+        engine.set_shields_enabled(settings["shieldsEnabled"] != false);
+        engine.set_danger_warnings(settings["warnDangerousSites"] != false);
+        engine.set_clean_links(settings["cleanLinks"] != false);
+        let wanted = settings::privacy_options(settings);
+        // Other settings are saved often; Chromium only hears of a change.
+        if self.privacy_applied.as_ref() != Some(&wanted) {
+            for reason in engine.apply_privacy(&wanted) {
+                eprintln!("Privacy option refused: {reason}");
+            }
+            self.privacy_applied = Some(wanted);
+        }
     }
 
     fn shown_url(&self) -> String {
@@ -2854,9 +2873,7 @@ impl Shell {
             }
             FromUi::SaveSettings { settings } => {
                 let settings = settings::normalize(&settings);
-                engine.set_global_privacy_control(settings["globalPrivacyControl"] != false);
-                engine.set_shields_enabled(settings["shieldsEnabled"] != false);
-                engine.set_danger_warnings(settings["warnDangerousSites"] != false);
+                self.apply_protection(engine, &settings);
                 self.publish_shortcuts(&settings, engine);
                 if let Some(c) = settings.get("connections").and_then(|v| v.as_u64()) {
                     segdl::set_connections(c as usize);
@@ -2875,7 +2892,7 @@ impl Shell {
             }
             FromUi::LoadSettings => {
                 let settings = if self.is_private {
-                    default_settings()
+                    settings::for_private(&load_settings_or_default(&dirs::config()))
                 } else {
                     let dir = dirs::config();
                     load_settings_or_default(&dir)
@@ -2883,9 +2900,7 @@ impl Shell {
                 if let Some(c) = settings.get("connections").and_then(|v| v.as_u64()) {
                     segdl::set_connections(c as usize);
                 }
-                engine.set_global_privacy_control(settings["globalPrivacyControl"] != false);
-                engine.set_shields_enabled(settings["shieldsEnabled"] != false);
-                engine.set_danger_warnings(settings["warnDangerousSites"] != false);
+                self.apply_protection(engine, &settings);
                 self.publish_shortcuts(&settings, engine);
                 self.saving_power = battery_saver_on(&settings);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));

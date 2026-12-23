@@ -450,6 +450,31 @@ fn fields() -> Vec<Field> {
             default: || json!(true),
         },
         Field {
+            key: "httpsOnly",
+            kind: Kind::Bool,
+            default: || json!(false),
+        },
+        Field {
+            key: "blockThirdPartyCookies",
+            kind: Kind::Bool,
+            default: || json!(false),
+        },
+        Field {
+            key: "cleanLinks",
+            kind: Kind::Bool,
+            default: || json!(true),
+        },
+        Field {
+            key: "hideLocalAddress",
+            kind: Kind::Bool,
+            default: || json!(false),
+        },
+        Field {
+            key: "secureDns",
+            kind: Kind::Choice(&["Automatic", "Cloudflare", "Quad9", "Mullvad", "Off"]),
+            default: || json!("Automatic"),
+        },
+        Field {
             key: "clearHistoryOnExit",
             kind: Kind::Bool,
             default: || json!(false),
@@ -493,6 +518,45 @@ pub fn defaults() -> Value {
         m.insert(f.key.to_string(), (f.default)());
     }
     Value::Object(m)
+}
+
+/// The options that protect the user. A private window keeps nothing and otherwise starts from the
+/// defaults, but it must never protect less than the normal one.
+const PROTECTION: &[&str] = &[
+    "globalPrivacyControl",
+    "httpsOnly",
+    "blockThirdPartyCookies",
+    "cleanLinks",
+    "hideLocalAddress",
+    "secureDns",
+    "warnDangerousSites",
+];
+
+/// A private window's settings: the defaults with the user's own protection options.
+pub fn for_private(saved: &Value) -> Value {
+    let mut out = defaults();
+    let saved = normalize(saved);
+    for key in PROTECTION {
+        out[*key] = saved[*key].clone();
+    }
+    out
+}
+
+/// What the engine is told about privacy.
+pub fn privacy_options(s: &Value) -> engine_cef::PrivacyOptions {
+    engine_cef::PrivacyOptions {
+        https_only: s["httpsOnly"] == true,
+        block_third_party_cookies: s["blockThirdPartyCookies"] == true,
+        hide_local_address: s["hideLocalAddress"] == true,
+        secure_dns: match s["secureDns"].as_str().unwrap_or("Automatic") {
+            // Addresses from the services' own pages; the same ones Chromium lists.
+            "Cloudflare" => Some("https://chrome.cloudflare-dns.com/dns-query".into()),
+            "Quad9" => Some("https://dns.quad9.net/dns-query".into()),
+            "Mullvad" => Some("https://dns.mullvad.net/dns-query".into()),
+            "Off" => Some(String::new()),
+            _ => None,
+        },
+    }
 }
 
 /// The keys of the schema (for the test that compares them with the UI's defaults).
@@ -570,13 +634,28 @@ mod tests {
             "accent": "Rose", "tabIcons": "Site icons", "windowButtons": "Breeze", "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
             "startup": "New tab", "linkTarget": "Same tab", "connections": 16,
-            "sleepMinutes": 0, "globalPrivacyControl": false, "shieldsEnabled": false, "warnDangerousSites": false, "clearHistoryOnExit": true,
+            "sleepMinutes": 0, "globalPrivacyControl": false, "httpsOnly": true, "blockThirdPartyCookies": true, "cleanLinks": false, "hideLocalAddress": true, "secureDns": "Quad9", "shieldsEnabled": false, "warnDangerousSites": false, "clearHistoryOnExit": true,
             "clearSiteDataOnExit": true, "updateExtensions": false, "batterySaver": "Always", "memoryLimit": 2048, "cpuCores": 4, "showClock": false, "clockFormat": "12-hour", "showGreeting": false, "greetingName": "Sam", "showTrailHint": false, "wallpaperDim": "60%", "wallpaperBlur": "Light", "reduceMotion": "On", "pinnedExtensions": ["abc"], "autoUpdateCheck": false, "updateUrl": "https://example.com/latest.json", "aiTools": false, "aiControl": false, "radius": "Round", "uiScale": "110%", "showNavButtons": false, "showReload": false, "showGuideBar": false, "floatingRail": true, "answerFont": "Mono", "answerSize": "Large", "answerWidth": "Wide", "skyDensity": "50%", "skySpeed": "Fast", "cometRate": "Rare", "lowPower": true, "theme": "Void", "customThemes": { "mine": { "name": "Mine", "bg": "#000000", "surface": "#111111", "panel": "#0a0a0a", "text": "#eeeeee", "accent": "#ff8800", "star": "#ffffff" } }, "shortcuts": { "reload": ["Ctrl+K"] }, "offerSavePasswords": false, "autofillPasswords": false
         });
         let once = normalize(&custom);
         assert_eq!(once, custom);
         let text = serde_json::to_string(&once).unwrap();
         assert_eq!(normalize(&serde_json::from_str(&text).unwrap()), custom);
+    }
+
+    #[test]
+    fn a_private_window_keeps_the_protection_and_nothing_else() {
+        let p = for_private(&json!({
+            "httpsOnly": true, "secureDns": "Quad9", "cleanLinks": false,
+            "accent": "Rose", "greetingName": "Sam", "shieldsEnabled": false
+        }));
+        assert_eq!(p["httpsOnly"], true);
+        assert_eq!(p["secureDns"], "Quad9");
+        assert_eq!(p["cleanLinks"], false);
+        assert_eq!(p["accent"], "Sea");
+        assert_eq!(p["greetingName"], "");
+        assert_eq!(p["shieldsEnabled"], true, "Shields are always on there");
+        assert_eq!(for_private(&json!("junk")), defaults());
     }
 
     #[test]

@@ -63,7 +63,7 @@ rows = 'name,url,username,password,note\r\n' + ''.join('site%d.example,https://s
 p = start('deny')
 try:
     bridge({'type': 'vault-import', 'csv': rows})
-    time.sleep(1.5)
+    wait(lambda: ui('(window.__uiState.vaultEntries || []).length') == 40, 40)   # slow on a busy machine
     open_passwords()
     sc = json.loads(S("(()=>{const c=document.querySelector('.settings-content');return {sh:c.scrollHeight,ch:c.clientHeight,ov:getComputedStyle(c).overflowY}})()"))
     check('Passwords content is taller than the window and scrollable (was clipped)', sc['sh'] > sc['ch'] + 100 and sc['ov'] == 'auto', sc)
@@ -95,7 +95,7 @@ finally:
 p = start('allow')
 try:
     bridge({'type': 'vault-import', 'csv': rows})
-    time.sleep(1.5)
+    wait(lambda: ui('(window.__uiState.vaultEntries || []).length') == 40, 40)   # slow on a busy machine
     open_passwords()
     ui("[...document.querySelectorAll('.settings-content button')].find(b=>b.textContent==='Reveal').click(); 1")
     rp = answer('revealedPassword')
