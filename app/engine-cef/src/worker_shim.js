@@ -119,7 +119,14 @@
 
   const realTabs = {};
   for (const m of ['query', 'get', 'create']) realTabs[m] = api.tabs[m] && api.tabs[m].bind(api.tabs);
-  const mark = (tab) => { if (tab && typeof tab === 'object') tab.groupId = members.has(tab.id) ? members.get(tab.id) : NONE; return tab; };
+  // A new tab of ours has no address for Chromium; in Chrome an extension sees its new-tab page there.
+  const seesAddresses = (manifest.permissions || []).includes('tabs');
+  const mark = (tab) => {
+    if (!tab || typeof tab !== 'object') return tab;
+    tab.groupId = members.has(tab.id) ? members.get(tab.id) : NONE;
+    if (seesAddresses && !tab.url && !tab.pendingUrl) { tab.url = 'chrome://newtab/'; tab.title = tab.title || 'New Tab'; }
+    return tab;
+  };
 
   const pages = async (info) => (await realTabs.query(info)).filter((t) => !isPanelTab(t));
   // Every page is the active tab of its own window; the one on screen was looked at last.
@@ -148,10 +155,11 @@
   api.tabs.create = call(async (options = {}) => {
     const before = new Set((await realTabs.query({})).map((t) => t.id));
     const made = await realTabs.create(options);
-    const wanted = options.url ? new URL(options.url, api.runtime.getURL('')).href : '';
+    const asked = options.url ? new URL(options.url, api.runtime.getURL('')).href : '';
+    const wanted = /^chrome:\/\/(newtab|new-tab-page)\/?$/.test(asked) ? '' : asked;
     for (let i = 0; i < 40; i++) {
       const fresh = (await pages({})).filter((t) => !before.has(t.id) && t.id !== made.id);
-      const found = fresh.find((t) => wanted && (t.pendingUrl === wanted || t.url === wanted)) || (i > 9 ? fresh[0] : undefined);
+      const found = fresh.find((t) => (wanted ? t.pendingUrl === wanted || t.url === wanted : !t.pendingUrl && !t.url)) || (i > 9 ? fresh[0] : undefined);
       if (found) return mark(found);
       await new Promise((r) => setTimeout(r, 50));
     }

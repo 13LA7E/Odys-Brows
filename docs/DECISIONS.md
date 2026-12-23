@@ -420,3 +420,11 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - It is a good guess, never a certainty, and the browser says "Look it over". Forms with many boxes come out rough; charts drawn with lines and text up the side are left out, and the browser says so. A scanned page stays a picture (no text recognition).
 - Each run has a profile folder of its own, deleted afterwards, a time limit, and the file as an argument, never through a shell. The new file goes next to the old one and never over an existing one. Files known to be harmful are not converted.
 - Microsoft Word could do both on Windows computers that have it; not built, because there is none here to test with.
+
+## D-048 A side panel that belongs to a tab gets one page per tab, as in Chrome. Proposed (23 Dec 2026)
+
+- Adds to D-041. Claude's panel is only ever opened for a tab: its address names the tab (`?tabId=`), and its worker refuses a panel without the right one. We had one panel for the whole window, tied to whatever page was there when it opened, and to no tab at all on a new tab.
+- An extension with the `sidePanel` permission and no `side_panel` in its manifest now has a panel per tab. It is hidden and shown with its tab, keeps what was in it, closes with the tab, and its tab is not put to sleep. An extension that names a panel in its manifest keeps one for all tabs.
+- **Differs from Chrome:** tabs an extension opens while such a panel is on screen share that panel, because here a new tab always comes to the front and the panel would vanish while it works.
+- The tab is found by Chromium's own name for the page (`Target.getTargetInfo`, then `chrome.debugger.getTargets` in the panel). Without the `debugger` permission it falls back to the address, then to the tab looked at last.
+- Each open panel is a page of its own and costs the memory of one.

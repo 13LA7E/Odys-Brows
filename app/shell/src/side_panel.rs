@@ -3,8 +3,9 @@
 //! points those questions at the tab on screen.
 
 /// What runs in the panel before the extension's own scripts.
-/// `add_tab`: the panel expects `?tabId=` of the tab it was opened for.
-pub fn shim(page_url: &str, add_tab: bool) -> String {
+/// `add_tab`: the panel expects `?tabId=` of the tab it was opened for, and refuses to work without
+/// it. `target` is Chromium's name for that tab (empty if unknown): two empty tabs look the same.
+pub fn shim(page_url: &str, add_tab: bool, target: &str) -> String {
     format!(
         r#"(()=>{{
 if (location.protocol !== 'chrome-extension:') return;
@@ -36,8 +37,19 @@ if (api.runtime.getContexts) {{
   }};
 }}
 const shown = async () => {{
-  const web = (await query({{}})).filter((t) => /^(https?|file):/.test(t.url || ''));
-  return web.find((t) => t.url === window.__constellationsPage) || web[0];
+  const tabs = (await query({{}})).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  const page = window.__constellationsPage;
+  // Our own pages (a new tab, the settings) have no address for an extension.
+  const blank = !/^(https?|file|ftp|data|blob|chrome-extension):/.test(page);
+  return tabs.find((t) => (blank ? !t.url : t.url === page)) || tabs[0];
+}};
+const own = async () => {{
+  const target = {target};
+  if (target && api.debugger && api.debugger.getTargets) {{
+    const found = (await api.debugger.getTargets()).find((t) => t.id === target && t.tabId !== undefined);
+    if (found) return {{ id: found.tabId }};
+  }}
+  return shown();
 }};
 api.tabs.query = (info, callback) => {{
   const here = info && (info.currentWindow || info.lastFocusedWindow || info.windowId === -2);
@@ -52,7 +64,7 @@ api.tabs.query = (info, callback) => {{
   run.then(callback);
 }};
 if ({add_tab} && !new URLSearchParams(location.search).has('tabId')) {{
-  shown().then((t) => {{ if (t) location.replace(location.pathname + '?tabId=' + t.id); }});
+  own().catch(shown).then((t) => {{ if (t) location.replace(location.pathname + '?tabId=' + t.id); }});
 }}
 if (api.windows && api.windows.getCurrent) {{
   const current = api.windows.getCurrent.bind(api.windows);
@@ -65,7 +77,8 @@ if (api.windows && api.windows.getCurrent) {{
 }}
 }})();"#,
         url = js_string(page_url),
-        add_tab = add_tab
+        add_tab = add_tab,
+        target = js_string(target)
     )
 }
 
@@ -87,7 +100,7 @@ mod tests {
         let odd = "https://a.test/\"};alert(1)//";
         assert!(page_changed(odd).ends_with(r#""https://a.test/\"};alert(1)//";"#));
         assert!(
-            shim(odd, false)
+            shim(odd, false, "")
                 .contains(r#"window.__constellationsPage = "https://a.test/\"};alert(1)//";"#)
         );
     }

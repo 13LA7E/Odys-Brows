@@ -180,6 +180,16 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-24: Claude's panel refused every action
+- Owner report (0.1.6, signed in): the panel answers, but each browser action fails with "panelTabId does not match the sending document".
+- **Cause:** the panel's address had no `?tabId=`. We added it only when a web page was open, so a panel opened on a new tab never got one; the extension's worker then refuses every tool call (read in its `service-worker.ts`; the owner's debug log has tool calls but never the `CIC_IFRAME_BRIDGE_INIT` that a panel with a tab sends first). Also found: after changing tabs the panel stayed with the tab it was opened on, and an empty tab opened by an extension showed Chromium's (Google's) new-tab page.
+- Did: one panel per tab, as in Chrome (D-048, Proposed): `toggle_side_panel`, `sync_side_panel`, `open_extension_tab` in `app/shell/src/lib.rs`, `create_side_panel`/`show_side_panel`/`target_name` in engine-cef, `side_panel.rs`, `worker_shim.js`; new `Event::ExtensionTab` in engine-api.
+- Verified (Linux): new `side_panel_tabs.py` 18/18; `side_panel` 12/12, `side_panel_worker` 25/25, `ext_live` 14/14, `linux_extensions` 11/11, `ext_persist` 4/4, `popup_signin` 12/12, `split_view` 20/20, `linux_holes` 30/30, `tab_menu` 18/18, `vpn_extension` 14/14; `check.sh` passes. The store's Claude extension (1.0.122) in a throwaway profile gets past the refused check on an empty tab and on two tabs.
+- Edge cases: several empty tabs (tested), changing tabs (tested), the tab closed (tested), tabs the extension opens (tested), extension turned off (tested), sleeping tab (kept awake by a rule in `may_sleep`; not tested).
+- Not verified: a signed-in Claude panel doing something on a page (needs the owner's account). When the panel's own first tab is closed but others share it, the panel stays; what Claude can still do there is not known.
+- Needs testing on Windows: `side_panel_tabs` (in the list).
+- Next: read the Windows live checks; the owner tries the panel in 0.1.7, which waits for the rebuilt engine and Netflix.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-17: 0.1.6 released
 - Did: tag `v0.1.6` on `db81b3e`. The Release run (`51442909482`) built, tested and published the Windows setup, the AppImage and the .deb, then signed `releases/latest.json` (`a09c7b4`). First release that installed copies are offered.
 - Verified: before the tag, CI (`51438899400`), the release rehearsal (`51438899733`) and all 55 Windows live checks (`51438899524`, read from the summaries) passed on that commit. After it, the published setup and AppImage were downloaded: size and SHA-256 match the manifest, and both signatures verify with `PUBLIC_KEY_B64`. The .deb was not downloaded again.

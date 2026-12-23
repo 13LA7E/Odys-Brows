@@ -224,6 +224,7 @@ struct State {
     /// Keyboard shortcuts for page windows: modifiers + key code -> command id.
     key_bindings: Vec<KeyBinding>,
     /// Screenshot requests in flight: DevTools message id -> its observer registration.
+    /// Listeners for one DevTools answer (a screenshot, a page's name), by its message.
     shot_regs: HashMap<i32, Registration>,
 }
 
@@ -323,7 +324,7 @@ fn load_side_panel(view: ViewId, url: String, shim: String, attempt: u32) {
             ready = true;
         }
     });
-    let open = STATE.with(|s| s.borrow().side_panel == Some(view));
+    let open = STATE.with(|s| s.borrow().pages.get(&view).is_some_and(|p| !p.closing));
     if !open || attempt > 40 {
         return;
     }
@@ -1786,6 +1787,65 @@ wrap_dev_tools_message_observer! {
     }
 }
 
+type NameJob = std::rc::Rc<RefCell<Option<Box<dyn FnOnce(&str)>>>>;
+
+wrap_dev_tools_message_observer! {
+    struct NameObserver { message: i32, job: NameJob }
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            message_id: ::std::os::raw::c_int,
+            _success: ::std::os::raw::c_int,
+            result: Option<&[u8]>,
+        ) {
+            if message_id != self.message {
+                return;
+            }
+            STATE.with(|s| {
+                s.borrow_mut().shot_regs.remove(&self.message);
+            });
+            let answer: Option<serde_json::Value> =
+                result.and_then(|r| serde_json::from_slice(r).ok());
+            let name = answer
+                .as_ref()
+                .and_then(|a| a.pointer("/targetInfo/targetId"))
+                .and_then(|n| n.as_str())
+                .unwrap_or_default();
+            if let Some(job) = self.job.borrow_mut().take() {
+                job(name);
+            }
+        }
+    }
+}
+
+/// Chromium's own name for a page (its DevTools target), which extensions with the `debugger`
+/// permission see beside the tab's number. Empty when there is no page or no answer within a second.
+fn target_name(view: Option<ViewId>, then: impl FnOnce(&str) + 'static) {
+    let job: NameJob = std::rc::Rc::new(RefCell::new(Some(Box::new(then))));
+    if let Some(view) = view {
+        with_browser(view, |b| {
+            let Some(host) = b.host() else { return };
+            let message = shields_page::next_id();
+            let mut observer = NameObserver::new(message, job.clone());
+            if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut observer)) {
+                STATE.with(|s| s.borrow_mut().shot_regs.insert(message, reg));
+                host.execute_dev_tools_method(
+                    message,
+                    Some(&CefString::from("Target.getTargetInfo")),
+                    None,
+                );
+            }
+        });
+    }
+    CefEngine.after(if view.is_some() { 1000 } else { 0 }, move || {
+        let late = job.borrow_mut().take();
+        if let Some(job) = late {
+            job("");
+        }
+    });
+}
+
 wrap_life_span_handler! {
     struct PageLife { id: ViewId }
 
@@ -2977,15 +3037,10 @@ wrap_display_handler! {
                 return;
             }
             let Some(b) = browser else { return };
-            let opener = STATE.with(|s| s.borrow().pages.keys().next().copied());
-            if let Some(opener) = opener {
-                emit(Event::NewWindowRequested {
-                    opener,
-                    url,
-                    kind: NewWindowKind::ForegroundTab,
-                    user_gesture: true,
-                });
-            }
+            let blank = url.starts_with("chrome://new-tab-page");
+            emit(Event::ExtensionTab {
+                url: if blank { String::new() } else { url },
+            });
             if let Some(host) = b.host() {
                 host.try_close_browser();
             }
@@ -3468,12 +3523,18 @@ impl CefEngine {
     }
 
     /// An extension's side panel: a window docked at the right edge, below the header our UI draws.
-    /// Pages give it the room. `shim` runs in it before its own scripts.
-    pub fn create_side_panel(&mut self, url: &str, shim: &str) -> ViewId {
+    /// Hidden until `show_side_panel`. `shim` makes the script that runs before the panel's own;
+    /// it is given Chromium's name for the page `about` (empty without one), so that a panel that
+    /// belongs to a tab finds exactly that tab.
+    pub fn create_side_panel(
+        &mut self,
+        url: &str,
+        about: Option<ViewId>,
+        shim: impl Fn(&str) -> String + 'static,
+    ) -> ViewId {
         let id = self.create_view("about:blank");
         STATE.with(|s| {
             let mut s = s.borrow_mut();
-            s.side_panel = Some(id);
             if let Some(p) = s.pages.get_mut(&id) {
                 p.popup = Some(ViewRect {
                     x: 0,
@@ -3481,12 +3542,25 @@ impl CefEngine {
                     width: 1,
                     height: 1,
                 });
-                p.visible = true;
+            }
+        });
+        let url = url.to_string();
+        target_name(about, move |name| load_side_panel(id, url, shim(name), 0));
+        id
+    }
+
+    /// The side panel on screen from now on; the pages make room for it, or take it back.
+    pub fn show_side_panel(&mut self, panel: Option<ViewId>) {
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let old = std::mem::replace(&mut s.side_panel, panel);
+            for (id, visible) in [(old, false), (panel, true)] {
+                if let Some(p) = id.and_then(|id| s.pages.get_mut(&id)) {
+                    p.visible = visible;
+                }
             }
         });
         place_all();
-        load_side_panel(id, url.to_string(), shim.to_string(), 0);
-        id
     }
 
     /// Open a small popup window (an extension's toolbar popup) at `rect` inside the main window.

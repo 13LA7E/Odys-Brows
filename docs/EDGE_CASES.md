@@ -183,6 +183,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Noise in what a page reads back must be the same each time it asks (a canvas read twice), and leave plain colours alone, or it gives itself away and spoils pictures. `fingerprint.py`.
 - A private window never protects less than the normal one: protection options are read from the saved settings there.
 - Everything inside a side panel is "not a tab" to the extension, also a website in a frame there (`sender.tab`, `tabs.query`, `getContexts`, the current tab); a tab an extension opens must be the one `tabs.create` returned. `side_panel_worker.py`.
+- A side panel that belongs to a tab: opened on an empty tab (several are open and look alike to the extension), another tab chosen while it is open, its tab closed, the extension opening tabs of its own, an empty one too (`side_panel_tabs.py`).
 - Converting a file: no LibreOffice, a damaged or locked file, one that never ends, names with spaces and `&`, an existing file of the new name, a folder that can't be written, a LibreOffice that is open already. `convert_files.py`, `office.rs`.
 - Chromium forgets everything it noted about an extension loaded over DevTools at the next start, also a proxy it set. A VPN must be on before the first page, or be seen to be off. `vpn_extension.py`.
 - Whatever connects without Chromium goes around a VPN extension. Anything of ours that talks to a **website** must ask `proxy_in_use()` first. `vpn_extension.py`.

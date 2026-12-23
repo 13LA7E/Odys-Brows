@@ -36,6 +36,7 @@ popup_signin
 ui_start_retry
 restore_sign_in
 side_panel_worker
+side_panel_tabs
 privacy_options
 tab_more
 tab_find

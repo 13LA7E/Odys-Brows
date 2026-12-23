@@ -135,6 +135,9 @@ pub enum Event {
         kind: NewWindowKind,
         user_gesture: bool,
     },
+    /// An extension opened a tab (`chrome.tabs.create`, its welcome page). An empty `url` is an
+    /// empty tab: ours is shown, not Chromium's.
+    ExtensionTab { url: String },
     /// The program was started again (from a menu, a link in another program, a terminal) while
     /// this copy runs. `arguments` are the words that were not switches, as given: the browser
     /// decides which are addresses it may open. `directory` is where that start was made.

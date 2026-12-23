@@ -428,6 +428,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-21** PDF to Word and Word to PDF, on the Downloads page (owner request, before 0.1.6; D-047). `convert_files.py` 10/10 on Linux.
 - [ ] **Q-22** Later (owner's ideas, 23 Dec 2026): one-time codes from your mail; throwaway mail addresses (need an outside mail service); a PDF page (merge, split, reorder, sign, highlight) and an image page (crop, resize, convert).
 - [ ] **Q-23** The other extensions keep their record over a restart too (D-046), also those with a side panel, which need our help at their worker's first start.
+- [ ] **Q-24** Claude's panel works on the tab on screen (owner report: "panelTabId does not match the sending document"; D-048). Built; `side_panel_tabs.py` on Linux. To tick: Windows run, and the owner's signed-in panel does something on a page.
 - Ideas not built: import of passwords straight from another browser (a CSV file works), sync between computers.
 
 **Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.
