@@ -175,6 +175,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: correction: the first private engine build must not be used
+
+- **The engine of the entry below crashes the app** (repeatable: a restart with an unpacked extension, `side_panel_worker.py` on that engine). It was built without `is_official_build=true`, so Chromium's developer assertions (DCHECK) are in it; one in `ToolbarActionsModel::SetActionVisibility` aborts the program. Such a build is also larger and slower. Stock CEF is not affected.
+- The codec results below hold. `~/cef-build/build.sh` now has the setting (checked with `gn gen`: `dcheck_always_on = false`), **but the engine has not been rebuilt**; expect about the same 2.5 hours (unverified for these settings). Run every live check on the new one before it is installed.
+- **Two checks made stricter about what they look at:** `privacy_options.py` could read a page that was just being left; `side_panel_worker.py` counted an extension that Chromium 156.0.8078.149 itself brings ("Contextual Tasks"). Both pass on stock.
+- Windows live checks for N-12b: all 28 scripts pass (run `51362441973`).
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-08, a CEF build with H.264/AAC for the owner's own computer
 
 - **Private use only. It must never go into a release, an installer or CI** until the owner has settled the patent licences (Q-08). Nothing of it is in this repository; releases keep using stock CEF.

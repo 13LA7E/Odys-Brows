@@ -68,7 +68,7 @@ try:
     save(httpsOnly=True)
     check('https only: a page without it is not opened without asking', plain_site() != 'Page A', plain_site())
     if os.environ.get('SHOT'): host.capture(os.environ['SHOT'], 1)
-    check('...this computer itself is no exception to complain about', bool(go(BASE + '/a.html', '/a.html')) and ev(page_ws('/a.html'), 'document.title') == 'Page A')
+    check('...this computer itself is no exception to complain about', bool(go(BASE + '/a.html', BASE + '/a.html')) and bool(wait(lambda: page_ws(BASE + '/a.html') and ev(page_ws(BASE + '/a.html'), 'document.title') == 'Page A', 8)), [t.get('url') for t in targets()])
     save(hideLocalAddress=True, secureDns='Quad9')
 finally:
     kill(p)

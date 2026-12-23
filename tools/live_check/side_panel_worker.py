@@ -108,7 +108,7 @@ try:
         if 'service_worker' in t.get('type', ''):
             marks[t['url'].split('/')[2]] = ev(t['webSocketDebuggerUrl'], "String(globalThis.__constellationsGroups) + ' ' + chrome.runtime.getManifest().name")
     print('workers:', marks)
-    check('only the extension with a side panel was given the stand-in', sorted(marks.values()) == ['true Panel Worker', 'undefined Plain Worker'], marks)
+    check('only the extension with a side panel was given the stand-in', sorted(m for m in marks.values() if m.endswith(' Worker')) == ['true Panel Worker', 'undefined Plain Worker'] and not any(m.startswith('true') for m in marks.values() if not m.endswith('Panel Worker')), marks)
 finally:
     kill(p)
 
