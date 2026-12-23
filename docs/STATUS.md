@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.5 released 17 Dec 2026** (tag `v0.1.5` on `cce3739`; Windows setup + Linux AppImage and .deb): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.5 |
+| Last pushed commit | See `git log`. **v0.1.6 released 23 Dec 2026** (tag `v0.1.6` on `db81b3e`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.6 |
 | Last agent | Claude Code / Opus 5.6 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -179,6 +179,13 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-23: Claude Code / Opus 5.6: Q-17: 0.1.6 released
+- Did: tag `v0.1.6` on `db81b3e`. The Release run (`51442909482`) built, tested and published the Windows setup, the AppImage and the .deb, then signed `releases/latest.json` (`a09c7b4`). First release that installed copies are offered.
+- Verified: before the tag, CI (`51438899400`), the release rehearsal (`51438899733`) and all 55 Windows live checks (`51438899524`, read from the summaries) passed on that commit. After it, the published setup and AppImage were downloaded: size and SHA-256 match the manifest, and both signatures verify with `PUBLIC_KEY_B64`. The .deb was not downloaded again.
+- Not verified: a real update of an installed copy (Windows or Linux). Q-17 stays open until the owner has done one.
+- In progress, outside the repository: `~/cef-build` on the owner's laptop rebuilds CEF 156 with H.264/AAC as an official build (Linux only). An official build also needs V8's builtins profile: `v8/tools/builtins-pgo/download_profiles.py download --check-v8-revision`, or it stops at `x64.profile`.
+- Next: the owner updates their copies; test the rebuilt engine (no crash, H.264/AAC, protected video, Netflix with the owner's sign-in).
 
 ### 2026-12-23: Claude Code / Opus 5.6: version 0.1.6, ready to release
 - Did: version 0.1.6 everywhere, release notes. The owner approved the release ("Okay, release it", after Q-18 to Q-21).
