@@ -2157,6 +2157,21 @@ wrap_load_handler! {
     }
 }
 
+// The file a person chose in the system's own window. Our UI only asks for the window: it never
+// sees or sends a path (`choose_file`).
+wrap_run_file_dialog_callback! {
+    struct FileChosen { then: std::rc::Rc<dyn Fn(PathBuf)> }
+
+    impl RunFileDialogCallback {
+        fn on_file_dialog_dismissed(&self, file_paths: Option<&mut CefStringList>) {
+            let first = file_paths.and_then(|l| std::mem::take(l).into_iter().next());
+            if let Some(path) = first.filter(|p| !p.is_empty()) {
+                (self.then)(PathBuf::from(path));
+            }
+        }
+    }
+}
+
 /// The download behind the Web Store's "Add to Chrome" button (the store marks it "on demand").
 fn is_store_install(url: &str) -> bool {
     url.starts_with("https://clients2.google.com/service/update2/crx?")
@@ -3536,6 +3551,25 @@ impl CefEngine {
         if let Some(shields) = SHIELDS.get() {
             shields.set_cookie_notices(on);
         }
+    }
+
+    /// The system's window for choosing a file with one of these endings (`.pdf`). `then` is not
+    /// called when nothing is chosen.
+    pub fn choose_file(&self, title: &str, endings: &[&str], then: impl Fn(PathBuf) + 'static) {
+        let host = STATE.with(|s| s.borrow().ui.as_ref()?.browser()?.host());
+        let Some(host) = host else { return };
+        let mut filters = CefStringList::new();
+        for e in endings {
+            filters.append(e);
+        }
+        let mut callback = FileChosen::new(std::rc::Rc::new(then));
+        host.run_file_dialog(
+            FileDialogMode::OPEN,
+            Some(&title.into()),
+            None,
+            Some(&mut filters),
+            Some(&mut callback),
+        );
     }
 
     /// The names of the danger lists an address is on, for a finished download.

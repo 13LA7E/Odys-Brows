@@ -425,7 +425,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-18** "Forget on close" forgets everything, and when the site's last tab closes (owner request, 23 Dec 2026, before 0.1.6): never in the history, the closed tabs or the saved session; cookies and storage go with the last tab; Chromium's own history, icons, cache and session files are cleaned when the browser closes. `forget_on_close.py` 20/20.
 - [x] **Q-19** Fingerprint protection (Settings > Privacy, off as installed, D-045), and a "do not track" that page scripts see too (owner request, before 0.1.6). `fingerprint.py` 20/20 on Linux.
 - [x] **Q-20** VPN and proxy extensions (owner request, before 0.1.6): stay on after a restart, from the first page; big downloads go through them (D-046). `vpn_extension.py` 14/14 on Linux; ZeroOmega from the Web Store works end to end, Proton VPN up to its sign-in, Browsec up to its terms.
-- [ ] **Q-21** PDF to Word and Word to PDF (owner request, before 0.1.6).
+- [x] **Q-21** PDF to Word and Word to PDF, on the Downloads page (owner request, before 0.1.6; D-047). `convert_files.py` 10/10 on Linux.
 - [ ] **Q-22** Later (owner's ideas, 23 Dec 2026): one-time codes from your mail; throwaway mail addresses (need an outside mail service); a PDF page (merge, split, reorder, sign, highlight) and an image page (crop, resize, convert).
 - [ ] **Q-23** The other extensions keep their record over a restart too (D-046), also those with a side panel, which need our help at their worker's first start.
 - Ideas not built: import of passwords straight from another browser (a CSV file works), sync between computers.

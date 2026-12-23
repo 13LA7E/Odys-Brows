@@ -298,6 +298,12 @@ pub enum FromUi {
     HashDownload {
         id: String,
     },
+    /// PDF to Word or Word to PDF (Q-21): an entry of the list, or without a key a file the person
+    /// chooses in the system's window. The UI never names a path.
+    ConvertFile {
+        #[serde(default)]
+        key: Option<u64>,
+    },
     /// Open a completed download with the default app (P4-01).
     OpenDownload {
         path: String,
@@ -782,6 +788,12 @@ pub enum ToUi {
     SidePanel {
         name: String,
         width: i32,
+    },
+    /// How a conversion goes (Q-21). `missing`: LibreOffice is not on this computer.
+    ConvertNote {
+        key: Option<u64>,
+        text: String,
+        missing: bool,
     },
     DownloadsList {
         items: Vec<crate::downloads::Entry>,

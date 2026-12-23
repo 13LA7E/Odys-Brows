@@ -927,10 +927,12 @@ export function renderShell(root, state) {
         const send = (msg) => {
           if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify(msg));
         };
-        renderDownloadsPage(panel, { items: state.downloadList || [], query: state.downloadQuery || '' }, {
+        renderDownloadsPage(panel, { items: state.downloadList || [], query: state.downloadQuery || '', convert: state.convertNote }, {
           onSearch: (q) => { state.downloadQuery = q; },
           onOpen: (path) => send({ type: 'open-download', path }),
           onShow: (path) => send({ type: 'show-in-folder', path }),
+          onConvert: (key) => send({ type: 'convert-file', key }),
+          onOffice: () => send({ type: 'open', url: 'https://www.libreoffice.org/download/' }),
           onRetry: (key) => send({ type: 'retry-download', key }),
           onRemove: (key) => send({ type: 'remove-download', key }),
           onClear: () => send({ type: 'clear-downloads' }),

@@ -135,7 +135,7 @@ pub fn scan(file: &Path) -> Vec<(&'static str, Scan)> {
 }
 
 /// No black window flashes up for a console program.
-fn quiet(command: &mut std::process::Command) {
+pub(crate) fn quiet(command: &mut std::process::Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

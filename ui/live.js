@@ -403,6 +403,9 @@ export async function startLive() {
         state.bookmarkNote = { sum, text: sum ? `${sum} ${sum === 1 ? 'bookmark' : 'bookmarks'} added.` : 'You have them all already.' };
       } else state.bookmarkNote = { text: msg.text, path: msg.path };
       renderShellLive();
+    } else if (msg.type === 'convert-note') {
+      state.convertNote = msg;
+      if (state.pageName === 'downloads') renderShellLive();
     } else if (msg.type === 'downloads-list') {
       state.downloadList = msg.items;
       if (state.pageName === 'downloads') renderShellLive();

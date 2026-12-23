@@ -411,3 +411,12 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Only those, for now: extensions with a side panel need our help at their worker's first start, and all others work as they did. They do lose their record at each start (among others permissions granted later, and rules an extension added while running): task Q-23.
 - While a proxy is in force, big downloads are left to Chromium: our own downloader connects by itself and would show the website the real address.
 - Not through a VPN extension: what the browser fetches for itself (block lists, updates, extension updates, translation models, the password check-up) and the AI. None of it goes to the websites you visit. Private windows run no extensions, so also no VPN extension.
+
+## D-047 PDF to Word and back use the LibreOffice on the computer; the paragraphs are put together by us. Proposed (23 Dec 2026)
+
+- The owner asked for "PDF to Word and back" before 0.1.6. Nothing new is shipped: LibreOffice (350 MB and more) is used when it is installed; if not, the browser says so and links to it. Nothing is sent anywhere.
+- Word to PDF is LibreOffice's own export.
+- PDF to Word through LibreOffice alone gives one text box per line and no tables, which nobody can edit. So LibreOffice only takes the PDF apart (`draw_pdf_import`, a flat drawing with every line's place and typeface), `app/shell/src/pdf_flow.rs` puts columns, paragraphs, headings, lists, tables and pictures together again, and LibreOffice saves that as Word.
+- It is a good guess, never a certainty, and the browser says "Look it over". Forms with many boxes come out rough; charts drawn with lines and text up the side are left out, and the browser says so. A scanned page stays a picture (no text recognition).
+- Each run has a profile folder of its own, deleted afterwards, a time limit, and the file as an argument, never through a shell. The new file goes next to the old one and never over an existing one. Files known to be harmful are not converted.
+- Microsoft Word could do both on Windows computers that have it; not built, because there is none here to test with.

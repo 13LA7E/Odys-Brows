@@ -40,6 +40,7 @@ try:
     asked = wait(lambda: 'show notifications' in card(), 6, 0.2)
     check('and for notifications', asked, card())
     if not asked:   # seen on Windows: which of these brings it?
+        print('  tab on screen:', V('window.__uiState.activeTab'), 'the site:', web, '| page:', V('window.__uiState.page'), V('window.__uiState.pageName||null'))
         for what, do in (('waiting longer', lambda: None),
                          ('showing the page again', lambda: bridge({'type': 'show', 'view': web})),
                          ('another tab and back', lambda: (settings(), bridge({'type': 'show', 'view': web})))):

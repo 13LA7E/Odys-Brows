@@ -27,6 +27,28 @@ function note(item) {
   return [state, item.size > 0 ? size(item.size) : '', host(item.url), day(item.when)].filter(Boolean).join(' · ');
 }
 
+/** What a file can be turned into (Q-21); the shell decides again. */
+function convertLabel(item) {
+  if (!item.exists || item.state !== 'done') return '';
+  if (/\.pdf$/i.test(item.name)) return 'To Word';
+  return /\.(docx?|odt|rtf)$/i.test(item.name) ? 'To PDF' : '';
+}
+
+/** How a conversion goes, under the file's name or under the search. */
+function convertLine(note, callbacks) {
+  const line = el('div', 'downloads-convert');
+  line.setAttribute('role', 'status');
+  line.style.cssText = 'font-size:12.5px;color:var(--text-soft);margin-top:3px;display:flex;align-items:baseline;gap:8px;';
+  line.append(el('span', null, note.text));
+  if (note.missing) {
+    const get = action('Get LibreOffice', callbacks.onOffice, true);
+    get.style.fontSize = '12.5px';
+    get.style.padding = '0';
+    line.append(get);
+  }
+  return line;
+}
+
 function action(label, run, strong) {
   const b = el('button', 'downloads-action', label);
   b.style.cssText = `border:0;background:none;font:inherit;font-size:13px;padding:6px 4px;cursor:pointer;color:var(${strong ? '--accent' : '--text-soft'});flex:none;`;
@@ -35,7 +57,7 @@ function action(label, run, strong) {
 }
 
 /** The rows for the items that match the search. */
-function fill(list, items, query, callbacks) {
+function fill(list, items, query, callbacks, convert) {
   const words = query.trim().toLowerCase();
   const shown = items.filter((i) => !words || `${i.name} ${i.url}`.toLowerCase().includes(words));
   list.replaceChildren();
@@ -55,8 +77,11 @@ function fill(list, items, query, callbacks) {
     const detail = el('div', 'downloads-note', note(item));
     detail.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
     info.append(name, detail);
+    if (convert && convert.key === item.key) info.append(convertLine(convert, callbacks));
     row.append(info);
     if (item.exists && item.state === 'done') row.append(action('Open', () => callbacks.onOpen(item.path), true));
+    const to = convertLabel(item);
+    if (to) row.append(action(to, () => callbacks.onConvert(item.key)));
     if (item.exists && (item.state === 'done' || item.state === 'infected')) row.append(action('Show in folder', () => callbacks.onShow(item.path)));
     const again = item.state === 'failed' || item.state === 'cancelled' || (item.state === 'done' && !item.exists);
     if (again && /^https?:/i.test(item.url)) row.append(action('Download again', () => callbacks.onRetry(item.key), true));
@@ -74,7 +99,7 @@ export function renderDownloadsPage(container, data, callbacks) {
   head.style.cssText = 'display:flex;align-items:baseline;gap:16px;';
   const title = el('div', 'downloads-title', 'Downloads');
   title.style.cssText = 'flex:1;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
-  head.append(title);
+  head.append(title, action('Convert a file', () => callbacks.onConvert(null)));
   if (data.items.some((i) => i.state !== 'active')) head.append(action('Clear list', callbacks.onClear));
 
   const search = el('input', 'downloads-search');
@@ -87,13 +112,15 @@ export function renderDownloadsPage(container, data, callbacks) {
   const list = el('div', 'downloads-list');
   search.addEventListener('input', () => {
     callbacks.onSearch(search.value);
-    fill(list, data.items, search.value, callbacks);
+    fill(list, data.items, search.value, callbacks, data.convert);
   });
-  fill(list, data.items, data.query, callbacks);
+  fill(list, data.items, data.query, callbacks, data.convert);
 
   const foot = el('div', 'downloads-foot', 'Removing an entry keeps the file. A private window keeps no list.');
   foot.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-top:18px;';
 
-  page.append(head, search, list, foot);
+  page.append(head, search);
+  if (data.convert && data.convert.key == null) page.append(convertLine(data.convert, callbacks));
+  page.append(list, foot);
   container.append(page);
 }

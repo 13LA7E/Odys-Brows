@@ -22,7 +22,9 @@ mod extensions_update;
 mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
+mod office;
 mod password_check;
+mod pdf_flow;
 mod performance;
 mod picture;
 mod privacy;
@@ -1453,6 +1455,59 @@ impl Shell {
             bookmark_note(text, None, None);
         }
         self.send_bookmarks(None);
+    }
+
+    /// PDF to Word or back, next to the old file (Q-21). The new one joins the downloads.
+    fn convert_file(&mut self, key: Option<u64>, path: PathBuf) {
+        let say = move |text: String, missing: bool| {
+            CefEngine.send_to_ui(&bridge::to_json(&ToUi::ConvertNote { key, text, missing }));
+        };
+        if self.downloads.infected(&path.to_string_lossy()) {
+            return say(
+                "Not converted: this file is known to be harmful.".into(),
+                false,
+            );
+        }
+        say(
+            match office::target(&path) {
+                Some(office::To::Pdf) => "Making a PDF…".into(),
+                _ => "Making a Word document…".into(),
+            },
+            false,
+        );
+        let scratch = if self.is_private {
+            dirs::private_session()
+        } else {
+            dirs::cache()
+        };
+        std::thread::spawn(move || {
+            let done = office::turn(&path, &scratch, &segdl::default_download_dir());
+            on_shell(move |s| match done {
+                Ok((new, text)) => {
+                    let size = std::fs::metadata(&new).map_or(0, |m| m.len() as i64);
+                    s.downloads.add(downloads::Entry {
+                        name: new
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned(),
+                        path: new.to_string_lossy().into_owned(),
+                        size,
+                        when: unix_now() as u64,
+                        state: downloads::State::Done,
+                        ..Default::default()
+                    });
+                    s.downloads.save();
+                    s.send_downloads();
+                    say(text, false);
+                }
+                Err(office::Trouble::Missing) => say(
+                    "This needs LibreOffice, a free office program, on this computer.".into(),
+                    true,
+                ),
+                Err(office::Trouble::Failed(why)) => say(why, false),
+            });
+        });
     }
 
     fn send_downloads(&self) {
@@ -3677,6 +3732,22 @@ impl Shell {
                     if let Some((id, _)) = self.download_paths.iter().find(|(_, d)| **d == path) {
                         download_note(*id, e);
                     }
+                }
+            }
+            FromUi::ConvertFile { key: None } => {
+                let title = "Choose a PDF or Word file";
+                let endings = [".pdf", ".docx", ".doc", ".odt", ".rtf"];
+                engine.choose_file(title, &endings, |path| {
+                    on_shell(move |s| s.convert_file(None, path));
+                });
+            }
+            FromUi::ConvertFile { key: Some(key) } => {
+                // Only what the list has, finished and not known to be harmful.
+                let path = self.downloads.get(key).and_then(|e| {
+                    (e.state == downloads::State::Done).then(|| PathBuf::from(&e.path))
+                });
+                if let Some(path) = path {
+                    self.convert_file(Some(key), path);
                 }
             }
             FromUi::ToggleBookmark { view } => {

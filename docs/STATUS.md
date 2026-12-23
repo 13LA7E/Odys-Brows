@@ -65,6 +65,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **P0-04 / D-009:** the Helm-over-page approach. Evidence: `spike/p0-04-helm/README.md`, `spike/shots/p0-04-overlay-win.png` (overlay: square corners), `spike/shots/p0-04-window.png` (owned window: rounded but aliased, no shadow). Proposal: off-screen Helm in a layered window (P0-04b); interim fallback square corners (Q-06). Left `[~]` in PHASES.
 - **P0-04b:** the off-screen Helm works on Windows (`spike/shots/p0-04b-osr.png`, numbers in `spike/p0-04-helm/README.md`). Needs: the owner's OK on the look and the 25–48 ms input-to-paint, and an IME test by someone with a Chinese/Japanese/Korean IME (`run.ps1 -AppArgs "--mode=osr"`, click the Helm, type with the IME). Left `[~]`.
 
+- **Q-21 / D-047:** the words "To Word", "To PDF" and "Convert a file" on the Downloads page.
+- **Q-20 / D-046:** nothing to look at; the decision itself.
 - **Q-19 / D-045:** the row "Fingerprint protection" in Settings > Privacy, and whether it should be on as installed.
 - **Q-09b / D-044:** the row "Translate with" in Settings > General, and the small bar on a translated page.
 
@@ -177,6 +179,14 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-23: Claude Code / Opus 5.6: Q-21: PDF to Word and back
+- Did: Downloads page: "To Word" on a PDF, "To PDF" on .docx, .doc, .odt and .rtf, and "Convert a file" for any file on the computer (the system's file window; the UI never sees the path). `app/shell/src/office.rs` runs LibreOffice, `pdf_flow.rs` puts paragraphs together (D-047).
+- Verified (Linux): new `convert_files.py` 10/10; unit tests; looked at four PDFs beside their Word version: a simple report (all of it right), two scientific papers (two columns, headings, italics right; charts left out, small formulas and author lists rough), a tax form (text there, layout rough). 2 to 4 s each. The file window by hand, with its Open button.
+- Not done: scans (no text recognition), Microsoft Word on Windows, a PDF open in a tab (download it first, or "Convert a file").
+- Decisions proposed: D-047.
+- Needs testing on Windows: `convert_files` (in the list; the build machine has no LibreOffice, so there only the message is checked). **With LibreOffice on Windows: not tested at all.**
+- Windows run of `7af843f`: 52 of 53 pass, among them `fingerprint`, `passwords` 19/19, `translate_offline` 21/21, `forget_on_close`. `site_permissions` 9/10: the notification question only came after the page was shown again (its page thought it was hidden). It passed in other runs; cause not known, the check now prints more.
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-20: VPN and proxy extensions
 - Found: (1) after a restart a VPN extension was off without a word, and pages opened without it; (2) big downloads went around it, straight to the website, in several parts. Both fixed, see D-046 (`extensions_keep.rs`, `proxy_in_use` in `engine-cef`).
