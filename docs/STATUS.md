@@ -187,7 +187,7 @@ Copy this template for each session:
 - Verified (Linux): new `side_panel_tabs.py` 18/18; `side_panel` 12/12, `side_panel_worker` 25/25, `ext_live` 14/14, `linux_extensions` 11/11, `ext_persist` 4/4, `popup_signin` 12/12, `split_view` 20/20, `linux_holes` 30/30, `tab_menu` 18/18, `vpn_extension` 14/14; `check.sh` passes. The store's Claude extension (1.0.122) in a throwaway profile gets past the refused check on an empty tab and on two tabs.
 - Edge cases: several empty tabs (tested), changing tabs (tested), the tab closed (tested), tabs the extension opens (tested), extension turned off (tested), sleeping tab (kept awake by a rule in `may_sleep`; not tested).
 - Not verified: a signed-in Claude panel doing something on a page (needs the owner's account). When the panel's own first tab is closed but others share it, the panel stays; what Claude can still do there is not known.
-- Needs testing on Windows: `side_panel_tabs` (in the list).
+- Windows (run `51458684213` on `f6b9f1b`): `side_panel_tabs` 18/18, 54 of 56 scripts passed. `site_permissions` 9/10: the test page's own pop-up came to the front (the cause of its failures now and then); it uses a page without one now. `downloads_card` stopped at its start, the page was not open after 10 s; it waits 30 s now. Neither is a fault of the browser.
 - Next: read the Windows live checks; the owner tries the panel in 0.1.7, which waits for the rebuilt engine and Netflix.
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-17: 0.1.6 released

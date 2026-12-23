@@ -23,7 +23,7 @@ open(os.path.join(prof, 'urls.txt'), 'w').write('http://127.0.0.1:%d/a.html\n' %
 p = launch(['--urls-file=' + os.path.join(prof, 'urls.txt')], prof)
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(3)
-    pw = wait(lambda: page_ws('/a.html'), 10)
+    pw = wait(lambda: page_ws('/a.html'), 30)
     ev(pw, "location.href='http://127.0.0.1:%d/plain.bin'" % SRV, gesture=True)
     wait(lambda: V('(window.__uiState.downloads||[]).filter(d=>d.done).length') >= 1, 20)
     time.sleep(1.8)

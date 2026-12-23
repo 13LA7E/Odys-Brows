@@ -6,11 +6,13 @@ from scenario import *
 
 V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
 prof = tempfile.mkdtemp(prefix='cons-prof-')
-open(os.path.join(prof, 'urls.txt'), 'w').write(f'http://localhost:{SRV}/a.html\n')
+# Not a.html: it opens a window after 1.5 s, which our own clicks can allow, and then that one is on
+# screen (that was the failure seen now and then on the slow Windows machines).
+open(os.path.join(prof, 'urls.txt'), 'w').write(f'http://localhost:{SRV}/b.html\n')
 p = launch([f'--urls-file={os.path.join(prof, "urls.txt")}', '--use-fake-device-for-media-stream'], prof)
 card = lambda: ui("(document.querySelector('.permission-card div')||{}).textContent||''")
 rows = lambda: V("[...document.querySelectorAll('.site-permission')].map(r=>r.innerText.split('\\n').filter(Boolean).slice(0,2).join(' | '))")
-page = lambda e: ev(page_ws('a.html'), e, gesture=True)
+page = lambda e: ev(page_ws('b.html'), e, gesture=True)
 LOCATION = "window.r='waiting';navigator.geolocation.getCurrentPosition(()=>r='ok',e=>r='error '+e.code);1"
 
 
@@ -26,7 +28,7 @@ def settings():
 
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
-    wait(lambda: page_ws('a.html'), 20)
+    wait(lambda: page_ws('b.html'), 20)
     web = V('window.__uiState.activeTab')
     settings()
     check('nothing at first, said in words', rows() == [] and 'No site may use' in ui("document.querySelector('.settings-content').innerText"), rows())
