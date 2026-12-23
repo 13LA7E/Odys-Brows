@@ -414,10 +414,14 @@ pub fn set_fullscreen(display: *mut Display, window: c_ulong, on: bool) -> bool 
     }
 }
 
-/// Which of `ours` is under the pointer, and where the pointer is on the screen (pixels). None if
-/// it is over something else. Under XWayland the position stops changing once the pointer is over
-/// a Wayland window, but then the X server finds no window under it either.
-pub fn pointer_over(display: *mut Display, ours: &[c_ulong]) -> Option<(c_ulong, i32, i32)> {
+/// Which of `ours` is under the pointer (None: something else), and where the pointer is on the
+/// screen (pixels). Under XWayland nothing changes any more once the pointer has left for the
+/// desktop or a Wayland window: it seems to rest where it was last seen, still over ours (seen on
+/// KWin; edges.rs in the shell deals with it).
+pub fn pointer_over(
+    display: *mut Display,
+    ours: &[c_ulong],
+) -> Option<(Option<c_ulong>, i32, i32)> {
     if display.is_null() {
         return None;
     }
@@ -440,11 +444,14 @@ pub fn pointer_over(display: *mut Display, ours: &[c_ulong]) -> Option<(c_ulong,
                 &mut window_y,
                 &mut mask,
             );
-            if answered == 0 || child == 0 {
+            if answered == 0 {
                 return None;
             }
+            if child == 0 {
+                return Some((None, x, y));
+            }
             if ours.contains(&child) {
-                return Some((child, x, y));
+                return Some((Some(child), x, y));
             }
             window = child;
         }

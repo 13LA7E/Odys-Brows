@@ -17,6 +17,7 @@ mod bridge;
 mod chats;
 mod dirs;
 mod downloads;
+mod edges;
 mod extensions;
 mod extensions_update;
 mod files;
@@ -58,9 +59,8 @@ const RAIL_WIDTH: i32 = 56;
 static EDGE_WATCH: AtomicBool = AtomicBool::new(false);
 static EDGE_LOOP: AtomicBool = AtomicBool::new(false);
 
-/// Looks at the pointer ~20 times a second while the notch/Helm hide over a page. The hidden bars
-/// have no strip over the page any more: touching the window's top-right corner or bottom edge
-/// brings them back, found here by position.
+/// Looks at the pointer while the notch and Helm hide over a page, and tells the UI when it reaches
+/// an edge ([`edges::Edges`]).
 fn edge_poll(last: &'static str, tick: u32) {
     if !EDGE_WATCH.load(Ordering::Relaxed) {
         EDGE_LOOP.store(false, Ordering::Relaxed);
@@ -71,21 +71,17 @@ fn edge_poll(last: &'static str, tick: u32) {
         }
         return;
     }
-    let zone = match CefEngine.cursor_in_main() {
-        Some(p) if p.y <= 8.0 && p.x >= p.width - 260.0 => "top",
-        Some(p) if p.y >= p.height - 8.0 && p.x >= p.width * 0.25 && p.x <= p.width * 0.75 => {
-            "bottom"
-        }
-        // The floating trail comes back when the pointer touches the left edge.
-        Some(p) if p.x <= 8.0 => "left",
-        Some(p) if p.on_page => "page",
-        _ => "",
-    };
-    // "page" is repeated twice a second: it corrects a hover the UI may have just recorded.
+    let pointer = CefEngine.cursor_in_main();
+    let (zone, next_ms) = EDGES.with(|e| e.borrow_mut().look(pointer));
+    // "page" is repeated now and then: it corrects a hover the UI may have just recorded.
     if zone != last || (zone == "page" && tick.is_multiple_of(10)) {
         CefEngine.send_to_ui(&bridge::to_json(&ToUi::EdgeHover { zone: zone.into() }));
     }
-    CefEngine.after(50, move || edge_poll(zone, tick.wrapping_add(1)));
+    CefEngine.after(next_ms, move || edge_poll(zone, tick.wrapping_add(1)));
+}
+
+thread_local! {
+    static EDGES: RefCell<edges::Edges> = RefCell::default();
 }
 
 thread_local! {
@@ -3034,10 +3030,13 @@ impl Shell {
                     to_ui(vault_loaded(v));
                 });
             }
-            FromUi::SetNotchHeight { height, width } => engine.set_notch_height(
-                height.clamp(0.0, 200.0) as f32,
-                width.unwrap_or(0.0).clamp(0.0, 1200.0) as f32,
-            ),
+            FromUi::SetNotchHeight { height, width } => {
+                let width = width.unwrap_or(0.0).clamp(0.0, 1200.0) as f32;
+                if width > 0.0 {
+                    EDGES.with(|e| e.borrow_mut().notch_width = width);
+                }
+                engine.set_notch_height(height.clamp(0.0, 200.0) as f32, width)
+            }
             FromUi::SetOverlayRects { rects } => {
                 let rects = rects
                     .iter()
@@ -3296,7 +3295,8 @@ impl Shell {
                     .unwrap_or_default();
                 engine.send_to_ui(&bridge::to_json(&ToUi::HistoryLoaded { groups }));
             }
-            FromUi::EdgeWatch { on } => {
+            FromUi::EdgeWatch { on, helm } => {
+                EDGES.with(|e| e.borrow_mut().helm = edges::HelmAt::from_setting(&helm));
                 EDGE_WATCH.store(on, Ordering::Relaxed);
                 if on && !EDGE_LOOP.swap(true, Ordering::Relaxed) {
                     edge_poll("", 0);

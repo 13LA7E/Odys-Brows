@@ -312,6 +312,11 @@ fn fields() -> Vec<Field> {
             default: || json!({}),
         },
         Field {
+            key: "helmPosition",
+            kind: Kind::Choice(&["Bottom", "Bottom left", "Bottom right", "Top", "Top left"]),
+            default: || json!("Bottom"),
+        },
+        Field {
             key: "windowButtons",
             kind: Kind::Choice(&["Default", "Windows", "Breeze", "Circles"]),
             default: || json!("Default"),
@@ -631,7 +636,7 @@ mod tests {
     fn every_value_round_trips_through_save_and_reload() {
         let custom = json!({
             "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false,
-            "accent": "Rose", "tabIcons": "Site icons", "windowButtons": "Breeze", "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
+            "accent": "Rose", "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
             "startup": "New tab", "linkTarget": "Same tab", "connections": 16,
             "sleepMinutes": 0, "globalPrivacyControl": false, "httpsOnly": true, "blockThirdPartyCookies": true, "cleanLinks": false, "hideLocalAddress": true, "secureDns": "Quad9", "shieldsEnabled": false, "warnDangerousSites": false, "clearHistoryOnExit": true,

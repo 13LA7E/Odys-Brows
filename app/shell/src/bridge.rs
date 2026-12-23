@@ -275,6 +275,9 @@ pub enum FromUi {
     /// The UI hides the notch and Helm over pages: watch the pointer at the window edge (EdgeHover).
     EdgeWatch {
         on: bool,
+        /// Where the Helm is (the setting `helmPosition`).
+        #[serde(default)]
+        helm: String,
     },
     /// Address bar suggestions from history for what is being typed.
     Suggest {

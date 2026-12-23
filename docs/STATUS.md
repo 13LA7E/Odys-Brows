@@ -175,6 +175,15 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-07, Q-08: many tabs, the top pill, where the address bar sits (owner request)
+- Did: **Constellation** (`layoutConstellation` in `ui/newtab.js`): was rows joined by straight sides, a box from about nine tabs; now each star is placed next to the one before it or the tab that opened it, never crossing a line. **Trail** (`ui/rail.js`, `fitTrail`): knew nothing of the window's height and ran through the space dots and Settings from about nine tabs; now closes up, then scrolls. **Top pill and Helm** (new `app/shell/src/edges.rs`): we looked 20 times a second whether the pointer was on the 8 px edge, so a quick flick was sometimes missed, and one that overshot a window that isn't at the screen's edge always was (reproduced 3 of 3). **Setting** `helmPosition` in Settings > Appearance.
+- Verified (Linux): `test_trail.py`, `pill_returns.py` 18/18 (before: 12/17), `helm_position.py` 30/30, `notch_autohide` 9/9, `helm_autohide` 15/15, `linux_edges` 19/19, `floating_rail` 14/14, `rail_shortcuts` 6/6, `tab_menu` 18/18, `tab_icons` 8/8, `spaces` 13/13; all design boards still pass with the same scores.
+- Edge cases: §2 and §12, added there.
+- Not verified / unsure: overshooting the edge on Windows (unit-tested only; the pointer is read differently there). The new looks (constellation with many tabs, address bar on top) need the owner's OK.
+- Decisions proposed: none.
+- Next: Q-09.
+- Commit: see `git log`. Pushed: yes.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-05 password check-up, Q-06 save a page as a picture
 
 - **Q-05:** Settings > Passwords > Check marks saved passwords that are easy to guess, used on several sites, or known from a leak, with a button to open the site. The first two are worked out on this computer. For leaks, the first five characters of each password's SHA-1 go to Have I Been Pwned (range search, padded answers, no account); the page says so before anything is sent, and it can be left out. `app/shell/src/password_check.rs`. No password and no hash reaches the UI or the log.

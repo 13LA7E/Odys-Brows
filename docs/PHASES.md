@@ -410,7 +410,18 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-04** Bookmarks, with import from other browsers and from a file. `bookmarks.py` 18/18.
 - [x] **Q-05** Password check-up: easy to guess, used on several sites, known from a leak. `password_check.py` 9/9.
 - [x] **Q-06** Save a whole page as a picture. `tab_more.py` 22/22.
-- Ideas not built: split view (two pages side by side), import of passwords straight from another browser (a CSV file works), sync between computers.
+- [x] **Q-07** Many tabs: the new-tab page draws a real constellation instead of a box; the trail closes up and then scrolls above the buttons at the bottom; the top pill comes back every time (fast pointers, windows away from the screen's edge). `test_trail.py`, `pill_returns.py` 18/18.
+- [x] **Q-08** Setting: where the address bar sits (Bottom, Bottom left, Bottom right, Top, Top left). `helm_position.py` 30/30.
+- [ ] **Q-09** Translate a page: with your local AI, and without any AI. The text never leaves the computer.
+- [ ] **Q-10** Site permissions page: see and remove which sites may use camera, microphone, location, notifications.
+- [ ] **Q-11** Backup file: bookmarks, settings and passwords in one encrypted file.
+- [ ] **Q-12** Split view.
+- [ ] **Q-13** Forget on close, for chosen sites.
+- [ ] **Q-14** Reading view: text size, light version, read aloud.
+- [ ] **Q-15** Shields: more kinds of tracking stopped, measured. Downloads scanned, and pages that try to harm you stopped, without getting in the way.
+- [ ] **Q-16** Chromium's sandbox on Windows.
+- [ ] **Q-17** Updates through GitHub work for the owner's own installed copy; how to add the key.
+- Ideas not built: import of passwords straight from another browser (a CSV file works), sync between computers.
 
 **Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.
 

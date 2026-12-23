@@ -140,6 +140,39 @@ function star(size = 20, fill = 'var(--text-strong)', isPrivate = false) {
   return s;
 }
 
+/**
+ * Fits `count` tabs plus the New tab ring between `y0` and `limit` (the lowest place for the ring).
+ * As designed when there is room, then closer together, and at `tightest` the tabs scroll.
+ */
+function fitTrail(count, y0, limit, tightest) {
+  const room = Math.max(tightest * 2, limit - y0);
+  const step = Math.min(44, room / count);
+  if (step >= tightest) return { step, scrolls: false, ring: y0 + count * step };
+  return { step: tightest, scrolls: true, ring: y0 + room };
+}
+
+let trailScroll = 0; // where the scrolled trail stands, kept when it is drawn again
+let trailScrolledTo = null; // the tab it was last moved to
+
+/** The part of the trail that scrolls: from `top` to `bottom`, showing the active tab. */
+function trailScroller(top, bottom, activeY, activeTab) {
+  const box = el('div', 'rail-scroll');
+  box.style.cssText = `position:absolute;left:0;top:${top}px;width:100%;height:${bottom - top}px;`;
+  box.addEventListener('scroll', () => { trailScroll = box.scrollTop; }, { passive: true });
+  // Once it is in the page (the same turn, so nothing is seen moving).
+  const place = trailScroll;
+  queueMicrotask(() => {
+    box.scrollTop = place;
+    if (activeY == null || trailScrolledTo === activeTab) return;
+    trailScrolledTo = activeTab;
+    const y = activeY - top;
+    const h = bottom - top;
+    if (y - 24 < box.scrollTop) box.scrollTop = y - 24;
+    else if (y + 24 > box.scrollTop + h) box.scrollTop = y + 24 - h;
+  });
+  return box;
+}
+
 /** Re-attach children to parent's parent when closing a tab (P2-04 / EDGE_CASES §2). */
 export function reattachChildrenOnClose(tabs, closingTabId) {
   const closingTab = tabs.find((t) => t.id === closingTabId);
@@ -165,6 +198,7 @@ export function renderCollapsedRail(railEl, options = {}) {
     pins = railPins(null, false),
     siteIcons = false,
     onTabMenu,
+    height = 800,
   } = options;
 
   railEl.replaceChildren();
@@ -173,21 +207,31 @@ export function renderCollapsedRail(railEl, options = {}) {
   const n = tabs.length || 1;
   // The trail starts below the shortcuts (the design has three: 214).
   const y0 = 214 + Math.max(0, pins.length - 3) * 36;
-  const step = 44;
+  // Above the space dots (or, in a private window, above Settings).
+  const { step, scrolls, ring: plusCy } = fitTrail(n, y0, height - (isPrivate ? 78 : 146), 28);
   const cys = [];
   for (let i = 0; i < n; i++) cys.push(y0 + i * step);
-  const plusCy = cys[cys.length - 1] + step;
+  const isActiveTab = (tab, i) => (tab.id != null ? tab.id === activeTab : i + 1 === activeTab);
+  // The tabs go in a scrolling part when even the tightest trail is too long; `off` is its top.
+  const off = scrolls ? y0 - 18 : 0;
+  const activeAt = tabs.findIndex(isActiveTab);
+  const list = scrolls ? trailScroller(off, plusCy - 13, cys[activeAt], activeTab) : railEl;
 
   // Background SVG with trunk, new-tab ring and plus
   const bgSvg = svg('svg', {
-    width: 56, height: 800, viewBox: '0 0 56 800',
+    width: 56, height, viewBox: `0 0 56 ${height}`,
     class: 'rail-bg-svg', 'aria-hidden': 'true',
   });
+  const end = cys[cys.length - 1] + 18;
+  const listSvg = scrolls ? svg('svg', {
+    width: 56, height: end - off, viewBox: `0 ${off} 56 ${end - off}`, 'aria-hidden': 'true',
+    style: 'position:absolute;left:0;top:0;pointer-events:none;',
+  }) : bgSvg;
 
   // Trunk
   if (isPrivate) {
-    bgSvg.append(svg('line', {
-      x1: 28, y1: cys[0], x2: 28, y2: plusCy,
+    listSvg.append(svg('line', {
+      x1: 28, y1: cys[0], x2: 28, y2: scrolls ? end : plusCy,
       stroke: 'var(--private-ink)', 'stroke-opacity': '.25', 'stroke-dasharray': '3 4',
     }));
     // New tab ring (dashed)
@@ -204,27 +248,25 @@ export function renderCollapsedRail(railEl, options = {}) {
     // Private tab nodes in SVG
     tabs.forEach((tab, i) => {
       const cy = cys[i];
-      const tabNum = i + 1;
-      const isActive = (tab.id != null && tab.id === activeTab) || (tab.id == null && tabNum === activeTab);
-      if (isActive) {
-        bgSvg.append(svg('circle', {
+      if (isActiveTab(tab, i)) {
+        listSvg.append(svg('circle', {
           cx: 28, cy, r: 13, fill: 'var(--bg)', stroke: 'var(--accent)', 'stroke-opacity': '.45',
         }));
         const innerStar = svg('svg', { x: 19, y: cy - 9, width: 18, height: 18, viewBox: '0 0 24 24' });
         innerStar.append(svg('path', {
           d: STAR_PATH, fill: 'none', stroke: 'var(--accent)', 'stroke-width': '1.8', 'stroke-linejoin': 'round',
         }));
-        bgSvg.append(innerStar);
+        listSvg.append(innerStar);
       } else {
-        bgSvg.append(svg('circle', {
+        listSvg.append(svg('circle', {
           cx: 28, cy, r: 4, fill: 'none', stroke: 'var(--private-node)', 'stroke-width': '1.4',
         }));
       }
     });
   } else {
     if (cys.length > 0) {
-      bgSvg.append(svg('line', {
-        x1: 28, y1: cys[0], x2: 28, y2: plusCy,
+      listSvg.append(svg('line', {
+        x1: 28, y1: cys[0], x2: 28, y2: scrolls ? end : plusCy,
         stroke: 'var(--w-trail)', 'stroke-width': 1,
       }));
     }
@@ -239,6 +281,10 @@ export function renderCollapsedRail(railEl, options = {}) {
   }
 
   railEl.append(bgSvg);
+  if (scrolls) {
+    list.append(listSvg);
+    railEl.append(list);
+  }
 
   // Logo button at (12, 14)
   const logo = el('button', 'rail-logo');
@@ -274,6 +320,7 @@ export function renderCollapsedRail(railEl, options = {}) {
   }
 
   // Tab buttons
+  const tall = Math.min(32, step);
   tabs.forEach((tab, i) => {
     const cy = cys[i];
     const b = el('button', 'rail-tab-btn');
@@ -283,15 +330,15 @@ export function renderCollapsedRail(railEl, options = {}) {
     }
     const tabNum = i + 1;
     b.setAttribute('aria-label', `Tab ${tabNum}`);
-    b.style.cssText = `position:absolute;left:12px;top:${cy - 16}px;width:32px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;color:var(--text-soft);background:transparent;`;
+    b.style.cssText = `position:absolute;left:12px;top:${cy - tall / 2 - off}px;width:32px;height:${tall}px;border-radius:16px;display:flex;align-items:center;justify-content:center;color:var(--text-soft);background:transparent;`;
 
     if (!isPrivate) {
-      const isActive = (tab.id != null && tab.id === activeTab) || (tab.id == null && tabNum === activeTab);
+      const isActive = isActiveTab(tab, i);
       if (siteIcons && tab.icon) {
         if (isActive) b.style.boxShadow = 'inset 0 0 0 1px var(--accent-ring)';
         b.append(siteIcon(tab, 16));
       } else if (isActive) {
-        const activeSvg = svg('svg', { width: 32, height: 32, viewBox: '0 0 32 32', 'aria-hidden': 'true' });
+        const activeSvg = svg('svg', { width: 32, height: 32, viewBox: '0 0 32 32', style: 'flex:none', 'aria-hidden': 'true' });
         if (mo.activeChanged) activeSvg.setAttribute('class', 'ring-in');
         activeSvg.append(svg('circle', {
           cx: 16, cy: 16, r: 13, fill: 'var(--bg)', stroke: 'var(--accent)', 'stroke-opacity': '.4',
@@ -319,7 +366,7 @@ export function renderCollapsedRail(railEl, options = {}) {
     });
     tabMenuOn(b, tab, onTabMenu);
 
-    railEl.append(b);
+    list.append(b);
   });
 
   // New tab ring button
@@ -380,7 +427,7 @@ export function renderExpandedRail(railEl, options = {}) {
     tabs = [],
     activeTab = 1,
     activeSpace = 0,
-    closed = [],
+    closed: allClosed = [],
     isPrivate = false,
     onSelectTab,
     onNewTab,
@@ -388,6 +435,7 @@ export function renderExpandedRail(railEl, options = {}) {
     onOpenSettings,
     onRelightClosedTab,
     onForgetClosedTab,
+    height = 800,
     onSwitchSpace,
     onOpenPinnedSite,
     pins = railPins(null, true),
@@ -400,7 +448,10 @@ export function renderExpandedRail(railEl, options = {}) {
   const mo = railMotion(tabs, activeTab);
   const W = 264;
   const y0 = 150;
-  const step = 44;
+  const lowest = height - 76; // above the spaces and Settings
+  const { step, scrolls, ring: pcy } = fitTrail(tabs.length, y0, lowest, 36);
+  // Tabs closed earlier only get the room that is left.
+  const closed = (allClosed || []).slice(0, Math.max(0, Math.floor((lowest - pcy) / 44)));
   const cys = tabs.map((_, i) => y0 + i * step);
 
   // Determine tree levels and parent indices
@@ -417,25 +468,32 @@ export function renderExpandedRail(railEl, options = {}) {
   const lastRootIdx = roots.length > 0 ? roots[roots.length - 1] : 0;
   const lastRootCy = cys[lastRootIdx] ?? cys[0];
 
-  const pcy = cys.length > 0 ? cys[cys.length - 1] + step : y0;
+  const off = scrolls ? y0 - 18 : 0;
+  const list = scrolls ? trailScroller(off, pcy - 19, cys[rows.findIndex((x) => x.active)], activeTab) : railEl;
 
   // Background SVG with trunk, branches, new-tab ring and nodes
   const bgSvg = svg('svg', {
-    width: W, height: 800, viewBox: `0 0 ${W} 800`,
+    width: W, height, viewBox: `0 0 ${W} ${height}`,
     style: 'position:absolute;left:0;top:0;pointer-events:none;',
     'aria-hidden': 'true',
   });
+  const end = (cys[cys.length - 1] ?? y0) + 18;
+  const listSvg = scrolls ? svg('svg', {
+    width: W, height: end - off, viewBox: `0 ${off} ${W} ${end - off}`,
+    style: 'position:absolute;left:0;top:0;pointer-events:none;',
+    'aria-hidden': 'true',
+  }) : bgSvg;
 
   // Main trunk line from first row to last top-level row
   if (closed && closed.length > 0) {
     // When closed tabs follow (ClosedTabs board), trunk continues to new tab row
     bgSvg.append(svg('line', {
-      x1: 28, y1: cys[0], x2: 28, y2: pcy,
+      x1: 28, y1: cys[0] ?? y0, x2: 28, y2: pcy,
       stroke: 'var(--white)', 'stroke-opacity': '.16',
     }));
   } else {
-    bgSvg.append(svg('line', {
-      x1: 28, y1: cys[0], x2: 28, y2: lastRootCy,
+    listSvg.append(svg('line', {
+      x1: 28, y1: cys[0] ?? y0, x2: 28, y2: lastRootCy ?? y0,
       stroke: 'var(--white)', 'stroke-opacity': '.16',
     }));
   }
@@ -450,7 +508,7 @@ export function renderExpandedRail(railEl, options = {}) {
       const pIdx = parentIdx >= 0 ? parentIdx : currentParentIdx;
       const py = cys[pIdx] ?? cys[0];
       const cy = cys[i];
-      bgSvg.append(svg('path', {
+      listSvg.append(svg('path', {
         d: `M28 ${py} V${cy - 8} Q28 ${cy} 36 ${cy} H46`,
         fill: 'none', stroke: 'var(--white)', 'stroke-opacity': '.16',
         ...(mo.fresh.has(r.tab.id)
@@ -475,8 +533,7 @@ export function renderExpandedRail(railEl, options = {}) {
   // Closed tabs trunk line (dotted) if closed tabs exist
   let fcys = [];
   if (closed && closed.length > 0) {
-    const fy0 = pcy + step;
-    fcys = closed.map((_, j) => fy0 + j * step);
+    fcys = closed.map((_, j) => pcy + 44 * (j + 1));
     bgSvg.append(svg('line', {
       x1: 28, y1: fcys[0], x2: 28, y2: fcys[fcys.length - 1],
       stroke: 'var(--white)', 'stroke-opacity': '.12', 'stroke-dasharray': '2 5',
@@ -488,7 +545,7 @@ export function renderExpandedRail(railEl, options = {}) {
     const cx = r.lvl === 0 ? 28 : 46;
     const cy = cys[i];
     if (r.active) {
-      bgSvg.append(svg('circle', {
+      listSvg.append(svg('circle', {
         cx, cy, r: 12, fill: 'var(--bg)', stroke: 'var(--accent)', 'stroke-opacity': '.4',
         ...(mo.fresh.has(r.tab.id)
           ? { class: 'star-enter', style: `animation-delay:-${mo.fresh.get(r.tab.id)}ms` }
@@ -498,9 +555,9 @@ export function renderExpandedRail(railEl, options = {}) {
         x: cx - 8, y: cy - 8, width: 16, height: 16, viewBox: '0 0 24 24',
       });
       innerStar.append(svg('path', { d: STAR_PATH, fill: 'var(--accent)' }));
-      bgSvg.append(innerStar);
+      listSvg.append(innerStar);
     } else {
-      bgSvg.append(svg('circle', {
+      listSvg.append(svg('circle', {
         cx, cy, r: 3.5, fill: 'var(--node)',
         ...(mo.fresh.has(r.tab.id)
           ? { class: 'star-enter', style: `animation-delay:-${mo.fresh.get(r.tab.id)}ms` }
@@ -530,6 +587,10 @@ export function renderExpandedRail(railEl, options = {}) {
   }
 
   railEl.append(bgSvg);
+  if (scrolls) {
+    list.append(listSvg);
+    railEl.append(list);
+  }
 
   // Header: Star logo at (12, 18), wordmark at (44, 17), collapse button at (220, 12)
   const logoStar = star(20, 'var(--text-strong)', isPrivate);
@@ -564,7 +625,7 @@ export function renderExpandedRail(railEl, options = {}) {
       : isSleeping
         ? 'color:var(--text-muted);opacity:0.6;'
         : 'color:var(--text-soft);';
-    b.style.cssText = `position:absolute;left:8px;top:${cy - 18}px;width:248px;height:36px;border-radius:8px;text-align:left;padding-left:${cx + 10}px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;${bg}`;
+    b.style.cssText = `position:absolute;left:8px;top:${cy - 18 - off}px;width:248px;height:36px;border-radius:8px;text-align:left;padding-left:${cx + 10}px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;${bg}`;
     b.textContent = r.tab.title || `Tab ${r.tab.id}`;
     if (isSleeping) {
       b.setAttribute('title', 'Sleeping tab (click to wake)');
@@ -580,7 +641,8 @@ export function renderExpandedRail(railEl, options = {}) {
       b.append(icon);
     }
     if (r.tab.pinned) b.append(pinnedDot('right:10px;top:16px;'));
-    railEl.append(b);
+    if (!b.title) b.title = b.textContent; // long names are cut off
+    list.append(b);
   });
 
   // New tab row
@@ -595,7 +657,7 @@ export function renderExpandedRail(railEl, options = {}) {
   // Closed tabs if present
   if (closed && closed.length > 0) {
     const closedLabel = el('span', 'rail-closed-label', 'Closed earlier');
-    closedLabel.style.cssText = `position:absolute;left:48px;top:${pcy + step / 2 - 22 + 6}px;font-size:12.5px;color:var(--text-muted);`;
+    closedLabel.style.cssText = `position:absolute;left:48px;top:${pcy + 6}px;font-size:12.5px;color:var(--text-muted);`;
     railEl.append(closedLabel);
 
     closed.forEach((c, j) => {

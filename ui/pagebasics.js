@@ -198,7 +198,7 @@ export function openDevTools(activeViewId) {
  *  the approved design: same language as the answer card; needs the owner's OK on a screenshot. */
 export function renderPromptCard(prompt, onAnswer) {
   const card = el('div', 'permission-card');
-  card.style.cssText = 'position:absolute;left:calc(var(--rail) + (100% - var(--rail) - var(--panel, 0px) - var(--helm-w)) / 2);bottom:90px;width:440px;box-sizing:border-box;border-radius:20px;background:var(--surface);box-shadow:var(--shadow-popover);padding:20px 22px 16px;z-index:50;';
+  card.style.cssText = 'position:absolute;left:var(--helm-x);bottom:90px;width:440px;box-sizing:border-box;border-radius:20px;background:var(--surface);box-shadow:var(--shadow-popover);padding:20px 22px 16px;z-index:50;';
 
   let host = prompt.origin || prompt.url || 'This site';
   try { host = new URL(host).host || host; } catch (_) { /* keep as is */ }

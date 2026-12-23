@@ -55,135 +55,160 @@ export function formatDate(date = new Date()) {
   return `${weekday}, ${day} ${month}`;
 }
 
+/** The same numbers every time for the same seed. */
+function numbers(seed) {
+  let a = (seed * 0x9E3779B1) >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const side = (a, b, p) => Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+const crosses = (a, b, c, d) => side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
+
+/** How far `p` is from the line between `a` and `b`. */
+function gap(p, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+// Room is planned for this many stars, so opening one more tab moves the others only now and then.
+const PLANS = [6, 10, 16, 26, 40, 64, 100, 160, 260, 420];
+
 /**
- * Generate deterministic layout for a list of tabs.
- * Keeps clear of clock/hint block (left < 450, top < 350) and Helm (bottom < 100).
+ * The open tabs as a constellation. Every star is joined to the tab it was opened from, or else to
+ * the one before it. No line crosses another, no name covers a star or another name. The same tabs
+ * always give the same picture. Clear of the clock (top left) and the address bar (bottom).
  */
 export function layoutConstellation(tabs = [], activeTabId = null, bounds = {}) {
   if (!tabs || tabs.length === 0) return { points: [], edges: [] };
-
   const total = tabs.length;
   const isFixture = document.body.classList.contains('fixture');
   const winW = bounds.width || (isFixture ? 1280 : (window.innerWidth || 1280));
   const winH = bounds.height || (isFixture ? 800 : (window.innerHeight || 800));
 
+  const area = { left: Math.min(500, winW * 0.45), right: winW - 150, top: 110, bottom: Math.max(260, winH - 170) };
+  // With many tabs also under the clock and the hint.
+  const under = total > 10 && area.bottom > 460 ? { left: 130, top: 380 } : null;
+  const inside = (p) => p.x <= area.right && p.y <= area.bottom
+    && ((p.x >= area.left && p.y >= area.top) || (under && p.x >= under.left && p.y >= under.top));
+  const room = (area.right - area.left) * (area.bottom - area.top)
+    + (under ? (area.left - under.left) * (area.bottom - under.top) : 0);
+  const plan = PLANS.find((n) => n >= total) || total;
+  const step = Math.max(24, Math.min(170, Math.sqrt(room / plan) * 0.92));
+
   const points = [];
   const edges = [];
-  const idToIndex = new Map();
+  const at = new Map(); // tab id -> index
+  const heading = []; // the way the line came in, per star
 
-  // Bounding box for constellation
-  const minX = Math.round(winW * (500 / 1280));
-  const maxX = Math.round(winW * (1140 / 1280));
-  const minY = Math.round(winH * (200 / 800));
-  const maxY = Math.round(winH * (600 / 800));
-
-  if (total === 1) {
-    const t = tabs[0];
-    return {
-      points: [{
-        id: t.id,
-        title: t.title || 'New tab',
-        x: Math.round(winW * (720 / 1280)),
-        y: Math.round(winH * (350 / 800)),
-        radius: 3.2,
-        isCurrent: true,
-        showLabel: true,
-        opacity: 0.92,
-      }],
-      edges: [],
-    };
-  }
-
-  // Separate roots and children
-  const roots = [];
-  const childrenByParent = new Map();
-
-  tabs.forEach((tab) => {
-    if (tab.parent && tab.parent !== tab.id && tabs.some((p) => p.id === tab.parent)) {
-      if (!childrenByParent.has(tab.parent)) childrenByParent.set(tab.parent, []);
-      childrenByParent.get(tab.parent).push(tab);
-    } else {
-      roots.push(tab);
+  // The best free place for a star joined to star `from`, or null.
+  const near = (from, random, reach) => {
+    const a = points[from];
+    let best = null;
+    for (let k = 0; k < 56; k++) {
+      const angle = random() * Math.PI * 2;
+      const far = step * (0.72 + random() * reach);
+      const p = { x: a.x + Math.cos(angle) * far, y: a.y + Math.sin(angle) * far * 0.85 };
+      if (!inside(p)) continue;
+      let clear = Infinity;
+      for (const q of points) clear = Math.min(clear, Math.hypot(p.x - q.x, p.y - q.y));
+      if (clear < step * 0.62) continue;
+      if (points.some((q, i) => i !== from && gap(q, a, p) < step * 0.22)) continue;
+      if (edges.some(([m, n]) => gap(p, points[m], points[n]) < step * 0.25
+        || (m !== from && n !== from && crosses(a, p, points[m], points[n])))) continue;
+      const turn = Math.abs(Math.atan2(Math.sin(angle - heading[from]), Math.cos(angle - heading[from])));
+      // A bend like in a real constellation: neither straight on nor sharply back.
+      const score = Math.min(clear / step, 1.3) - Math.abs(turn - 0.7) * 0.55;
+      if (!best || score > best.score) best = { ...p, angle, score };
     }
-  });
+    return best;
+  };
 
-  // Calculate layout rows for root trail (serpentine meandering trail)
-  const rootCount = roots.length;
-  const rows = Math.max(1, Math.min(4, Math.ceil(rootCount / 7)));
-  const perRow = Math.ceil(rootCount / rows);
-
-  roots.forEach((tab, i) => {
-    const row = Math.floor(i / perRow);
-    const col = i % perRow;
-    let progX = perRow <= 1 ? 0.5 : col / (perRow - 1);
-    if (row % 2 === 1) progX = 1.0 - progX;
-
-    const progY = rows <= 1 ? 0.5 : row / (rows - 1);
-
-    const waveY = Math.sin(progX * Math.PI) * 35;
-    const jitterX = ((hash(tab.id) % 20) - 10);
-    const jitterY = (((hash(tab.id) >> 2) % 20) - 10);
-
-    const x = Math.round(minX + progX * (maxX - minX) + jitterX);
-    const y = Math.round(minY + progY * (maxY - minY) + waveY + jitterY);
-
-    const isCurrent = tab.id === activeTabId;
-    const isRecent = (total - 1 - i) < 16;
-    const opacity = total > 24 ? Math.max(0.22, 0.92 - (total - 1 - i) * 0.01) : 0.92;
-
-    idToIndex.set(tab.id, points.length);
+  let last = null; // the star the next one follows
+  tabs.forEach((tab, i) => {
+    const random = numbers(i + 11);
+    const parent = tab.parent != null && tab.parent !== tab.id ? at.get(tab.parent) : undefined;
+    let from = parent ?? last;
+    let p = null;
+    if (from == null) {
+      p = total === 1
+        ? { x: winW * (720 / 1280), y: winH * (350 / 800), angle: 0 }
+        : { x: area.left + (area.right - area.left) * 0.08, y: area.top + (area.bottom - area.top) * 0.42, angle: -0.5 };
+    } else {
+      p = near(from, random, 0.6) || near(from, random, 1.5);
+      if (!p) {
+        // No room there: go on from the closest star that has some.
+        const others = points.map((q, k) => [Math.hypot(q.x - points[from].x, q.y - points[from].y), k])
+          .sort((a, b) => a[0] - b[0]).slice(1, 14);
+        for (const [, k] of others) {
+          p = near(k, random, 0.8);
+          if (p) { from = k; break; }
+        }
+      }
+      if (!p) {
+        // Nor anywhere near: a star on its own, where it is emptiest.
+        from = null;
+        let most = -1;
+        for (let k = 0; k < 160; k++) {
+          const q = { x: 130 + random() * (area.right - 130), y: area.top + random() * (area.bottom - area.top), angle: random() * 6 };
+          if (!inside(q)) continue;
+          let clear = Infinity;
+          for (const o of points) clear = Math.min(clear, Math.hypot(q.x - o.x, q.y - o.y));
+          for (const [m, n] of edges) clear = Math.min(clear, gap(q, points[m], points[n]) * 1.5);
+          if (clear > most) { most = clear; p = q; }
+        }
+        p = p || { x: area.left, y: area.top, angle: 0 };
+      }
+    }
+    at.set(tab.id, i);
+    heading.push(p.angle);
     points.push({
       id: tab.id,
       title: tab.title || `Tab ${tab.id}`,
-      x: Math.max(minX, Math.min(maxX, x)),
-      y: Math.max(minY, Math.min(maxY, y)),
+      x: Math.round(p.x),
+      y: Math.round(p.y),
       radius: 2.8 + (hash(tab.id) % 9) * 0.1,
-      isCurrent,
-      showLabel: isCurrent || isRecent,
-      opacity,
+      isCurrent: tab.id === activeTabId || total === 1,
+      showLabel: false,
+      opacity: total > 24 ? Math.max(0.4, 0.92 - (total - 1 - i) * 0.01) : 0.92,
     });
+    if (from != null) edges.push([from, i]);
+    if (parent === undefined || last == null) last = i;
+  });
 
-    if (i > 0) {
-      edges.push([idToIndex.get(roots[i - 1].id), idToIndex.get(tab.id)]);
+  // Names: the current tab first, then the newest. Each on the side where it is in nobody's way.
+  const taken = points.map((q) => ({ l: q.x - 10, r: q.x + 10, t: q.y - 10, b: q.y + 10 }));
+  const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+  const order = points.map((_, i) => i).sort((a, b) => (points[b].isCurrent - points[a].isCurrent) || b - a);
+  for (const i of order) {
+    const q = points[i];
+    const w = Math.min(150, 8 + q.title.length * 7);
+    const d = q.isCurrent ? 18 : 10;
+    const spots = [
+      { l: q.x + d, t: q.y - 9, how: 'left' }, { l: q.x - d - w, t: q.y - 9, how: 'right' },
+      { l: q.x - w / 2, t: q.y + d + 1, how: 'center' }, { l: q.x - w / 2, t: q.y - d - 19, how: 'center' },
+    ].map((r) => ({ ...r, r: r.l + w, b: r.t + 18 }));
+    let best = null;
+    for (const r of spots) {
+      if (r.l < 70 || r.r > winW - 12 || r.t < 40 || (r.l < 440 && r.t < 330)) continue;
+      // The current tab is always named, over other stars if it must be.
+      const over = taken.filter((o, k) => k !== i && hit(r, o)).length;
+      if (over && !q.isCurrent) continue;
+      const c = [{ x: r.l, y: r.t }, { x: r.r, y: r.t }, { x: r.r, y: r.b }, { x: r.l, y: r.b }];
+      const lines = edges.filter(([m, n]) => c.some((k, z) => crosses(k, c[(z + 1) % 4], points[m], points[n]))).length + over * 20;
+      if (!best || lines < best.lines) best = { ...r, lines };
     }
-  });
-
-  // Position children branching from parents
-  childrenByParent.forEach((children, parentId) => {
-    let parentIdx = idToIndex.get(parentId);
-    if (parentIdx == null) parentIdx = 0;
-    const parentPt = points[parentIdx];
-
-    children.forEach((child, j) => {
-      const dir = (j % 2 === 0) ? 1 : -1;
-      const angle = (Math.PI / 3.5) * dir + (((hash(child.id) % 15) - 7) * (Math.PI / 180));
-      const dist = 75 + (j * 25);
-
-      const cx = Math.round(parentPt.x + Math.cos(angle) * dist);
-      const cy = Math.round(parentPt.y + Math.sin(angle) * dist);
-
-      const childIdx = points.length;
-      idToIndex.set(child.id, childIdx);
-
-      const isCurrent = child.id === activeTabId;
-      const isRecent = (total - 1 - childIdx) < 16;
-      const opacity = total > 24 ? Math.max(0.22, 0.92 - (total - 1 - childIdx) * 0.01) : 0.92;
-
-      points.push({
-        id: child.id,
-        title: child.title || `Tab ${child.id}`,
-        x: Math.max(minX, Math.min(maxX, cx)),
-        y: Math.max(minY, Math.min(maxY, cy)),
-        radius: 2.8 + (hash(child.id) % 9) * 0.1,
-        isCurrent,
-        showLabel: isCurrent || isRecent,
-        opacity,
-      });
-
-      edges.push([parentIdx, childIdx]);
-    });
-  });
-
+    if (!best || (best.lines > 0 && !q.isCurrent && total > 6)) continue;
+    taken.push(best);
+    q.showLabel = true;
+    q.label = { x: Math.round(best.l), y: Math.round(best.t), width: w, align: best.how };
+  }
   return { points, edges };
 }
 
@@ -356,6 +381,7 @@ export function renderNewTab(container, state, onSelectTab) {
     // Interactive clickable star button
     const hitBtn = el('button', 'constellation-star');
     hitBtn.setAttribute('aria-label', pt.title);
+    if (pt.label || !pt.showLabel) hitBtn.title = pt.title; // the name may be shortened or left out
     hitBtn.style.cssText = `position:absolute;left:${pt.x - 16}px;top:${pt.y - 16}px;width:32px;height:32px;border-radius:16px;background:transparent;cursor:pointer;`;
     hitBtn.addEventListener('click', () => {
       if (onSelectTab) onSelectTab(pt.id);
@@ -366,6 +392,7 @@ export function renderNewTab(container, state, onSelectTab) {
     if (pt.showLabel !== false) {
       const labelSpan = el('span', 'constellation-label', pt.title);
       labelSpan.style.cssText = `position:absolute;left:${pt.x + 16}px;top:${pt.y - 9}px;font-size:13px;color:${isCurrent ? 'var(--text)' : 'var(--text-muted)'};white-space:nowrap;cursor:pointer;opacity:${pt.opacity ?? 1};`;
+      if (pt.label) labelSpan.style.cssText += `left:${pt.label.x}px;top:${pt.label.y}px;width:${pt.label.width}px;text-align:${pt.label.align};overflow:hidden;text-overflow:ellipsis;`;
       labelSpan.addEventListener('click', () => {
         if (onSelectTab) onSelectTab(pt.id);
       });

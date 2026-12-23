@@ -959,7 +959,8 @@ fn with_browser(id: ViewId, f: impl FnOnce(&Browser)) {
     }
 }
 
-/// The pointer while it is over our window: DIP from the window's top left, and the window's size.
+/// The pointer , over our window or not: DIP from the window's top left, and the window's size.
+#[derive(Clone, Copy, Debug)]
 pub struct Pointer {
     pub x: f32,
     pub y: f32,
@@ -967,6 +968,9 @@ pub struct Pointer {
     pub height: f32,
     /// Linux: it is over a page, not over our UI.
     pub on_page: bool,
+    /// It is over one of our windows. If not, the position can lie outside the window (and under
+    /// XWayland it is the last one seen before it left).
+    pub over: bool,
 }
 
 /// Whether a close of this page window was started by neither us nor the page (`window.close()`
@@ -2798,13 +2802,10 @@ impl CefEngine {
                 // Something of ours must be under the pointer (the page windows are ours too).
                 let under = win32::WindowFromPoint(p);
                 let mut pid = 0u32;
-                if under == 0 {
-                    return None;
+                if under != 0 {
+                    win32::GetWindowThreadProcessId(under, &mut pid);
                 }
-                win32::GetWindowThreadProcessId(under, &mut pid);
-                if pid != win32::GetCurrentProcessId() {
-                    return None;
-                }
+                let over = pid == win32::GetCurrentProcessId();
                 let mut origin = win32::Point::default();
                 let mut r = win32::Rect::default();
                 win32::ClientToScreen(h, &mut origin);
@@ -2816,6 +2817,7 @@ impl CefEngine {
                     width: r.right as f32 / dpi,
                     height: r.bottom as f32 / dpi,
                     on_page: false, // Windows tells our UI itself when the pointer leaves it
+                    over,
                 })
             }
         }
@@ -2845,7 +2847,8 @@ impl CefEngine {
                 y: y as f32 / scale - client.y as f32,
                 width: client.width as f32,
                 height: client.height as f32,
-                on_page: under != main_window,
+                on_page: under.is_some_and(|w| w != main_window),
+                over: under.is_some(),
             })
         }
         #[cfg(not(any(windows, target_os = "linux")))]

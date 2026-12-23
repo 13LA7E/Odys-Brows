@@ -65,6 +65,7 @@ if [[ -n "$py" ]]; then
         echo "Visual check failed." >&2
         exit 1
     fi
+    "$py" "$root/tools/test_trail.py" || { echo "The trail test failed." >&2; exit 1; }
 else
     echo "Playwright not installed; skipping visual check."
 fi

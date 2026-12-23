@@ -77,6 +77,11 @@ if ($hasPlaywright) {
         Write-Error "Visual check failed."
         exit 1
     }
+    & python (Join-Path $root "tools\test_trail.py")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "The trail test failed."
+        exit 1
+    }
 } else {
     Write-Host "Playwright not installed; skipping visual check."
 }

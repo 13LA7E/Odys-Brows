@@ -52,6 +52,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A popover in our UI over a page window: a click on the page never reaches our document, so it must also close when the UI loses focus.
 - "Close other tabs" keeps pinned tabs and other spaces' tabs, and is not offered when there is nothing to close.
 
+- More tabs than fit the window's height: 44 px steps as designed, then closer (28 narrow, 36 wide), then the tabs scroll and New tab stays put. Nothing may run under the space dots or Settings; the active tab is always in view. A low window counts too. (`tools/test_trail.py`)
+- The new-tab constellation: no crossing lines, no overlapping names, a new tab must not move the other stars (it does at 6, 10, 16, 26, 40… tabs, where the scale changes). (`tools/test_trail.py`)
+
 ## §3 Helm and addresses
 
 - Telling a URL from a search: `localhost:3000`, `127.0.0.1`, `[::1]`, intranet names (`router.local`, `nas`), `file:///` paths, Windows paths (`C:\...`), plain words, URLs with spaces pasted.
@@ -191,6 +194,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Starting the app while it is running (its menu entry clicked again) brings the window forward, also when minimised, and opens nothing else (`linux_relaunch.py`).
 - Default-browser registration and opening links from other apps (later phase, but don't block it in the design).
 - The interface's own start-up (`ui/startup.js`): the first load of `live.js` can fail right at start on a busy machine (seen: window black, only a restart fixed it). It is tried again with a new address (a failed module is remembered by the page), up to six times, then a plain message says to press Ctrl+R. `ui_start_retry.py`; reproduced by starting the app with every core busy.
+
+- Hidden bars come back by pointer position. A fast pointer is never *seen* on the 8 px edge, and one that leaves the window over the edge is gone: `edges.rs` works from its speed. Under XWayland a pointer that left for the desktop or a Wayland program **still counts as over our window, frozen where it was last seen**. (`pill_returns.py`)
+- The Helm can be at five places (Q-08): anything placed next to it uses `--helm-x`/`--answer-x`, and opens downwards when it is on top.
 
 ## §13 Install and update
 

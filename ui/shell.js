@@ -604,7 +604,10 @@ export function renderShell(root, state) {
     head.append(name, close);
     add(head);
   }
+  // The trail closes up when the window is too low for all tabs.
+  const railHeight = Math.round(window.innerHeight / interfaceScale()) - (state.live && state.settings?.floatingRail ? 16 : 0);
   const railNode = region('rail', {
+    height: railHeight,
     rail: state.rail, tabs: state.tabs ?? state.tabCount, activeTab: state.activeTab,
     activeSpace: state.activeSpace, closed: state.closed, priv: !!state.private,
     // The design boards carry sample settings; they keep the design's own shortcuts.
@@ -619,6 +622,7 @@ export function renderShell(root, state) {
     renderCollapsedRail(rail, {
       pins: railPins(state.live ? state.settings : null, false),
       siteIcons: state.settings?.tabIcons === 'Site icons',
+      height: railHeight,
       onTabMenu: (id, x, y) => {
         state.tabMenu = { id, x, y };
         renderShell(root, state);
@@ -706,6 +710,7 @@ export function renderShell(root, state) {
     renderExpandedRail(rail, {
       pins: railPins(state.live ? state.settings : null, true),
       siteIcons: state.settings?.tabIcons === 'Site icons',
+      height: railHeight,
       onTabMenu: (id, x, y) => {
         state.tabMenu = { id, x, y };
         renderShell(root, state);
@@ -1283,11 +1288,12 @@ export function edgeHover(zone) {
   }
 }
 
-let edgeWatching = false;
-function watchEdges(on) {
-  if (on === edgeWatching) return;
-  edgeWatching = on;
-  if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'edge-watch', on }));
+let edgeWatching = '';
+function watchEdges(on, helm = '') {
+  const now = JSON.stringify({ type: 'edge-watch', on, helm });
+  if (now === edgeWatching) return;
+  edgeWatching = now;
+  if (typeof window.odysseyBridge === 'function') window.odysseyBridge(now);
 }
 
 /** Bring the Helm back (Ctrl+L, typing, a new address) and let it hide again later. */
@@ -1352,7 +1358,6 @@ function syncNotch(root, state) {
   }
   if (want && !autoHideOn) {
     autoHideOn = true;
-    watchEdges(true);
     for (const name of Object.keys(HIDERS)) {
       setHidden(name, false);
       scheduleHide(name, HIDERS[name].showMs); // visible for a moment when the page appears
@@ -1366,6 +1371,7 @@ function syncNotch(root, state) {
     }
   }
   if (autoHideOn) {
+    watchEdges(true, state.settings?.helmPosition || 'Bottom');
     if (helmBusy) {
       setHidden('helm', false);
     }

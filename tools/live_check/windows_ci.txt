@@ -41,3 +41,4 @@ tab_more
 tab_find
 bookmarks
 password_check
+helm_position
