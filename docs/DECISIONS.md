@@ -374,3 +374,9 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - CEF offers no side panel. The panel's page is shown in a window docked at the right (380 wide) under a header of ours; web pages give it the room. A pinned extension's button opens it (when it has no popup), and the Extensions page has "Side panel".
 - Spike (16 Dec 2026, CEF 156): in such a window `chrome.sidePanel`, `chrome.tabs`, `scripting` and `debugger` work. `chrome.sidePanel.open()` resolves and shows nothing, and "current window" means the panel, because every tab here is its own window: a script in the panel points `tabs.query` and `windows.getCurrent` at the tab on screen.
 - Limits: an extension cannot open its panel by itself (context menu, shortcut); `tabs.onActivated` does not fire on switching; a panel made for one tab (Claude's) stays with that tab; its service worker is not corrected.
+
+## D-042 On Linux the desktop's password dialog confirms it's you. Proposed (23 Dec 2026)
+
+- Showing, exporting and backing up saved passwords needs proof that it's you. On Linux there was none, so all three were refused (D-031). Now we run `/usr/bin/pkexec --user <you> /usr/bin/true`: polkit shows the desktop's own dialog and only then runs `true`, which does nothing. We never see the password.
+- Why not an action of our own in polkit: it needs a file installed as root, which the AppImage can't do. Cost: the dialog speaks of running a program, and on an account without admin rights it asks for an administrator's password.
+- Only the tools in `/usr/bin` or `/bin` that root owns and nobody else can write are used. No dialog, no agent or no `pkexec`: refused, as before.

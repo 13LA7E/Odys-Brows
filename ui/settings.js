@@ -258,6 +258,81 @@ function makeTextInput(value, placeholder, isPassword, onInput) {
   return input;
 }
 
+// What is being typed for a backup. Here and not in the state, so a redraw does not lose it.
+let backupBox = null; // null, {mode: 'save' | 'restore', a: '', b: '', passwords: true, name: ''}
+
+/** Save a backup file, or restore one (Q-11). */
+function backupRows(rows, state, rerender) {
+  // Done: the password is no longer needed.
+  if (state.backup?.ok && /^(Saved|Restored)/.test(state.backup.text)) backupBox = null;
+  const send = (m) => window.odysseyBridge?.(JSON.stringify(m));
+  const open = (mode, more = {}) => { backupBox = { mode, a: '', b: '', passwords: true, ...more }; state.backup = null; rerender(); };
+  const file = el('input', 'backup-file');
+  file.type = 'file';
+  file.accept = '.backup';
+  file.style.display = 'none';
+  file.addEventListener('change', async () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    if (f.size > 32 * 1024 * 1024) { state.backup = { ok: false, text: 'This is not a Constellations backup.' }; rerender(); return; }
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    for (let i = 0; i < bytes.length || i === 0; i += 150000) {
+      send({ type: 'backup-part', first: i === 0, data: btoa(Array.from(bytes.subarray(i, i + 150000), (c) => String.fromCharCode(c)).join('')) });
+    }
+    open('restore', { name: f.name });
+  });
+  const buttons = el('div');
+  buttons.style.cssText = 'display:flex;gap:10px;';
+  buttons.append(makeButton('Save', false, () => open('save')), makeButton('Restore', false, () => file.click()), file);
+  rows.append(makeRow('Backup file', 'Settings, bookmarks and passwords in one locked file, for another computer.', buttons));
+
+  const line = (text) => {
+    const d = el('div', 'backup-status', text);
+    d.setAttribute('role', 'status');
+    d.style.cssText = 'font-size:13.5px;line-height:1.5;color:var(--text-soft);';
+    return d;
+  };
+  if (backupBox) {
+    const saving = backupBox.mode === 'save';
+    const box = el('div', 'backup-box');
+    box.style.cssText = 'display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:12px;background:var(--w-field);margin:4px 0 16px;';
+    box.append(line(saving ? 'Choose a password for the file. If you forget it, nobody can open the file.' : `The password of ${backupBox.name}. Its settings replace yours; bookmarks and passwords are added.`));
+    const inputs = el('div');
+    inputs.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
+    const field = (key, hint) => {
+      const i = makeTextInput(backupBox[key], hint, true, () => {});
+      i.setAttribute('aria-label', hint);
+      i.autocomplete = 'new-password';
+      i.addEventListener('input', () => { backupBox[key] = i.value; });
+      i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+      return i;
+    };
+    inputs.append(field('a', 'Password'));
+    if (saving) inputs.append(field('b', 'Password again'));
+    box.append(inputs);
+    if (saving) box.append(makeRow('Saved passwords', 'Your system asks who you are first.', makeSwitch(backupBox.passwords, (on) => { backupBox.passwords = on; rerender(); })));
+    const go = () => {
+      const { a, b, passwords } = backupBox;
+      if (saving && a !== b) { state.backup = { ok: false, text: 'The two passwords are not the same.' }; rerender(); return; }
+      if (saving && [...a].length < 10) { state.backup = { ok: false, text: 'Choose a password of at least 10 characters.' }; rerender(); return; }
+      state.backup = { ok: true, text: saving ? 'Saving' : 'Opening' };
+      send(saving ? { type: 'backup-save', password: a, passwords } : { type: 'backup-restore', password: a });
+      rerender();
+    };
+    const foot = el('div');
+    foot.style.cssText = 'display:flex;gap:10px;';
+    foot.append(makeButton('Cancel', false, () => { backupBox = null; state.backup = null; rerender(); }), makeButton(saving ? 'Save backup' : 'Restore', true, go));
+    box.append(foot);
+    rows.append(box);
+  }
+  if (state.backup) {
+    const st = line(state.backup.text);
+    st.style.cssText += 'display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;';
+    if (state.backup.path) st.append(makeButton('Show in folder', false, () => send({ type: 'show-in-folder', path: state.backup.path })));
+    rows.append(st);
+  }
+}
+
 const PERMISSION_NAMES = {
   camera: 'Camera', microphone: 'Microphone', location: 'Location', notifications: 'Notifications', clipboard: 'Clipboard',
   network: 'Devices on your network', downloads: 'Several downloads', midi: 'Music devices', windows: 'Your screens', idle: 'Whether you are there',
@@ -453,6 +528,7 @@ export function renderSettings(container, state, onUpdate) {
     const dlInfo = el('span', null, 'Default Downloads folder');
     dlInfo.style.cssText = 'font-size:13.5px;color:var(--text-soft);';
     rows.append(makeRow('Downloads location', 'Where files downloaded through the Helm are saved.', dlInfo));
+    if (!document.documentElement.classList.contains('fixture')) backupRows(rows, state, () => renderSettings(container, state, onUpdate));
 
     content.append(rows);
   } else if (currentSection === 'Appearance') {

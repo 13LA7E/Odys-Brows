@@ -226,6 +226,19 @@ pub enum FromUi {
     PictureInPicture {
         view: ViewId,
     },
+    /// The backup file (Q-11). The password goes one way: to lock or open the file.
+    BackupSave {
+        password: String,
+        passwords: bool,
+    },
+    /// A piece of the file to restore, as base64 (a message has a size limit).
+    BackupPart {
+        data: String,
+        first: bool,
+    },
+    BackupRestore {
+        password: String,
+    },
     /// What sites may use (Q-10): the list, and taking one back.
     ListPermissions,
     ForgetPermission {
@@ -620,6 +633,13 @@ pub enum ToUi {
         url: String,
         code: i32,
         text: String,
+    },
+    /// How saving or restoring a backup went.
+    BackupDone {
+        ok: bool,
+        text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
     },
     /// What sites were allowed or refused.
     SitePermissions {

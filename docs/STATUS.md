@@ -175,6 +175,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-11: backup file
+- Did: `app/shell/src/backup.rs` (AES-256-GCM, PBKDF2-HMAC-SHA256 with 600,000 rounds, both from `ring`, which we have), save and restore in Settings > General. `auth.rs`: on Linux the check that it's you is now polkit's dialog through `pkexec` running `true` (D-042); before, passwords could never be shown, exported or put in a backup there.
+- Verified (Linux): `backup_file.py` 14/14, unit tests (wrong password, every part changed, made-up files).
+- Not verified / unsure: **the polkit dialog on a real desktop** (it would open on the owner's screen; only what its answers mean is tested). Windows: CI.
+- Decisions proposed: D-042.
+- Next: Q-12.
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-10: site permissions
 - Did: `site_permissions`/`forget_permission` in `engine-cef` (Chromium's own list; it has one preference per kind, `profile.content_settings.exceptions.<kind>`, none for all), list in Settings > Privacy. Fixed: a request for camera **and** microphone was shown as camera only; storage, local network, files and several downloads have words of their own now.
 - Verified (Linux): `site_permissions.py` 10/10, unit tests.

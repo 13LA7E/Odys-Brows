@@ -415,7 +415,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-09a** Translate a page with your local AI (tab menu > Translate; language in Settings > General). The text never leaves the computer: a cloud AI or one on another computer is refused. `translate_page.py` 13/13, with a stand-in model.
 - [ ] **Q-09b** Translate without any AI set up: Mozilla's offline translator (Bergamot, MPL-2.0; engine 5 MB, about 23 to 37 MB per language, 59 languages into English). Tried on this PC: works, about 960 words a second. **New dependency: needs the owner's OK.**
 - [x] **Q-10** Site permissions (Settings > Privacy): see and take back what sites may use. The card now also says so when a site asks for camera and microphone together (it only named the camera). `site_permissions.py` 10/10.
-- [ ] **Q-11** Backup file: bookmarks, settings and passwords in one encrypted file.
+- [x] **Q-11** Backup file (Settings > General): settings, bookmarks and passwords in one file, locked with a password. On Linux, showing and exporting passwords now works too: the desktop's own password dialog confirms it's you (D-042). `backup_file.py` 14/14. The dialog itself needs one try by hand.
 - [ ] **Q-12** Split view.
 - [ ] **Q-13** Forget on close, for chosen sites.
 - [ ] **Q-14** Reading view: text size, light version, read aloud.

@@ -520,6 +520,9 @@ export async function startLive() {
       // A login changed since then is no longer what was checked.
       state.vaultCheck = { ...msg, findings: msg.findings.map((f) => ({ ...f, at: dates.get(f.id) })) };
       renderShellLive();
+    } else if (msg.type === 'backup-done') {
+      state.backup = { ok: msg.ok, text: msg.text, path: msg.path };
+      renderShellLive();
     } else if (msg.type === 'site-permissions') {
       state.sitePermissions = msg.items;
       renderShellLive();

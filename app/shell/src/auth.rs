@@ -1,6 +1,7 @@
 //! Asks the system to verify the user before saved passwords are shown or exported.
 //!
-//! On Linux there is no such check yet, so showing and exporting are refused (D-031, L-10).
+//! On Linux it is the desktop's own password dialog, through polkit's `pkexec` (D-042). Without
+//! one, showing and exporting are refused (D-031, L-10).
 //!
 //! First choice is Windows Hello's consent dialog (PIN, fingerprint, face or password, the same
 //! one Chrome uses). When Hello isn't set up it falls back to the classic "enter your Windows
@@ -32,13 +33,69 @@ pub fn verify(hwnd: isize, reason: &str) -> Auth {
     {
         windows_impl::verify(hwnd, reason)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        // Never say "verified" without a check: anyone at the keyboard could read every password.
         let _ = (hwnd, reason);
+        linux_impl::verify()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = (hwnd, reason);
+        Auth::Unavailable("This system can't check that it's you.".into())
+    }
+}
+
+/// The system's own password dialog (polkit), as for installing programs. We ask it to run
+/// `true` as you: that does nothing, but it is only allowed after the password. The password is
+/// typed in the desktop's dialog; we never see it.
+#[cfg(target_os = "linux")]
+mod linux_impl {
+    use super::Auth;
+    use std::os::unix::fs::MetadataExt;
+    use std::path::Path;
+
+    pub fn verify() -> Auth {
+        // Fixed places: a `pkexec` of someone else's in $PATH could say yes to everything.
+        let tool = |name: &str| {
+            ["/usr/bin/", "/bin/"]
+                .iter()
+                .map(|dir| format!("{dir}{name}"))
+                .find(|p| {
+                    Path::new(p)
+                        .metadata()
+                        .is_ok_and(|m| m.uid() == 0 && m.mode() & 0o022 == 0)
+                })
+        };
+        let (Some(pkexec), Some(nothing), Some(id)) = (tool("pkexec"), tool("true"), tool("id"))
+        else {
+            return unavailable();
+        };
+        let me = std::process::Command::new(id).arg("-un").output();
+        let me = me.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+        let Some(me) = me.ok().filter(|n| !n.is_empty()) else {
+            return unavailable();
+        };
+        let status = std::process::Command::new(pkexec)
+            .args(["--disable-internal-agent", "--user", &me])
+            .arg(nothing)
+            .stdin(std::process::Stdio::null())
+            .status();
+        outcome(status.ok().and_then(|s| s.code()))
+    }
+
+    /// From pkexec's manual: 126 is a dismissed dialog, 127 no permission or no dialog at all.
+    pub fn outcome(code: Option<i32>) -> Auth {
+        match code {
+            Some(0) => Auth::Verified,
+            Some(126) => Auth::Cancelled,
+            _ => unavailable(),
+        }
+    }
+
+    fn unavailable() -> Auth {
         Auth::Unavailable(
-            "This version can't check that it's you on Linux yet, so saved passwords can't be \
-             shown or exported. Filling them in on sites still works."
+            "Your system didn't confirm that it's you, so saved passwords can't be shown or \
+             exported. Filling them in on sites still works."
                 .into(),
         )
     }
@@ -178,5 +235,19 @@ mod windows_impl {
         // Don't leave the typed password in memory.
         pass.iter_mut().for_each(|c| *c = 0);
         result
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_clean_yes_counts() {
+        assert_eq!(linux_impl::outcome(Some(0)), Auth::Verified);
+        assert_eq!(linux_impl::outcome(Some(126)), Auth::Cancelled);
+        for code in [Some(127), Some(1), None] {
+            assert!(matches!(linux_impl::outcome(code), Auth::Unavailable(_)));
+        }
     }
 }

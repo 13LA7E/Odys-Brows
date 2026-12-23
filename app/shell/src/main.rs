@@ -11,6 +11,7 @@
 mod agent_js;
 mod attachments;
 mod auth;
+mod backup;
 mod bookmarks;
 mod brand;
 mod bridge;
@@ -426,6 +427,8 @@ struct Shell {
     /// The list that survives a restart, and which of its entries is which download of this run.
     downloads: downloads::Downloads,
     bookmarks: bookmarks::Bookmarks,
+    /// The file being restored, until its password is right.
+    backup_file: Vec<u8>,
     /// Whether the battery saver was at work the last time we looked.
     saving_power: bool,
     /// What Chromium was last told about privacy (Q-01).
@@ -534,6 +537,7 @@ impl Default for Shell {
             download_paths: HashMap::new(),
             checked_downloads: Default::default(),
             downloads: Default::default(),
+            backup_file: Vec::new(),
             bookmarks: Default::default(),
             saving_power: false,
             privacy_applied: None,
@@ -553,6 +557,41 @@ impl Default for Shell {
             persist_dirty: std::cell::Cell::new(false),
         }
     }
+}
+
+fn backup_done(result: Result<(String, Option<String>), String>) {
+    to_ui(match result {
+        Ok((text, path)) => ToUi::BackupDone {
+            ok: true,
+            text,
+            path,
+        },
+        Err(text) => ToUi::BackupDone {
+            ok: false,
+            text,
+            path: None,
+        },
+    });
+}
+
+/// Locks the backup and writes it to the downloads folder, readable by you alone.
+fn write_backup(
+    backup: &backup::Backup,
+    password: &str,
+) -> Result<(String, Option<String>), String> {
+    use std::io::Write;
+    let file = backup::lock(backup, password)?;
+    let path = segdl::unique_path(&segdl::default_download_dir(), "constellations.backup");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+        .open(&path)
+        .and_then(|mut f| f.write_all(&file).and_then(|()| f.sync_all()))
+        .map_err(|e| format!("Not saved: {e}"))?;
+    let path = path.to_string_lossy().into_owned();
+    Ok((format!("Saved {path}"), Some(path)))
 }
 
 fn bookmark_note(text: String, added: Option<usize>, path: Option<String>) {
@@ -1789,6 +1828,51 @@ impl Shell {
         }
     }
 
+    /// Puts a backup's things back: the settings replace yours, the rest is added to what is here.
+    fn restore_backup(&mut self, engine: &mut CefEngine, mut backup: backup::Backup) {
+        let mut done = Vec::new();
+        if backup.settings.is_object() {
+            self.handle(
+                engine,
+                FromUi::SaveSettings {
+                    settings: backup.settings.take(),
+                },
+            );
+            self.handle(engine, FromUi::LoadSettings);
+            done.push("settings".to_string());
+        }
+        let count = |n: usize, one: &str| match n {
+            0 => format!("no new {one}s"),
+            1 => format!("1 {one}"),
+            n => format!("{n} {one}s"),
+        };
+        let added = self.bookmarks.add(std::mem::take(&mut backup.bookmarks));
+        self.send_bookmarks(None);
+        match added {
+            Ok(n) => done.push(count(n, "bookmark")),
+            Err(e) => return backup_done(Err(e)),
+        }
+        let Some(csv) = backup.passwords else {
+            return backup_done(Ok((format!("Restored: {}.", done.join(", ")), None)));
+        };
+        let path = Self::vault_path();
+        self.vault.run(move |v| {
+            let imported = v.import_csv(&csv);
+            let saved = v.save(&path);
+            backup_done(match imported.and_then(|s| saved.map(|()| s)) {
+                Ok(s) => {
+                    done.push(count(s.added, "password"));
+                    Ok((format!("Restored: {}.", done.join(", ")), None))
+                }
+                Err(e) => Err(format!(
+                    "Restored: {}. The passwords were not: {e}",
+                    done.join(", ")
+                )),
+            });
+            to_ui(vault_loaded(v));
+        });
+    }
+
     fn send_permissions(&self) {
         let items = CefEngine
             .site_permissions()
@@ -2849,6 +2933,80 @@ impl Shell {
                 if self.is_web_tab(view) {
                     engine.run_page_script(view, include_str!("reading.js"));
                 }
+            }
+            FromUi::BackupSave {
+                password,
+                passwords,
+            } => {
+                let backup = backup::Backup {
+                    settings: load_settings_or_default(&dirs::config()),
+                    bookmarks: self.bookmarks.list().to_vec(),
+                    passwords: None,
+                };
+                let hwnd = engine.main_window_handle();
+                let vault = self.vault.clone();
+                std::thread::spawn(move || {
+                    if !passwords {
+                        return backup_done(write_backup(&backup, &password));
+                    }
+                    // Nothing is decrypted before you are verified, as for the export.
+                    match auth::verify(hwnd, "Put saved passwords in a backup") {
+                        auth::Auth::Verified => vault.run(move |v| {
+                            backup_done(v.export_csv().and_then(|csv| {
+                                let backup = backup::Backup {
+                                    passwords: Some(csv),
+                                    ..backup
+                                };
+                                write_backup(&backup, &password)
+                            }));
+                        }),
+                        auth::Auth::Cancelled => backup_done(Err("Not verified".into())),
+                        auth::Auth::Unavailable(m) => backup_done(Err(m)),
+                    }
+                });
+            }
+            FromUi::BackupPart { data, first } => {
+                use base64::Engine as _;
+                if first {
+                    self.backup_file.clear();
+                }
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(data)
+                    .unwrap_or_default();
+                if self.backup_file.len() + bytes.len() <= backup::LARGEST {
+                    self.backup_file.extend(bytes);
+                }
+            }
+            FromUi::BackupRestore { password } => {
+                if self.is_private {
+                    return backup_done(Err("A private window keeps nothing.".into()));
+                }
+                let file = std::mem::take(&mut self.backup_file);
+                std::thread::spawn(move || match backup::unlock(&file, &password) {
+                    // The file stays here for another try.
+                    Err(e) => {
+                        CefEngine.post_ui(move || {
+                            SHELL_REF.with(|r| {
+                                if let Some(shell) = r.borrow().as_ref()
+                                    && let Ok(mut s) = shell.try_borrow_mut()
+                                    && s.backup_file.is_empty()
+                                {
+                                    s.backup_file = file;
+                                }
+                            });
+                        });
+                        backup_done(Err(e));
+                    }
+                    Ok(backup) => CefEngine.post_ui(move || {
+                        SHELL_REF.with(|r| {
+                            if let Some(shell) = r.borrow().as_ref()
+                                && let Ok(mut s) = shell.try_borrow_mut()
+                            {
+                                s.restore_backup(&mut CefEngine, backup);
+                            }
+                        });
+                    }),
+                });
             }
             FromUi::ListPermissions => self.send_permissions(),
             FromUi::ForgetPermission { site, kind } => {
