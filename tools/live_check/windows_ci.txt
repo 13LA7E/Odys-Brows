@@ -52,3 +52,4 @@ protection
 sandbox
 translate_offline
 fingerprint
+vpn_extension

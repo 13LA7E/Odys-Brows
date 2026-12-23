@@ -178,6 +178,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-20: VPN and proxy extensions
+- Found: (1) after a restart a VPN extension was off without a word, and pages opened without it; (2) big downloads went around it, straight to the website, in several parts. Both fixed, see D-046 (`extensions_keep.rs`, `proxy_in_use` in `engine-cef`).
+- Verified (Linux): new `vpn_extension.py` 14/14, with its own proxy that wants a password (fixed server, script, download, restart, dead server, off, removed). From the real Web Store in a throwaway profile: **ZeroOmega** works end to end, also after a restart. **Proton VPN** installs and opens up to "Sign in"; **Browsec** up to accepting its terms, which is the owner's to do. So no commercial VPN was tried with a real connection.
+- Edge cases: password answered by the extension, no question to the user; a dead server stops pages and does not go around; localhost with a script goes direct, as in Chrome.
+- Limits: private windows run no extensions; what the browser fetches for itself goes direct.
+- Decisions proposed: D-046. New task: Q-23.
+- Needs testing on Windows: `vpn_extension` (in the list).
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-14 follow-up: signing in on a page that is still loading
 - Found through the Windows run of `78f66d2`, where `passwords` failed 10 of 18 (and had passed in the run before): the very first login was missed. The script that notices a login went into a page only after **everything** on it had loaded, so signing in on a slow page was never offered for saving, on Linux too. Now it goes in when the page starts (`on_load_start`).
 - Verified (Linux): new step in `passwords.py` with a page that takes 20 s to load: failed before (18/19), 19/19 now. That this was the cause on the Windows machine is likely, not proven: the next Windows run shows it.

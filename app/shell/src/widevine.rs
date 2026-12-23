@@ -62,7 +62,7 @@ pub fn installed(profile: &Path) -> bool {
 }
 
 /// One DevTools command, waited for. Called from a helper thread only.
-fn ask(session: Option<&str>, method: &str, params: Value) -> Result<Value, String> {
+pub(crate) fn ask(session: Option<&str>, method: &str, params: Value) -> Result<Value, String> {
     let (tx, rx) = mpsc::channel();
     let done = move |r| {
         let _ = tx.send(r);

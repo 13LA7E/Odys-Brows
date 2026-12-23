@@ -2246,7 +2246,9 @@ wrap_download_handler! {
                 path: target_str.clone(),
             }));
 
-            if segdl::enabled() && (url.starts_with("http://") || url.starts_with("https://")) {
+            // Our own downloader connects by itself. Through a VPN extension Chromium has to fetch,
+            // or the website would see the real address.
+            if segdl::enabled() && !proxy_in_use() && (url.starts_with("http://") || url.starts_with("https://")) {
                 let req = segdl::Request {
                     url: url.clone(),
                     path: target,
@@ -2954,9 +2956,9 @@ wrap_display_handler! {
             if url.is_empty() || url.starts_with("about:") || url.starts_with("chrome://newtab") {
                 return;
             }
-            // The shell's own background request for the Widevine module (`widevine.rs`, over the
-            // private DevTools pipe): it stays, invisible, until the shell closes it.
-            if url.starts_with("chrome://components") {
+            // The shell's own background requests (`widevine.rs`, `extensions_keep.rs`, over the
+            // private DevTools pipe): they stay, invisible, until the shell closes them.
+            if url.starts_with("chrome://components") || url.starts_with("chrome://extensions") {
                 return;
             }
             let Some(b) = browser else { return };
@@ -3861,6 +3863,16 @@ fn set_preference(
     if manager.set_preference(Some(&name.into()), value.as_mut(), Some(&mut error)) == 0 {
         refused.push(format!("{name}: {error}"));
     }
+}
+
+/// True while pages go through another server that an extension (or a setting) chose.
+fn proxy_in_use() -> bool {
+    private_context()
+        .or_else(request_context_get_global_context)
+        .and_then(|c| c.preference(Some(&"proxy".into())))
+        .and_then(|v| v.dictionary())
+        .map(|d| CefString::from(&d.string(Some(&"mode".into()))).to_string())
+        .is_some_and(|mode| mode == "fixed_servers" || mode == "pac_script")
 }
 
 /// For private windows, the one context all their pages share: a context with no cache path is

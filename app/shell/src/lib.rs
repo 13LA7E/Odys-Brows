@@ -17,6 +17,7 @@ mod dirs;
 mod downloads;
 mod edges;
 mod extensions;
+mod extensions_keep;
 mod extensions_update;
 mod files;
 #[cfg(target_os = "linux")]
@@ -1226,20 +1227,25 @@ impl Shell {
             // Its worker is helped from its first start (Claude's panel needs it).
             CefEngine.watch_extension_workers();
         }
+        let answer = move |res| {
+            CefEngine.post_ui(move || {
+                SHELL_REF.with(|r| {
+                    if let Some(sh) = r.borrow().as_ref()
+                        && let Ok(mut s) = sh.try_borrow_mut()
+                    {
+                        s.extension_activated(key, res, download);
+                    }
+                });
+            });
+        };
+        if extensions_keep::wanted(&info) {
+            std::thread::spawn(move || answer(extensions_keep::load(&info)));
+            return;
+        }
         CefEngine.devtools_call(
             "Extensions.loadUnpacked",
             serde_json::json!({ "path": path }),
-            move |res| {
-                CefEngine.post_ui(move || {
-                    SHELL_REF.with(|r| {
-                        if let Some(sh) = r.borrow().as_ref()
-                            && let Ok(mut s) = sh.try_borrow_mut()
-                        {
-                            s.extension_activated(key, res, download);
-                        }
-                    });
-                });
-            },
+            answer,
         );
     }
 
@@ -4896,6 +4902,15 @@ fn connect(
             .filter(|e| e.enabled && e.path.is_some())
             .map(|e| e.id)
             .collect();
+        let known: Vec<String> = shell
+            .borrow()
+            .extensions
+            .list()
+            .into_iter()
+            .filter(|e| e.enabled)
+            .filter_map(|e| e.path)
+            .collect();
+        std::thread::spawn(move || extensions_keep::remove_others(&known));
         for k in keys {
             shell.borrow_mut().activate_extension(k, None);
         }

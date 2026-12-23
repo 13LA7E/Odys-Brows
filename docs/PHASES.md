@@ -424,9 +424,10 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [ ] **Q-17** Updates through GitHub work for the owner's own installed copy; how to add the key. Built: a copy installed by `install_local.sh` updates itself from the release's AppImage (`linux_folder_update.py` 11/11), and `install_local.sh --from-github` installs a release without building. To tick: the owner adds the key (docs/UPDATES.md), 0.1.6 is released, and one real update goes through.
 - [x] **Q-18** "Forget on close" forgets everything, and when the site's last tab closes (owner request, 23 Dec 2026, before 0.1.6): never in the history, the closed tabs or the saved session; cookies and storage go with the last tab; Chromium's own history, icons, cache and session files are cleaned when the browser closes. `forget_on_close.py` 20/20.
 - [x] **Q-19** Fingerprint protection (Settings > Privacy, off as installed, D-045), and a "do not track" that page scripts see too (owner request, before 0.1.6). `fingerprint.py` 20/20 on Linux.
-- [ ] **Q-20** VPN and proxy extensions: tried with real ones (owner request, before 0.1.6).
+- [x] **Q-20** VPN and proxy extensions (owner request, before 0.1.6): stay on after a restart, from the first page; big downloads go through them (D-046). `vpn_extension.py` 14/14 on Linux; ZeroOmega from the Web Store works end to end, Proton VPN up to its sign-in, Browsec up to its terms.
 - [ ] **Q-21** PDF to Word and Word to PDF (owner request, before 0.1.6).
 - [ ] **Q-22** Later (owner's ideas, 23 Dec 2026): one-time codes from your mail; throwaway mail addresses (need an outside mail service); a PDF page (merge, split, reorder, sign, highlight) and an image page (crop, resize, convert).
+- [ ] **Q-23** The other extensions keep their record over a restart too (D-046), also those with a side panel, which need our help at their worker's first start.
 - Ideas not built: import of passwords straight from another browser (a CSV file works), sync between computers.
 
 **Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.
