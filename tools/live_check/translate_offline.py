@@ -102,7 +102,7 @@ try:
     wait(lambda: page_ws('de.html') and page(LOADED % 'de.html') is True, 20)
     page(SPY)
     before = page('document.body.innerHTML')
-    ui("(()=>{const W=window.Worker;let n=0;window.used=new Set();window.Worker=function(u,o){const w=new W(u,o);const send=w.postMessage.bind(w);const no=++n;w.postMessage=(m)=>{used.add(no);send(m)};return w};return 1})()")
+    ui("(()=>{const W=window.Worker;let n=0;window.used=new Set();window.Worker=function(u,o){const w=new W(u,o);const send=w.postMessage.bind(w);const no=++n;w.postMessage=(m)=>{used.add(no);if(window.broke===0){window.broke=1;w.terminate();setTimeout(()=>w.onerror({message:'broken'}),50)}else send(m)};return w};return 1})()")
     start = time.time()
     translate()
     check('a German page that says it is English is translated', wait(lambda: 'train' in text('p'), 60, 0.1), (text('p'), said()[-2:]))
@@ -140,7 +140,8 @@ try:
     check('a page in your language is left as it is, and the bar says why', wait(lambda: said() and said()[-1] == 'This page is already in English.', 10, 0.1) and 'Leeds' in text('p'), said())
 
     # The engine breaks down at its first job.
-    ui("(()=>{const W=window.Worker;let first=true;window.Worker=function(u,o){const w=new W(u,o);if(first){first=false;window.broke=1;const send=w.postMessage.bind(w);w.postMessage=()=>{w.terminate();setTimeout(()=>w.onerror({message:'broken'}),50)}}return w};return 1})()")
+    # (Any translator, also one that is still there from the page before.)
+    ui('window.broke=0;1')
     go('long.html')
     words = page("document.body.innerText.split(/\\s+/).length")
     time.sleep(0.5)

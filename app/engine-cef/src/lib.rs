@@ -2089,16 +2089,15 @@ wrap_load_handler! {
             if let Some(f) = &frame {
                 send_page_rules(f);
             }
+            let Some(f) = frame.filter(|f| f.is_main() != 0) else { return };
+            // Before anything can be typed: a slow page takes a sign-in long before it has loaded.
+            f.execute_java_script(Some(&CefString::from(LOGIN_WATCH_JS)), None, 0);
             #[cfg(target_os = "linux")]
-            if let Some(f) = frame
-                && f.is_main() != 0
             {
                 set_page_dark(self.id, false);
                 // Early, so a dark page isn't white while it loads.
                 f.execute_java_script(Some(&CefString::from(SCHEME_WATCH_JS)), None, 0);
             }
-            #[cfg(not(target_os = "linux"))]
-            let _ = frame;
         }
 
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _http_status_code: i32) {
@@ -2129,7 +2128,6 @@ wrap_load_handler! {
                 f.execute_java_script(Some(&CefString::from(js.as_str())), None, 0);
             }
             f.execute_java_script(Some(&CefString::from(FORM_WATCH_JS)), None, 0);
-            f.execute_java_script(Some(&CefString::from(LOGIN_WATCH_JS)), None, 0);
             shields_page::after_load(self.id, &url_str);
         }
 

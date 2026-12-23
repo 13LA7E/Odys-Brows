@@ -7,6 +7,18 @@ os.environ['CONSTELLATIONS_TEST_AUTH'] = 'allow'  # Export waits for Windows ver
 open(os.path.join(site, 'login.html'), 'w').write('<!doctype html><title>Login</title><form method=post action=/done.html><input id=u type=text name=u><br><input id=p type=password name=p><br><button id=go type=submit>Go</button></form><div style="height:600px"></div>')
 open(os.path.join(site, 'done.html'), 'w').write('<!doctype html><title>Done</title><p>ok</p>')
 
+# A page that is still loading: its picture doesn't come for 20 seconds.
+open(os.path.join(site, 'slow.html'), 'w').write(open(os.path.join(site, 'login.html')).read() + '<img src=/slow.png>')
+plain_get = H.do_GET
+def do_GET(self):
+    if 'slow.png' in self.path:
+        time.sleep(20)
+    try:
+        plain_get(self)
+    except OSError:
+        pass   # the browser has left the page
+H.do_GET = do_GET
+
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 os.makedirs(os.path.join(prof, 'Constellations'), exist_ok=True)
 S = lambda e: ui(f'JSON.stringify({e})')
@@ -61,6 +73,18 @@ try:
     bridge({'type': 'vault-list'})
     time.sleep(0.5)
     pw = wait(lambda: page_ws('/login.html'), 10)
+
+    # 0. a login on a page that is still loading (missed until Q-19: found on slow Windows machines)
+    bridge({'type': 'navigate', 'view': json.loads(S('window.__uiState.activeTab')), 'url': 'http://127.0.0.1:%d/slow.html' % SRV})
+    slow = wait(lambda: page_ws('/slow.html') and ev(page_ws('/slow.html'), "!!document.getElementById('go')") and page_ws('/slow.html'), 10, 0.2)
+    state = ev(slow, 'document.readyState')
+    fill_and_submit(slow, 'early', 'bird')
+    pr = prompt('save-login')
+    check('signing in while the page is still loading is noticed too', state != 'complete' and bool(pr) and pr['username'] == 'early', (state, pr))
+    if pr:
+        card_click('Not now')
+        time.sleep(0.5)
+    pw = open_login()
 
     # 1. detect + prompt; the password never reaches the UI
     fill_and_submit(pw, 'alice', 'hunter2')

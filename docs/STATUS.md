@@ -178,6 +178,12 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: Q-14 follow-up: signing in on a page that is still loading
+- Found through the Windows run of `78f66d2`, where `passwords` failed 10 of 18 (and had passed in the run before): the very first login was missed. The script that notices a login went into a page only after **everything** on it had loaded, so signing in on a slow page was never offered for saving, on Linux too. Now it goes in when the page starts (`on_load_start`).
+- Verified (Linux): new step in `passwords.py` with a page that takes 20 s to load: failed before (18/19), 19/19 now. That this was the cause on the Windows machine is likely, not proven: the next Windows run shows it.
+- `translate_offline`: works on Windows (20 of 21). The one failure was the test's: on a machine with few cores no new translator is started, so the "broken" one never came. The test now breaks whichever comes first; 25/25 on Linux.
+- Needs testing on Windows: `passwords`, `translate_offline` (both in the list).
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-19: fingerprint protection and "do not track"
 - Did: `app/engine-cef/src/page_guard.{rs,js}`: a small script of ours runs in every frame before the website's own (D-045). Setting "Fingerprint protection" (Settings > Privacy, off as installed). With Global Privacy Control on, `DNT: 1` is sent too (Chromium's own `enable_do_not_track`) and scripts see `navigator.globalPrivacyControl` and `navigator.doNotTrack`. Before, only the `Sec-GPC` header was sent.
 - Verified (Linux): new `fingerprint.py` 20/20 (drawing, picture data, sound, graphics card, cores; same again, other website, frame of another website, Shields off, restart, both switches off); a 3840 x 2160 picture is read in 11 ms; unit tests, clippy; the row looked at in a screenshot. Two real pages with Cloudflare's check opened with it off and on, but one uses a dummy key, so this proves little.
