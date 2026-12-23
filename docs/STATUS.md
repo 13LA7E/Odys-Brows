@@ -180,6 +180,10 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-23: Claude Code / Opus 5.6: version 0.1.6, ready to release
+- Did: version 0.1.6 everywhere, release notes. The owner approved the release ("Okay, release it", after Q-18 to Q-21).
+- Next: when CI and every Windows live check of this commit pass, tag `v0.1.6`. Then check that "Update manifest" signed `releases/latest.json` with the key that belongs to `PUBLIC_KEY_B64` (`updater.rs`).
+
 ### 2026-12-23: Claude Code / Opus 5.6: Q-21: PDF to Word and back
 - Did: Downloads page: "To Word" on a PDF, "To PDF" on .docx, .doc, .odt and .rtf, and "Convert a file" for any file on the computer (the system's file window; the UI never sees the path). `app/shell/src/office.rs` runs LibreOffice, `pdf_flow.rs` puts paragraphs together (D-047).
 - Verified (Linux): new `convert_files.py` 10/10; unit tests; looked at four PDFs beside their Word version: a simple report (all of it right), two scientific papers (two columns, headings, italics right; charts left out, small formulas and author lists rough), a tax form (text there, layout rough). 2 to 4 s each. The file window by hand, with its Open button.

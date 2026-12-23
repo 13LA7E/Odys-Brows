@@ -1,4 +1,23 @@
-Constellations 0.1.5, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes Claude's side panel (it said it was not available on any page) and ad hiding that failed at random, YouTube's feed ads among them. It also includes everything from 0.1.4 and 0.1.3, listed below.
+Constellations 0.1.6, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version translates pages on your own computer, adds bookmarks, split view and stronger protection, and can update itself. It also includes everything from 0.1.5 and earlier, listed below.
+
+## New in 0.1.6
+
+- **Translate a page** (right-click its tab). It needs no AI and no account, knows 57 languages, and the page's text never leaves your computer. The first time you use a language, its model is downloaded from Mozilla (22 to 70 MB). A local AI can do it instead: Settings > General.
+- **The browser updates itself.** From this version on, new versions are offered in Settings > About. How you get this one is described under "Install".
+- **Chromium's sandbox is on in Windows too**, as it already was on Linux: a harmful page has a much harder time reaching the rest of your computer.
+- **Bookmarks**, with import from other browsers and from a file. The address bar also finds your open tabs, in every space.
+- **Split view:** two pages side by side (right-click another tab > Open beside this page).
+- **Many open tabs** no longer turn into a box: the new tab page draws a real constellation, and the trail scrolls instead of running below the buttons. The window buttons at the top come back every time.
+- **Shields:** disguised trackers, tracking detours, cookie notices, and lists for your language. Downloads are scanned with Microsoft Defender on Windows, or with ClamAV on Linux if you have it.
+- **PDF to Word and back** on the Downloads page (To Word, To PDF, Convert a file). It happens on your computer and needs [LibreOffice](https://www.libreoffice.org/), which is free. Look a Word version over: tables and forms can shift, charts are left out, and scanned pages stay pictures.
+- **VPN extensions** stay on after a restart, from the first page on. Before, one could be off without a word. Large downloads go through them as well. A private window runs no extensions, so also no VPN extension.
+- **Fingerprint protection** (Settings > Privacy, off until you switch it on): websites get slightly different answers about how this computer draws and sounds, so it is harder to recognise. It does not cover everything a site can measure.
+- **Do not track** is now also said to a page's scripts, not only in the request. Websites may ignore it.
+- **Forget on close** (right-click a tab): such a site leaves nothing in the history, the closed tabs or its own storage once its last tab is closed.
+- **Privacy options:** clean links, secure connections only, no third-party cookies, encrypted look-ups, and a page showing what each site may use.
+- **Reading view** with text sizes, a light version and reading aloud. **Picture in picture**, and saving a whole page as a picture.
+- **Passwords:** a check for weak, repeated and leaked ones, and signing in on a slow page is noticed too. A **backup file**, locked with a password, for settings, bookmarks and passwords.
+- **The address bar** can sit at the bottom, at the top, or in a corner (Settings > Appearance).
 
 ## New in 0.1.5
 
@@ -29,18 +48,21 @@ Constellations 0.1.5, a desktop web browser with tabs drawn as a trail of stars 
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.5.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.6.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.1.5_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.5_amd64.deb`.
-- `Constellations-0.1.5-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.1.6_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.6_amd64.deb`.
+- `Constellations-0.1.6-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
-Coming from an earlier version? Install this one over it by hand: the in-app update check does not offer it yet.
+**Coming from an earlier version?** The in-app update (Settings > About > Check for updates) is offered for the first time with this release and has not been tried with a real one yet. If it does not work for you, install this version over the old one by hand. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` once, with the browser closed; after that it updates itself.
 
 ## Known limits
 
+- Translations come from small models: now and then a word is wrong. Between two languages other than English it is slower and less exact.
+- PDF to Word was tried on Linux; with LibreOffice on Windows it has not been tried yet. Commercial VPN extensions were tried up to their sign-in, not with a paid connection.
+- Netflix and other sites that only offer H.264 video do not play.
 - This is an early version. Expect rough edges. The new features passed automated checks; on Windows nobody has looked at them by hand yet.
 - Neither the Windows setup program nor the Linux packages are signed.
 - Blocking can break a site; the Shields button turns it off for that site. A page opened in the first seconds after starting may load before the filter lists are ready.
