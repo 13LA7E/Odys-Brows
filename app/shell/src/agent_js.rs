@@ -149,14 +149,28 @@ pub fn script(name: &str, args: &Value, id: u64) -> Option<String> {
     if !ACTIONS.contains(&name) {
         return None;
     }
-    let args_json = serde_json::to_string(args).ok()?;
-    // JSON is also a JavaScript object literal, except for two separators that end a JS string.
-    let args_json = args_json
-        .replace('\u{2028}', "\\u2028")
-        .replace('\u{2029}', "\\u2029");
-    Some(format!(
-        "{LIB}\n(function(){{var out;try{{out=window.__odyAgent.{name}({args_json});}}catch(e){{out='Not done: '+String(e&&e.message||e)+' '+String(e&&e.stack||'').slice(0,240);}}console.debug('__ody_agent__:{id}:'+JSON.stringify(out));}})();"
+    let args = literal(args)?;
+    Some(reporting(
+        LIB,
+        &format!("window.__odyAgent.{name}({args})"),
+        id,
     ))
+}
+
+/// A value as a JavaScript literal: JSON, except for two separators that end a JS string.
+pub fn literal(value: &impl serde::Serialize) -> Option<String> {
+    let json = serde_json::to_string(value).ok()?;
+    Some(
+        json.replace('\u{2028}', "\\u2028")
+            .replace('\u{2029}', "\\u2029"),
+    )
+}
+
+/// `lib`, and then `call`, whose value is reported as the answer `id`.
+pub fn reporting(lib: &str, call: &str, id: u64) -> String {
+    format!(
+        "{lib}\n(function(){{var out;try{{out={call};}}catch(e){{out='Not done: '+String(e&&e.message||e)+' '+String(e&&e.stack||'').slice(0,240);}}console.debug('__ody_agent__:{id}:'+JSON.stringify(out));}})();"
+    )
 }
 
 #[cfg(test)]

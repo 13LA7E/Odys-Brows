@@ -33,6 +33,7 @@ mod selftest;
 mod settings;
 mod shortcuts;
 mod side_panel;
+mod translate;
 mod updater;
 mod vault_worker;
 mod wallpaper;
@@ -2834,6 +2835,18 @@ impl Shell {
             FromUi::ReadingView { view } => {
                 if self.is_web_tab(view) {
                     engine.run_page_script(view, include_str!("reading.js"));
+                }
+            }
+            FromUi::TranslatePage { view } => {
+                if self.is_web_tab(view) {
+                    let settings = load_settings_or_default(&dirs::config());
+                    let language = settings["translateTo"].as_str().unwrap_or("English");
+                    translate::start(
+                        view,
+                        self.ai_client.clone(),
+                        self.ai_config.clone(),
+                        language.to_string(),
+                    );
                 }
             }
             FromUi::PictureInPicture { view } => {

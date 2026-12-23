@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   startup: 'Restore tabs',
   windowButtons: 'Default',
   helmPosition: 'Bottom',
+  translateTo: 'English',
   tabIcons: 'Stars',
   railMail: 'Gmail',
   railCalendar: 'Google',
@@ -190,7 +191,8 @@ function makeSwitch(checked, onChange) {
   return switchBtn;
 }
 
-export const SEARCH_ENGINES = ['DuckDuckGo', 'Google', 'Brave', 'Bing', 'Startpage', 'Ecosia', 'Custom'];
+export const TRANSLATE_TO = ['Arabic', 'Bengali', 'Bulgarian', 'Chinese (Simplified)', 'Chinese (Traditional)', 'Croatian', 'Czech', 'Danish', 'Dutch', 'English', 'Estonian', 'Finnish', 'French', 'German', 'Greek', 'Hebrew', 'Hindi', 'Hungarian', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Latvian', 'Lithuanian', 'Norwegian', 'Persian', 'Polish', 'Portuguese', 'Romanian', 'Russian', 'Serbian', 'Slovak', 'Slovenian', 'Spanish', 'Swedish', 'Thai', 'Turkish', 'Ukrainian', 'Urdu', 'Vietnamese'];
+const SEARCH_ENGINES = ['DuckDuckGo', 'Google', 'Brave', 'Bing', 'Startpage', 'Ecosia', 'Custom'];
 
 /** A custom search URL: http(s) with %s or {query} where the search words go. */
 export function validCustomEngineUrl(url) {
@@ -355,6 +357,16 @@ export function renderSettings(container, state, onUpdate) {
       box.append(nameInp, urlInp, note);
       rows.append(makeRow('Custom search', 'Put %s where the search words go.', box));
     }
+
+    // The same list as LANGUAGES in app/shell/src/translate.rs.
+    rows.append(makeRow(
+      'Translate pages to',
+      'Right-click a tab and choose Translate. A model on this computer does it; the page\'s text is not sent anywhere.',
+      makeSelect(TRANSLATE_TO.map((n) => [n, n]), settings.translateTo || 'English', 'Translate pages to', (val) => {
+        settings.translateTo = val;
+        saveSettings(settings);
+      })
+    ));
 
     // Where links open (AUDIT-38)
     rows.append(makeRow(

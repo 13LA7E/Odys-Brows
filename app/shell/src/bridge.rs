@@ -226,6 +226,10 @@ pub enum FromUi {
     PictureInPicture {
         view: ViewId,
     },
+    /// Into the language in Settings, by a model on this computer (Q-09). Again: back.
+    TranslatePage {
+        view: ViewId,
+    },
     /// The whole page as a picture in the downloads folder (Q-06).
     SavePicture {
         view: ViewId,

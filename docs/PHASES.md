@@ -412,7 +412,8 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-06** Save a whole page as a picture. `tab_more.py` 22/22.
 - [x] **Q-07** Many tabs: the new-tab page draws a real constellation instead of a box; the trail closes up and then scrolls above the buttons at the bottom; the top pill comes back every time (fast pointers, windows away from the screen's edge). `test_trail.py`, `pill_returns.py` 18/18.
 - [x] **Q-08** Setting: where the address bar sits (Bottom, Bottom left, Bottom right, Top, Top left). `helm_position.py` 30/30.
-- [ ] **Q-09** Translate a page: with your local AI, and without any AI. The text never leaves the computer.
+- [x] **Q-09a** Translate a page with your local AI (tab menu > Translate; language in Settings > General). The text never leaves the computer: a cloud AI or one on another computer is refused. `translate_page.py` 13/13, with a stand-in model.
+- [ ] **Q-09b** Translate without any AI set up: Mozilla's offline translator (Bergamot, MPL-2.0; engine 5 MB, about 23 to 37 MB per language, 59 languages into English). Tried on this PC: works, about 960 words a second. **New dependency: needs the owner's OK.**
 - [ ] **Q-10** Site permissions page: see and remove which sites may use camera, microphone, location, notifications.
 - [ ] **Q-11** Backup file: bookmarks, settings and passwords in one encrypted file.
 - [ ] **Q-12** Split view.

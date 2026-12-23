@@ -531,6 +531,7 @@ function tabMenu(root, state, tab) {
     // Reading needs the page on screen.
     const show = () => { if (state.activeTab !== tab.id) window.odysseyBridge?.(JSON.stringify({ type: 'show', view: tab.id })); };
     item('Reading view', null, () => { show(); window.odysseyBridge?.(JSON.stringify({ type: 'reading-view', view: tab.id })); });
+    item('Translate', null, () => { show(); window.odysseyBridge?.(JSON.stringify({ type: 'translate-page', view: tab.id })); });
     item('Picture in picture', { type: 'picture-in-picture', view: tab.id });
     item('Save as picture', { type: 'save-picture', view: tab.id });
     forgetItem(menu, tab, close);
