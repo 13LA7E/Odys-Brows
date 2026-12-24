@@ -911,17 +911,39 @@ pub type Stopped = oneshot::Sender<bool>;
 
 /// [`take_over`] without an engine that has begun already.
 pub async fn run<F: FnOnce(bool)>(emit: Emit, req: Request, decide: F) {
-    take_over(emit, req, |stopped| {
+    let decide = |stopped: Option<Stopped>| {
         decide(stopped.is_some());
         stopped.map(|s| s.send(true));
-    })
-    .await;
+    };
+    begin(emit, req, false, decide).await;
+}
+
+/// How long the engine may take to give its file the final name. After that it keeps its download.
+const NAMED_WITHIN: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 10 });
+
+/// The engine gives its unfinished file the final name soon after the start. Stopped before that, it
+/// does so all the same and deletes it then, and with it whatever has the name by now. On Windows the
+/// shell does the renaming, and nothing is to be seen under that name until it is done. So it is
+/// stopped only once its file is there: when that is gone, it is gone for good.
+async fn engine_has_named(path: &Path) -> bool {
+    let since = Instant::now();
+    while !path.exists() {
+        if since.elapsed() > NAMED_WITHIN {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    true
 }
 
 /// Fetches a file the engine has begun with. `decide(None)`: the engine keeps its download.
 /// `decide(Some(stopped))`: the engine is to stop and say so. Until then nothing is fetched: it
 /// writes to the same name, and stopping it at the very end deletes what is there.
 pub async fn take_over<F: FnOnce(Option<Stopped>)>(emit: Emit, req: Request, decide: F) {
+    begin(emit, req, true, decide).await;
+}
+
+async fn begin<F: FnOnce(Option<Stopped>)>(emit: Emit, req: Request, engine: bool, decide: F) {
     let source = if enabled() && req.expect.is_none_or(|n| n >= MIN_BYTES) {
         tokio::time::timeout(Duration::from_secs(10), probe(&req))
             .await
@@ -934,6 +956,10 @@ pub async fn take_over<F: FnOnce(Option<Stopped>)>(emit: Emit, req: Request, dec
     let Some(source) = source.filter(fits) else {
         return decide(None);
     };
+    // One that is to be replaced is there already; the engine's has another name until it is whole.
+    if engine && !engine_has_named(&req.path).await {
+        return decide(None);
+    }
     let part = part_path(&req.path);
     let made = OpenOptions::new()
         .create(true)
@@ -979,9 +1005,8 @@ pub async fn resume(emit: Emit, req: Request, state: Unfinished) {
     }
 }
 
-/// The engine, stopped at the last moment, may already have given its file the final name. It deletes
-/// that later, and must not find ours there: on Windows only after the virus scan of its own file,
-/// which took longer than a second on a busy computer (1 of 20 files was lost, 24 Dec 2026).
+/// The engine's file has the final name when it is stopped (`engine_has_named`). It deletes that later,
+/// and must not find ours there.
 async fn engine_is_gone(stopped: Instant, path: &Path, replaces: bool) {
     tokio::time::sleep_until((stopped + Duration::from_millis(150)).into()).await;
     // A file that is to be replaced stays there, of course.

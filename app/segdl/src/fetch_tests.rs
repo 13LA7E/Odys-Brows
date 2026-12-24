@@ -353,6 +353,7 @@ fn a_file_the_engine_finished_first_is_left_alone() {
     let server = Server::start();
     let t = Try::new("engine-first", &server);
     let there = t.req.path.clone();
+    std::fs::write(&there, "the eng").unwrap();
     now(take_over(t.emit.clone(), t.req.clone(), |stopped| {
         std::fs::write(&there, "the engine's").unwrap();
         stopped.unwrap().send(false).unwrap();
@@ -471,4 +472,47 @@ fn a_late_delete_of_the_engine_does_not_take_our_file() {
     let started = Instant::now();
     assert!(now(t.run()));
     assert!(t.whole() && started.elapsed() < Duration::from_millis(3000));
+}
+
+/// On Windows the engine's file gets the final name late, and nothing is under it until then (24 Dec
+/// 2026: 1 of 20 files was overwritten by the engine's and deleted with it).
+#[test]
+fn the_engine_is_stopped_only_once_its_file_has_the_name() {
+    let _one = lock();
+    let server = Server::start();
+    let t = Try::new("late-name", &server);
+    let path = t.req.path.clone();
+    let named = std::thread::spawn({
+        let path = path.clone();
+        move || {
+            std::thread::sleep(Duration::from_millis(900));
+            std::fs::write(path, "the engine's").unwrap();
+        }
+    });
+    let mut gone = None;
+    now(take_over(t.emit.clone(), t.req.clone(), |stopped| {
+        assert!(path.exists(), "stopped before its file had the name");
+        stopped.unwrap().send(true).unwrap();
+        let path = path.clone();
+        gone = Some(std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            std::fs::remove_file(path).unwrap();
+        }));
+    }));
+    named.join().unwrap();
+    gone.unwrap().join().unwrap();
+    assert_eq!(t.last(), Report::Done);
+    assert!(t.whole(), "ours is still there");
+}
+
+#[test]
+fn an_engine_whose_file_never_gets_the_name_keeps_its_download() {
+    let _one = lock();
+    let server = Server::start();
+    let t = Try::new("no-name", &server);
+    let mut kept = false;
+    now(take_over(t.emit.clone(), t.req.clone(), |stopped| {
+        kept = stopped.is_none();
+    }));
+    assert!(kept && t.files().is_empty() && t.reports.lock().unwrap().is_empty());
 }

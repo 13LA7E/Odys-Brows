@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
 
-SIZE, COUNT = 9_000_000, int(os.environ.get('DOWNLOADS', '20'))
+SIZE, COUNT = 9_000_000, int(os.environ.get('DOWNLOADS', '40'))
 BODY = (bytes(range(256)) * (SIZE // 256 + 1))[:SIZE]
 
 class Files(BaseHTTPRequestHandler):

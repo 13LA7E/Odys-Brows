@@ -121,7 +121,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - A scanner that fails is not "clean", and an error is not a find. A clean scan doesn't take back the warning about the address.
 
-- The engine, stopped just as it finishes, still renames, scans and deletes its own file afterwards, on Windows seconds later: never put ours under that name before it is gone (`downloads_race.py`).
+- The engine, stopped while it is still giving its file the final name, does that all the same and then deletes it, with whatever has the name by now. On Windows nothing is to be seen under that name until then (Linux has an empty file there): stop it only once its file is there, and put ours there only once that is gone (`downloads_race.py`, segdl `the_engine_is_stopped_only_once_its_file_has_the_name`).
 
 ## §5b Files our own pages work on (Pictures, PDF)
 

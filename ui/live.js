@@ -91,7 +91,8 @@ export async function startLive() {
     }
     d.name = msg.file_name || d.name;
     if (msg.path) d.path = msg.path;
-    if (msg.received > 0) d.received = msg.received;
+    // Our own downloader (it names a phase) begins at 0 again, whatever the engine had by then.
+    if (msg.received > 0 || msg.phase) d.received = msg.received;
     if (msg.total != null) d.total = msg.total;
     d.speed = msg.speed || 0;
     d.cancellable = true;

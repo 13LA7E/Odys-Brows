@@ -180,6 +180,17 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-33: the lost download on Windows, now with its cause; 0.1.9 held back for it
+
+- **Windows run of `4b6dfb3`:** 70 of 71 pass; `downloads_race` lost 1 of 20, a second run (`51629668194`) 2 of 20. Not released with that. `shields_restored` 10/10, `site_worker` 4/4 and `side_panel_worker` 25/25 pass: Q-37 and Q-41 ticked.
+- **Cause (read in Chromium's and CEF's source):** CEF gives the unfinished file the final name soon after the start. Stopped before that is done, Chromium does it all the same and then deletes the file. On Windows it renames through the shell (`IFileOperation`), and nothing is under the name until that is done; we looked after 150 ms, saw nothing, put ours there, and it was overwritten and deleted. On Linux Chromium puts an empty file there first, so we waited. **The entry of Q-36 below blamed the virus scan: that was a guess, and the longer wait did not help.**
+- **Reproduced on Linux** with a preloaded library that slows that rename and hides the empty file: 300 ms lose 30 of 30 with the build before, 0 of 30 now, also at 0, 100 and 900 ms. That the shell takes longer than 150 ms on the CI machines is inferred, not measured.
+- **Fix** (`app/segdl/src/fetch.rs`, `engine_has_named`): the engine is stopped only once its file has the name. If that has not happened within 10 s, the engine keeps its download. Two unit tests. `downloads_race` fetches 40 files now.
+- `ui/live.js`: a download waiting for its turn could show the bytes of the engine's stopped one (`downloads_options` 1 of 22 failed in 2 of 3 runs; now 6 of 6 runs pass).
+- Known gap: with "Ask where to save" and a file that is to be **replaced**, the engine's file gets the name only at its end; stopped at that very moment, a rename slower than a second could still take ours. Not seen, not tested.
+- Verified on Linux: `check.sh` exit 0, all seven download checks.
+- Needs testing on: Windows (`downloads_race`, several times, and the whole list: the runs after this push). Then the tag `v0.1.9`.
+
 ### 2026-12-24: Claude Code / Opus 5.6: version 0.1.9 prepared
 
 - The owner tried the fix of Q-41 on their laptop, signed in: "yt opens fast now, publish it as 0.1.9".

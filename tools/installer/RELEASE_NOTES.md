@@ -13,7 +13,7 @@ Constellations 0.1.9, a desktop web browser with tabs drawn as a trail of stars 
 - **The address bar no longer lies over the floating trail** in the bottom left corner.
 - **The star lines meet the pointer** at every interface size, not only at 100%.
 - **Less work while nothing happens:** the browser no longer looks for the pointer all the time when it rests (Linux) or when the window is minimised.
-- **Windows: a finished download could vanish** when the virus scan took long. It is waited for now.
+- **Windows: a finished download could vanish** on a very fast connection. Fixed.
 
 ## New in 0.1.8
 
