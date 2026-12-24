@@ -3,6 +3,7 @@ YouTube). For each run: seconds until the page's own content is there, and what 
 (h2 = TCP, h3 = QUIC). Fresh profiles, private session.
   ROUNDS=3 WHAT=ours,brave,ours+--some-switch python3 tools/bench/open_site.py
 A setting instead of a switch: ours+secureDns=Off
+RELOAD_AFTER=6 presses Reload (once, ours only) when the page is not there after 6 s.
 RESTARTS=1 starts the browser again with the same profile (what is left in its cache counts)."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'live_check'))
@@ -56,7 +57,7 @@ def run(what, prof, start):
                 bridge({'type': 'open', 'url': URL})
             else:
                 urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{PORT}/json/new?{URL}', method='PUT'))
-            got = None
+            got, reloaded = None, None
             while time.time() - t0 < LIMIT:
                 try:
                     got = ev([t for t in targets() if t.get('type') == 'page' and SITE in t.get('url', '')][0]['webSocketDebuggerUrl'], LOOK)
@@ -65,8 +66,13 @@ def run(what, prof, start):
                 except Exception:
                     pass
                 time.sleep(0.25)
+                late = float(os.environ.get('RELOAD_AFTER', '0'))
+                if late and name == 'ours' and not reloaded and time.time() - t0 > late:
+                    reloaded = round(time.time() - t0, 1)
+                    bridge({'type': 'reload'})
             got and got.update(began=round(got['began'] / 1000 - t0, 1))
-            print(f'{what:24} start {start + 1} visit {visit + 1}: {time.time() - t0:5.1f}s ready={bool(got and got.get("ready"))}', json.dumps(got), flush=True)
+            print(f'{what:24} start {start + 1} visit {visit + 1}: {time.time() - t0:5.1f}s ready={bool(got and got.get("ready"))} reloaded={reloaded}'
+                  + (' (new connections)' if name == 'ours' and 'over new connections' in open(os.path.join(prof, 'stderr.txt'), errors='replace').read() else ''), json.dumps(got), flush=True)
             for t in targets():
                 if t.get('type') == 'page' and SITE in t.get('url', ''):
                     urllib.request.urlopen(f'http://127.0.0.1:{PORT}/json/close/{t["id"]}')

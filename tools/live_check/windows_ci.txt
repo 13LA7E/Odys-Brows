@@ -30,6 +30,7 @@ bars_apart
 cursor_stars
 shields_blocking
 shields_restored
+reload_stuck
 danger_warning
 download_safety
 downloads_page

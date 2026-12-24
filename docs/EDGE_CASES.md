@@ -91,6 +91,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Sentence ends: "30. Januar", initials, short forms, a year at the start of a sentence, Chinese and Japanese without spaces.
 - Text that comes later or that the page changes itself; back to the original leaves the page exactly as it was.
 
+- A page stuck on a bad connection stays stuck however often it is reloaded, because the connection is kept. Reloading one that has loaded for 5 s closes them all first (`reload_stuck.py`). That reaches other tabs too, so not while Chromium itself downloads something; a page that sends itself on while loading must not start the 5 s anew.
+
 ## §5 Downloads
 
 - Server without Range support, or Range answered with 200: fall back to one connection.

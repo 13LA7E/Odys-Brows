@@ -177,6 +177,9 @@ struct Page {
     popup: Option<ViewRect>,
     /// We are closing this window (a tab is closed, or the app), not the window manager.
     closing: bool,
+    /// When this tab began to load, None once it is done. A page that sends itself on meanwhile
+    /// (YouTube does, on a first visit) goes on counting; an address from us starts anew.
+    loading_since: Option<std::time::Instant>,
     /// Linux: on screen only so that it draws for a screenshot; unseen and click-through.
     ghost: bool,
     /// The document asked for a dark colour scheme: see `paint_backing` (Linux).
@@ -851,11 +854,24 @@ fn new_page() -> ViewId {
                 popup: None,
                 ghost: false,
                 closing: false,
+                loading_since: None,
                 dark: false,
             },
         );
         id
     })
+}
+
+/// A page that has been loading for this long is stuck: reloading it takes new connections.
+const STUCK: std::time::Duration = std::time::Duration::from_secs(5);
+
+wrap_completion_callback! {
+    struct ReloadAfter { view: ViewId }
+    impl CompletionCallback {
+        fn on_complete(&self) {
+            with_browser(self.view, |b| b.reload());
+        }
+    }
 }
 
 /// Move and size a page window.
@@ -2151,6 +2167,15 @@ wrap_load_handler! {
 
     impl LoadHandler {
         fn on_loading_state_change(&self, _browser: Option<&mut Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
+            STATE.with(|s| {
+                if let Some(page) = s.borrow_mut().pages.get_mut(&self.id) {
+                    if is_loading == 0 {
+                        page.loading_since = None;
+                    } else {
+                        page.loading_since.get_or_insert_with(std::time::Instant::now);
+                    }
+                }
+            });
             emit(Event::LoadingChanged {
                 view: self.id,
                 loading: is_loading != 0,
@@ -4325,6 +4350,13 @@ impl Engine for CefEngine {
     }
 
     fn navigate(&mut self, view: ViewId, url: &str) {
+        STATE.with(|s| {
+            if let Some(page) = s.borrow_mut().pages.get_mut(&view)
+                && page.loading_since.is_some()
+            {
+                page.loading_since = Some(std::time::Instant::now());
+            }
+        });
         with_browser(view, |b| {
             if let Some(f) = b.main_frame() {
                 f.load_url(Some(&CefString::from(url)));
@@ -4341,7 +4373,28 @@ impl Engine for CefEngine {
     }
 
     fn reload(&mut self, view: ViewId) {
-        with_browser(view, |b| b.reload());
+        // Chromium asks again over the connection it has, so a page stuck on a bad one stays stuck
+        // however often it is reloaded. It can only close all of them: also those of other tabs, so
+        // never while a download runs over them (ours have their own).
+        let stuck = STATE.with(|s| {
+            let s = s.borrow();
+            let page = s.pages.get(&view);
+            s.cef_downloads.is_empty()
+                && page
+                    .and_then(|p| p.loading_since)
+                    .is_some_and(|since| since.elapsed() >= STUCK)
+        });
+        with_browser(view, |b| {
+            let context = b.host().and_then(|h| h.request_context());
+            if let Some(context) = context.filter(|_| stuck) {
+                eprintln!("reload: stuck, so over new connections");
+                b.stop_load();
+                let mut then = ReloadAfter::new(view);
+                context.close_all_connections(Some(&mut then));
+            } else {
+                b.reload();
+            }
+        });
     }
 
     fn stop(&mut self, view: ViewId) {
