@@ -180,13 +180,20 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-17: the first real update by itself (0.1.8 to 0.1.9)
+
+- The owner pressed the update button on their laptop. Checked afterwards: it runs 0.1.9, every program file is identical to those in the published AppImage (only `uninstall.sh` is extra, on purpose), the old copy and the unpacking folder are gone, no crash.
+- On that installed program, with profiles of their own: `downloads_race`, `site_worker`, `side_panel_worker`, `shields_restored`, `reload_stuck`, `cache_size`, `shortcuts` all pass.
+- Not verified: the same on a real Windows computer.
+- Next: nothing is waiting for 0.1.9. Open tasks are in PHASES.
+
 ### 2026-12-24: Claude Code / Opus 5.6: 0.1.9 released
 
 - On the owner's word. `dbb6f49`: CI and the release rehearsal green; Windows live checks 71 of 71; `downloads_race` seven times on Windows with 40 files each, 280 of 280 whole (before the fix 1 and 2 of 20 were lost).
 - Tag `v0.1.9`, release run `51635527469`: setup, AppImage, .deb, signed `latest.json` (`4b23cc2`).
 - **Checked:** the saved 0.1.8 program (Linux), run as it is, is offered 0.1.9, downloads it from GitHub and passes signature and size (`update_github.py` without its made-up version, 2/2).
 - Not verified: "Restart and install" itself from 0.1.8 (Q-17), and the update on a real Windows computer.
-- Next: the owner's laptop still has the build of `adb76bc` (About says 0.1.8); update it when they have closed the browser or press the update button themselves.
+- Next: the owner presses the update button on their laptop (done, see above).
 
 ### 2026-12-24: Claude Code / Opus 5.6: Q-33: the lost download on Windows, now with its cause; 0.1.9 held back for it
 
