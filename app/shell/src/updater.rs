@@ -24,6 +24,9 @@ const PUBLIC_KEY_B64: &str = "9up2e0vwR92mqP71NyKkB0DUOTSt/dKaGo88oDlAIBs=";
 /// Largest download accepted.
 pub const MAX_DOWNLOAD: u64 = 700 * 1024 * 1024;
 
+/// Longest address accepted. GitHub forwards a release's download to one of about 950 characters.
+const MAX_ADDRESS: usize = 8 * 1024;
+
 pub const PLATFORM: &str = if cfg!(windows) {
     "windows-x86_64"
 } else {
@@ -127,7 +130,7 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 
 /// Only https (and, in debug builds, a local test server).
 pub fn allowed_url(url: &str) -> bool {
-    if url.len() > 600 || url.chars().any(|c| c.is_control() || c == ' ') {
+    if url.len() > MAX_ADDRESS || url.chars().any(|c| c.is_control() || c == ' ') {
         return false;
     }
     if url.starts_with("https://") {
@@ -551,7 +554,15 @@ mod tests {
         assert!(!allowed_url("file:///c:/x.exe"));
         assert!(!allowed_url("ftp://example.com/x"));
         assert!(!allowed_url("https://exa mple.com/x"));
-        assert!(!allowed_url(&format!("https://e.com/{}", "a".repeat(700))));
+        assert!(!allowed_url(&format!(
+            "https://e.com/{}",
+            "a".repeat(MAX_ADDRESS)
+        )));
+        // where GitHub forwards a download to (0.1.0 to 0.1.7 refused it: over 600 characters)
+        assert!(allowed_url(&format!(
+            "https://release-assets.githubusercontent.com/{}",
+            "a".repeat(2000)
+        )));
         // a local test server is allowed in debug builds (which these tests are)
         assert!(allowed_url("http://127.0.0.1:8080/latest.json"));
         assert!(!allowed_url("http://evil.test/latest.json"));

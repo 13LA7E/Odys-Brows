@@ -46,14 +46,22 @@ def manifest(path, url):
 
 
 BASE = 'http://127.0.0.1:8777'
-FILES = {'/good.json': manifest(image, BASE + '/good'), '/junk.json': manifest(junk, BASE + '/junk'),
-         '/good': open(image, 'rb').read(), '/junk': open(junk, 'rb').read()}
+# GitHub forwards a download to an address of more than 900 characters.
+LONG = '/github?' + 'a' * 1500
+FILES = {'/good.json': manifest(image, BASE + '/forward'), '/junk.json': manifest(junk, BASE + '/junk'),
+         LONG: open(image, 'rb').read(), '/junk': open(junk, 'rb').read()}
 
 
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_GET(self):
+        if self.path == '/forward':
+            self.send_response(302)
+            self.send_header('Location', LONG)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         body = FILES.get(self.path)
         self.send_response(200 if body else 404)
         self.send_header('Content-Length', str(len(body or b'')))

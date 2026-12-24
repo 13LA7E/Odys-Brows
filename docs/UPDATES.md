@@ -40,7 +40,8 @@ changed version all fail.
 2. The version must be newer than ours (`1.0.0` beats `0.99.9`; a release beats its own `-beta`).
 3. The platform entry must exist, with a 64-hex hash, a sensible size (at most 700 MB) and an https address.
 4. The signature must verify with the **public key built into the program**. If not, nothing is offered.
-5. The download must be exactly the signed size and hash; redirects must stay on allowed addresses. A file
+5. The download must be exactly the signed size and hash; redirects must stay on allowed addresses
+   (https, at most 8192 characters: GitHub forwards to one of about 950). A file
    that does not match is **deleted** and the running browser is untouched.
 6. Only then **Restart and install** starts the installer (Windows: NSIS setup with `/S`, started after the
    browser has closed; Linux: see below). If the file is gone, nothing happens.
@@ -108,5 +109,8 @@ key, and tell people to reinstall.
 
 - The installer is not code-signed yet (Q-02), so Windows SmartScreen may warn on first run. This is separate
   from our own signature, which is what protects the update channel.
+- **0.1.0 to 0.1.7 cannot update themselves**: they refuse addresses over 600 characters, so also GitHub's.
+  Such a copy needs one install by hand of a version after 0.1.7. After each release run
+  `python tools/live_check/update_github.py`: it downloads the offered update from GitHub and checks it.
 - Linux: AppImages are built and started in CI (L-22), but updating a real one has **not** been tried.
 - Delta updates are not done; every update is the full installer.

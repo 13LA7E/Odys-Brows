@@ -2,7 +2,7 @@
 # Linux: runs live checks side by side, although they all use the same fixed ports. Each one gets network,
 # process and mount spaces of its own, so nothing it leaves behind can disturb the next.
 #   bash tools/live_check/linux_isolated.sh <out folder> <checks at once> <check>...
-# No internet in there: linux_drm, linux_folders, linux_webstore and widevine_auto need it, run
+# No internet in there: update_github, linux_drm, linux_folders, linux_webstore and widevine_auto need it, run
 # those on their own. The result lines are in <out folder>/_list, the logs beside it.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

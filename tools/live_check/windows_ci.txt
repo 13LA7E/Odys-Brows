@@ -18,6 +18,7 @@ privacy_clear
 settings_fixes
 prompts_overlays
 update_flow
+update_github
 relaunch_open
 widevine_auto
 start_tab

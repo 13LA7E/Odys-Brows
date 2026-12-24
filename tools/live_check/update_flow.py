@@ -29,6 +29,8 @@ data = open(installer, 'rb').read()
 open(tampered, 'wb').write(data[:-10] + b'EVIL EVIL\n')
 PORT_U = 8777
 BASE = 'http://127.0.0.1:%d' % PORT_U
+# GitHub forwards a download to an address of more than 900 characters.
+LONG = '/github?' + 'a' * 1500
 
 
 def mf(version, file_path, url, signing_key=key, size_override=None):
@@ -43,7 +45,7 @@ FILES = {
     '/forged.json': (mf('9.9.9', installer, BASE + '/Setup.bat', signing_key=other), 'application/json'),
     # signed for the real file but the server hands out a different one
     '/tampered.json': (mf('9.9.9', installer, BASE + '/Tampered.bat'), 'application/json'),
-    '/Setup.bat': (open(installer, 'rb').read(), 'application/octet-stream'),
+    LONG: (open(installer, 'rb').read(), 'application/octet-stream'),
     '/Tampered.bat': (open(tampered, 'rb').read(), 'application/octet-stream'),
 }
 hits = []
@@ -54,6 +56,8 @@ class H(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         hits.append(self.path)
+        if self.path == '/Setup.bat':
+            self.send_response(302); self.send_header('Location', LONG); self.send_header('Content-Length', '0'); self.end_headers(); return
         if self.path not in FILES:
             self.send_response(404); self.end_headers(); return
         body, ctype = FILES[self.path]

@@ -180,6 +180,15 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-17: no installed copy could update itself
+
+- The owner's 0.1.6 said "The update address is not allowed." when updating to 0.1.7. **Cause:** `allowed_url` refused addresses over 600 characters and is also used on the address a download is forwarded to; GitHub's have 941 (setup) and 953 (AppImage). So 0.1.0 to 0.1.7 cannot update themselves, on Windows or Linux. The checks missed it: their local server used short addresses and no forwarding.
+- Did: limit 8192 (`app/shell/src/updater.rs`), unit test; `linux_folder_update.py` and `update_flow.py` now forward to an address of 1500 characters; new `update_github.py` downloads the offered update from GitHub with the built-in key (in windows_ci.txt).
+- Verified on Linux: `update_github.py` 1 of 2 with the owner's message before the fix, 2 of 2 after; `linux_folder_update.py` 11 of 11; `check.sh` exit 0; `install_local.sh --from-github` installs 0.1.7 into an empty home folder.
+- Edge cases: long forwarded address handled + tested; plain http, odd characters and over 8192 still refused (tested).
+- Not verified: Windows (`update_flow`, `update_github`: see the live-checks run after this commit); an update of the owner's copy.
+- Next: the owner's yes for 0.1.8, then one install by hand on each computer. 0.1.7 has the fault too, so installing it by hand does not help the update after it.
+
 ### 2026-12-24: Claude Code / Opus 5.6: 0.1.7 released
 
 - Owner approved it for when the engine is rebuilt and Netflix runs. Before the tag: CI green, all 58 Windows live checks pass (`51485501055`), `helm_position` + `address_draft` 8 of 8 more Windows runs, on Linux 74 of 75 (`extensions.py` is Q-27).
