@@ -1,4 +1,18 @@
-Constellations 0.1.7, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version plays Netflix on Linux and makes Claude's side panel work on the tab you are looking at. It also includes everything from 0.1.6 and earlier, listed below.
+Constellations 0.1.8, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version adds a page for PDFs and one for pictures, makes downloads faster, and repairs the browser's own updates. It also includes everything from 0.1.7 and earlier, listed below.
+
+**Please install this version by hand, once:** earlier versions cannot update themselves (see "Install").
+
+## New in 0.1.8
+
+- **PDF page** (Edit next to a PDF on the Downloads page, or `constellations://pdf`): put files together, split them, move, turn and delete pages, highlight, write, draw, sign, and fill in forms. It cannot change text that is already in a PDF. Your files stay on your computer.
+- **Pictures page** (Edit next to a picture, or `constellations://pictures`): crop, turn, mirror, resize, save as JPG, PNG or WebP, keep below a file size, and do several at once. Hidden details, such as where a photo was taken, are left out.
+- **WebP and AVIF pictures are saved as JPG**, for example from Google Images. See-through ones become PNG, moving ones stay as they are. Settings > Downloads switches it off.
+- **Faster downloads.** Files over 8 MB come over several connections. On a simulated 1 Gbps line a 600 MB file came at 738 instead of 533 Mbps, and at 768 instead of 60 where the server slows each connection down. Your line and the website still set the limit. Files that need you to be signed in now work this way too.
+- **Download options** (Settings > Downloads): the folder, ask where to save, sort by kind, a speed limit, and how many at the same time. Downloads can be paused, carried on after a restart, and started from an address.
+- **A finished download no longer vanishes** on a very fast connection.
+- **The assistant's answer can be closed:** with the cross, with Esc, or with a click beside it.
+- **Cloud AI says what is wrong.** Any form of the provider's address works, and when the model's name is wrong you can pick the right one from a list.
+- **Updates work again.** The browser refused GitHub's long addresses with "The update address is not allowed."
 
 ## New in 0.1.7
 
@@ -56,15 +70,15 @@ Constellations 0.1.7, a desktop web browser with tabs drawn as a trail of stars 
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.7.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.8.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.1.7_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.7_amd64.deb`.
-- `Constellations-0.1.7-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.1.8_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.8_amd64.deb`.
+- `Constellations-0.1.8-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
-**Coming from an earlier version?** From 0.1.6: Settings > About > Check for updates, then Restart and install. This is the first release that can be tried with; if it does not work for you, install this version over the old one by hand. From 0.1.5 or earlier: install it by hand. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` once, with the browser closed; after that it updates itself.
+**Coming from an earlier version? Install this one by hand, once.** Versions 0.1.0 to 0.1.7 cannot update themselves: they stop with "The update address is not allowed." Close the browser and install this version over the old one; your tabs, bookmarks and passwords stay. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` instead. After that, new versions are offered in Settings > About.
 
 ## Known limits
 
@@ -75,7 +89,7 @@ Constellations 0.1.7, a desktop web browser with tabs drawn as a trail of stars 
 - This is an early version. Expect rough edges. The new features passed automated checks; on Windows nobody has looked at them by hand yet.
 - Neither the Windows setup program nor the Linux packages are signed.
 - Blocking can break a site; the Shields button turns it off for that site. A page opened in the first seconds after starting may load before the filter lists are ready.
-- A large file that needs you to be signed in may not download correctly.
+- Faster downloads were measured on a simulated line, not on a real 1 Gbps one.
 - Claude's side panel passed our automated checks; nobody has yet had it do something on a page while signed in.
 - Rules that match on a page's text (`:has-text`) are not run, and YouTube changes its page often, so some ads can still show.
 - Linux: no hardware video decoding yet, and only X11 or XWayland.

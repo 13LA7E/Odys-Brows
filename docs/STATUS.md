@@ -180,6 +180,15 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: version 0.1.8 prepared
+
+- Owner's yes: "yes, publish it as 0.1.8 once the windows tests pass".
+- Windows live checks of `5a06344` (run `51549967829`): all 65 pass, among them `pdf_page` 36/36, `ai_cloud` 13/13, `pictures_page` 20/20, `webp_to_jpg` 17/17, `downloads_options` 17/17, `downloads_race` 3/3, `download_safety`. CI `51549967885` green on both systems. Q-30 ticked; Q-34 waits for the owner's own provider.
+- Did: version 0.1.8 in `Cargo.toml`, `Cargo.lock`, `installer.nsi`, `PKGBUILD` and the About page; release notes, which say that 0.1.0 to 0.1.7 need this one installed by hand.
+- Verified on Linux: `check.sh` exit 0.
+- Asked by the owner, not built: a photo manager (library of all photos, albums, favourites, search) as an addition to the Pictures page. The owner chose to publish without it.
+- Next: tag `v0.1.8` once this commit is green, then check the published files and `update_github.py`.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-30 PDF page, Q-34 closing the answer and provider errors; Q-33 ticked
 
 - Did (Q-30): `constellations://pdf`: `ui/pdfengine.js` (pdf.js in a sealed frame, D-050), `ui/pdfmarks.js` (what is put on pages), `ui/pdfpage.js` (the page), `ui/workparts.js` (what it shares with Pictures). Edit on the Downloads page opens PDFs in it; To Word and Word to PDF go on with Q-21's conversion there. The signature is kept until the browser closes and never written to disk.
