@@ -43,6 +43,10 @@ jobs:
         run: |
           if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis -y --no-progress }
 
+      - name: Test the setup program with a stand-in
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File tools\installer\test_installer.ps1
+
       - name: Build the setup program
         shell: bash
         run: powershell -ExecutionPolicy Bypass -File 'tools\installer\build_installer.ps1' 2>&1 | tee build.log || { python tools/ci_annotate.py build.log; exit 1; }

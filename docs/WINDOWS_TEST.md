@@ -17,15 +17,15 @@ Written 24 Dec 2026, after 0.1.9. The Windows checks have only run on GitHub's m
 
 ## 2. The update (before anything else changes the installed copy)
 
-- [ ] Which version is installed? (`%LOCALAPPDATA%\Programs\Constellations`, Settings > About.)
-- [ ] **0.1.8:** the owner presses Settings > Updates > Check for updates, then Restart and install. This has never been tried on a real Windows PC. Watch for: a warning from Windows or Defender, a window left behind, the browser not coming back.
+- [x] Which version is installed? (`%LOCALAPPDATA%\Programs\Constellations`, Settings > About.) **0.1.0.**
+- [x] **Done 24 Dec from a hand-installed 0.1.8; three faults, see Q-42.** **0.1.8:** the owner presses Settings > Updates > Check for updates, then Restart and install. This has never been tried on a real Windows PC. Watch for: a warning from Windows or Defender, a window left behind, the browser not coming back.
 - [ ] **0.1.7 or older** cannot update itself ("The update address is not allowed."). Install `Constellations-Setup-0.1.9.exe` from the v0.1.9 release by hand; compare its SHA-256 with `releases/latest.json` first. The next version will then be the first real update.
 - [ ] Afterwards: About says 0.1.9; the program starts from the Start menu; tabs, history, bookmarks, extensions and sign-ins are still there; one entry in Settings > Apps.
 
 ## 3. Automatic checks
 
-- [ ] `powershell -ExecutionPolicy Bypass -File tools\check.ps1`
-- [ ] `powershell -ExecutionPolicy Bypass -File tools\windows_sandbox.ps1`, then set `CONSTELLATIONS_EXE` to `target\debug\sandboxed\constellations.exe` (a debug build: some checks need it) and run, one at a time, with `python tools\live_check\<name>.py`: `downloads_race`, `downloads_options`, `downloads_page`, `download_safety`, `webp_to_jpg`, `pdf_page`, `pictures_page`, `passwords`, `private_disk`, `cursor_stars`, `notch_autohide`, `helm_autohide`, `shortcuts`, `site_worker`, `side_panel_worker`, `shields_restored`, `reload_stuck`, `sandbox`, `convert_files`.
+- [x] `powershell -ExecutionPolicy Bypass -File tools\check.ps1`
+- [ ] (24 Dec: all passed except `download_safety`, not run yet) `powershell -ExecutionPolicy Bypass -File tools\windows_sandbox.ps1`, then set `CONSTELLATIONS_EXE` to `target\debug\sandboxed\constellations.exe` (a debug build: some checks need it) and run, one at a time, with `python tools\live_check\<name>.py`: `downloads_race`, `downloads_options`, `downloads_page`, `download_safety`, `webp_to_jpg`, `pdf_page`, `pictures_page`, `passwords`, `private_disk`, `cursor_stars`, `notch_autohide`, `helm_autohide`, `shortcuts`, `site_worker`, `side_panel_worker`, `shields_restored`, `reload_stuck`, `sandbox`, `convert_files`.
 - `download_safety` uses the harmless EICAR test file: Defender may show a warning. Tell the owner beforehand.
 - A failure here that GitHub's machines don't have may be the check and not the program (screen scaling, a second screen, a slow first scan). Find out which.
 

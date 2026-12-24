@@ -3927,6 +3927,9 @@ impl Shell {
                 self.publish_shortcuts(&settings, engine);
                 self.saving_power = battery_saver_on(&settings);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
+                engine.send_to_ui(&bridge::to_json(&ToUi::ProgramVersion {
+                    version: updater::current_version(),
+                }));
                 engine.send_to_ui(&bridge::to_json(&ToUi::Scanners {
                     names: scan::names(),
                 }));

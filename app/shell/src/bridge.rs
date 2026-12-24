@@ -748,6 +748,10 @@ pub enum ToUi {
     SettingsLoaded {
         settings: serde_json::Value,
     },
+    /// The version of the program itself, for Settings > About (the interface is separate files).
+    ProgramVersion {
+        version: String,
+    },
     /// Where downloads go now.
     DownloadsGoTo {
         folder: String,

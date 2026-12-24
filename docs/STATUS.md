@@ -180,6 +180,16 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-42, 0.1.9 on the owner's Windows PC (WINDOWS_TEST.md parts 1 to 3)
+
+- Found: the PC had 0.1.0 (installed by `install_local.ps1`), which cannot update itself. With the owner's yes 0.1.8 was installed by hand (checksum compared), then updated from Settings. The first real Windows update had three faults: a command window for about 13 seconds; the browser did not come back; **`constellations.dll` stayed 0.1.8 while everything else, and About, said 0.1.9**. Repaired by running the 0.1.9 setup again with the browser closed.
+- Cause: `installer.nsi` had `SetOverwrite try`, which skips a file in use without a word, and the updater waited a fixed 3 seconds or so. A stand-in that closes slowly gives exactly the owner's state with the old script (`ABBBBB`, exit code 0). **Unverified:** what kept the owner's browser open that long; its log is rewritten at every start. A clean profile closes in under half a second.
+- Did: `tools/installer/installer.nsi` unpacks beside the old version, waits up to 60 s for the browser to close, swaps all files or puts the old ones back, says so if it gives up, and starts the browser after an update (also for the updater of 0.1.9 and older, by file name). `updater.rs` starts the setup directly with `/S /UPDATE`, no `cmd`. About shows the program's own version (`ProgramVersion`). The setup clears what 0.1.0 left (second Start menu entry, `uninstall.ps1`).
+- Verified: `tools/installer/test_installer.ps1` 14/14; the 0.1.9 script fails 9 of the 14. `tools\check.ps1` passes. In the sandboxed debug build on this PC (1536x864 at 125 %, one screen): `update_flow` 17/17, `restore` 8/8, `downloads_race` 3/3, `downloads_options` 17/17, `downloads_page` 28/28, `webp_to_jpg` 17/17, `pdf_page` 36/36, `pictures_page` 20/20, `passwords` 19/19, `private_disk` 6/6, `cursor_stars` 10/10, `notch_autohide` 9/9, `helm_autohide` 15/15, `shortcuts` 23/23, `site_worker` 4/4, `side_panel_worker` 25/25, `shields_restored` 10/10, `reload_stuck` 11/11, `sandbox` 6/6, `convert_files` 10/10. `download_safety` not run yet. The owner saw tabs, history, bookmarks, extensions and sign-ins still there after the update.
+- Edge cases: browser still closing, browser never closing, a file that can't be moved mid-swap, an earlier install cut off: handled + tested. Disk full while unpacking: handled, not tested.
+- Open: people updating from 0.1.8 or 0.1.9 still see the command window once. A copy already half updated is offered 0.1.9 again, because the old program still knows it is 0.1.8 (from the code, not tried). The owner says tabs are gone after closing: not reproduced on a clean profile (closed with the X button and by WM_CLOSE, tabs came back); asked for Settings > General > On startup. A close sent to a page's own window closes only that tab on Windows (Linux quits the browser).
+- NSIS 3.13 was installed on this PC with the owner's yes.
+
 ### 2026-12-24: Claude Code / Opus 5.6: handover to Windows
 
 - The owner goes on in Windows. What to do there, in order: `docs/WINDOWS_TEST.md`. Part 5 (asked for by the owner): find out whether Netflix would accept our own engine on Windows without the Widevine signature; the build itself is not approved.

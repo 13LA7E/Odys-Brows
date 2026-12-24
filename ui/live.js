@@ -381,6 +381,9 @@ export async function startLive() {
     } else if (msg.type === 'settings-loaded') {
       state.settings = msg.settings;
       renderShellLive();
+    } else if (msg.type === 'program-version') {
+      state.programVersion = msg.version;
+      renderShellLive();
     } else if (msg.type === 'downloads-go-to') {
       if (state.downloadsFolder !== msg.folder) { state.downloadsFolder = msg.folder; renderShellLive(); }
     } else if (msg.type === 'scanners') {

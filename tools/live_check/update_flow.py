@@ -1,14 +1,15 @@
 """Updates: find a newer signed version, refuse a forged or tampered one, download with progress,
 check the file, and hand over to the installer. A local server stands in for GitHub and a tiny batch
 file stands in for the installer (debug builds only accept the test key and local http)."""
-import os, re, sys, base64, hashlib
+import ctypes, os, sys, base64, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'updater'))
 import sign as signer
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scenario import *
 
-CURRENT = re.search(r'^version = "([^"]+)"', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Cargo.toml'), encoding='utf-8').read(), re.M).group(1)
+# Not the number written in the interface's files: About must show what the program says it is (Q-42).
+CURRENT = os.environ['CONSTELLATIONS_FAKE_VERSION'] = '0.0.7'
 S = lambda e: ui('JSON.stringify(%s)' % e)
 V = lambda e: json.loads(S(e))
 
@@ -23,7 +24,7 @@ other = Ed25519PrivateKey.from_private_bytes(bytes([5]) * 32)
 work = tempfile.mkdtemp(prefix='cons-upd-')
 marker = os.path.join(work, 'installed.txt')
 installer = os.path.join(work, 'Setup.bat')
-open(installer, 'w').write('@echo off\r\necho installed with %1 > "' + marker + '"\r\n' + 'rem padding ' + 'x' * 600000 + '\r\n')
+open(installer, 'w').write('@echo off\r\necho installed with %* > "' + marker + '"\r\nping -n 4 127.0.0.1 >nul\r\n' + 'rem padding ' + 'x' * 600000 + '\r\n')
 tampered = os.path.join(work, 'Tampered.bat')
 data = open(installer, 'rb').read()
 open(tampered, 'wb').write(data[:-10] + b'EVIL EVIL\n')
@@ -69,6 +70,21 @@ class H(http.server.BaseHTTPRequestHandler):
 us = TS(('127.0.0.1', PORT_U), H); threading.Thread(target=us.serve_forever, daemon=True).start()
 
 
+def consoles():
+    """Command windows on the screen (the old console and Windows Terminal)."""
+    found = set()
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+    def each(h, _):
+        name = ctypes.create_unicode_buffer(80)
+        ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(h), name, 80)
+        if ctypes.windll.user32.IsWindowVisible(ctypes.c_void_p(h)) and name.value in ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS'):
+            found.add(h)
+        return 1
+    ctypes.windll.user32.EnumWindows(each, None)
+    return found
+
+
 def set_url(path):
     bridge({'type': 'save-settings', 'settings': {'updateUrl': BASE + path, 'autoUpdateCheck': False}}); time.sleep(0.8)
 
@@ -91,6 +107,7 @@ try:
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='About')[0].click(); 1"); time.sleep(0.6)
     t = V("document.querySelector('.settings-content').textContent")
     check('About has Check for updates, automatic checking and the server field', 'Check for updates' in t and 'Check automatically' in t and 'Update server' in t)
+    check('About shows the version of the program itself', CURRENT + ' (Beta)' in t)
 
     set_url('/same.json'); bridge({'type': 'check-updates'})
     s = wait_state(['uptodate', 'error', 'available'])
@@ -137,11 +154,15 @@ try:
     ui("[...document.querySelectorAll('.page-internal *')].filter(e=>e.children.length===0&&e.textContent==='About')[0].click(); 1"); time.sleep(0.8)
     bt = V("[...document.querySelectorAll('.settings-content button')].map(b=>b.textContent)")
     check('the About page now offers Restart and install', 'Restart and install' in bt, bt)
+    before = consoles()
     bridge({'type': 'apply-update'})
     gone = wait(lambda: p.poll() is not None, 20)
     check('Restart and install closes the browser', gone is not None)
     ok = wait(lambda: os.path.exists(marker), 25)
-    check('and the installer is started after it has closed, with /S', bool(ok) and '/S' in open(marker).read(), open(marker).read() if os.path.exists(marker) else None)
+    # It waits for the browser itself (tools/installer/test_installer.ps1).
+    check('and the installer is started, with /S and /UPDATE', bool(ok) and '/S /UPDATE' in open(marker).read(), open(marker).read() if os.path.exists(marker) else None)
+    shown = wait(lambda: consoles() - before, 2.5, 0.1)
+    check('without a command window', not shown, shown)
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

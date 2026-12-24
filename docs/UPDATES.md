@@ -43,8 +43,12 @@ changed version all fail.
 5. The download must be exactly the signed size and hash; redirects must stay on allowed addresses
    (https, at most 8192 characters: GitHub forwards to one of about 950). A file
    that does not match is **deleted** and the running browser is untouched.
-6. Only then **Restart and install** starts the installer (Windows: NSIS setup with `/S`, started after the
-   browser has closed; Linux: see below). If the file is gone, nothing happens.
+6. Only then **Restart and install** starts the installer (Windows: NSIS setup with `/S /UPDATE`: it
+   unpacks the new version, waits up to a minute for the browser to close, replaces every file or none,
+   and starts the browser again; Linux: see below). If the file is gone, nothing happens.
+   0.1.8 and 0.1.9 waited only 3 seconds and skipped files in use: a copy updated by them could show the new
+   version while running the old program (Q-42). Their updater starts the new setup by its file name
+   `Constellations-Update-<version>.exe`, which the setup takes as `/UPDATE`; don't rename that file.
 
 ## Linux: who updates what
 

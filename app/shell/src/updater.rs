@@ -452,17 +452,21 @@ fn replace_program(new: &Path, old: &Path) -> std::io::Result<()> {
     done
 }
 
-/// Starts the installer after this program has had a moment to close, then the caller quits.
-/// Windows: the NSIS setup with `/S` (silent). Linux: the new AppImage, or the new program folder,
-/// replaces the old and starts.
+/// Starts the installer, then the caller quits.
+/// Windows: the NSIS setup with `/S` (silent) and `/UPDATE`: it waits until this program has closed,
+/// replaces every file or none, and starts the browser again (installer.nsi, Q-42). Linux: the new
+/// AppImage, or the new program folder, replaces the old and starts.
 pub fn start_installer(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // `ping` is a delay that needs no extra program: the installer starts after we have exited.
-        let p = path.to_string_lossy().to_string();
-        std::process::Command::new("cmd")
-            .raw_arg(format!("/C ping -n 4 127.0.0.1 >nul & \"{p}\" /S"))
+        // Started directly: a waiting `cmd` showed a black window for the whole installation.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new(path)
+            .args(["/S", "/UPDATE"])
+            // Not our own folder: that is the one being replaced.
+            .current_dir(std::env::temp_dir())
+            .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("Could not start the installer: {e}"))
