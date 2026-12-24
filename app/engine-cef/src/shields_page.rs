@@ -23,6 +23,9 @@ struct PageState {
     /// Host names whose script is registered in this browser.
     hosts: HashSet<String>,
     enabled: bool,
+    /// What Chromium calls the registered scripts: the only way to take one back. `Page.disable`
+    /// leaves them, and they run again beside the new ones (Q-37).
+    scripts: Vec<String>,
     /// Keeps the answer listener alive.
     observer: Option<Registration>,
 }
@@ -32,6 +35,8 @@ struct All {
     pages: HashMap<ViewId, PageState>,
     /// Questions about class names still open: message id -> what the page's lists say.
     asked: HashMap<i32, shields::PageRules>,
+    /// Scripts whose name Chromium has not told us yet: message id -> the page, still wanted.
+    registering: HashMap<i32, (ViewId, bool)>,
     next_id: i32,
     /// Which set of lists the registered scripts came from.
     generation: u64,
@@ -154,8 +159,11 @@ pub(crate) fn before_navigation(view: ViewId, browser: &Browser, url: &str) {
         return;
     }
     let mut source = format!(
-        "(()=>{{if(location.hostname!=={})return;\n",
-        serde_json::to_string(&name).unwrap_or_default()
+        "(()=>{{if(location.hostname!=={})return;\
+         const k=Symbol.for('{}{generation}');if(document[k])return;\
+         Object.defineProperty(document,k,{{value:1}});\n",
+        serde_json::to_string(&name).unwrap_or_default(),
+        *MARK
     );
     if !rules.css.is_empty() {
         source.push_str(&style_js(&rules.css));
@@ -177,10 +185,16 @@ pub(crate) fn before_navigation(view: ViewId, browser: &Browser, url: &str) {
             Some(&CefString::from("source")),
             Some(&CefString::from(source.as_str())),
         );
+        // A tab restored from last time or woken from sleep has no page process yet, and our
+        // message only arrives when the new document is already there. Without this the rules
+        // counted from the next page on, and this one showed its ads (Q-37). The mark on the
+        // document keeps it to one run where both ways apply.
+        params.set_bool(Some(&CefString::from("runImmediately")), 1);
         // The page's process may be replaced for this navigation, and only what Chromium has
         // confirmed moves to the new one: the request waits for that answer.
         listen(view, &host);
         let id = next_id();
+        ALL.with(|a| a.borrow_mut().registering.insert(id, (view, true)));
         HOLDS.lock().unwrap().push(Hold {
             view,
             message: id,
@@ -194,6 +208,14 @@ pub(crate) fn before_navigation(view: ViewId, browser: &Browser, url: &str) {
         );
     }
 }
+
+/// The mark on a document whose rules have run (with the lists' generation: older rules must not
+/// keep newer ones out). New at every start, so no page can set it first.
+static MARK: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    use std::hash::{BuildHasher, Hasher};
+    let hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    format!("{:016x}", hasher.finish())
+});
 
 /// Listens for this page's DevTools answers.
 fn listen(view: ViewId, host: &BrowserHost) {
@@ -281,6 +303,27 @@ wrap_dev_tools_message_observer! {
         ) {
             // A script is registered: its navigation may go on.
             release(|h| h.message == message_id);
+            if let Some((_, wanted)) = ALL.with(|a| a.borrow_mut().registering.remove(&message_id)) {
+                let name = result
+                    .filter(|_| success != 0)
+                    .and_then(|r| serde_json::from_slice::<serde_json::Value>(r).ok())
+                    .and_then(|a| a.get("identifier")?.as_str().map(str::to_string));
+                match name {
+                    Some(name) if wanted => ALL.with(|a| {
+                        if let Some(page) = a.borrow_mut().pages.get_mut(&self.view) {
+                            page.scripts.push(name);
+                        }
+                    }),
+                    // The rules changed while it was on its way.
+                    Some(name) => {
+                        if let Some(host) = browser.and_then(|b| b.host()) {
+                            remove(&host, &name);
+                        }
+                    }
+                    None => {}
+                }
+                return;
+            }
             // Every listener hears every answer of its page: only our own questions.
             let Some(rules) = ALL.with(|a| a.borrow_mut().asked.remove(&message_id)) else {
                 return;
@@ -305,22 +348,42 @@ wrap_dev_tools_message_observer! {
     }
 }
 
-/// Shields were switched for a site: forget every registered script.
+fn remove(host: &BrowserHost, script: &str) {
+    if let Some(mut params) = dictionary_value_create() {
+        params.set_string(
+            Some(&CefString::from("identifier")),
+            Some(&CefString::from(script)),
+        );
+        command(
+            host,
+            "Page.removeScriptToEvaluateOnNewDocument",
+            Some(&mut params),
+        );
+    }
+}
+
+/// Shields were switched for a site, or there are new lists: forget every registered script.
 pub(crate) fn reset_all() {
-    let views: Vec<ViewId> = ALL.with(|a| {
-        a.borrow_mut()
-            .pages
+    let views: Vec<(ViewId, Vec<String>)> = ALL.with(|a| {
+        let mut a = a.borrow_mut();
+        a.registering
+            .values_mut()
+            .for_each(|(_, wanted)| *wanted = false);
+        a.pages
             .iter_mut()
             .filter_map(|(view, page)| {
                 page.hosts.clear();
-                std::mem::replace(&mut page.enabled, false).then_some(*view)
+                let scripts = std::mem::take(&mut page.scripts);
+                std::mem::replace(&mut page.enabled, false).then_some((*view, scripts))
             })
             .collect()
     });
-    for view in views {
+    for (view, scripts) in views {
         with_browser(view, |b| {
             if let Some(host) = b.host() {
-                // Disabling the Page domain drops its registered scripts.
+                for script in &scripts {
+                    remove(&host, script);
+                }
                 command(&host, "Page.disable", None);
             }
         });
@@ -331,7 +394,11 @@ pub(crate) fn reset_all() {
 pub(crate) fn forget(view: ViewId) {
     release(|h| h.view == view);
     // Taken out first: releasing the listener must not happen under the borrow.
-    let page = ALL.with(|a| a.borrow_mut().pages.remove(&view));
+    let page = ALL.with(|a| {
+        let mut a = a.borrow_mut();
+        a.registering.retain(|_, (of, _)| *of != view);
+        a.pages.remove(&view)
+    });
     drop(page);
 }
 

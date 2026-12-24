@@ -37,6 +37,7 @@ def look():
                   " box: getComputedStyle(document.querySelector('.zz-site-only')).display,"
                   " general: (document.querySelector('.my-general-ad') && getComputedStyle(document.querySelector('.my-general-ad')).display),"
                   " text: getComputedStyle(document.getElementById('text')).display,"
+                  " sets: [...document.querySelectorAll('style[data-constellations]')].filter(s => s.textContent.includes('.zz-site-only')).length,"
                   " leaked: typeof window.scriptletGlobals + typeof window.safeSelf,"
                   # Rules we wrote that Chromium threw away (one it can't read takes its whole group).
                   " dead: [...document.querySelectorAll('style[data-constellations]')].reduce((n, s) =>"
@@ -74,6 +75,8 @@ try:
     check('the request a rule names is blocked', got and got['script'] is False, got)
     check('an element the site\'s rule names is hidden, though another rule of the site is not plain CSS (:has-text)', got and got['box'] == 'none', got)
     check('every hiding rule is readable by the page (none thrown away with its group)', got and got['dead'] == 0, got)
+    # The page before this one was opened while the lists were still being fetched.
+    check('only the newest set of rules runs', got and got['sets'] == 1, got)
     check('a general rule hides an element added after loading', got and got['general'] == 'none', got)
     check('the rest of the page is untouched', got and got['text'] != 'none', got)
     count = ui('window.__uiState.shields')

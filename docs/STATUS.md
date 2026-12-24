@@ -180,6 +180,20 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-37: ads in a restored tab; Q-38: the pill under KDE's floating panel
+
+- **Ads on YouTube, cause:** a tab restored from last time has no page process until it is clicked. Our rules were registered then, but only counted from the next page on, so the first one showed everything; a reload cured it. Not only YouTube: every site in a restored tab. `runImmediately` closes the gap, a mark on the document keeps the rules to one run.
+- **Found by `shields_blocking` on the way (an older fault):** `Page.disable` does not take registered scripts back. The rules of a page opened right at the start, before the lists were in, went on running beside the full ones. With the new mark they would have kept the full ones **out**; now each script is taken back by its name, and the mark carries the lists' generation.
+- **The pill (owner's finding, right):** KDE's top panel is set to "Floating": its window is 60 pixels high and reserves 44, so it lies over the browser's top 16, and a pointer there is the panel's (seen in KWin's window list and in Plasma's `panelview.cpp`, 6.8.4; the tooltip in the owner's picture fits). Every program under it has this. Our trigger was 8 pixels high, all of it covered.
+- `edges.rs` now remembers how high the pointer was ever seen at that corner for this window place and size. If it stops there and nothing above was ever seen, the pill comes and waits 4 s for it. As soon as the pointer has been seen at the very top, the old 8 pixels count. Linux only; on Windows the numbers are 0.
+- Until the pointer has been at that corner once, stopping within 24 pixels of the top brings the pill, on any Linux desktop.
+- **Not solved by us:** the pill's upper 16 pixels stay under the panel, so its buttons can only be clicked in their lower part. Turning "Floating" off in the panel's settings removes the overlap.
+- Verified on Linux: `linux_panel_above` 4/4 (before: 19 of 24 movements lost), `shields_restored` 8/8 (before: 6/8), `shields_blocking` 16/16 online, 16 live scripts, 8 unit tests of the edges, `check.sh` exit 0. On the real youtube.com an ad tile put in by hand is hidden in a restored tab, in seven restored at once and in one woken from sleep.
+- Not verified: real ads (none were served to the test); other desktops with floating panels.
+- **Windows run of `78002b4`:** 66 of 67 scripts pass, `downloads_race`, `bars_apart`, `notch_autohide` and `helm_autohide` among them (Q-36 ticked). `cursor_stars` 5/10: the sky stood still, most likely because the runner asks for reduced motion; the check now sets "Reduce motion" to Off.
+- Needs testing on: Windows (`shields_restored`, `shields_blocking`, `cursor_stars`, `notch_autohide`, `helm_autohide`: the run after this push).
+- Next: tick Q-35, Q-37 and Q-38 once Windows passes. 0.1.9 waits for the owner's word.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-36: fewer resources, nothing given up; Q-33: a download lost on Windows
 
 - **Windows run of Q-35** (`51580088889`): 65 of 66 scripts pass, `bars_apart`, `shortcuts`, `pdf_page` and `pictures_page` among them; CI green. `cursor_stars` was not in the Windows list, although the entry below says so: added now.

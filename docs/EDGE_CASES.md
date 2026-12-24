@@ -156,6 +156,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - The counter in the notch resets per page and never shows nonsense (negative, huge).
 - CEF calls the request filter on its **network (IO) thread**: nothing per-thread may be used there (this had silently switched network blocking off).
 - The first visit to a site in a tab, from another site (new renderer process): scripts must already apply (`shields_blocking.py`).
+- A tab restored from last time has no page process when the rules are registered, so its first page can come without them; and rules registered once run on every later page until each is taken back by its name (`Page.disable` leaves them): old and new lists then run side by side (`shields_restored.py`, `shields_blocking.py`).
 - A script the renderer still holds in its memory cache is not requested again, so no rule can stop it until the page is loaded anew.
 - Allowed site, the master switch off, private window: nothing injected, hidden or blocked where it shouldn't be.
 - The lists folder holds code that runs in pages: it must never be in a folder another user can write (the shared temp folder on Linux).
@@ -246,6 +247,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - An interface size other than 100 %: `clientX`, `innerWidth` and `getBoundingClientRect()` are in screen pixels, CSS lengths are not. Divide by `interfaceScale()` (`ui/interface.js`). Run the check with `UI_SCALE=110%`.
 - A panel of the desktop above or beside the window: the pointer goes on into it and is never seen on our edge (`pill_returns.py`).
+- A panel's window can reach further down than the room it reserves (KDE, "Floating": 16 pixels), so the top of a maximised window never sees the pointer. Panels that cover only a part of the width, or whose window comes and goes, differ (`linux_panel_above.py`).
 - Nothing may ask again and again while nobody does anything: a pointer at rest, a minimised window. Wait for the event; where there is none, look seldom. The first movement after a rest must still count (`pill_returns.py`).
 - Bars that can share a corner (Helm at the left, floating trail) must not lie over each other at any interface size (`bars_apart.py`).
 
