@@ -213,6 +213,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - An extension page as the very first URL at start-up fails until extensions have registered (`ERR_BLOCKED_BY_CLIENT`, found in P0-05): restore such tabs after extensions are ready.
 - An extension's sign-in step (a page with `redirect_uri=chrome-extension://...`, also inside a login page's `returnTo`) is never restored with the session or kept in "recently closed": the extension forgets that attempt when it restarts and refuses it ("no longer in progress"). `restore_sign_in.py`. The Claude extension keeps its login only in memory (`chrome.storage.session`), so it signs in again at every start; that part is the extension's, not ours.
 
+- We hold every service worker at its start to help an extension's side panel. A website has workers too, and its pages wait for them: tell them to go on, and let go of the session only a moment later (`site_worker.py`). A test with a clean profile, or without such an extension, never sees this.
+
 ## §11 AI
 
 - No provider set: the Assistant button explains how to set one up. The browser is fully usable.

@@ -32,6 +32,7 @@ shields_blocking
 shields_restored
 reload_stuck
 cache_size
+site_worker
 danger_warning
 download_safety
 downloads_page

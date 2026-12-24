@@ -243,6 +243,9 @@ pub fn call_in(
 /// What runs in the extension's worker before its own code.
 const WORKER_SHIM: &str = include_str!("worker_shim.js");
 
+/// How long a worker keeps our session after it was told to go on.
+const LET_GO: std::time::Duration = std::time::Duration::from_millis(1500);
+
 static WATCHING: AtomicBool = AtomicBool::new(false);
 
 /// A worker caught at its start: its session, and the breakpoint that holds it before its first
@@ -363,17 +366,23 @@ fn on_event(v: &Value) {
                     }
                 });
             } else {
+                // A website's own worker: on it goes. Letting go of it in the same moment lost the
+                // "go on" now and then, and the site hung on its paused worker (YouTube stayed
+                // blank for half a minute and more, Q-41).
                 call_in(
                     Some(&session),
                     "Runtime.runIfWaitingForDebugger",
                     json!({}),
                     |_| {},
                 );
-                call(
-                    "Target.detachFromTarget",
-                    json!({ "sessionId": session }),
-                    |_| {},
-                );
+                std::thread::spawn(move || {
+                    std::thread::sleep(LET_GO);
+                    call(
+                        "Target.detachFromTarget",
+                        json!({ "sessionId": session }),
+                        |_| {},
+                    );
+                });
             }
         }
         Some("Debugger.paused") => {
@@ -419,7 +428,7 @@ fn on_event(v: &Value) {
                 // extension's pages that open while it starts (a side panel stayed blank).
                 let session = session.to_string();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    std::thread::sleep(LET_GO);
                     release(&session);
                 });
             }

@@ -180,6 +180,16 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-41: YouTube hung because of us (service workers held at their start)
+
+- **Cause, ours:** with an extension that has a side panel in use (Claude), `dtpipe.rs` catches every service worker at its start, paused. A website's own was told to go on and let go of **in the same moment**, and the "go on" got lost: YouTube's worker stayed paused and the page hung on it. Seen with a copy of the owner's site data (no cookies, passwords or history; deleted since): no content within 14 s in 5 of 5 tries and none within 60 s, 2.6 s without the Claude extension or without the saved workers. Any website with a worker of its own can be hit.
+- **Fix:** the session is kept for 1.5 s more, as for the extensions' workers. Same data: 6 of 6 within 2.7 s.
+- New `site_worker.py` 4/4 (the build before: 3/4, the site's worker never gets ready). `side_panel_worker` 25/25.
+- **The entries below blame the network alone and rule out the owner's extensions: wrong.** Their clean profiles had no saved worker of YouTube. The slow downloads with plain `curl` and without WARP are real as well, but a second, smaller thing.
+- Affected: 0.1.6, 0.1.7 and 0.1.8 (they have this code; not run there).
+- Needs testing on: Windows (`site_worker`: the run after this push).
+- Verified on Linux: `check.sh` exit 0, `site_worker`, `side_panel_worker` and ten other live scripts. **Open, older:** `extensions` "enabled extension runs after restart" fails in 2 of 3 runs, on the build before as well: most likely a page opened right at the start is there before the extension. Not looked into.
+
 ### 2026-12-24: Claude Code / Opus 5.6: speed after the restart; why `shields_restored` failed now and then on Windows
 
 - **Speed, installed build, WARP on (it came back by itself after the restart):** YouTube first visit 2.3 s, after reopening the browser 1.3 s; Brave 1.9 to 2.6 and 1.2 s. Four rounds, no slow one; the same as before the restart.
