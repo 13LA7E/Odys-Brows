@@ -1,19 +1,19 @@
 {
-  "version": "0.1.7",
-  "notes": "Constellations 0.1.7, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version plays Netflix on Linux and makes Claude's side panel work on the tab you are looking at. It also includes everything from 0.1.6 and earlier, listed below.",
-  "pub_date": "2026-12-24T02:20:32Z",
+  "version": "0.1.8",
+  "notes": "Constellations 0.1.8, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version adds a page for PDFs and one for pictures, makes downloads faster, and repairs the browser's own updates. It also includes everything from 0.1.7 and earlier, listed below.",
+  "pub_date": "2026-12-24T09:46:19Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.7/Constellations-Setup-0.1.7.exe",
-      "sha256": "2fa529a7c79b31a0796d706413c304e03ba87a9aad4633bd3b303a4e73b9bdfc",
-      "size": 196994645,
-      "signature": "1rEQyhshV4yxWxVA3+WG8WIkvlU0KE1A1bEnpYjU0O12UixrkYxuOFzemND0ind7peysuOlWMtAQaWUAe/r6Dg=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.8/Constellations-Setup-0.1.8.exe",
+      "sha256": "8b8df9f4e9dcf72bb74c61a30a8c30e723af678208287376ee83e1226e450377",
+      "size": 199349286,
+      "signature": "XHuWMd4SdkDjGlf0gDVle7p+JfZ4esecUOv4/8hG5OhhGkBuUt4pbkA3iezxM3WvRpLN0HqX0w1IkMj4GQ9GAA=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.7/Constellations-0.1.7-x86_64.AppImage",
-      "sha256": "7afc1209c05a3cabb91dbb5c312fc75eddd1937e60471d78a659d7cba228f70a",
-      "size": 157211128,
-      "signature": "8ZgdwT6SJhJN4u+NO45QFDziL7QFvi7N86oA+SHWPN4jahteOdnHGcb9shOb07WDgrV7l7vgA0W2Nue3d5jPCQ=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.8/Constellations-0.1.8-x86_64.AppImage",
+      "sha256": "4f84a589cc37876e6a0933d108afc098aa0be0ea73f0817b2fe96b623639e5b7",
+      "size": 159169016,
+      "signature": "cFNRmkCMDyn7Gz9JPc3WHLZMGeJ9kRA4cN5CDMpwbXlH9aCveFm7Oq4vTbIKjmN6f18ZmSjz9mJDBeRRcrZHAg=="
     }
   }
 }
