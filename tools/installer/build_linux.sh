@@ -29,7 +29,7 @@ source "$root/tools/installer/linux_runtime.sh"
 if [[ $build -eq 1 ]]; then
     (cd "$root" && cargo build --release -p shell --bin constellations)
 fi
-cef="$(linux_cef_dir "$root")"
+cef="$(linux_engine_dir "$root")"
 mkdir -p "$out"
 
 # One tree with everything the program needs next to it (the rpath is $ORIGIN, build.rs).

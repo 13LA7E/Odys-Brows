@@ -47,7 +47,8 @@ if [[ -n "${program:-}" ]]; then
     cp -r "$program/." "$new/"
 else
     cp "$root/target/release/constellations" "$new/"
-    stage_linux_runtime "$(linux_cef_dir "$root")" "$new"
+    engine="$(linux_engine_dir "$root")"
+    stage_linux_runtime "$engine" "$new"
     cp "$root/tools/installer/CEF_LICENSE.txt" "$new/"
     cp -r "$root/ui" "$new/ui"
 fi

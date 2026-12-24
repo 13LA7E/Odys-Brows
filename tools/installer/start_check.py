@@ -1,16 +1,27 @@
 #!/usr/bin/env python3
 """Starts an installed (or unpacked) Linux build and checks that it really comes up (L-22, L-23).
 
-    python3 tools/installer/start_check.py /path/to/constellations [--seconds 90] [-- program arguments]
+    python3 tools/installer/start_check.py /path/to/constellations [--seconds 90] [--h264] [-- program arguments]
 
 It needs a display (a real one or Xvfb), uses a throwaway profile and talks to the program only
 through its debug port on 127.0.0.1:9333, with the Python standard library alone. Exit code 0 means:
 the program's own page (`odyssey-ui://app/index.html`) was loaded, the program was still running
-three seconds later, and it said nothing about a failed sandbox. Chromium's sandbox is left ON
+three seconds later, and it said nothing about a failed sandbox. With `--h264` the engine must also
+say it plays H.264 and AAC, which the stock engine does not (tools/engine/). Chromium's sandbox is left ON
 (no `--no-sandbox`); on a system that forbids user namespaces this check fails, and says why."""
 import json, os, shutil, signal, subprocess, sys, tempfile, time, urllib.request
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'live_check'))
+import cdp
+
 PORT = 9333
+CODECS = '''['video/mp4; codecs="avc1.640028"', 'audio/mp4; codecs="mp4a.40.2"']
+  .every((t) => MediaSource.isTypeSupported(t))'''
+
+
+def plays_h264(pages):
+    page = next(p for p in pages if p.get('url', '').startswith('odyssey-ui://app/index.html'))
+    return cdp.evaluate(page['webSocketDebuggerUrl'], CODECS) is True
 
 
 def main():
@@ -18,6 +29,8 @@ def main():
     # Everything after `--` goes to the program (CI without a graphics device passes --disable-gpu).
     extra = argv[argv.index('--') + 1:] if '--' in argv else []
     argv = argv[:argv.index('--')] if '--' in argv else argv
+    h264 = '--h264' in argv
+    argv = [a for a in argv if a != '--h264']
     seconds = 90
     if '--seconds' in argv:
         i = argv.index('--seconds')
@@ -47,7 +60,8 @@ def main():
             if any(p.get('url', '').startswith('odyssey-ui://app/index.html') for p in pages):
                 time.sleep(3)
                 if proc.poll() is None:
-                    ok = True
+                    ok = not h264 or plays_h264(pages)
+                    why = 'the engine does not play H.264 and AAC'
                 else:
                     why = f'the program exited with code {proc.returncode} after loading its page'
                 break
@@ -65,7 +79,7 @@ def main():
         print('FAIL:', why)
         print(text[-3000:])
         sys.exit(1)
-    print('PASS: the program loaded its page and kept running')
+    print('PASS: the program loaded its page and kept running' + (', and plays H.264 and AAC' if h264 else ''))
 
 
 main()

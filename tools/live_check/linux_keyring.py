@@ -178,12 +178,13 @@ try:
     bridge({'type': 'vault-reveal', 'id': v[0]['id']})
     time.sleep(1.2)
     denied = S('window.__uiState.vaultAuth')
-    check('Reveal is refused on Linux, with the reason',
-          bool(denied) and 'on Linux' in denied['message'] and S('window.__uiState.revealedPassword||null') is None, denied)
+    # Nobody can answer the system's question here (linux_isolated.sh; on a real desktop it would ask you).
+    check('Reveal is refused when the system cannot confirm it is you, with the reason',
+          bool(denied) and "didn't confirm" in denied['message'] and S('window.__uiState.revealedPassword||null') is None, denied)
     bridge({'type': 'vault-export'})
     time.sleep(1.2)
     ex = S('window.__uiState.vaultExport')
-    check('Export is refused too', ex['ok'] is False and 'on Linux' in ex['message'], ex)
+    check('Export is refused too', ex['ok'] is False and "didn't confirm" in ex['message'], ex)
     check('neither read a password from the keyring', 'Item.GetSecret' not in calls(), calls())
     check('the password never reached the UI', 'kept-pass-2' not in ui('JSON.stringify(window.__uiState)'))
 

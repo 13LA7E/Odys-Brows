@@ -82,7 +82,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 - P0-07: Chrome, Brave and Firefox are not installed on this PC, so they are missing from `docs/BENCHMARKS.md`. Install them (or say which) and run `python tools/bench/bench.py chrome brave firefox --out out/bench/p0-07.jsonl`? Chosen meanwhile: nothing installed; Edge and the spike measured.
 
-- Q-08 (from P0-06): the stock CEF build plays no H.264/AAC, so H.264-only video (with or without DRM) fails. Build CEF with proprietary codecs (patent licensing to check), or accept VP9/AV1-only? Chosen meanwhile: stock CEF, decide before P9.
+- Q-08 (from P0-06): the stock CEF build plays no H.264/AAC, so H.264-only video (with or without DRM) fails. Build CEF with proprietary codecs (patent licensing to check), or accept VP9/AV1-only? **Answered 24 Dec 2026: build it (D-049); the Linux packages have it, Windows does not yet.**.
 
 - P0-05: installing from the Chrome Web Store works in CEF. Is that acceptable under Google's terms (Q-04)? Chosen meanwhile: keep testing with it, decide before P6.
 
@@ -179,6 +179,18 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-24: Claude Code / Opus 5.6: Q-25: the Linux packages carry our own engine with H.264 and AAC; version 0.1.7
+
+- **What:** the AppImage, the .deb, the Arch package and `install_local.sh` take the engine from the pre-release `engine-linux-156.0.35` (address and SHA-256 pinned in `tools/installer/linux_runtime.sh`), no longer from cargo's stock CEF. Recipe: `tools/engine/`. Decision: D-049. Windows is unchanged.
+- **The engine** is a second build: the first one was not an "official" build, had Chromium's developer assertions on and stopped in some checks. The new one took 2 h 33 min.
+- **Netflix:** the owner watched a film with this engine and heard the sound (24 Dec). Other services not tried.
+- **Live checks on the new engine: all 75 for Linux pass** (`update_flow.py` is for Windows). Five of them only with internet, run on their own. An earlier run of mine and "side_panel_worker 25/25 on the new engine" had really used the stock engine, because my wrapper lost the setting when a check restarts itself; all was run again. That is why `host.py` now reads `CONSTELLATIONS_CEF_DIR`.
+- **Packages:** `start_check.py --h264` starts a package and asks its engine for H.264 and AAC. The local 0.1.7 AppImage passes, the old 0.1.1 one fails, as it should. The engine download refuses a file with another SHA-256 (tried).
+- **Events while busy (`878edf0`):** an engine event that came in during one of our own calls waited until the UI sent its next message. Now it is handled within milliseconds. Suspected, not proven, as the cause of the one `ext_flash` failure on Windows.
+- **Checks brought up to date:** `linux_keys.py` (a start opens an empty tab beside the old ones since 16 Dec), `linux_keyring.py` (the refusal's new wording). New `linux_isolated.sh` runs checks side by side.
+- **Found, not fixed:** Q-27 (a page opened by a link during a cold start can miss the extensions).
+- Needs testing on: Windows (`878edf0`, run by the Windows live checks after the push).
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-24: Claude's panel refused every action
 - Owner report (0.1.6, signed in): the panel answers, but each browser action fails with "panelTabId does not match the sending document".
@@ -364,7 +376,7 @@ Copy this template for each session:
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-08, a CEF build with H.264/AAC for the owner's own computer
 
-- **Private use only. It must never go into a release, an installer or CI** until the owner has settled the patent licences (Q-08). Nothing of it is in this repository; releases keep using stock CEF.
+- **Private use only. It must never go into a release, an installer or CI** until the owner has settled the patent licences (Q-08). Nothing of it is in this repository; releases keep using stock CEF. **(Superseded 24 Dec 2026 by D-049: the Linux packages use this engine from 0.1.7 on.)**
 - **Built** on the owner's laptop in 2 h 32 min: CEF `156.0.35+gee5e2fa`, Chromium `156.0.8078.149`, `proprietary_codecs=true ffmpeg_branding=Chrome`. It is in `~/cef-build` (146 GB), the files the app needs in `~/cef-build/runtime` (507 MB `libcef.so`, stock 278 MB). The C headers match our pinned version except the version files and `cef_scheme_capi.h`; the app runs with it without being rebuilt (the files are swapped).
 - **Verified (same app, engine swapped):** stock: no H.264/AAC, an MP4 file fails, requests like Netflix's are refused. New engine: `avc1.4d401e`, `avc1.640028`, `mp4a.40.2`, `mp4a.40.5` work, an MP4 plays with sound, requests like Netflix's are granted, and a Widevine-protected test stream plays as H.264 + AAC. `mp4a.40.42` (xHE-AAC) is still not supported.
 - **Not verified:** Netflix itself (needs the owner signed in).

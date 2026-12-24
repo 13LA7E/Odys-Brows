@@ -3,7 +3,7 @@
 #   cd tools/installer/arch && makepkg -f        # then: sudo pacman -U constellations-*.pkg.tar.zst
 # It builds the working tree it sits in, not a downloaded archive, so it needs the whole repository
 # and a network connection (the `cef` crate downloads Chromium Embedded Framework while building,
-# about 1.4 GB). Not meant for a clean chroot build or the AUR.
+# about 1.4 GB, and the package gets our own engine from GitHub, 120 MB). Not meant for a clean chroot build or the AUR.
 #
 # The program and Chromium's runtime go to /opt/constellations (the program finds libcef.so beside
 # itself, rpath $ORIGIN); /usr/bin/constellations is a link to it. The menu entry lists the browser
@@ -11,7 +11,7 @@
 # default.
 
 pkgname=constellations
-pkgver=0.1.6
+pkgver=0.1.7
 pkgrel=1
 pkgdesc='Web browser with tabs drawn as a trail of stars (Chromium Embedded Framework)'
 arch=('x86_64')
@@ -48,7 +48,8 @@ package() {
     install -d "$dest"
     install -m755 "$root/target/release/constellations" "$dest/"
     strip --strip-unneeded "$dest/constellations"
-    stage_linux_runtime "$(linux_cef_dir "$root")" "$dest"
+    local engine; engine="$(linux_engine_dir "$root")"
+    stage_linux_runtime "$engine" "$dest"
     cp -r "$root/ui" "$dest/ui"
     install -Dm644 "$root/tools/installer/CEF_LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/CEF_LICENSE.txt"
     install -d "$pkgdir/usr/bin"

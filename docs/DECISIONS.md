@@ -316,7 +316,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 | Q-05 | Licence for this project's own code (open source or closed)? | P1 |
 | Q-06 | Fallback if the Helm can't float over the page (D-009). | after P0-04 |
 | Q-07 | Import bookmarks/passwords from other browsers? | P8 |
-| Q-08 | H.264/AAC: the stock CEF build has none (P0-06). Build CEF with proprietary codecs (patent licensing to check), or accept VP9/AV1-only video? | before P9 |
+| Q-08 | H.264/AAC: the stock CEF build has none (P0-06). Build CEF with proprietary codecs (patent licensing to check), or accept VP9/AV1-only video? **Answered 24 Dec 2026: build it, D-049 (Linux; Windows still stock).** | before P9 |
 
 ---
 
@@ -428,3 +428,11 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **Differs from Chrome:** tabs an extension opens while such a panel is on screen share that panel, because here a new tab always comes to the front and the panel would vanish while it works.
 - The tab is found by Chromium's own name for the page (`Target.getTargetInfo`, then `chrome.debugger.getTargets` in the panel). Without the `debugger` permission it falls back to the address, then to the tab looked at last.
 - Each open panel is a page of its own and costs the memory of one.
+
+## D-049 The Linux packages carry our own build of CEF, with H.264 and AAC. Accepted (24 Dec 2026, owner: "include this rebuilt engine … if Netflix works")
+
+- The stock CEF has no H.264/AAC, and Netflix asks for nothing else. We build the same CEF branch from unmodified sources with `proprietary_codecs=true ffmpeg_branding=Chrome` (`tools/engine/`).
+- The archive is a release of its own (`engine-linux-156.0.35`, a pre-release, so "latest" stays the browser). `tools/installer/linux_runtime.sh` pins its address and SHA-256; the AppImage, the .deb, the Arch package and `install_local.sh` all take the engine from there. A published engine is never replaced, a new one gets a new name.
+- The program is still compiled against the stock CEF of the `cef` crate, and development and CI tests run on it. The release job starts both packages and fails if the engine in them does not play H.264 and AAC.
+- **Cost:** each security update of Chromium needs a new build by hand (2 h 33 min on the owner's laptop, 146 GB). If that is not kept up, going back to stock is one line in `build_linux.sh`, and Netflix stops working.
+- **Windows** keeps the stock engine until somebody builds one on Windows.

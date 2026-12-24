@@ -1,4 +1,10 @@
-Constellations 0.1.6, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version translates pages on your own computer, adds bookmarks, split view and stronger protection, and can update itself. It also includes everything from 0.1.5 and earlier, listed below.
+Constellations 0.1.7, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version plays Netflix on Linux and makes Claude's side panel work on the tab you are looking at. It also includes everything from 0.1.6 and earlier, listed below.
+
+## New in 0.1.7
+
+- **Linux: Netflix and other H.264 video plays**, with sound. The Linux version now comes with its own build of the Chromium engine that has H.264 and AAC. Windows does not have it yet.
+- **Claude's side panel belongs to a tab**, as in Chrome. It said "panelTabId does not match the sending document" and could not see the page. Each tab now has its own panel, which goes and comes back with the tab.
+- **Pages an extension opens** show up as normal tabs.
 
 ## New in 0.1.6
 
@@ -48,25 +54,26 @@ Constellations 0.1.6, a desktop web browser with tabs drawn as a trail of stars 
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.6.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.7.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.1.6_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.6_amd64.deb`.
-- `Constellations-0.1.6-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.1.7_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.7_amd64.deb`.
+- `Constellations-0.1.7-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
-**Coming from an earlier version?** The in-app update (Settings > About > Check for updates) is offered for the first time with this release and has not been tried with a real one yet. If it does not work for you, install this version over the old one by hand. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` once, with the browser closed; after that it updates itself.
+**Coming from an earlier version?** From 0.1.6: Settings > About > Check for updates, then Restart and install. This is the first release that can be tried with; if it does not work for you, install this version over the old one by hand. From 0.1.5 or earlier: install it by hand. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` once, with the browser closed; after that it updates itself.
 
 ## Known limits
 
 - Translations come from small models: now and then a word is wrong. Between two languages other than English it is slower and less exact.
 - PDF to Word was tried on Linux; with LibreOffice on Windows it has not been tried yet. Commercial VPN extensions were tried up to their sign-in, not with a paid connection.
-- Netflix and other sites that only offer H.264 video do not play.
+- Windows: Netflix and other sites that only offer H.264 video do not play yet.
+- Linux: one film on Netflix was watched with this engine. Other streaming services were not tried, and they may limit the picture quality on Linux.
 - This is an early version. Expect rough edges. The new features passed automated checks; on Windows nobody has looked at them by hand yet.
 - Neither the Windows setup program nor the Linux packages are signed.
 - Blocking can break a site; the Shields button turns it off for that site. A page opened in the first seconds after starting may load before the filter lists are ready.
 - A large file that needs you to be signed in may not download correctly.
-- The Claude extension has not been tried beyond its sign-in screen; its panel now starts, but nobody has used it signed in.
+- Claude's side panel passed our automated checks; nobody has yet had it do something on a page while signed in.
 - Rules that match on a page's text (`:has-text`) are not run, and YouTube changes its page often, so some ads can still show.
 - Linux: no hardware video decoding yet, and only X11 or XWayland.

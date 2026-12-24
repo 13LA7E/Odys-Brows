@@ -108,7 +108,9 @@ finally:
 
 p = start([])
 try:
-    check('and the tabs are there again at the next start', wait(lambda: tabs() == left, 10), (left, tabs()))
+    # A start opens an empty tab beside them (owner, 16 Dec 2026).
+    check('and the tabs are there again at the next start, beside an empty one',
+          wait(lambda: tabs() == left + [''], 10), (left, tabs()))
 finally:
     kill(p)
     shutil.rmtree(prof, ignore_errors=True)

@@ -429,6 +429,9 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [ ] **Q-22** Later (owner's ideas, 23 Dec 2026): one-time codes from your mail; throwaway mail addresses (need an outside mail service); a PDF page (merge, split, reorder, sign, highlight) and an image page (crop, resize, convert).
 - [ ] **Q-23** The other extensions keep their record over a restart too (D-046), also those with a side panel, which need our help at their worker's first start.
 - [ ] **Q-24** Claude's panel works on the tab on screen (owner report: "panelTabId does not match the sending document"; D-048). Built; `side_panel_tabs.py` on Linux. To tick: Windows run, and the owner's signed-in panel does something on a page.
+- [ ] **Q-25** The Linux packages carry our own engine with H.264 and AAC (D-049, `tools/engine/`). Done when: a film on Netflix plays with sound, the live checks pass on it, the published AppImage and .deb play H.264 and AAC, and `linux_runtime.sh` refuses a changed archive.
+- [ ] **Q-26** The same engine for Windows: needs a Windows machine to build on. Until then Netflix does not play there.
+- [ ] **Q-27** A page opened by a link while the browser is starting can load before the extensions run, so they miss it (found 24 Dec: `extensions.py` on Linux: 4 of 5 runs failed on the code before 0.1.7, 1 of 8 with 0.1.7's event change, so that hides it but does not fix it). A normal start opens an empty tab and is not affected. The first page should wait for the extensions, with a time limit.
 - Ideas not built: import of passwords straight from another browser (a CSV file works), sync between computers.
 
 **Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.

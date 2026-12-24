@@ -115,6 +115,10 @@ def _private_only():
 
 
 def cef_dir(build='debug'):
+    # Another engine than the one cargo unpacked (tools/engine/README.md). In the environment, so it
+    # survives the restart inside the private session.
+    if os.environ.get('CONSTELLATIONS_CEF_DIR'):
+        return os.environ['CONSTELLATIONS_CEF_DIR']
     want, mark = ('libcef.dll', 'cef_windows') if WINDOWS else ('libcef.so', 'cef_linux')
     for dp, _dn, fn in os.walk(os.path.join(ROOT, 'target', build, 'build')):
         if want in fn and mark in dp:

@@ -1490,11 +1490,11 @@ export function renderSettings(container, state, onUpdate) {
     const rows = el('div');
     rows.style.cssText = 'margin-top:28px;';
 
-    const verBadge = el('span', null, '0.1.6 (Beta)');
+    const verBadge = el('span', null, '0.1.7 (Beta)');
     verBadge.style.cssText = 'font-size:13.5px;color:var(--accent);font-weight:500;';
     rows.append(makeRow('Version', 'Constellations desktop browser for Windows & Linux.', verBadge));
 
-    const engineBadge = el('span', null, 'CEF 156.0.31 / Rust');
+    const engineBadge = el('span', null, 'CEF 156 / Rust');
     engineBadge.style.cssText = 'font-size:13.5px;color:var(--text-soft);';
     rows.append(makeRow('Engine', 'Chromium Embedded Framework with native Rust shell.', engineBadge));
 
