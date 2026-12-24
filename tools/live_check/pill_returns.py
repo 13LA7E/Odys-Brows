@@ -1,7 +1,7 @@
 """Q-07: the top pill (notch) comes back every time you reach for it: a quick flick to the edge,
 overshooting the window's top, the left end of a wide pill, after Settings, after moving the window.
 Real pointer. Linux only (on Windows notch_autohide.py covers the edge itself)."""
-import os, shutil, sys
+import os, random, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import host
 host.enter_private_session()
@@ -60,6 +60,27 @@ try:
         path((-60, 200), (-60, 0), 8, back=True)
     for i in range(4):
         returns(f'a quick flick to the edge and back, try {i + 1}', flick)
+
+    # A panel above the browser: the hand goes on into it, and the browser hears nothing from there.
+    # Several speeds, from mice that report often and seldom (3 to 4 in 100 were lost, 24 Dec 2026).
+    host._x('windowsize', '--sync', str(window), '1920', '1036')
+    host._x('windowmove', '--sync', str(window), '0', '44')
+    time.sleep(1.5)
+    lost, moves, chance = [], 24, random.Random(24)
+    for _ in range(moves):
+        ms, hz, end = chance.choice((110, 180, 260, 550)), chance.choice((60, 125)), chance.choice((3, 12, 22, 40))
+        ok = away()
+        time.sleep(0.12)
+        start, goal = (1920 - chance.randint(40, 700), chance.choice((150, 260, 420))), (1920 - chance.randint(30, 200), end)
+        args, n = [], max(3, ms * hz // 1000)
+        for i in range(n + 1):
+            u = i / n
+            u = u * u * u * (10 - 15 * u + 6 * u * u)
+            args += ['mousemove', *(str(int(p0 + (p1 - p0) * u)) for p0, p1 in zip(start, goal)), 'sleep', str(1 / hz)]
+        host._x(*args)
+        if not (ok and wait(lambda: pill() == 'shown', 0.6, 0.05)):
+            lost.append((ms, hz, start, goal))
+    check(f'{moves} movements into a panel above the window', not lost, lost)
 
     # Smaller, and away from the top of the screen: a fast pointer leaves through the top.
     host._x('windowsize', '--sync', str(window), '900', '600')

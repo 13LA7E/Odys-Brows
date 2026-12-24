@@ -1,6 +1,7 @@
 // The Pictures page (Q-29): crop, turn, resize and convert pictures. Laid out like Downloads; not
 // one of the design boards. The engine reads and writes the files; nothing leaves this computer.
 
+import { interfaceScale } from './interface.js';
 import { hiddenDetails, withoutDetails } from './picturefile.js';
 import { saveFile } from './savefile.js';
 import { action, el, row, segments, size } from './workparts.js';
@@ -289,7 +290,7 @@ function stage(desk, p, room) {
     frame.setPointerCapture(e.pointerId);
     const grip = e.target.dataset.grip || 'move';
     const start = desk.frame;
-    const px = tw / box.clientWidth;
+    const px = tw / box.getBoundingClientRect().width; // as drawn: the interface has its own size
     const move = (m) => { desk.frame = stretch(start, grip, (m.clientX - e.clientX) * px, (m.clientY - e.clientY) * px, tw, th, SHAPES[desk.shape]); place(); };
     const up = () => { frame.removeEventListener('pointermove', move); frame.removeEventListener('pointerup', up); frame.removeEventListener('pointercancel', up); };
     frame.addEventListener('pointermove', move);
@@ -465,7 +466,7 @@ export function renderPicturesPage(container, { tab, tabs, given }, callbacks) {
     about.append(el('div', null, `${p.name} · ${tw} × ${th} · ${size(p.file.size)}`));
     if (hiddenLine(p)) about.append(el('div', 'pictures-hidden', hiddenLine(p)));
     if (p.moving) about.append(el('div', null, 'This one moves. Only its first picture is kept.'));
-    parts.push(stage(desk, p, { w: Math.max(200, page.clientWidth || 640), h: Math.max(220, Math.min(560, window.innerHeight - 470)) }), about);
+    parts.push(stage(desk, p, { w: Math.max(200, page.clientWidth || 640), h: Math.max(220, Math.min(560, window.innerHeight / interfaceScale() - 470)) }), about);
 
     if (desk.cropping) {
       const line = el('div', 'pictures-cropsize', `${Math.round(desk.frame.w)} × ${Math.round(desk.frame.h)}`);

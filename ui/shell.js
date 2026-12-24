@@ -430,13 +430,14 @@ function mountSky(state, add) {
   const so = skyOptions(state);
   const key = JSON.stringify([
     so.mode, so.comets, so.cursor, state.settings?.reduceMotion || 'Auto', so.density, so.speed, so.cometRate, !!state.private, starColour(state.settings, !!state.private),
-    window.innerWidth, window.innerHeight, state.sky ? state.sky.length : 0,
+    window.innerWidth, window.innerHeight, interfaceScale(), state.sky ? state.sky.length : 0,
     first ? [first.x, first.y] : 0,
   ]);
   if (!(skyHandle && skyKey === key)) {
     if (skyHandle) skyHandle.destroy();
     skyHandle = createSky(null, {
       stars: state.sky,
+      ...(state.live ? { width: window.innerWidth / interfaceScale(), height: window.innerHeight / interfaceScale(), scale: interfaceScale() } : {}),
       mode: so.mode,
       shootingStars: so.comets,
       cursor: so.cursor,
@@ -1534,7 +1535,9 @@ function reportOverlays() {
   if (typeof window.odysseyBridge !== 'function') return;
   const rects = [...document.querySelectorAll(OVERLAY_SELECTOR)].map((e) => {
     const r = e.getBoundingClientRect();
-    const radius = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0;
+    // As drawn: scaled with the interface, and never rounder than half the box.
+    const css = (parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0) * interfaceScale();
+    const radius = Math.min(css, r.width / 2, r.height / 2);
     return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), radius: Math.round(radius) };
   }).filter((r) => r.width > 0 && r.height > 0);
   // How much of the notch is showing (it slides away): the page window's notch hole follows.
@@ -1542,7 +1545,7 @@ function reportOverlays() {
   if (notch) {
     const bottom = notch.getBoundingClientRect().bottom;
     // Slid away: no hole at all (0.01 tells Rust). The line you can hover is its own tiny hole.
-    const h = bottom <= 1 ? 0.01 : Math.max(1, Math.min(34, Math.round(bottom)));
+    const h = bottom <= 1 ? 0.01 : Math.max(1, Math.round(bottom));
     const w = Math.round(notch.getBoundingClientRect().width);
     document.documentElement.style.setProperty('--notch-w', `${w}px`);
     if (h !== lastNotchHeight || w !== lastNotchWidth) {

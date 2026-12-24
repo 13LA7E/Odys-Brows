@@ -30,6 +30,8 @@ Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen 
     python3 tools/live_check/linux_frame.py     # drag, maximise, resize edges, window buttons, class and icon (L-07)
     python3 tools/live_check/linux_edges.py     # hidden bars brought back by pointer position (L-08)
     python3 tools/live_check/linux_keys.py      # F6, Ctrl+L, the Super key, closing from the window manager (L-09)
+    python3 tools/live_check/linux_tab_keys.py  # Ctrl+T, P and W after a tab was clicked, closed or reopened (Q-35)
+    UI_SCALE=110% python3 tools/live_check/tab_menu.py  # any check at another interface size
     python3 tools/live_check/linux_altf4.py     # KWin's own Alt+F4 (L-09)
     python3 tools/live_check/linux_page_colours.py  # what shows behind a page (L-14)
     python3 tools/visual_check.py --live        # every board in the real app, scored against design/png (L-15)

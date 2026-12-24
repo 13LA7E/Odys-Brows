@@ -180,6 +180,19 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-35: five faults the owner found in 0.1.8
+
+- **Ctrl+T, Ctrl+W, Ctrl+P (and Ctrl+L) did nothing** after a tab was clicked in the trail or closed with its x: the page's window was in front, but its content had no keyboard. It gets it now (`Show`, `Closed`), 80 ms after a click in our UI (`focus_page_soon`): given at once, while the desktop is still putting the window up, the print window never got the keyboard and lost the first key. New `linux_tab_keys.py`: 0.1.8 5/11, now 14/14 (4 runs).
+- **The pill did not come** when the pointer went on into a panel above the window (KDE panel at the top): a mouse that reports every 17 ms was taken for one that had stopped. `edges.rs` uses the time that really went by and looks on until the pointer is still. 0.1.8 lost about 3 in 100 of these movements, now 0 of 104; `pill_returns` has 24 of them.
+- **Address bar over the floating trail** at "Bottom left": it starts beside the trail now. New `bars_apart.py` 12/12 (0.1.8: 7/12).
+- **Star lines beside the pointer** at an interface size other than 100 %: the sky was drawn unscaled. The same mistake is fixed in PDF marks and signature, picture crop, tab menu, chat pop-ups and the holes for the pill. `cursor_stars` checks 100, 110 and 90 %. `UI_SCALE=110%` runs any check at another size.
+- **YouTube slow to open:** mostly not ours. From this network plain `curl` to youtube.com takes 0.25 s or 4 to 8 s (about half of 22 tries; Cloudflare and Wikipedia 0 of 22), and other browsers show the same. Ours: Shields held the first request to a new site for up to 0.6 s for nothing; now 0.1 s (`shields_blocking` 15/15, online).
+- Found on the way: a PDF page scrolled away while it was being drawn kept its picture (`pdf_page` failed now and then, on 0.1.8 too). Fixed.
+- Verified on Linux: 21 live scripts pass, 7 of them also at 110 %; `check.sh` exit 0; a picture at the owner's settings.
+- Not verified: the owner's own computer (not installed there).
+- Needs testing on: Windows (`bars_apart`, `cursor_stars`, `shortcuts`, `pdf_page`, `pictures_page`: the run after this push). By hand on Windows: click a tab, then Ctrl+P, Esc, Ctrl+T, Ctrl+W.
+- Next: tick Q-35 once Windows passes; then 0.1.9, only with the owner's yes.
+
 ### 2026-12-24: Claude Code / Opus 5.6: 0.1.8 released
 
 - Before the tag: CI and the installer rehearsal of `2363912` green, all 65 Windows live checks of `5a06344` pass (only version and texts differ). The 65 of `2363912` itself pass too (`51553693634`, finished after the tag).

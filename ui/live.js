@@ -1,4 +1,5 @@
 // Live browser UI: connects shell chrome to engine events (P2-01+).
+import { interfaceScale } from './interface.js';
 import { renderShell, requestRender, revealHelm, toggleAsk, wireAskEscape, edgeHover } from './shell.js';
 import { onMessage } from './bridge.js';
 import { focusHelm } from './pagebasics.js';
@@ -13,8 +14,8 @@ import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRed
 
 export async function startLive() {
   const app = document.getElementById('app');
-  const winW = window.innerWidth || 1280;
-  const winH = window.innerHeight || 800;
+  const winW = window.innerWidth / interfaceScale() || 1280;
+  const winH = window.innerHeight / interfaceScale() || 800;
   const isPrivate = new URLSearchParams(location.search).get('private') === '1';
   const sky = generateSky(isPrivate ? 'private' : 'newtab', winW, winH);
 
@@ -577,7 +578,7 @@ export async function startLive() {
   }, true);
 
   window.addEventListener('resize', () => {
-    state.sky = generateSky(isPrivate ? 'private' : 'newtab', window.innerWidth || 1280, window.innerHeight || 800);
+    state.sky = generateSky(isPrivate ? 'private' : 'newtab', window.innerWidth / interfaceScale() || 1280, window.innerHeight / interfaceScale() || 800);
     renderShellLive();
   });
 

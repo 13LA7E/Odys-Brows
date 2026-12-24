@@ -185,6 +185,8 @@ async function drawCells(desk) {
         const g = geometry(cell.shape, cell.shape.rotate + turn);
         const scale = Math.min(THUMB[0] / g.w, THUMB[1] / g.h);
         const { picture } = await ask(desk, 'draw', { id: doc, n, turn, scale: scale * sharp(), forms: false });
+        // Scrolled away while it was being drawn: nothing would take it back later.
+        if (!cell.seen) { picture.close(); continue; }
         cell.picture?.close();
         cell.picture = picture;
         cell.made = turn;
@@ -539,7 +541,8 @@ function fillStage(desk, page, sheet, scale, box) {
   fieldsOver(desk, sheet, g, layer, desk.tool === 'Select' && !desk.busy);
   box.replaceChildren(canvas, layer);
   const words = seenWords(g, sheet.words);
-  const at = (e) => { const r = box.getBoundingClientRect(); return [Math.min(g.w, Math.max(0, e.clientX - r.left)), Math.min(g.h, Math.max(0, e.clientY - r.top))]; };
+  // The box may be drawn larger or smaller than laid out (the interface size).
+  const at = (e) => { const r = box.getBoundingClientRect(); return [Math.min(g.w, Math.max(0, ((e.clientX - r.left) * g.w) / r.width)), Math.min(g.h, Math.max(0, ((e.clientY - r.top) * g.h) / r.height))]; };
   const follow = (e, move, up) => {
     e.preventDefault();
     box.closest('.pdf-page')?.focus({ preventScroll: true }); // for Delete and Ctrl+Z
@@ -693,7 +696,7 @@ function signPad(desk) {
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     const r = canvas.getBoundingClientRect();
-    const at = (p) => paper.put(p.clientX - r.left, p.clientY - r.top);
+    const at = (p) => paper.put(((p.clientX - r.left) * w) / r.width, ((p.clientY - r.top) * h) / r.height);
     const line = [at(e)];
     lines.push(line);
     paint();

@@ -1,5 +1,6 @@
 // New tab: clock, date, greeting, and constellation (DESIGN.md §9, PHASES.md P3-01).
 
+import { interfaceScale } from './interface.js';
 import { STAR_PATH } from './rail.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -89,8 +90,8 @@ export function layoutConstellation(tabs = [], activeTabId = null, bounds = {}) 
   if (!tabs || tabs.length === 0) return { points: [], edges: [] };
   const total = tabs.length;
   const isFixture = document.body.classList.contains('fixture');
-  const winW = bounds.width || (isFixture ? 1280 : (window.innerWidth || 1280));
-  const winH = bounds.height || (isFixture ? 800 : (window.innerHeight || 800));
+  const winW = bounds.width || (isFixture ? 1280 : (window.innerWidth / interfaceScale() || 1280));
+  const winH = bounds.height || (isFixture ? 800 : (window.innerHeight / interfaceScale() || 800));
 
   const area = { left: Math.min(500, winW * 0.45), right: winW - 150, top: 110, bottom: Math.max(260, winH - 170) };
   // With many tabs also under the clock and the hint.
@@ -299,8 +300,8 @@ export function renderNewTab(container, state, onSelectTab) {
 
   // Constellation SVG overlay
   const isFixture = document.body.classList.contains('fixture');
-  const winW = isFixture ? 1280 : (window.innerWidth || 1280);
-  const winH = isFixture ? 800 : (window.innerHeight || 800);
+  const winW = isFixture ? 1280 : (window.innerWidth / interfaceScale() || 1280);
+  const winH = isFixture ? 800 : (window.innerHeight / interfaceScale() || 800);
 
   const constelSvg = svg('svg', {
     width: winW,

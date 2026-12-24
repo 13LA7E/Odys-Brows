@@ -8,6 +8,7 @@
 // The DOM is built once and updated in place (chatUpdate), so streaming an answer never loses what
 // you are typing or where you scrolled.
 
+import { interfaceScale } from './interface.js';
 import { renderMarkdown } from './markdown.js';
 import { thinkingStars } from './helm.js';
 
@@ -474,7 +475,7 @@ export function renderChatPage(container, state, actions) {
   pop.style.cssText = 'display:none;position:absolute;z-index:60;min-width:220px;border-radius:var(--r-popover);background:var(--surface);box-shadow:var(--shadow-popover);padding:6px;';
   main.append(head, pop);
   const closePop = () => { pop.style.display = 'none'; pop.dataset.kind = ''; };
-  const place = (anchor) => { const a = anchor.getBoundingClientRect(); const m = main.getBoundingClientRect(); pop.style.left = `${Math.max(8, Math.min(m.width - 240, a.right - m.left - 220))}px`; pop.style.top = `${a.bottom - m.top + 6}px`; };
+  const place = (anchor) => { const a = anchor.getBoundingClientRect(); const m = main.getBoundingClientRect(); const z = interfaceScale(); pop.style.left = `${Math.max(8, Math.min(m.width / z - 240, (a.right - m.left) / z - 220))}px`; pop.style.top = `${(a.bottom - m.top) / z + 6}px`; };
   const item = (label, onClick, opts = {}) => {
     const b = el('button', 'chat-pop-item');
     b.type = 'button';
@@ -623,8 +624,8 @@ export function renderChatPage(container, state, actions) {
     };
     capMenu.append(pick('Visible part of your web page', false), pick('The whole page', true));
     const a = capBtn.getBoundingClientRect(); const m = main.getBoundingClientRect();
-    capMenu.style.left = `${Math.max(8, a.left - m.left)}px`;
-    capMenu.style.bottom = `${m.bottom - a.top + 8}px`;
+    capMenu.style.left = `${Math.max(8, (a.left - m.left) / interfaceScale())}px`;
+    capMenu.style.bottom = `${(m.bottom - a.top) / interfaceScale() + 8}px`;
     capMenu.style.display = 'block';
   }
   document.addEventListener('pointerdown', (e) => { if (capMenu.style.display === 'block' && !capMenu.contains(e.target) && !capBtn.contains(e.target)) capMenu.style.display = 'none'; }, true);

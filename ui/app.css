@@ -52,7 +52,14 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   --helm-top: 28px;
 }
 #app[data-helm-at$='left'] { --helm-x: calc(var(--rail) + 28px); --answer-x: calc(var(--rail) + 28px); }
-#app[data-helm-at$='right'] {
+/* The floating trail takes no width, but the Helm stays beside it, not on it. */
+#app[data-rail-float='1'] {
+  --beside: calc(var(--rail-w) + 28px);
+  --helm-x: max(var(--beside), calc((100% - var(--panel, 0px) - var(--helm-w)) / 2));
+  --answer-x: max(var(--beside), calc((100% - var(--panel, 0px) - var(--answer-w, var(--helm-w))) / 2));
+}
+#app[data-rail-float='1'][data-helm-at$='left'] { --helm-x: var(--beside); --answer-x: var(--beside); }
+#app[data-helm-at$='right'], #app[data-rail-float='1'][data-helm-at$='right'] {
   --helm-x: calc(100% - var(--panel, 0px) - var(--helm-w) - 28px);
   --answer-x: calc(100% - var(--panel, 0px) - var(--answer-w, var(--helm-w)) - 28px);
 }

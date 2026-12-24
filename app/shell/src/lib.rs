@@ -56,6 +56,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 /// Collapsed rail width (DESIGN.md §6). The page area starts here.
 const RAIL_WIDTH: i32 = 56;
@@ -67,7 +68,7 @@ static EDGE_LOOP: AtomicBool = AtomicBool::new(false);
 
 /// Looks at the pointer while the notch and Helm hide over a page, and tells the UI when it reaches
 /// an edge ([`edges::Edges`]).
-fn edge_poll(last: &'static str, tick: u32) {
+fn edge_poll(last: &'static str, tick: u32, looked: Instant) {
     if !EDGE_WATCH.load(Ordering::Relaxed) {
         EDGE_LOOP.store(false, Ordering::Relaxed);
         if !last.is_empty() {
@@ -78,12 +79,15 @@ fn edge_poll(last: &'static str, tick: u32) {
         return;
     }
     let pointer = CefEngine.cursor_in_main();
-    let (zone, next_ms) = EDGES.with(|e| e.borrow_mut().look(pointer));
+    // The time that really went by: a busy computer looks later than it meant to.
+    let now = Instant::now();
+    let elapsed = now.duration_since(looked).as_millis() as i64;
+    let (zone, next_ms) = EDGES.with(|e| e.borrow_mut().look(pointer, elapsed));
     // "page" is repeated now and then: it corrects a hover the UI may have just recorded.
     if zone != last || (zone == "page" && tick.is_multiple_of(10)) {
         CefEngine.send_to_ui(&bridge::to_json(&ToUi::EdgeHover { zone: zone.into() }));
     }
-    CefEngine.after(next_ms, move || edge_poll(zone, tick.wrapping_add(1)));
+    CefEngine.after(next_ms, move || edge_poll(zone, tick.wrapping_add(1), now));
 }
 
 thread_local! {
@@ -411,11 +415,14 @@ struct Shell {
     /// where the gap is.
     split: Option<(ViewId, ViewId, f32)>,
     /// Until then a page window that gets the keyboard got it by being shown, not from you.
-    split_settles: Option<std::time::Instant>,
+    split_settles: Option<Instant>,
     rail_width: i32,
     active_space: usize,
     /// The tab you were on last in each space (Home, Work, Personal), so switching back returns to it.
     space_last: [Option<ViewId>; 3],
+    /// The tab on screen that you are closing: the one after it gets the keyboard. True: you were in
+    /// that page (Ctrl+W), not in our UI.
+    closing: Option<(ViewId, bool)>,
     is_private: bool,
     /// The program has just started on an empty tab: the address bar takes the keyboard as soon
     /// as the UI has loaded.
@@ -512,7 +519,7 @@ struct Shell {
     login_lookups: HashMap<ViewId, (String, String)>,
     fill_lookups: std::collections::HashSet<ViewId>,
     next_request: u64,
-    last_persist: std::cell::Cell<Option<std::time::Instant>>,
+    last_persist: std::cell::Cell<Option<Instant>>,
     persist_dirty: std::cell::Cell<bool>,
 }
 
@@ -565,6 +572,7 @@ impl Default for Shell {
             rail_width: RAIL_WIDTH,
             active_space: 0,
             space_last: [None; 3],
+            closing: None,
             is_private: false,
             focus_address_on_load: false,
             history: None,
@@ -3428,6 +3436,9 @@ impl Shell {
                 {
                     self.show(engine, v);
                     engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: v }));
+                    // Its window may be in front without its page having the keyboard: no shortcut
+                    // would arrive anywhere then.
+                    engine.focus_page_soon(v);
                     // A tab found by searching can be in another space: go there with it.
                     if let Some(t) = self.tabs.iter().find(|t| t.view == v)
                         && !t.pinned
@@ -3666,6 +3677,9 @@ impl Shell {
             }
             FromUi::Close { view } => {
                 if let Some(v) = view.or(self.shown).filter(|&v| known(self, v)) {
+                    if self.shown == Some(v) {
+                        self.closing = Some((v, CefEngine.page_is_active(v)));
+                    }
                     engine.close_view(v);
                 }
             }
@@ -4180,7 +4194,7 @@ impl Shell {
                 EDGES.with(|e| e.borrow_mut().helm = edges::HelmAt::from_setting(&helm));
                 EDGE_WATCH.store(on, Ordering::Relaxed);
                 if on && !EDGE_LOOP.swap(true, Ordering::Relaxed) {
-                    edge_poll("", 0);
+                    edge_poll("", 0, Instant::now());
                 }
             }
             FromUi::Suggest { query } => {
@@ -5329,6 +5343,8 @@ fn connect(
                     .find(|t| t.view == *view && t.from_page && s.shown == Some(*view))
                     .and_then(|t| t.opener)
                     .filter(|o| s.contains(*o));
+                // Not for a page that closes itself: you may be in another program.
+                let closed_here = s.closing.take_if(|(v, _)| v == view).map(|c| c.1);
                 let beside = s.partner(*view).filter(|_| s.shown == Some(*view));
                 if s.partner(*view).is_some() {
                     s.set_split(&mut CefEngine, None);
@@ -5339,7 +5355,9 @@ fn connect(
                 {
                     s.show(&mut CefEngine, next);
                     CefEngine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: next }));
-                    if back_to.is_some() {
+                    if closed_here == Some(false) {
+                        CefEngine.focus_page_soon(next);
+                    } else if back_to.is_some() || closed_here.is_some() {
                         CefEngine.focus_page(next);
                     }
                 }

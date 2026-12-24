@@ -49,6 +49,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A web page must not open or navigate to our own pages (`odyssey-ui://`, `constellations://`).
 - Tabs playing audio: indicator, mute.
 - Switching tabs from the keyboard: the new page must get the keys too, or the next shortcut is lost (N-14). Test two presses in a row.
+- A tab clicked in the trail, or left over after closing another: its window being in front is not enough, its content needs the keyboard. Not while its window is still coming up, or the print window opens without it (`linux_tab_keys.py`).
 - A popover in our UI over a page window: a click on the page never reaches our document, so it must also close when the UI loses focus.
 - "Close other tabs" keeps pinned tabs and other spaces' tabs, and is not offered when there is nothing to close.
 
@@ -240,6 +241,10 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - Hidden bars come back by pointer position. A fast pointer is never *seen* on the 8 px edge, and one that leaves the window over the edge is gone: `edges.rs` works from its speed. Under XWayland a pointer that left for the desktop or a Wayland program **still counts as over our window, frozen where it was last seen**. (`pill_returns.py`)
 - The Helm can be at five places (Q-08): anything placed next to it uses `--helm-x`/`--answer-x`, and opens downwards when it is on top.
+
+- An interface size other than 100 %: `clientX`, `innerWidth` and `getBoundingClientRect()` are in screen pixels, CSS lengths are not. Divide by `interfaceScale()` (`ui/interface.js`). Run the check with `UI_SCALE=110%`.
+- A panel of the desktop above or beside the window: the pointer goes on into it and is never seen on our edge (`pill_returns.py`).
+- Bars that can share a corner (Helm at the left, floating trail) must not lie over each other at any interface size (`bars_apart.py`).
 
 ## §13 Install and update
 

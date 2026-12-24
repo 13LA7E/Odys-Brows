@@ -37,8 +37,10 @@ struct All {
     generation: u64,
 }
 
-/// A navigation waits this long at most for its script to be registered.
-const HOLD_MS: i64 = 600;
+/// A navigation waits this long at most for its script to be registered. From one website to another
+/// the answer only comes once the page may go on (Chromium keeps our message for the new process,
+/// which has it before the page's own scripts), so all of this is lost time there.
+const HOLD_MS: i64 = 100;
 
 /// A held request's "go on". CEF's callbacks may be called from any thread.
 struct Held(Callback);

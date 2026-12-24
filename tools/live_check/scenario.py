@@ -70,6 +70,13 @@ def wait(fn, t=15, step=0.5):
     return None
 
 def launch(args, profile):
+    # UI_SCALE=110% runs any check with another interface size.
+    if os.environ.get('UI_SCALE'):
+        folder = os.path.join(profile, 'Constellations')
+        file = os.path.join(folder, 'settings.json')
+        os.makedirs(folder, exist_ok=True)
+        now = json.load(open(file)) if os.path.exists(file) else {}
+        json.dump({'uiScale': os.environ['UI_SCALE'], **now}, open(file, 'w'))
     return host.launch([f'--remote-debugging-port={PORT}'] + args, profile)
 
 def kill(p):

@@ -233,6 +233,9 @@ struct State {
     notch_width: f32,
     /// Keyboard shortcuts for page windows: modifiers + key code -> command id.
     key_bindings: Vec<KeyBinding>,
+    /// Counts who got the keyboard: a page that is still to get it ([`CefEngine::focus_page_soon`])
+    /// gives way to whatever you did since.
+    focus_turn: u64,
     /// Screenshot requests in flight: DevTools message id -> its observer registration.
     /// Listeners for one DevTools answer (a screenshot, a page's name), by its message.
     shot_regs: HashMap<i32, Registration>,
@@ -492,10 +495,10 @@ fn update_page_window_region(
             224.0
         }) * dpi)
             .round() as i32;
-        // The notch hole is as tall as the notch currently is (34 when fully shown, 4 for the hover
-        // strip when slid away, in between while it moves).
+        // The notch hole is as tall as the notch currently is (34 when fully shown and the interface
+        // has its normal size, less while it slides).
         let shown = if notch_height > 0.0 {
-            notch_height.clamp(0.0, 34.0)
+            notch_height
         } else {
             34.0
         };
@@ -570,7 +573,7 @@ fn update_page_window_region(
     // The notch (see the Windows version for the numbers): 224 DIP wide unless the UI says it
     // grew, as tall as it currently shows, only its bottom left corner rounded.
     let shown = if notch_height > 0.0 {
-        notch_height.clamp(0.0, 34.0)
+        notch_height
     } else {
         34.0
     };
@@ -3944,7 +3947,8 @@ impl CefEngine {
     /// top-level windows, so the UI's own `focus()` can't take OS focus by itself (AUDIT-08).
     pub fn focus_ui(&self) {
         let (main, ui) = STATE.with(|s| {
-            let st = s.borrow();
+            let mut st = s.borrow_mut();
+            st.focus_turn += 1;
             (st.main.clone(), st.ui.clone())
         });
         if let Some(main) = main {
@@ -3980,7 +3984,8 @@ impl CefEngine {
     /// take the keys, so the next shortcut would go nowhere.
     pub fn focus_page(&self, view: ViewId) {
         let (window, browser) = STATE.with(|s| {
-            let s = s.borrow();
+            let mut s = s.borrow_mut();
+            s.focus_turn += 1;
             let page = s.pages.get(&view).filter(|p| p.visible);
             (
                 page.and_then(|p| p.window.clone()),
@@ -3995,6 +4000,33 @@ impl CefEngine {
         if let Some(browser_view) = browser_view_get_for_browser(Some(&mut browser)) {
             browser_view.request_focus();
         }
+    }
+
+    /// Give a page the keyboard that has only just been brought up with a click in our UI. While the
+    /// desktop is still putting its window up, the page would get it, but a window of the page
+    /// (printing) would not: the first key you press there would be lost.
+    pub fn focus_page_soon(&self, view: ViewId) {
+        fn step(view: ViewId, turn: u64, tries: u32) {
+            CefEngine.after(80, move || {
+                if STATE.with(|s| s.borrow().focus_turn) != turn {
+                    return;
+                }
+                CefEngine.focus_page(view);
+                let turn = STATE.with(|s| s.borrow().focus_turn);
+                // A busy desktop may not have been ready yet.
+                CefEngine.after(80, move || {
+                    let missed = STATE.with(|s| {
+                        let s = s.borrow();
+                        s.focus_turn == turn && s.pages.get(&view).is_some_and(|p| p.visible)
+                    }) && !CefEngine.page_is_active(view);
+                    if missed && tries > 0 {
+                        step(view, turn, tries - 1);
+                    }
+                });
+            });
+        }
+        let turn = STATE.with(|s| s.borrow().focus_turn);
+        step(view, turn, 3);
     }
 
     /// Close the main window (and with it every page), ending [`run`].

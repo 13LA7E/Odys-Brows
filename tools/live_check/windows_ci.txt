@@ -26,6 +26,7 @@ window_buttons
 rail_shortcuts
 tab_icons
 floating_rail
+bars_apart
 shields_blocking
 danger_warning
 download_safety

@@ -1,6 +1,7 @@
 // Trail rail (collapsed and expanded, DESIGN.md §6).
 // Handles the tab tree, active state, pinned apps, new-tab ring, spaces and settings.
 import { NAME } from './brand.js';
+import { interfaceScale } from './interface.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -51,7 +52,7 @@ function tabMenuOn(button, tab, onTabMenu) {
   button.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     const r = button.getBoundingClientRect();
-    if (typeof onTabMenu === 'function' && tab.id != null) onTabMenu(tab.id, r.right, r.top);
+    if (typeof onTabMenu === 'function' && tab.id != null) onTabMenu(tab.id, r.right / interfaceScale(), r.top / interfaceScale());
   });
 }
 

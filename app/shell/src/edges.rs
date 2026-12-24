@@ -14,8 +14,13 @@ const SLOW_MS: i64 = 50;
 const FAST_MS: i64 = 12;
 /// After flying out over an edge, its bar stays this long for the pointer to come back to it.
 const HOLD_MS: i64 = 1000;
+/// Under XWayland a pointer that left seems to stop dead. A mouse may also say nothing for a look or
+/// two while it moves, so only this long without news counts as stopped.
+const STILL_MS: i64 = 36;
 /// How soon it would have been at the edge when it seemed to stop dead on its way there.
-const FROZEN_MS: i64 = 14;
+const FROZEN_MS: i64 = 30;
+/// It is looked at often until it has been still for this long.
+const SETTLE_MS: i64 = 150;
 /// Under XWayland the last position seen is from before it left, up to about this long ago.
 const AHEAD_MS: i64 = 30;
 
@@ -61,43 +66,51 @@ pub struct Edges {
     /// How wide the notch is now (more pinned extensions make it wider).
     pub notch_width: f32,
     last: Option<(f32, f32)>,
-    /// How it moved up to `last`, in pixels a millisecond.
+    /// How it moved up to `last`, in pixels a millisecond. Zero once it was judged to have stopped.
     speed: (f32, f32),
+    /// Since it was last seen somewhere else.
+    still_ms: i64,
     held: &'static str,
     hold_ms: i64,
-    delay: i64,
 }
 
 impl Edges {
-    /// The zone for this look, and when to look again. Zones: "top" (the notch), "bottom" (the
-    /// Helm, wherever it is), "left" (the trail), "page" and "".
-    pub fn look(&mut self, pointer: Option<Pointer>) -> (&'static str, i64) {
-        let elapsed = if self.delay > 0 { self.delay } else { SLOW_MS };
+    /// The zone for this look, `elapsed` milliseconds after the one before, and when to look again.
+    /// Zones: "top" (the notch), "bottom" (the Helm, wherever it is), "left" (the trail), "page"
+    /// and "".
+    pub fn look(&mut self, pointer: Option<Pointer>, elapsed: i64) -> (&'static str, i64) {
         let Some(p) = pointer else {
             self.last = None;
+            self.speed = (0.0, 0.0);
             self.held = "";
-            self.delay = SLOW_MS;
-            return ("", self.delay);
+            return ("", SLOW_MS);
         };
         let from = self.last;
         self.last = p.over.then_some((p.x, p.y));
         let moved = from.is_some_and(|(x, y)| (p.x - x).abs() + (p.y - y).abs() > 1.0);
-        let speed = std::mem::take(&mut self.speed);
+        // How long the way from the place before took.
+        let took = (self.still_ms + elapsed).max(1);
+        self.still_ms = if moved { 0 } else { took };
         match from {
             Some((x, y)) if moved => {
-                self.speed = ((p.x - x) / elapsed as f32, (p.y - y) / elapsed as f32);
+                self.speed = ((p.x - x) / took as f32, (p.y - y) / took as f32);
                 self.held = if p.over {
                     ""
                 } else {
-                    self.crossed((x, y), self.speed, elapsed + AHEAD_MS, &p)
+                    self.crossed((x, y), self.speed, took + AHEAD_MS, &p)
                 };
                 self.hold_ms = HOLD_MS;
             }
             // XWayland says nothing when the pointer leaves for the desktop or a Wayland program:
             // it seems to stop dead where it was last seen. A hand slows down first.
-            Some(at) if cfg!(target_os = "linux") && speed != (0.0, 0.0) => {
-                self.held = self.crossed(at, speed, FROZEN_MS, &p);
+            Some(at)
+                if cfg!(target_os = "linux")
+                    && self.speed != (0.0, 0.0)
+                    && (self.still_ms >= STILL_MS || !p.over) =>
+            {
+                self.held = self.crossed(at, self.speed, FROZEN_MS, &p);
                 self.hold_ms = HOLD_MS;
+                self.speed = (0.0, 0.0);
             }
             _ if !self.held.is_empty() => {
                 self.hold_ms -= elapsed;
@@ -107,16 +120,20 @@ impl Edges {
             }
             _ => {}
         }
-        self.delay = if moved && p.over { FAST_MS } else { SLOW_MS };
+        let next = if p.over && from.is_some() && self.still_ms < SETTLE_MS {
+            FAST_MS
+        } else {
+            SLOW_MS
+        };
         if !p.over {
-            return (self.held, self.delay);
+            return (self.held, next);
         }
         let zone = match self.edge(p.x, p.y, p.width, p.height, DEPTH) {
             "" if !self.held.is_empty() => self.held,
             "" if p.on_page => "page",
             zone => zone,
         };
-        (zone, self.delay)
+        (zone, next)
     }
 
     fn edge(&self, x: f32, y: f32, w: f32, h: f32, depth: f32) -> &'static str {
@@ -167,19 +184,36 @@ impl Edges {
         if first > ms as f32 {
             return "";
         }
-        self.edge(
-            (x + vx * first).clamp(0.0, w),
-            (y + vy * first).clamp(0.0, h),
-            w,
-            h,
-            1.0,
-        )
+        let at = |t: f32| {
+            let (x, y) = (x + vx * t, y + vy * t);
+            self.edge(x.clamp(0.0, w), y.clamp(0.0, h), w, h, 1.0)
+        };
+        // Beside a bar where it crossed, but on its way along the edge to it.
+        match at(first) {
+            "" => at(ms as f32),
+            zone => zone,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Looks just when the next look is due.
+    #[derive(Default)]
+    struct Watch {
+        edges: Edges,
+        due: i64,
+    }
+
+    impl Watch {
+        fn step(&mut self, pointer: Option<Pointer>) -> (&'static str, i64) {
+            let seen = self.edges.look(pointer, self.due.max(FAST_MS));
+            self.due = seen.1;
+            seen
+        }
+    }
 
     fn at(x: f32, y: f32) -> Option<Pointer> {
         Some(Pointer {
@@ -203,89 +237,115 @@ mod tests {
 
     #[test]
     fn resting_on_an_edge() {
-        let mut e = Edges::default();
-        assert_eq!(e.look(at(950.0, 3.0)).0, "top");
-        assert_eq!(e.look(at(500.0, 3.0)).0, "page");
-        assert_eq!(e.look(at(500.0, 695.0)).0, "bottom");
-        assert_eq!(e.look(at(100.0, 695.0)).0, "page");
-        assert_eq!(e.look(at(2.0, 300.0)).0, "left");
+        let mut e = Watch::default();
+        assert_eq!(e.step(at(950.0, 3.0)).0, "top");
+        assert_eq!(e.step(at(500.0, 3.0)).0, "page");
+        assert_eq!(e.step(at(500.0, 695.0)).0, "bottom");
+        assert_eq!(e.step(at(100.0, 695.0)).0, "page");
+        assert_eq!(e.step(at(2.0, 300.0)).0, "left");
         // A pill made wide by pinned extensions, up to its left end.
-        e.notch_width = 400.0;
-        assert_eq!(e.look(at(610.0, 3.0)).0, "top");
+        e.edges.notch_width = 400.0;
+        assert_eq!(e.step(at(610.0, 3.0)).0, "top");
     }
 
     #[test]
     fn flying_out_over_an_edge_counts() {
-        let mut e = Edges::default();
-        e.look(at(940.0, 300.0));
-        assert_eq!(e.look(at(945.0, 120.0)), ("page", FAST_MS));
-        assert_eq!(e.look(gone(950.0, -80.0)).0, "top");
+        let mut e = Watch::default();
+        e.step(at(940.0, 300.0));
+        assert_eq!(e.step(at(945.0, 120.0)), ("page", FAST_MS));
+        assert_eq!(e.step(gone(950.0, -80.0)).0, "top");
         assert_eq!(
-            e.look(gone(950.0, -80.0)).0,
+            e.step(gone(950.0, -80.0)).0,
             "top",
             "it waits for it to come back"
         );
         for _ in 0..25 {
-            e.look(gone(950.0, -80.0));
+            e.step(gone(950.0, -80.0));
         }
-        assert_eq!(e.look(gone(950.0, -80.0)).0, "", "but not for ever");
+        assert_eq!(e.step(gone(950.0, -80.0)).0, "", "but not for ever");
         // In one jump, seen only before it.
-        e.look(at(900.0, 300.0));
-        assert_eq!(e.look(gone(960.0, -200.0)).0, "top");
+        e.step(at(900.0, 300.0));
+        assert_eq!(e.step(gone(960.0, -200.0)).0, "top");
         // XWayland: last seen a little before the edge.
-        e.look(at(940.0, 300.0));
-        assert_eq!(e.look(gone(945.0, 60.0)).0, "top");
+        e.step(at(940.0, 300.0));
+        assert_eq!(e.step(gone(945.0, 60.0)).0, "top");
         // The same at the bottom; and to the side brings nothing.
-        e.look(at(500.0, 600.0));
-        assert_eq!(e.look(gone(500.0, 790.0)).0, "bottom");
-        e.look(at(900.0, 300.0));
-        assert_eq!(e.look(gone(1080.0, 300.0)).0, "");
+        e.step(at(500.0, 600.0));
+        assert_eq!(e.step(gone(500.0, 790.0)).0, "bottom");
+        e.step(at(900.0, 300.0));
+        assert_eq!(e.step(gone(1080.0, 300.0)).0, "");
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn a_pointer_that_freezes_on_its_way_out_counts() {
-        let mut e = Edges::default();
-        e.look(at(900.0, 200.0));
-        e.look(at(920.0, 78.0));
-        e.look(at(930.0, 36.0));
-        assert_eq!(e.look(at(930.0, 36.0)).0, "top");
-        assert_eq!(e.look(at(930.0, 36.0)).0, "top");
-        for _ in 0..25 {
-            e.look(at(930.0, 36.0));
+        let mut e = Watch::default();
+        e.step(at(900.0, 200.0));
+        e.step(at(920.0, 78.0));
+        e.step(at(930.0, 36.0));
+        assert_eq!(e.step(at(930.0, 36.0)).0, "page", "not yet: it may go on");
+        e.step(at(930.0, 36.0));
+        assert_eq!(e.step(at(930.0, 36.0)).0, "top");
+        assert_eq!(e.step(at(930.0, 36.0)).0, "top");
+        for _ in 0..35 {
+            e.step(at(930.0, 36.0));
         }
-        assert_eq!(e.look(at(930.0, 36.0)).0, "page");
+        assert_eq!(e.step(at(930.0, 36.0)).0, "page");
         // A hand that slows down and stops there stays on the page.
         for y in [200.0, 120.0, 70.0, 48.0, 40.0, 37.0, 36.0] {
-            e.look(at(930.0, y));
+            e.step(at(930.0, y));
         }
-        assert_eq!(e.look(at(930.0, 36.0)).0, "page");
+        assert_eq!(e.step(at(930.0, 36.0)).0, "page");
+    }
+
+    /// Seen on a screen with a panel above the browser: a mouse that says something every 17 ms was
+    /// taken for one that had stopped, and then looked at too seldom (24 Dec 2026).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_mouse_that_reports_seldom_counts_too() {
+        let mut e = Watch::default();
+        let mouse = [(640.0, 210.0), (720.0, 150.0), (800.0, 85.0), (880.0, 34.0)];
+        e.step(at(560.0, 270.0));
+        e.step(at(600.0, 240.0));
+        for ms in (0..160).step_by(FAST_MS as usize) {
+            let seen = e.step(at(mouse[(ms / 17).min(3)].0, mouse[(ms / 17).min(3)].1));
+            assert_eq!(seen.1, FAST_MS, "looked at often until it is really still");
+            assert_eq!(
+                seen.0,
+                if ms < 96 { "page" } else { "top" },
+                "after {ms} ms"
+            );
+        }
+        // Over the top edge just beside the pill, on its way to it.
+        let mut e = Watch::default();
+        e.step(at(560.0, 60.0));
+        e.step(at(680.0, 30.0));
+        e.step(at(715.0, 12.0));
+        assert_eq!(e.step(gone(735.0, 0.0)).0, "top");
     }
 
     #[test]
     fn a_window_coming_up_over_ours_does_not_count() {
-        let mut e = Edges::default();
-        e.look(at(950.0, 30.0));
-        assert_eq!(e.look(gone(950.0, 30.0)).0, "");
-        assert_eq!(e.look(gone(950.0, 1.0)).0, "", "nor moving on that window");
+        let mut e = Watch::default();
+        e.step(at(950.0, 30.0));
+        assert_eq!(e.step(gone(950.0, 30.0)).0, "");
+        assert_eq!(e.step(gone(950.0, 1.0)).0, "", "nor moving on that window");
         // Moving, but away from the edge.
-        e.look(at(950.0, 30.0));
-        assert_eq!(e.look(gone(900.0, 90.0)).0, "");
-        assert_eq!(e.look(None).0, "");
+        e.step(at(950.0, 30.0));
+        assert_eq!(e.step(gone(900.0, 90.0)).0, "");
+        assert_eq!(e.step(None).0, "");
     }
 
     #[test]
     fn the_helm_brings_itself_back_where_it_is() {
-        let mut e = Edges {
-            helm: HelmAt::from_setting("Top left"),
-            ..Edges::default()
-        };
-        assert_eq!(e.look(at(200.0, 2.0)).0, "bottom");
-        assert_eq!(e.look(at(950.0, 2.0)).0, "top");
-        assert_eq!(e.look(at(200.0, 698.0)).0, "page");
-        e.helm = HelmAt::from_setting("Bottom right");
-        assert_eq!(e.look(at(900.0, 698.0)).0, "bottom");
-        assert_eq!(e.look(at(200.0, 698.0)).0, "page");
+        let mut e = Watch::default();
+        e.edges.helm = HelmAt::from_setting("Top left");
+        assert_eq!(e.step(at(200.0, 2.0)).0, "bottom");
+        assert_eq!(e.step(at(950.0, 2.0)).0, "top");
+        assert_eq!(e.step(at(200.0, 698.0)).0, "page");
+        e.edges.helm = HelmAt::from_setting("Bottom right");
+        assert_eq!(e.step(at(900.0, 698.0)).0, "bottom");
+        assert_eq!(e.step(at(200.0, 698.0)).0, "page");
         assert_eq!(HelmAt::from_setting("nonsense"), HelmAt::Bottom);
     }
 }

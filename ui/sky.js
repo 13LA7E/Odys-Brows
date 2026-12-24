@@ -33,7 +33,9 @@ export function createSky(container, options = {}) {
   const enableComets = !!options.shootingStars;
   const isPrivate = !!options.private;
 
-  const dpr = window.devicePixelRatio || 1;
+  // The interface size (Settings): the sky is laid out in its units, the pointer comes in the window's.
+  const scale = options.scale || 1;
+  const dpr = (window.devicePixelRatio || 1) * scale;
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
   canvas.style.width = `${width}px`;
@@ -330,8 +332,8 @@ export function createSky(container, options = {}) {
     }
   }
   function onPointerMove(e) {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
+    mouse.x = e.clientX / scale;
+    mouse.y = e.clientY / scale;
     mouse.inside = true;
     mouse.tx = (e.clientX / (window.innerWidth || width) - 0.5) * 2;
     mouse.ty = (e.clientY / (window.innerHeight || height) - 0.5) * 2;
