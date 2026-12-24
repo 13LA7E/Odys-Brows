@@ -5322,6 +5322,22 @@ fn connect(
         }
     }
 
+    type Waiting = Rc<RefCell<std::collections::VecDeque<engine_api::Event>>>;
+    /// Hands the waiting events to the shell in order; if it is busy, tries again shortly.
+    fn drain_events(shell: &Rc<RefCell<Shell>>, waiting: &Waiting) {
+        while !waiting.borrow().is_empty() {
+            let Ok(mut s) = shell.try_borrow_mut() else {
+                let (shell, waiting) = (shell.clone(), waiting.clone());
+                CefEngine.after(5, move || drain_events(&shell, &waiting));
+                return;
+            };
+            let next = waiting.borrow_mut().pop_front();
+            if let Some(event) = next {
+                dispatch_engine_event(&mut s, &event);
+            }
+        }
+    }
+
     let is_shell_event = |event: &engine_api::Event| {
         matches!(
             event,
@@ -5378,11 +5394,10 @@ fn connect(
             return;
         }
         if is_shell_event(&event) {
-            if let Ok(mut s) = events_shell.try_borrow_mut() {
-                dispatch_engine_event(&mut s, &event);
-            } else {
-                pending_events_sink.borrow_mut().push_back(event.clone());
-            }
+            // Busy (the engine called back from inside a call of ours): it waits its turn, and is
+            // looked at as soon as we are done, not only at the user's next click.
+            pending_events_sink.borrow_mut().push_back(event.clone());
+            drain_events(&events_shell, &pending_events_sink);
         }
         // `on_url_changed` already tells the UI about a new URL; don't send it twice.
         if matches!(event, engine_api::Event::UrlChanged { .. }) {
@@ -5400,17 +5415,7 @@ fn connect(
             Ok(message) => ui_shell.borrow_mut().handle(&mut CefEngine, message),
             Err(reason) => eprintln!("bridge: ignored a malformed message: {reason}"),
         }
-        loop {
-            let next_event = drain_pending.borrow_mut().pop_front();
-            match next_event {
-                Some(ev) => {
-                    if let Ok(mut s) = ui_shell.try_borrow_mut() {
-                        dispatch_engine_event(&mut s, &ev);
-                    }
-                }
-                None => break,
-            }
-        }
+        drain_events(&ui_shell, &drain_pending);
     });
 
     fn schedule_sleep_timer(shell: Rc<RefCell<Shell>>) {
