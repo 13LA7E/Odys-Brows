@@ -446,6 +446,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-37** Ads on YouTube in a tab restored from last time (owner report, 24 Dec). Done when: the cause is found, a restored tab gets the Shields rules on its first page, once, and a check that fails on 0.1.8 passes on both systems.
 - [x] **Q-38** The pill under a desktop panel that lies over the window's top edge (KDE's floating panel; owner report, 24 Dec). Done when: a check with such a panel fails on 0.1.8 and passes now, a button of the page near that corner still doesn't bring the pill, and the hiding bars still pass on Windows.
 - [ ] **Q-39** Reload takes new connections when a page is stuck loading (owner's yes, 24 Dec). Done when: a check that fails without it passes on both systems, an ordinary reload and one during a download leave other tabs alone, and it is measured on the real YouTube.
+- [ ] **Q-40** The browser keeps up to 1 GB of site files (owner request, 24 Dec; it was 256 MB, and full). Done when: a check that fails with the old limit passes on both systems.
 - Ideas not built: import of passwords straight from another browser (a CSV file works), sync between computers.
 
 **Not to be built:** own post-quantum encryption. Saved passwords are in the OS keyring (DPAPI, Secret Service) and web connections are Chromium's TLS, which negotiates a hybrid post-quantum key exchange; verify that on a real site and show it, rather than adding cryptography of our own.

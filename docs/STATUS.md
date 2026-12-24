@@ -180,6 +180,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-40: 1 GB of site files; where YouTube's slowness comes from
+
+- **Cache limit 256 MB to 1 GB** (`disk-cache-size`). The owner's was full, so files were thrown out and loaded again. `cache_size.py`, new: 3/3; with the old limit 1/3 (97 of 100 files loaded again after a restart). `check.sh` exit 0.
+- **YouTube is slow on the owner's usual route, not in the browser.** The same file with plain `curl`: slow in 13 of 24 downloads directly, in 0 of 12 through Cloudflare WARP (off, on, off, same minutes). Slow ones have 40 to 84 packets out of order, quick ones none; dl.google.com and Cloudflare run at full speed. The name server gives the same 8 addresses as two others. What changed on that route is not known.
+- The test scripts leave their throwaway folders in `/tmp` when they are stopped or fail: 8 GB of memory here after a few days. Removed; **not fixed** in the scripts.
+- Needs testing on: Windows (`cache_size`: the run after this push).
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-39: Reload gets a stuck page off a bad connection
 
 - **What it does:** F5, Ctrl+R or the Reload button on a page that has been loading for 5 s or more closes Chromium's connections first (`CloseAllConnections`), then reloads. Any other reload is as before, and so is every reload while Chromium itself downloads a file. Our own downloader has its own connections.

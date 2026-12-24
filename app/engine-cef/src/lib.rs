@@ -4794,9 +4794,10 @@ wrap_app! {
                     );
                 }
                 // P5-03: Process and cache tuning (documented Chromium flags)
+                // 1 GB: at 256 MB, big sites pushed each other's program files out (Q-40).
                 cmd.append_switch_with_value(
                     Some(&CefString::from("disk-cache-size")),
-                    Some(&CefString::from("268435456")),
+                    Some(&CefString::from("1073741824")),
                 );
                 cmd.append_switch_with_value(
                     Some(&CefString::from("enable-features")),

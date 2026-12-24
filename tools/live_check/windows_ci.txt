@@ -31,6 +31,7 @@ cursor_stars
 shields_blocking
 shields_restored
 reload_stuck
+cache_size
 danger_warning
 download_safety
 downloads_page

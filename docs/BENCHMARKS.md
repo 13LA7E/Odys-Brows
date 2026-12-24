@@ -32,7 +32,7 @@ As % of the whole machine, every idle CPU figure is under 1%.
 ## Process and cache tuning (P5-03)
 
 Configured documented CEF/Chromium settings in `app/engine-cef/src/lib.rs` via `App::on_before_command_line_processing`:
-1. `disk-cache-size`: set to 268,435,456 (256 MB) to prevent unbounded disk growth.
+1. `disk-cache-size`: 1,073,741,824 (1 GB; 256 MB until Q-40) to prevent unbounded disk growth.
 2. `enable-features`: `IntensiveWakeUpThrottling,WebContentsDiscard` to throttle background JS timer wakeups to 1/min on non-active pages.
 3. `js-flags`: `--max_old_space_size=512` to cap individual tab V8 heap allocations and prevent runaway memory usage.
 4. Tab sleeping (P5-02): Background tabs idle for >= 10 minutes (configurable) discard their renderer process by navigating to `about:blank`, saving their URL state and restoring upon tab selection. Exempted: active tabs, tabs with audio, pinned tabs, and forms.
