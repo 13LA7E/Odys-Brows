@@ -203,6 +203,12 @@ struct State {
     /// The window was already full screen when that page asked, so it stays so afterwards.
     was_full_screen: bool,
     cef_downloads: HashMap<u32, DownloadItemCallback>,
+    /// Downloads our own downloader takes over: who wants to know that Chromium stopped.
+    stopping: HashMap<u32, segdl::Stopped>,
+    /// Those it has.
+    own_downloads: std::collections::HashSet<u32>,
+    /// Those Chromium is done with, one way or another.
+    ended_downloads: std::collections::HashSet<u32>,
     /// Downloads whose place is being asked for.
     asked_where: HashMap<u32, Start>,
     /// Addresses the shell itself asked to download.
@@ -2342,6 +2348,23 @@ impl Drop for Gathered {
     }
 }
 
+/// Our own downloader takes this one over: Chromium stops, and `on_download_updated` says how.
+fn stop_engine_download(id: u32, stopped: segdl::Stopped) {
+    let running = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.ended_downloads.contains(&id) {
+            let _ = stopped.send(false);
+            return None;
+        }
+        s.stopping.insert(id, stopped);
+        s.cef_downloads.get(&id).cloned()
+    });
+    // Without one yet, the next report stops it.
+    if let Some(cb) = running {
+        cb.cancel();
+    }
+}
+
 /// Settings > Downloads: the system's window asks for the place of each file.
 pub static ASK_WHERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -2393,14 +2416,9 @@ impl Start {
         };
         with_cookies(&url, move |cookie| {
             let req = segdl::Request { cookie, ..req };
-            segdl::spawn(reports, req, move |taken| {
-                if taken {
-                    CefEngine.post_ui(move || {
-                        let cb = STATE.with(|s| s.borrow_mut().cef_downloads.remove(&id));
-                        if let Some(cb) = cb {
-                            cb.cancel();
-                        }
-                    });
+            segdl::spawn(reports, req, move |stopped| {
+                if let Some(stopped) = stopped {
+                    CefEngine.post_ui(move || stop_engine_download(id, stopped));
                 }
             });
         });
@@ -2466,8 +2484,6 @@ wrap_download_handler! {
             let target = segdl::place_for(&name);
             let target_str = target.to_string_lossy().to_string();
 
-            segdl::clear_taken(&segdl::path_key(&target_str), &url);
-
             let page = browser
                 .and_then(|b| b.main_frame())
                 .map(|f| CefString::from(&f.url()).to_string())
@@ -2503,7 +2519,6 @@ wrap_download_handler! {
             let id = item.id();
             let url = CefString::from(&item.url()).to_string();
             let full_path = CefString::from(&item.full_path()).to_string();
-            let path_key = segdl::path_key(&full_path);
 
             if let Some(cb) = callback.as_ref() {
                 STATE.with(|s| {
@@ -2526,24 +2541,34 @@ wrap_download_handler! {
                 }
             }
 
-            if segdl::was_taken(&path_key, &url) {
-                if let Some(cb) = callback.as_ref() {
-                    cb.cancel();
-                }
-                STATE.with(|s| {
-                    s.borrow_mut().cef_downloads.remove(&id);
-                });
-                return;
-            }
-
             let complete = item.is_complete() != 0;
             let cancelled = item.is_canceled() != 0;
             let interrupted = item.is_interrupted() != 0;
-
-            if complete || cancelled || interrupted {
-                STATE.with(|s| {
-                    s.borrow_mut().cef_downloads.remove(&id);
-                });
+            let over = complete || cancelled || interrupted;
+            let (stopped, ours) = STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                let stopped = if over { s.stopping.remove(&id) } else { None };
+                let ours = s.stopping.contains_key(&id) || s.own_downloads.contains(&id);
+                if over {
+                    s.cef_downloads.remove(&id);
+                    s.ended_downloads.insert(id);
+                }
+                if stopped.is_some() && !complete {
+                    s.own_downloads.insert(id);
+                }
+                (stopped, ours)
+            });
+            if let Some(stopped) = stopped {
+                let _ = stopped.send(!complete);
+                if !complete {
+                    return;
+                }
+            } else if ours {
+                // Not yet, or it tries again by itself.
+                if let Some(cb) = callback.as_ref().filter(|_| !over) {
+                    cb.cancel();
+                }
+                return;
             }
 
             let total = item.total_bytes();

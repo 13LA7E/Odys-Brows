@@ -115,7 +115,7 @@ try:
     for n in ('song.mp3', 'paper.pdf', 'other.xyz', 'big3.zip'): fetch(n); time.sleep(0.8)
     wait(lambda: all(state_of(n) == 'done' for n in ('song.mp3', 'paper.pdf', 'other.xyz', 'big3.zip')), 20, 0.3)
     want = {os.path.join('Music', 'song.mp3'), os.path.join('Documents', 'paper.pdf'), 'other.xyz', os.path.join('Archives', 'big3.zip')}
-    check('sorted: each kind in its folder, the rest beside them', want <= set(tree(home)), tree(home))
+    check('sorted: each kind in its folder, the rest beside them', want <= set(tree(home)), (tree(home), {n: (e['state'], e['path']) for n, e in listed().items()}, V('(window.__uiState.downloads||[]).map(d=>[d.name,d.detail,d.received])')))
     setting(sortDownloads=False)
 
     # By address

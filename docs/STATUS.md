@@ -180,6 +180,15 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-33: a download could vanish on a very fast line; Windows findings
+
+- Windows run `51539865016`: 61 of 62 scripts pass, `downloads_options` 15 of 17; CI `51539865114` red on Windows (a segdl test). Three causes:
+- **A finished download could vanish.** Our downloader took a file over while Chromium was finishing it; Chromium then deleted the file under the final name. New `downloads_race.py` (server on this computer): the Q-32 build lost 10 of 30. Now the takeover waits until the engine says how it ended (`segdl::take_over`, `stop_engine_download`), leaves the file to it when it was first, and waits for its deletion: 180 of 180 whole. The way of taking over is older than Q-32, so released copies most likely have this too (not tested); it needs a line that brings 8 MB in about the time of two round trips.
+- **Speed limit** on Windows ran at about half: late timers are caught up now.
+- **The card opened over the Downloads page** on Windows, for the scanner's note.
+- Verified on Linux: `downloads_race`, `downloads_options` 22/22, `downloads_page`, `downloads_card`, `vpn_extension`, `webp_to_jpg` pass; segdl 15 unit + 5 integration tests; `check.sh` exit 0.
+- Needs testing on: Windows (CI and `downloads_options`, `downloads_race`: the run after this push). That the missing `big3.zip` of the Windows run was this race is likely, not proven.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-33: download options
 
 - Did: Settings > Downloads: folder (chosen in the system's window; the UI can't name one), ask where to save, sort into folders for each kind, speed limit, how many at the same time. Downloads page: progress, Pause and Cancel on the row, "From an address", and Resume for what was left by a restart, a crash or a broken line (`segdl` notes in `unfinished-downloads` in the profile, without cookies). The card shows Resume too and no longer opens over the Downloads page. A private window uses the same options, keeps no notes and deletes the parts when it closes. "Clear history" deletes notes and parts.

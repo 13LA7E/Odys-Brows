@@ -15,8 +15,9 @@ use std::time::{Duration, Instant};
 use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
 use serde::{Deserialize, Serialize};
+use tokio::sync::oneshot;
 
-use crate::{part_path, path_key, url_key};
+use crate::{part_path, path_key};
 
 /// Files smaller than 8 MiB are left to the engine's single connection.
 pub const MIN_BYTES: u64 = 8 * 1024 * 1024;
@@ -228,26 +229,6 @@ fn jobs() -> &'static Mutex<HashMap<String, Arc<Ctl>>> {
     J.get_or_init(Default::default)
 }
 
-fn taken() -> &'static Mutex<HashSet<String>> {
-    static T: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    T.get_or_init(Default::default)
-}
-
-/// True once if the engine's own download for this path/address was taken over.
-pub fn was_taken(path_key_: &str, url: &str) -> bool {
-    let mut t = taken().lock().unwrap();
-    let a = !path_key_.is_empty() && t.remove(path_key_);
-    let b = t.remove(&url_key(url));
-    a || b
-}
-
-/// Forget takeover marks when starting fresh.
-pub fn clear_taken(path_key_: &str, url: &str) {
-    let mut t = taken().lock().unwrap();
-    t.remove(path_key_);
-    t.remove(&url_key(url));
-}
-
 /// Pause, resume or cancel one of our active downloads, by its path.
 pub fn control(path: &str, action: &str) -> bool {
     let Some(ctl) = jobs().lock().unwrap().get(&path_key(path)).cloned() else {
@@ -315,12 +296,16 @@ async fn allow(n: u64) {
     let until = {
         let mut next = NEXT.lock().unwrap();
         let now = Instant::now();
-        let at = next.unwrap_or(now).max(now);
+        // Windows wakes up to 16 ms late, much longer than a small step takes: that much is caught up.
+        let late = Duration::from_millis(60);
+        let at = next.map_or(now, |n| n.max(now.checked_sub(late).unwrap_or(now)));
         let after = at + Duration::from_secs_f64(n as f64 / limit as f64);
         *next = Some(after);
         after
     };
-    tokio::time::sleep_until(until.into()).await;
+    if until > Instant::now() {
+        tokio::time::sleep_until(until.into()).await;
+    }
 }
 
 fn client() -> &'static reqwest::Client {
@@ -905,9 +890,12 @@ fn runtime() -> &'static tokio::runtime::Runtime {
     })
 }
 
-/// [`run`] on threads of its own.
-pub fn spawn<F: FnOnce(bool) + Send + 'static>(emit: Emit, req: Request, decide: F) {
-    runtime().spawn(run(emit, req, decide));
+/// [`take_over`] on threads of its own.
+pub fn spawn<F>(emit: Emit, req: Request, decide: F)
+where
+    F: FnOnce(Option<Stopped>) + Send + 'static,
+{
+    runtime().spawn(take_over(emit, req, decide));
 }
 
 /// Goes on with an unfinished download, on threads of its own.
@@ -915,8 +903,23 @@ pub fn spawn_resume(emit: Emit, req: Request, state: Unfinished) {
     runtime().spawn(resume(emit, req, state));
 }
 
-/// Fetches a file. `decide(true)`: we do it; `decide(false)`: the engine keeps its download.
+/// Says how the engine's own download ended: `true`, it stopped; `false`, it had the whole file (or
+/// was cancelled) before it could be stopped.
+pub type Stopped = oneshot::Sender<bool>;
+
+/// [`take_over`] without an engine that has begun already.
 pub async fn run<F: FnOnce(bool)>(emit: Emit, req: Request, decide: F) {
+    take_over(emit, req, |stopped| {
+        decide(stopped.is_some());
+        stopped.map(|s| s.send(true));
+    })
+    .await;
+}
+
+/// Fetches a file the engine has begun with. `decide(None)`: the engine keeps its download.
+/// `decide(Some(stopped))`: the engine is to stop and say so. Until then nothing is fetched: it
+/// writes to the same name, and stopping it at the very end deletes what is there.
+pub async fn take_over<F: FnOnce(Option<Stopped>)>(emit: Emit, req: Request, decide: F) {
     let source = if enabled() && req.expect.is_none_or(|n| n >= MIN_BYTES) {
         tokio::time::timeout(Duration::from_secs(10), probe(&req))
             .await
@@ -927,7 +930,7 @@ pub async fn run<F: FnOnce(bool)>(emit: Emit, req: Request, decide: F) {
     };
     let fits = |s: &Source| s.total >= MIN_BYTES && req.expect.is_none_or(|n| n == s.total);
     let Some(source) = source.filter(fits) else {
-        return decide(false);
+        return decide(None);
     };
     let part = part_path(&req.path);
     let made = OpenOptions::new()
@@ -938,17 +941,17 @@ pub async fn run<F: FnOnce(bool)>(emit: Emit, req: Request, decide: F) {
         .and_then(|f| f.set_len(source.total));
     if made.is_err() {
         let _ = std::fs::remove_file(&part);
-        return decide(false);
+        return decide(None);
     }
-    let key = path_key(&req.path.to_string_lossy());
-    {
-        let mut t = taken().lock().unwrap();
-        t.insert(key);
-        t.insert(url_key(&req.url));
+    let (stopped, answer) = oneshot::channel();
+    decide(Some(stopped));
+    let answer = tokio::time::timeout(Duration::from_secs(5), answer).await;
+    if let Ok(Ok(false)) = answer {
+        let _ = std::fs::remove_file(&part);
+        return;
     }
-    decide(true);
     let left = vec![(0, source.total)];
-    carry_out(&emit, &req, &source, left).await;
+    carry_out(&emit, &req, &source, left, Some(Instant::now())).await;
 }
 
 /// Goes on with an unfinished download, if the server still has the same file.
@@ -970,11 +973,27 @@ pub async fn resume(emit: Emit, req: Request, state: Unfinished) {
                 kept: false,
             });
         }
-        Some(source) => carry_out(&emit, &req, &source, state.left).await,
+        Some(source) => carry_out(&emit, &req, &source, state.left, None).await,
     }
 }
 
-async fn carry_out(emit: &Emit, req: &Request, source: &Source, left: Vec<(u64, u64)>) {
+/// The engine, stopped at the last moment, may already have given its file the final name. It deletes
+/// that a little later, and must not find ours there.
+async fn engine_is_gone(stopped: Instant, path: &Path) {
+    tokio::time::sleep_until((stopped + Duration::from_millis(150)).into()).await;
+    // Still there after a second: a file the person chose to replace.
+    while path.exists() && stopped.elapsed() < Duration::from_secs(1) {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+async fn carry_out(
+    emit: &Emit,
+    req: &Request,
+    source: &Source,
+    left: Vec<(u64, u64)>,
+    engine_stopped: Option<Instant>,
+) {
     let key = path_key(&req.path.to_string_lossy());
     let ctl = Arc::new(Ctl {
         state: AtomicU8::new(RUN),
@@ -996,6 +1015,9 @@ async fn carry_out(emit: &Emit, req: &Request, source: &Source, left: Vec<(u64, 
     jobs().lock().unwrap().remove(&key);
     match result {
         Ok(()) => {
+            if let Some(stopped) = engine_stopped {
+                engine_is_gone(stopped, &req.path).await;
+            }
             let moved = std::fs::rename(&part, &req.path).or_else(|_| {
                 std::fs::copy(&part, &req.path)
                     .map(|_| ())

@@ -104,6 +104,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Cancel during the Range probe; the same file downloaded twice at once.
 - Downloads that need the page's cookies or auth headers, signed URLs that expire, redirects: the segmented downloader must send the same credentials as the engine would, or fall back to the engine's download.
 - The engine's download runs until ours has the file: it must be cancelled then, or both share the line. The engine's identity, cookies and referrer go along; a server that answers ours differently (other size, no parts) keeps the engine's download.
+- The engine can finish its file at the very moment it is stopped, and then deletes what has the final name: ours waits until the engine says how it ended, and until its file is gone (`downloads_race.py`; before, 10 of 30 files from a very fast server were lost).
+- Timers on Windows wake up to 16 ms late: a speed limit in small steps has to catch up, or it is far too slow.
 - One slow connection at the end, or a server that limits or refuses connections: others take over its rest; the number goes down, the download goes on.
 - Pictures turned into JPG: the content decides, not the name (sites call WebP pictures `.jpg`); a moving, damaged or very large one stays as it was; see-through ones become PNG; what a page made itself (`blob:`) stays; another file with the new name is never replaced. The picture is untrusted: it is only decoded in the sealed frame.
 - Private-window downloads: the file is kept, nothing is written to history.

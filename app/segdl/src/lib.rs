@@ -16,16 +16,6 @@ pub fn path_key(p: &str) -> String {
     p.replace('\\', "/").to_lowercase()
 }
 
-/// Key for matching a download by address.
-pub fn url_key(u: &str) -> String {
-    format!(
-        "url:{}",
-        reqwest::Url::parse(u)
-            .map(|x| x.to_string())
-            .unwrap_or_else(|_| u.to_string())
-    )
-}
-
 pub fn part_path(path: &Path) -> PathBuf {
     let mut s = path.as_os_str().to_os_string();
     s.push(".odypart");
@@ -245,14 +235,10 @@ mod tests {
     }
 
     #[test]
-    fn path_and_url_keys() {
+    fn path_keys() {
         assert_eq!(
             path_key("C:\\Users\\User\\Downloads\\File.PDF"),
             "c:/users/user/downloads/file.pdf"
-        );
-        assert_eq!(
-            url_key("https://example.com/file.zip?token=123"),
-            "url:https://example.com/file.zip?token=123"
         );
     }
 

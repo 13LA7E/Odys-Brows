@@ -347,6 +347,24 @@ fn a_file_that_changed_is_never_mixed() {
 }
 
 #[test]
+fn a_file_the_engine_finished_first_is_left_alone() {
+    let _one = lock();
+    let server = Server::start();
+    let t = Try::new("engine-first", &server);
+    let there = t.req.path.clone();
+    now(take_over(t.emit.clone(), t.req.clone(), |stopped| {
+        std::fs::write(&there, "the engine's").unwrap();
+        stopped.unwrap().send(false).unwrap();
+    }));
+    assert_eq!(
+        std::fs::read_to_string(&t.req.path).unwrap(),
+        "the engine's"
+    );
+    assert!(t.reports.lock().unwrap().is_empty());
+    assert_eq!((t.files(), t.states()), (vec!["file.bin".to_string()], 0));
+}
+
+#[test]
 fn cancelling_leaves_nothing() {
     let _one = lock();
     let server = Server::start();
