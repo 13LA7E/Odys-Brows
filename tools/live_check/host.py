@@ -131,6 +131,9 @@ def app_env(profile):
     env = dict(os.environ)
     if WINDOWS:
         env['LOCALAPPDATA'] = profile
+        # The program finds the Downloads folder with it: some checks delete what they find there.
+        env['USERPROFILE'] = profile
+        downloads_dir(profile)
         if not os.path.exists(os.path.join(os.path.dirname(EXE), 'libcef.dll')):
             env['PATH'] = cef_dir() + os.pathsep + env['PATH']
         return env
@@ -175,7 +178,9 @@ def fake_keyring():
 
 def downloads_dir(profile):
     if WINDOWS:
-        return os.path.join(os.environ['USERPROFILE'], 'Downloads')
+        folder = os.path.join(profile, 'Downloads')
+        os.makedirs(folder, exist_ok=True)
+        return folder
     return os.path.join(profile, 'downloads')
 
 

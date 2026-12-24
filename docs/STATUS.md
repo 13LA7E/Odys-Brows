@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **L-21** is the last open Linux task (AppArmor profile and a project licence need the owner). L-01 to L-20, L-22, L-23 and L-24 are done. L-14 is done except a **real microphone** (try once by hand). Windows: see the live-checks workflow result in the log. |
+| Current task | **Windows on the owner's own PC: [WINDOWS_TEST.md](WINDOWS_TEST.md)** (24 Dec). Linux: **L-21** is the last open task (AppArmor profile and a project licence need the owner); L-14 lacks only a **real microphone**. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -179,6 +179,12 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-24: Claude Code / Opus 5.6: handover to Windows
+
+- The owner goes on in Windows. What to do there, in order: `docs/WINDOWS_TEST.md`.
+- `tools/live_check/host.py`: on Windows the checks used the **real** Downloads folder, and some delete files there by name or everything that is new. Each run has a folder of its own in its throwaway profile now.
+- Not verified: that change on Windows. Read the "Windows live checks" run of this commit before running a check on the owner's PC.
 
 ### 2026-12-24: Claude Code / Opus 5.6: Q-17: the first real update by itself (0.1.8 to 0.1.9)
 
