@@ -9,6 +9,12 @@ use engine_cef::Pointer;
 
 /// How far in from the edge still counts as the edge.
 const DEPTH: f32 = 8.0;
+/// Linux: a desktop panel may lie over the top of our window by up to this much, and the pointer is
+/// never seen there. KDE's floating panels take the mouse 16 pixels further down than the room they
+/// reserve (Q-38).
+const COVERED: f32 = if cfg!(target_os = "linux") { 22.0 } else { 0.0 };
+/// A pointer that went under such a panel has this long to come down on to the bar.
+const COVERED_HOLD_MS: i64 = 4000;
 /// How often to look: at a pointer that rests or is elsewhere, and at one that moves.
 const SLOW_MS: i64 = 50;
 const FAST_MS: i64 = 12;
@@ -74,6 +80,9 @@ pub struct Edges {
     still_ms: i64,
     held: &'static str,
     hold_ms: i64,
+    /// The highest the pointer was ever seen at the notch, for the window at this place and size:
+    /// what is above may lie under a panel.
+    highest: Option<((f32, f32, f32), f32)>,
 }
 
 impl Edges {
@@ -86,6 +95,18 @@ impl Edges {
             self.speed = (0.0, 0.0);
             self.held = "";
             return ("", SLOW_MS);
+        };
+        let place = (p.window_top, p.width, p.height);
+        let known = self.highest.filter(|(at, _)| *at == place);
+        let mut highest = known.map_or(COVERED, |(_, y)| y);
+        if p.over && p.y >= 0.0 && self.at_notch(p.x, p.width) {
+            highest = highest.min(p.y);
+        }
+        self.highest = Some((place, highest));
+        let hold = if highest > DEPTH && highest < COVERED {
+            COVERED_HOLD_MS
+        } else {
+            HOLD_MS
         };
         let from = self.last;
         self.last = p.over.then_some((p.x, p.y));
@@ -101,7 +122,7 @@ impl Edges {
                 } else {
                     self.crossed((x, y), self.speed, took + AHEAD_MS, &p)
                 };
-                self.hold_ms = HOLD_MS;
+                self.hold_ms = hold;
             }
             // XWayland says nothing when the pointer leaves for the desktop or a Wayland program:
             // it seems to stop dead where it was last seen. A hand slows down first.
@@ -111,7 +132,7 @@ impl Edges {
                     && (self.still_ms >= STILL_MS || !p.over) =>
             {
                 self.held = self.crossed(at, self.speed, FROZEN_MS, &p);
-                self.hold_ms = HOLD_MS;
+                self.hold_ms = hold;
                 self.speed = (0.0, 0.0);
             }
             _ if !self.held.is_empty() => {
@@ -131,6 +152,15 @@ impl Edges {
             return (self.held, next);
         }
         let zone = match self.edge(p.x, p.y, p.width, p.height, DEPTH) {
+            // It stopped where nothing above was ever seen: most likely it went on under a panel.
+            // After a while it is somewhere else, and the bar no longer waits.
+            "" if p.y > DEPTH
+                && p.y <= highest + 2.0
+                && self.still_ms < COVERED_HOLD_MS
+                && !self.edge(p.x, 0.0, p.width, p.height, 0.0).is_empty() =>
+            {
+                return (self.edge(p.x, 0.0, p.width, p.height, 0.0), next);
+            }
             "" if !self.held.is_empty() => self.held,
             "" if p.on_page => "page",
             zone => zone,
@@ -141,7 +171,12 @@ impl Edges {
     /// The pointer has been still for a while and no bar waits for it to come back: nothing changes
     /// until it moves.
     pub fn resting(&self) -> bool {
-        self.held.is_empty() && self.still_ms >= REST_MS
+        self.held.is_empty()
+            && self.still_ms >= REST_MS
+            && (self.still_ms >= COVERED_HOLD_MS
+                || self
+                    .last
+                    .is_none_or(|(_, y)| y <= DEPTH || y > COVERED + 2.0))
     }
 
     /// It moves again after a rest: watch it closely, however small its first step is.
@@ -149,10 +184,14 @@ impl Edges {
         self.still_ms = 0;
     }
 
+    fn at_notch(&self, x: f32, w: f32) -> bool {
+        x >= w - (self.notch_width + 20.0).max(260.0)
+    }
+
     fn edge(&self, x: f32, y: f32, w: f32, h: f32, depth: f32) -> &'static str {
         let (from, to) = self.helm.span();
         let helm = x >= w * from && x <= w * to;
-        if y <= depth && x >= w - (self.notch_width + 20.0).max(260.0) {
+        if y <= depth && self.at_notch(x, w) {
             "top"
         } else if helm
             && if self.helm.on_top() {
@@ -178,7 +217,9 @@ impl Edges {
         ms: i64,
         p: &Pointer,
     ) -> &'static str {
-        let (w, h) = (p.width, p.height);
+        // The top edge may be where a panel begins.
+        let top = self.highest.map_or(0.0, |(_, y)| y);
+        let (w, h, y) = (p.width, p.height - top, y - top);
         if vx.abs() + vy.abs() < 0.1 {
             return "";
         }
@@ -234,6 +275,7 @@ mod tests {
             y,
             width: 1000.0,
             height: 700.0,
+            window_top: 44.0,
             on_page: true,
             over: true,
         })
@@ -335,6 +377,48 @@ mod tests {
         e.step(at(680.0, 30.0));
         e.step(at(715.0, 12.0));
         assert_eq!(e.step(gone(735.0, 0.0)).0, "top");
+    }
+
+    /// KDE's floating panel takes the mouse for 16 pixels more than it reserves: the browser under it
+    /// never sees the pointer there (owner report, 24 Dec 2026).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_panel_over_the_top_of_the_window() {
+        let mut e = Watch::default();
+        let slowly = |e: &mut Watch, to: f32| {
+            let mut y = 60.0;
+            while y > to {
+                y -= 1.0;
+                e.step(at(930.0, y));
+            }
+            e.step(at(930.0, to)).0
+        };
+        assert_eq!(slowly(&mut e, 40.0), "page", "a button of the page");
+        assert_eq!(slowly(&mut e, 16.0), "top");
+        for _ in 0..40 {
+            assert_eq!(e.step(at(930.0, 16.0)).0, "top", "time to come down");
+        }
+        for _ in 0..60 {
+            e.step(at(930.0, 16.0));
+        }
+        assert_eq!(e.step(at(930.0, 16.0)).0, "page", "but not for ever");
+        assert!(e.edges.resting());
+        assert_eq!(slowly(&mut e, 20.0), "page", "it knows where the panel is");
+        // Elsewhere on the top edge there is nothing to bring.
+        e.step(at(400.0, 40.0));
+        assert_eq!(e.step(at(400.0, 16.0)).0, "page");
+        // Seen right at the top: nothing lies over it.
+        assert_eq!(e.step(at(930.0, 1.0)).0, "top");
+        assert_eq!(slowly(&mut e, 16.0), "page");
+        // The window went somewhere else.
+        let moved = |y| {
+            at(930.0, y).map(|p| Pointer {
+                window_top: 0.0,
+                ..p
+            })
+        };
+        e.step(moved(40.0));
+        assert_eq!(e.step(moved(16.0)).0, "top");
     }
 
     #[test]

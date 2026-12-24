@@ -10,7 +10,7 @@ def mouse(x, y):
 
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 os.makedirs(os.path.join(prof, 'Constellations'), exist_ok=True)
-json.dump({"stars": "Drifting", "accent": "Sea", "trail": "Narrow", "connections": 8}, open(os.path.join(prof, 'Constellations', 'settings.json'), 'w'))
+json.dump({"stars": "Drifting", "accent": "Sea", "trail": "Narrow", "connections": 8, "reduceMotion": "Off"}, open(os.path.join(prof, 'Constellations', 'settings.json'), 'w'))
 p = launch([], prof)
 S = lambda e: ui(f'JSON.stringify({e})')
 LIT = """(()=>{const c=document.querySelector('canvas.sky');const d=window.devicePixelRatio||1;const x=%d,y=%d,r=%d;

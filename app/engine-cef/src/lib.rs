@@ -1025,6 +1025,8 @@ pub struct Pointer {
     pub y: f32,
     pub width: f32,
     pub height: f32,
+    /// How far down the screen the window starts.
+    pub window_top: f32,
     /// Linux: it is over a page, not over our UI.
     pub on_page: bool,
     /// It is over one of our windows. If not, the position can lie outside the window (and under
@@ -3313,6 +3315,7 @@ impl CefEngine {
                     y: (p.y - origin.y) as f32 / dpi,
                     width: r.right as f32 / dpi,
                     height: r.bottom as f32 / dpi,
+                    window_top: origin.y as f32 / dpi,
                     on_page: false, // Windows tells our UI itself when the pointer leaves it
                     over,
                 })
@@ -3344,6 +3347,7 @@ impl CefEngine {
                 y: y as f32 / scale - client.y as f32,
                 width: client.width as f32,
                 height: client.height as f32,
+                window_top: client.y as f32,
                 on_page: under.is_some_and(|w| w != main_window),
                 over: under.is_some(),
             })
