@@ -537,6 +537,7 @@ mod tests {
     #[test]
     fn versions_compare_like_people_expect() {
         assert!(is_newer("0.2.0", "0.1.9"));
+        assert!(is_newer("0.1.10", "0.1.9") && !is_newer("0.1.9", "0.1.10"));
         assert!(is_newer("1.0.0", "0.99.99"));
         assert!(is_newer("v0.1.1", "0.1.0"));
         assert!(!is_newer("0.1.0", "0.1.0"));

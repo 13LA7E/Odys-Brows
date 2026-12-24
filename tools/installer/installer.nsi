@@ -14,7 +14,7 @@ Unicode true
   !define PRODUCT_NAME "Constellations"
   !define PRODUCT_APP_PATH "constellations.exe"
 !endif
-!define PRODUCT_VERSION "0.1.9"
+!define PRODUCT_VERSION "0.1.10"
 !ifndef PAYLOAD
   !define PAYLOAD "..\..\out\installer\payload"
 !endif
