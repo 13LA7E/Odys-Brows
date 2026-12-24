@@ -180,6 +180,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-28: Claude's Authorize page and no interface at every start (owner report, 0.1.6)
+
+- **Reproduced** on an empty profile with Claude's extension 1.0.122 and the released 0.1.6: its page at 6 of 6 starts, no interface at 2 of 6.
+- **Authorize page, cause:** Chromium takes an extension loaded with `Extensions.loadUnpacked` for a new one at each start and sends `runtime.onInstalled` with "install"; Claude's worker opens its Authorize page on exactly that, signed in or not (read in its `service-worker.ts`). **The entry of 17 Dec ("why the silent step fails") was a wrong lead.** Fix: `extensions.json` keeps which version ran last (`last_run`; a list without it counts as "had run"), and `worker_shim.js` turns "install" into "started" for an extension the user had, or into "update" for a new version. Only for extensions with a side panel, the only ones whose worker we help; others that open a welcome page on "install" still do so at each start (Q-23).
+- **No interface, cause:** in the first moments of a start the engine drops requests for our own files; how that comes about inside CEF is not known. `app.js` was asked for once, by a script tag; the retry of 17 Dec only covered `live.js`. With Claude's page opening at the same time the moment lasted longer. Measured: a request made at once is dropped at every start. Fix: `ui/index.html` itself asks until the engine answers, then loads style sheets and `app.js`, and reloads the page if something is still missing (up to 6 times, then a message). `ui/startup.js` is gone.
+- **Checked:** Claude's extension on the new build: no page, interface there, 11 of 11 starts; with the page forced to open, 5 of 5 without a reload (12 of 12 with an earlier version of the fix that reloaded). New `ext_started.py` 9/9, `ui_start_retry.py` rewritten 18/18, both also in the Windows list.
+- **Not verified:** the owner's signed-in start.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-25: the Linux packages carry our own engine with H.264 and AAC; version 0.1.7
 
 - **What:** the AppImage, the .deb, the Arch package and `install_local.sh` take the engine from the pre-release `engine-linux-156.0.35` (address and SHA-256 pinned in `tools/installer/linux_runtime.sh`), no longer from cargo's stock CEF. Recipe: `tools/engine/`. Decision: D-049. Windows is unchanged.

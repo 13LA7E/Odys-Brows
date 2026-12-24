@@ -4,6 +4,8 @@ Constellations 0.1.7, a desktop web browser with tabs drawn as a trail of stars 
 
 - **Linux: Netflix and other H.264 video plays**, with sound. The Linux version now comes with its own build of the Chromium engine that has H.264 and AAC. Windows does not have it yet.
 - **Claude's side panel belongs to a tab**, as in Chrome. It said "panelTabId does not match the sending document" and could not see the page. Each tab now has its own panel, which goes and comes back with the tab.
+- **Claude no longer asks you to authorize it at every start.** Its extension was told at each start that it had just been installed, and opens that page then.
+- **No more black window at start.** The browser's own interface could stay away when the engine was busy at that moment, above all with Claude's extension.
 - **Pages an extension opens** show up as normal tabs.
 
 ## New in 0.1.6

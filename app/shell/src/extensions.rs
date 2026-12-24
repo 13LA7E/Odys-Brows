@@ -38,9 +38,23 @@ pub struct ExtensionInfo {
     /// A newer version that is downloaded and starts at the next launch.
     #[serde(default)]
     pub pending: String,
+    /// The version that ran last; empty: it never ran. `None` in a list saved before 0.1.7, where
+    /// every extension had run.
+    #[serde(default)]
+    pub last_run: Option<String>,
     /// Loaded in the running browser (no restart needed); not saved.
     #[serde(default, skip_serializing_if = "is_false")]
     pub live: bool,
+}
+
+impl ExtensionInfo {
+    /// The version that ran last, `None` when it never ran.
+    pub fn ran_last(&self) -> Option<&str> {
+        self.last_run
+            .as_deref()
+            .or(Some(&self.version))
+            .filter(|v| !v.is_empty())
+    }
 }
 
 fn is_false(b: &bool) -> bool {
@@ -221,6 +235,11 @@ impl ExtensionsStore {
             side_panel: side_panel_page(path, &raw),
             store_id: String::new(),
             pending: String::new(),
+            // The same folder again is a newer version of it, not another extension.
+            last_run: match self.extensions.get(&id) {
+                Some(old) => Some(old.ran_last().unwrap_or_default().to_string()),
+                None => Some(String::new()),
+            },
         };
 
         self.extensions.insert(id, info.clone());
@@ -531,6 +550,29 @@ mod tests {
         }
         let dev = webstore::tests::Signer::new();
         webstore::tests::Signer::package(&[&dev], &dev.spki, &zbytes)
+    }
+
+    #[test]
+    fn an_extension_is_new_until_it_ran_and_a_new_version_is_not_a_new_extension() {
+        let dir = std::env::temp_dir().join(format!("ext-ran-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |v: &str| {
+            let m = format!(r#"{{"manifest_version":3,"name":"X","version":"{v}"}}"#);
+            std::fs::write(dir.join("manifest.json"), m).unwrap();
+        };
+        let mut all = ExtensionsStore::default();
+        write("1.0");
+        let id = all.load_unpacked(&dir).unwrap().id;
+        assert_eq!(all.extensions[&id].ran_last(), None);
+        all.extensions.get_mut(&id).unwrap().last_run = Some("1.0".into());
+        write("1.1");
+        assert_eq!(all.load_unpacked(&dir).unwrap().ran_last(), Some("1.0"));
+        // A list saved before 0.1.7 has no such field: those extensions had all run.
+        let mut old = serde_json::to_value(&all.extensions[&id]).unwrap();
+        old.as_object_mut().unwrap().remove("last_run");
+        let old: ExtensionInfo = serde_json::from_value(old).unwrap();
+        assert_eq!(old.ran_last(), Some("1.1"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

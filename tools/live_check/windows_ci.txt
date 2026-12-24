@@ -55,3 +55,4 @@ translate_offline
 fingerprint
 vpn_extension
 convert_files
+ext_started

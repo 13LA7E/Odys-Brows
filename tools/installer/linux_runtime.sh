@@ -24,10 +24,10 @@ linux_engine_dir() {
     local store="$1/out/engine" archive
     archive="$store/$ENGINE_NAME.tar.xz"
     mkdir -p "$store"
-    if ! echo "$ENGINE_SHA256  $archive" | sha256sum -c --status - 2>/dev/null; then
+    if [[ ! -f "$archive" ]] || ! echo "$ENGINE_SHA256  $archive" | sha256sum -c --status - >&2; then
         echo "Downloading the engine: $ENGINE_URL" >&2
         curl -fL --proto '=https' --retry 3 -o "$archive.part" "$ENGINE_URL" >&2 || return 1
-        echo "$ENGINE_SHA256  $archive.part" | sha256sum -c --status - || {
+        echo "$ENGINE_SHA256  $archive.part" | sha256sum -c --status - >&2 || {
             rm -f "$archive.part"; echo "The engine does not match its pinned SHA-256." >&2; return 1; }
         mv "$archive.part" "$archive"
     fi

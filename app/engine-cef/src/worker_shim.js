@@ -14,7 +14,7 @@
 // (see `dtpipe::watch_workers`), and only for an extension that asks for the side panel.
 (() => {
   const api = globalThis.chrome;
-  if (!api || !api.tabs || !api.tabGroups || globalThis.__constellationsGroups) return;
+  if (!api || !api.runtime || globalThis.__constellationsGroups) return;
   const manifest = api.runtime.getManifest();
   if (!(manifest.permissions || []).includes('sidePanel')) return;
   const panel = manifest.side_panel && manifest.side_panel.default_path;
@@ -75,6 +75,25 @@
       get: (target, key) => (key === 'sender' ? sender : typeof target[key] === 'function' ? target[key].bind(target) : target[key]),
     }));
   };
+  // Chromium takes every extension we load for a new one and says "installed" at each start. An
+  // extension the user had already (`HAD_BEFORE`, the version that ran last) hears what Chrome would
+  // say: "started", or "updated" when the version is another one. Claude's opened its sign-in page
+  // at every start otherwise.
+  if (typeof HAD_BEFORE === 'string') {
+    const atStartup = [];
+    const addStartup = api.runtime.onStartup.addListener.bind(api.runtime.onStartup);
+    api.runtime.onStartup.addListener = (fn) => { atStartup.push(fn); return addStartup(fn); };
+    let started = false;
+    wrapEvent(api.runtime.onInstalled, (fn) => (details) => {
+      if (!details || details.reason !== 'install') return fn(details);
+      if (HAD_BEFORE !== manifest.version) return fn({ ...details, reason: 'update', previousVersion: HAD_BEFORE });
+      if (started) return undefined;
+      started = true;
+      for (const start of atStartup) { try { start(); } catch (e) { console.error(e); } }
+      return undefined;
+    });
+  }
+  if (!api.tabs || !api.tabGroups) return;
   wrapEvent(api.runtime.onMessage, heard);
   wrapEvent(api.runtime.onMessageExternal, heard);
   wrapEvent(api.runtime.onConnect, connected);

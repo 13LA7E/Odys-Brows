@@ -248,11 +248,28 @@ static WATCHING: AtomicBool = AtomicBool::new(false);
 /// A worker caught at its start: its session, and the breakpoint that holds it before its first
 /// script.
 struct Caught {
+    /// Chromium's id of the extension.
+    extension: String,
     breakpoint: Option<String>,
     injected: bool,
 }
 
 static CAUGHT: Mutex<Option<HashMap<String, Caught>>> = Mutex::new(None);
+
+/// Extensions the user had before this start, and the version that ran last.
+static HAD_BEFORE: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// Chromium takes every extension we load for a new one, so each start told them they had just been
+/// installed (and Claude's opened its sign-in page). `worker_shim.js` puts that right with this.
+/// `version`: the one that ran last, `None` for an extension that really is new.
+pub fn extension_had_before(id: &str, version: Option<&str>) {
+    let mut had = HAD_BEFORE.lock().unwrap();
+    let had = had.get_or_insert_with(HashMap::new);
+    match version {
+        Some(v) => had.insert(id.to_string(), v.to_string()),
+        None => had.remove(id),
+    };
+}
 
 /// Starts catching extension workers as they start (once). Other workers are let go at once.
 pub fn watch_workers() {
@@ -296,14 +313,16 @@ fn on_event(v: &Value) {
             if session.is_empty() || info["type"].as_str() != Some("service_worker") {
                 return;
             }
-            let ours = info["url"]
+            let extension = info["url"]
                 .as_str()
-                .is_some_and(|u| u.starts_with("chrome-extension://"));
-            if ours {
+                .and_then(|u| u.strip_prefix("chrome-extension://"))
+                .and_then(|u| u.split('/').next());
+            if let Some(extension) = extension {
                 if let Some(m) = CAUGHT.lock().unwrap().as_mut() {
                     m.insert(
                         session.clone(),
                         Caught {
+                            extension: extension.to_string(),
                             breakpoint: None,
                             injected: false,
                         },
@@ -361,21 +380,24 @@ fn on_event(v: &Value) {
             let Some(session) = v.get("sessionId").and_then(Value::as_str) else {
                 return;
             };
-            let (first, breakpoint) = {
+            let (first, breakpoint, extension) = {
                 let mut guard = CAUGHT.lock().unwrap();
                 let Some(c) = guard.as_mut().and_then(|m| m.get_mut(session)) else {
                     return;
                 };
                 let first = !std::mem::replace(&mut c.injected, true);
-                (first, c.breakpoint.clone())
+                (first, c.breakpoint.clone(), c.extension.clone())
             };
             if first {
                 let frame = v["params"]["callFrames"][0]["callFrameId"]
                     .as_str()
                     .unwrap_or_default();
+                let had = HAD_BEFORE.lock().unwrap();
+                let had = json!(had.as_ref().and_then(|m| m.get(&extension)));
                 // A failure in the stand-in must never stop the extension's own code.
-                let expression =
-                    format!("try {{ {WORKER_SHIM} }} catch (e) {{ console.error(e) }}");
+                let expression = format!(
+                    "try {{ const HAD_BEFORE = {had}; {WORKER_SHIM} }} catch (e) {{ console.error(e) }}"
+                );
                 call_in(
                     Some(session),
                     "Debugger.evaluateOnCallFrame",

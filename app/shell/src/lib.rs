@@ -1236,6 +1236,7 @@ impl Shell {
         if info.side_panel.is_some() {
             // Its worker is helped from its first start (Claude's panel needs it).
             CefEngine.watch_extension_workers();
+            CefEngine.extension_had_before(&info.chrome_id, info.ran_last());
         }
         let answer = move |res| {
             CefEngine.post_ui(move || {
@@ -1277,8 +1278,11 @@ impl Shell {
                 self.live_ext.insert(key.clone());
                 if let Some(id) = v.get("id").and_then(|i| i.as_str()) {
                     self.extensions.set_chrome_id(&key, id);
-                    let _ = self.extensions.save(&profile_dir());
                 }
+                if let Some(e) = self.extensions.extensions.get_mut(&key) {
+                    e.last_run = Some(e.version.clone());
+                }
+                let _ = self.extensions.save(&profile_dir());
                 format!("Installed {name}. It is ready to use.")
             }
             Err(e) => {

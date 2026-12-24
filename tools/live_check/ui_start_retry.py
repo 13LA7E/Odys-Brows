@@ -1,34 +1,50 @@
-"""The interface's start-up: a first load of live.js that fails right at start (seen on a busy
-machine, it left the window black until the next start) is tried again. Runs the real
-`ui/startup.js` in the real interface page, with loads that fail on purpose."""
-import os, sys
+"""The interface's start-up: when the engine drops one of our own files (seen while the browser was
+starting and busy; it left the window black until the next start), the page loads itself again until
+everything is there, and says so when it never comes. Runs a copy of the program with an interface
+folder of its own, whose files are taken away on purpose."""
+import glob, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
 
+copy = tempfile.mkdtemp(prefix='cons-prog-')
+for f in glob.glob(os.path.splitext(host.EXE)[0] + '*'):
+    if os.path.splitext(f)[1] in ('', '.exe', '.dll'): shutil.copy2(f, copy)
+folder = os.path.join(copy, 'ui')
+shutil.copytree(os.path.join(host.ROOT, 'ui'), folder)
+host.EXE = os.path.join(copy, os.path.basename(host.EXE))
+
 prof = tempfile.mkdtemp(prefix='cons-prof-')
-p = launch([], prof)
+open(os.path.join(prof, 'urls.txt'), 'w').write(f'http://127.0.0.1:{SRV}/a.html\nhttp://127.0.0.1:{SRV}/b.html\n')
+p = launch([f'--urls-file={os.path.join(prof, "urls.txt")}'], prof)
+
+
+def without(name, seconds):
+    """Loads the interface while `name` is missing, and puts the file back after a while."""
+    path = os.path.join(folder, name)
+    os.rename(path, path + '.away')
+    try:
+        ui("setTimeout(() => location.reload(), 50), 1")
+        time.sleep(seconds)
+        return ui(UP), ui("sessionStorage.getItem('start-tries')"), ui("document.getElementById('app').textContent")
+    finally:
+        os.rename(path + '.away', path)
+
+
+UP = "typeof window.__uiState === 'object' && document.getElementById('app').childElementCount > 3"
 try:
-    wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
-    check('the interface comes up', ui('typeof window.__uiState') == 'object')
-    RUN = """(async () => {
-      const { loadWithRetry } = await import('./startup.js?probe=%d');
-      const seen = [];
-      const quiet = console.error; console.error = () => {};
-      const got = await loadWithRetry(async (n) => { seen.push(n); if (n < %d) throw new TypeError('Failed to fetch dynamically imported module'); return { ok: true } }, { wait: () => 5 });
-      console.error = quiet;
-      return JSON.stringify({ got, seen });
-    })()"""
-    r = json.loads(ui(RUN % (1, 0)))
-    check('a load that works is used at once, once', r == {'got': {'ok': True}, 'seen': [0]}, r)
-    r = json.loads(ui(RUN % (2, 2)))
-    check('a load that fails twice is tried again until it works', r == {'got': {'ok': True}, 'seen': [0, 1, 2]}, r)
-    r = json.loads(ui(RUN % (3, 99)))
-    check('a load that never works gives up after six tries, with nothing', r == {'got': None, 'seen': [0, 1, 2, 3, 4, 5]}, r)
-    # A module the page already failed to fetch is remembered: the new address is what works.
-    r = ui("""(async () => { const a = await import('./live.js?same=1').then(() => 'ok', () => 'failed');
-      return a })()""")
-    check('the retry address of the real live.js loads', r == 'ok', r)
-    check('the interface still has its rail and Helm', ui("!!document.querySelector('.rail, #rail, .helm, .rail-tab-btn')") is True)
+    check('the interface comes up', wait(lambda: ui_ws() and ui(UP), 30) is True)
+    tabs = wait(lambda: (lambda n: n if n and n >= 2 else None)(ui('(window.__uiState.tabs||[]).length')), 10)
+    for name in ('app.js', 'bridge.js', 'live.js', 'app.css'):
+        up, tries, _ = without(name, 1.2)
+        # The style is asked for while the rest is already up.
+        check(f'{name} missing at first: it goes on trying', up is False or int(tries or 0) >= 1, (up, tries))
+        ok = wait(lambda: ui(UP) is True and ui("sessionStorage.getItem('start-tries')") is None, 15)
+        check('...and comes up as soon as the file is there', ok, ui(UP))
+        check('...with its style', ui("[...document.querySelectorAll('link')].every((l) => l.sheet && l.sheet.cssRules.length)") is True)
+        got = wait(lambda: ui('(window.__uiState.tabs||[]).length') == tabs, 10)
+        check('...and the open tabs', got, (tabs, ui('(window.__uiState.tabs||[]).length')))
+    up, tries, text = without('app.js', 20)
+    check('never there: it stops trying and says what to do', tries is None and 'Ctrl+R' in (text or ''), (tries, text))
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

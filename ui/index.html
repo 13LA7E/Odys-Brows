@@ -9,6 +9,59 @@
 </head>
 <body>
 <main id="app" aria-label="Browser"></main>
-<script type="module" src="app.js"></script>
+<script>
+// In the first moments of a start the engine drops requests for our files, and a page never asks
+// twice for a script: no app.js, no interface (a black window). So first ask until the engine
+// answers, then load; if something is still missing, load the whole page again. Written into the
+// page itself, so it cannot be the file that is missing.
+(() => {
+  const KEY = 'start-tries';
+  let tries = 99;   // without storage: never reload in circles
+  try { tries = Number(sessionStorage.getItem(KEY)) || 0; } catch { /* as above */ }
+  const slow = new Promise((_, no) => { setTimeout(() => no(new Error('it took too long')), 8000); });
+  const answers = async () => {
+    for (const end = performance.now() + 2000; ;) {
+      try { if ((await fetch('app.js')).ok) return; } catch { /* dropped */ }
+      if (performance.now() > end) throw new Error('the engine does not answer');
+      await new Promise((r) => { setTimeout(r, 25); });
+    }
+  };
+  const styled = (l) => l.sheet && l.sheet.cssRules.length;
+  // A style sheet that was dropped is asked for again, in its own place.
+  const style = (l) => styled(l) || new Promise((done) => {
+    const again = l.cloneNode();
+    again.onload = again.onerror = done;
+    l.replaceWith(again);
+  });
+  const links = () => [...document.querySelectorAll('link[rel=stylesheet]')];
+  const start = async () => {
+    await answers();
+    await Promise.all(links().map(style));
+    const app = await import('./app.js');
+    await app.started;
+    if (!links().every(styled)) throw new Error('a style sheet is missing');
+  };
+  Promise.race([start(), slow]).then(() => {
+    try { sessionStorage.removeItem(KEY); } catch { /* nothing kept */ }
+  }, (error) => {
+    // Late, but there: leave it alone.
+    if (document.getElementById('app').childElementCount && error.message === 'it took too long') return;
+    console.error('the interface did not load', tries, error);
+    if (tries < 6) {
+      sessionStorage.setItem(KEY, tries + 1);
+      setTimeout(() => location.reload(), 150 * (tries + 1));
+      return;
+    }
+    // Never a blank screen without a word (EDGE_CASES section 1).
+    try { sessionStorage.removeItem(KEY); } catch { /* nothing kept */ }
+    const app = document.getElementById('app');
+    app.style.cssText = 'display:grid;place-items:center;height:100vh;color:gray;font:15px system-ui';
+    app.textContent = 'The interface did not start. Press Ctrl+R to try again.';
+    addEventListener('keydown', (e) => {
+      if ((e.ctrlKey && e.key.toLowerCase() === 'r') || e.key === 'F5') location.reload();
+    });
+  });
+})();
+</script>
 </body>
 </html>

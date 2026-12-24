@@ -3859,6 +3859,11 @@ impl CefEngine {
         dtpipe::watch_workers();
     }
 
+    /// Call this too: which version of it ran last, `None` for a new one (see `dtpipe`).
+    pub fn extension_had_before(&self, chrome_id: &str, version: Option<&str>) {
+        dtpipe::extension_had_before(chrome_id, version);
+    }
+
     /// The same inside one target's session (see `dtpipe::call_in`).
     pub fn devtools_call_in(
         &self,
