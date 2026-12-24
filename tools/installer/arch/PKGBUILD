@@ -19,7 +19,7 @@ url='https://github.com/13LA7E/Odys-Brows'
 # No licence has been chosen for the project yet (docs/STATUS.md, questions for the owner).
 license=('custom')
 depends=('alsa-lib' 'at-spi2-core' 'cairo' 'dbus' 'expat' 'glib2' 'gtk3' 'libcups' 'libdrm' 'libx11'
-         'libxcb' 'libxcomposite' 'libxdamage' 'libxext' 'libxfixes' 'libxkbcommon' 'libxrandr'
+         'libxcb' 'libxcomposite' 'libxdamage' 'libxext' 'libxfixes' 'libxi' 'libxkbcommon' 'libxrandr'
          'mesa' 'nspr' 'nss' 'pango')
 makedepends=('cargo' 'cmake' 'ninja')
 optdepends=('libsecret: saved logins and the AI key in the desktop keyring'

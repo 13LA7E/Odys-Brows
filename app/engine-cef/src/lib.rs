@@ -3354,6 +3354,27 @@ impl CefEngine {
         }
     }
 
+    /// Runs `then` on the UI thread when the pointer next moves; a second call takes the place of the
+    /// first. False where that can't be had (Windows, for one): look again yourself.
+    pub fn when_pointer_moves(&self, then: impl FnOnce() + Send + 'static) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            x11::when_pointer_moves(Box::new(move || CefEngine.post_ui(then)))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            drop(then);
+            false
+        }
+    }
+
+    /// Whether our window is minimised: nothing of it is on the screen.
+    pub fn is_minimised(&self) -> bool {
+        STATE
+            .with(|s| s.borrow().main.clone())
+            .is_some_and(|w| w.is_minimized() != 0)
+    }
+
     /// The main window's client area size in DIP (0×0 before it exists).
     pub fn client_size(&self) -> (i32, i32) {
         STATE.with(|s| {
@@ -4911,6 +4932,8 @@ pub fn run(
         return Err(StartError::InitializeFailed);
     }
     run_message_loop();
+    #[cfg(target_os = "linux")]
+    x11::forget_pointer();
     shutdown();
     Ok(Role::BrowserFinished)
 }

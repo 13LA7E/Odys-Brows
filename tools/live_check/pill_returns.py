@@ -93,6 +93,18 @@ try:
         path((-160, 330), (-60, -90), steps)
     for steps in (6, 10, 16, 30):
         returns(f'overshooting the top of the window in {steps * 8} ms', overshoot)
+    # The browser stops looking for a pointer that rests: the next movement must wake it in time.
+    # Looking every 50 ms lost 13 of 120 of these (24 Dec 2026), being woken 0 of 120.
+    late = []
+    for i in range(20):
+        away()
+        if not wait(lambda: pill() == 'hidden', 4, 0.05):
+            late.append('did not hide')
+        time.sleep(1.6)
+        path((-160, 330), (-60, -90), 5 + i % 3)
+        if not wait(lambda: pill() == 'shown', 0.6, 0.02):
+            late.append((5 + i % 3) * 8)
+    check('20 quick movements, each after a rest (one may be late on a busy computer)', len(late) < 2, late)
     host.pointer_to(*[v + 40 for v in host.main_window()[1:3]]); time.sleep(0.2)
     check('...and it stays for the pointer to come back', pill() == 'shown', pill())
 

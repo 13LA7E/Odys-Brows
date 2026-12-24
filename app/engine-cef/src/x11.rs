@@ -126,9 +126,35 @@ unsafe extern "C" {
         window_y: *mut c_int,
         mask: *mut c_uint,
     ) -> c_int;
+    fn XQueryExtension(
+        display: *mut Display,
+        name: *const c_char,
+        opcode: *mut c_int,
+        event: *mut c_int,
+        error: *mut c_int,
+    ) -> c_int;
     fn XSync(display: *mut Display, discard: c_int) -> c_int;
     fn XFlush(display: *mut Display) -> c_int;
     fn XSetErrorHandler(handler: ErrorHandler) -> ErrorHandler;
+}
+
+// Loaded by libcef too.
+#[link(name = "Xi")]
+unsafe extern "C" {
+    fn XIQueryVersion(display: *mut Display, major: *mut c_int, minor: *mut c_int) -> c_int;
+    fn XISelectEvents(
+        display: *mut Display,
+        window: c_ulong,
+        masks: *mut XIEventMask,
+        count: c_int,
+    ) -> c_int;
+}
+
+#[repr(C)]
+struct XIEventMask {
+    device: c_int,
+    length: c_int,
+    mask: *mut u8,
 }
 
 #[link(name = "Xext")]
@@ -164,14 +190,17 @@ const SHAPE_NOTIFY_MASK: c_ulong = 1;
 const STRUCTURE_NOTIFY_MASK: c_long = 1 << 17;
 const DESTROY_NOTIFY: c_int = 17;
 const CLIENT_MESSAGE: c_int = 33;
+const GENERIC_EVENT: c_int = 35;
+const XI_ALL_MASTER_DEVICES: c_int = 1;
+const XI_RAW_MOTION: usize = 17;
 
 // ---- errors -----------------------------------------------------------------------------------
 
 thread_local! {
     static FAILED: Cell<bool> = const { Cell::new(false) };
 }
-/// The two connections whose errors are ours to handle, and the handler that was there before.
-static OUR_DISPLAYS: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+/// The connections whose errors are ours to handle, and the handler that was there before.
+static OUR_DISPLAYS: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 static PREVIOUS: OnceLock<ErrorHandler> = OnceLock::new();
 
 /// Xlib's default ends the process on any error, such as a window that has just been closed.
@@ -456,6 +485,104 @@ pub fn pointer_over(
             window = child;
         }
         None
+    }
+}
+
+// ---- waiting for the pointer to move -----------------------------------------------------------
+
+type Moved = Box<dyn FnOnce() + Send>;
+
+/// Who wants to know, and whether the thread below is already waiting.
+static MOVED: Mutex<(Option<Moved>, bool)> = Mutex::new((None, false));
+
+/// Calls `then` once, on a thread of its own, when the pointer next moves anywhere the X server sees
+/// it. A second call takes the place of the first. Costs nothing until then, unlike asking for the
+/// pointer again and again. False: this X server can't, `then` is not kept.
+pub fn when_pointer_moves(then: Moved) -> bool {
+    static THREAD: OnceLock<Option<mpsc::Sender<()>>> = OnceLock::new();
+    let thread = THREAD.get_or_init(|| {
+        let (send, receive) = mpsc::channel();
+        let (ready, started) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("x11-pointer".into())
+            .spawn(move || wait_for_motion(&receive, &ready))
+            .ok()?;
+        started.recv().ok().map(|()| send)
+    });
+    let Some(thread) = thread else {
+        return false;
+    };
+    let mut moved = lock(&MOVED);
+    moved.0 = Some(then);
+    if !moved.1 {
+        moved.1 = thread.send(()).is_ok();
+    }
+    moved.1
+}
+
+/// The browser ends: nobody wants to know any more.
+pub fn forget_pointer() {
+    lock(&MOVED).0 = None;
+}
+
+fn wait_for_motion(asked: &mpsc::Receiver<()>, ready: &mpsc::Sender<()>) {
+    // SAFETY: a connection of this thread's own, used only here; the structs match Xlib's.
+    unsafe {
+        let display = XOpenDisplay(std::ptr::null());
+        if display.is_null() {
+            return;
+        }
+        let (mut opcode, mut event, mut error) = (0, 0, 0);
+        let (mut major, mut minor) = (2, 2);
+        if XQueryExtension(
+            display,
+            c"XInputExtension".as_ptr(),
+            &mut opcode,
+            &mut event,
+            &mut error,
+        ) == 0
+            || XIQueryVersion(display, &mut major, &mut minor) != 0
+        {
+            return;
+        }
+        handle_errors_of(2, display);
+        let select = |on: bool| {
+            let mut bits = [0u8; 3];
+            if on {
+                bits[XI_RAW_MOTION / 8] |= 1 << (XI_RAW_MOTION % 8);
+            }
+            let mut mask = XIEventMask {
+                device: XI_ALL_MASTER_DEVICES,
+                length: bits.len() as c_int,
+                mask: bits.as_mut_ptr(),
+            };
+            checked(display, || {
+                XISelectEvents(display, XDefaultRootWindow(display), &mut mask, 1);
+            })
+        };
+        // Try it before promising anything.
+        if !select(true) || !select(false) {
+            return;
+        }
+        let _ = ready.send(());
+        while asked.recv().is_ok() {
+            // Only while someone waits: a fast mouse says something 1000 times a second.
+            select(true);
+            let mut event = XEvent { words: [0; 24] };
+            while *(&raw const event).cast::<c_int>() != GENERIC_EVENT {
+                XNextEvent(display, &mut event);
+            }
+            select(false);
+            XSync(display, 1);
+            let then = {
+                let mut moved = lock(&MOVED);
+                moved.1 = false;
+                moved.0.take()
+            };
+            if let Some(then) = then {
+                then();
+            }
+        }
     }
 }
 

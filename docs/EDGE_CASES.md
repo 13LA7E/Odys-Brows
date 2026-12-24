@@ -119,6 +119,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - A scanner that fails is not "clean", and an error is not a find. A clean scan doesn't take back the warning about the address.
 
+- The engine, stopped just as it finishes, still renames, scans and deletes its own file afterwards, on Windows seconds later: never put ours under that name before it is gone (`downloads_race.py`).
+
 ## §5b Files our own pages work on (Pictures, PDF)
 
 - Anyone can have made the file: it is read in a sealed frame (own process, no bridge, no network, none of our files), and what comes back is checked. One that takes for ever is given up with the frame.
@@ -244,6 +246,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - An interface size other than 100 %: `clientX`, `innerWidth` and `getBoundingClientRect()` are in screen pixels, CSS lengths are not. Divide by `interfaceScale()` (`ui/interface.js`). Run the check with `UI_SCALE=110%`.
 - A panel of the desktop above or beside the window: the pointer goes on into it and is never seen on our edge (`pill_returns.py`).
+- Nothing may ask again and again while nobody does anything: a pointer at rest, a minimised window. Wait for the event; where there is none, look seldom. The first movement after a rest must still count (`pill_returns.py`).
 - Bars that can share a corner (Helm at the left, floating trail) must not lie over each other at any interface size (`bars_apart.py`).
 
 ## §13 Install and update

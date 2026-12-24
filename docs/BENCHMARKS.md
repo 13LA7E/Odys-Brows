@@ -104,3 +104,28 @@ Delay 40 ms, inside the computer (`tools/speed/`), one run each. Averages includ
 | Downloader alone, 600 MB, 60 Mbps for each connection | | 407 | **744** |
 
 On a real line nothing was measured above 100 Mbps: the network this computer is on stops at 98 Mbps with 12 connections to three different servers.
+
+## At rest and in use (Q-36, 24 Dec 2026, Linux)
+
+`tools/bench/resources.py`, release build, i7-13620H, Intel graphics, private session, 1280x800. All processes; percent of one core.
+
+| | Processor | Memory (PSS) |
+|---|---|---|
+| A quiet page | 0.4 to 1.3 | about 205 to 260 MB |
+| 8 busy tabs behind a quiet one | 4.2 | 542 MB |
+| 30 plain tabs | 0.6 | 672 MB |
+| New tab page, stars drifting | 3 to 5 | about 185 MB |
+| New tab page, mouse moving all the time (60 frames a second) | 28 to 34 | about 190 MB |
+| Mouse moving over a page | 10 to 12 | about 205 MB |
+
+Memory differs by up to 100 MB between runs of the same program (what the C library keeps back), so small differences mean nothing. Main process after opening and closing 5, 25 and 75 tabs: 72, 80 and 82 MB.
+
+Looking for the pointer only when it moves (main process, the owner's settings, three runs each, measured from 16 to 26 s after the start):
+
+| | Before | After |
+|---|---|---|
+| A page in front, wake-ups a second | 42, 42, 42 | 6, 6, 6 |
+| Minimised | 61, 62, 62 | 8, 8, 8 |
+| Processor, percent of a core | 0.3 to 0.5 | 0.1 to 0.2 |
+
+What that means for the battery is **not measured**.

@@ -68,7 +68,16 @@ static EDGE_LOOP: AtomicBool = AtomicBool::new(false);
 
 /// Looks at the pointer while the notch and Helm hide over a page, and tells the UI when it reaches
 /// an edge ([`edges::Edges`]).
+///
+/// While the pointer rests, or our window is minimised, it only looks twice a second; the next
+/// movement wakes it at once where the system can tell us (Linux). Looking 20 times a second for
+/// nothing kept the processor from sleeping.
 fn edge_poll(last: &'static str, tick: u32, looked: Instant) {
+    // Whatever else was going to call this is out of date now.
+    let turn = EDGE_TURN.with(|t| {
+        t.set(t.get().wrapping_add(1));
+        t.get()
+    });
     if !EDGE_WATCH.load(Ordering::Relaxed) {
         EDGE_LOOP.store(false, Ordering::Relaxed);
         if !last.is_empty() {
@@ -84,10 +93,39 @@ fn edge_poll(last: &'static str, tick: u32, looked: Instant) {
     let elapsed = now.duration_since(looked).as_millis() as i64;
     let (zone, next_ms) = EDGES.with(|e| e.borrow_mut().look(pointer, elapsed));
     // "page" is repeated now and then: it corrects a hover the UI may have just recorded.
-    if zone != last || (zone == "page" && tick.is_multiple_of(10)) {
+    let resting = EDGES.with(|e| e.borrow().resting());
+    if zone != last || (zone == "page" && (resting || tick.is_multiple_of(10))) {
         CefEngine.send_to_ui(&bridge::to_json(&ToUi::EdgeHover { zone: zone.into() }));
     }
-    CefEngine.after(next_ms, move || edge_poll(zone, tick.wrapping_add(1), now));
+    EDGE_LAST.set((zone, tick.wrapping_add(1), now));
+    let rest = CefEngine.is_minimised()
+        || (resting
+            && CefEngine.when_pointer_moves(move || {
+                if EDGE_TURN.get() == turn {
+                    EDGES.with(|e| e.borrow_mut().moves_again());
+                    edge_again();
+                }
+            }));
+    CefEngine.after(if rest { EDGE_REST_MS } else { next_ms }, move || {
+        if EDGE_TURN.get() == turn {
+            edge_again();
+        }
+    });
+}
+
+/// The next look, now.
+fn edge_again() {
+    let (last, tick, looked) = EDGE_LAST.get();
+    edge_poll(last, tick, looked);
+}
+
+const EDGE_REST_MS: i64 = 500;
+
+thread_local! {
+    static EDGE_TURN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// The zone, the count and the time of the last look.
+    static EDGE_LAST: std::cell::Cell<(&'static str, u32, Instant)> =
+        std::cell::Cell::new(("", 0, Instant::now()));
 }
 
 thread_local! {
@@ -4195,6 +4233,9 @@ impl Shell {
                 EDGE_WATCH.store(on, Ordering::Relaxed);
                 if on && !EDGE_LOOP.swap(true, Ordering::Relaxed) {
                     edge_poll("", 0, Instant::now());
+                } else if EDGE_LOOP.load(Ordering::Relaxed) {
+                    // It may be resting.
+                    edge_again();
                 }
             }
             FromUi::Suggest { query } => {

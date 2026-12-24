@@ -180,6 +180,17 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-36: fewer resources, nothing given up; Q-33: a download lost on Windows
+
+- **Windows run of Q-35** (`51580088889`): 65 of 66 scripts pass, `bars_apart`, `shortcuts`, `pdf_page` and `pictures_page` among them; CI green. `cursor_stars` was not in the Windows list, although the entry below says so: added now.
+- **The one that failed is a real loss, also in 0.1.8:** `downloads_race` 19 of 20, one file listed as done but missing. Chromium, stopped at the last moment, renames its file, has it scanned and deletes it after that; we waited 1 s for this and then put ours there. Now up to 30 s, unless the person chose to replace a file. Unit test `a_late_delete_of_the_engine_does_not_take_our_file` fails with the old limit. That the scan is what took so long on Windows is read from the code and the symptom, **not observed**.
+- **Q-36, measured first** (`tools/bench/resources.py`, BENCHMARKS): at rest little was wasted; hidden tabs are throttled, and memory comes back after 75 tabs opened and closed. What was wasted: looking for the pointer 20 times a second while the bars hide, also when minimised. Now it stops when the pointer rests; the X server wakes us at the next movement (libXi, which libcef needs anyway). Wake-ups of the main process: 42 to 6 a second on a page, 61 to 8 minimised (3 runs each, same every time; steady over 84 s apart from one burst about 30 s after the start, which was there before and whose cause is not known).
+- The pill gains from it: of 120 quick movements after a rest 0 are lost, 13 before.
+- Tried and dropped: drawing the stars as sprites, in batches, or on an opaque canvas. Same frames, not cheaper (batches: twice as dear). Five stars instead of all cost nearly as much: it is the 60 repaints a second.
+- Verified on Linux: 23 live scripts, `check.sh` exit 0, segdl 16 + 5 tests.
+- Not verified: battery life; Windows still looks 20 times a second, except when minimised (2).
+- Needs testing on: Windows (`downloads_race`, `cursor_stars`, `notch_autohide`, `helm_autohide`: the run after this push).
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-35: five faults the owner found in 0.1.8
 
 - **Ctrl+T, Ctrl+W, Ctrl+P (and Ctrl+L) did nothing** after a tab was clicked in the trail or closed with its x: the page's window was in front, but its content had no keyboard. It gets it now (`Show`, `Closed`), 80 ms after a click in our UI (`focus_page_soon`): given at once, while the desktop is still putting the window up, the print window never got the keyboard and lost the first key. New `linux_tab_keys.py`: 0.1.8 5/11, now 14/14 (4 runs).

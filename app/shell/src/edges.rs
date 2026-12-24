@@ -21,6 +21,8 @@ const STILL_MS: i64 = 36;
 const FROZEN_MS: i64 = 30;
 /// It is looked at often until it has been still for this long.
 const SETTLE_MS: i64 = 150;
+/// Still for this long: no need to look before it moves again.
+const REST_MS: i64 = 1000;
 /// Under XWayland the last position seen is from before it left, up to about this long ago.
 const AHEAD_MS: i64 = 30;
 
@@ -134,6 +136,17 @@ impl Edges {
             zone => zone,
         };
         (zone, next)
+    }
+
+    /// The pointer has been still for a while and no bar waits for it to come back: nothing changes
+    /// until it moves.
+    pub fn resting(&self) -> bool {
+        self.held.is_empty() && self.still_ms >= REST_MS
+    }
+
+    /// It moves again after a rest: watch it closely, however small its first step is.
+    pub fn moves_again(&mut self) {
+        self.still_ms = 0;
     }
 
     fn edge(&self, x: f32, y: f32, w: f32, h: f32, depth: f32) -> &'static str {
@@ -322,6 +335,27 @@ mod tests {
         e.step(at(680.0, 30.0));
         e.step(at(715.0, 12.0));
         assert_eq!(e.step(gone(735.0, 0.0)).0, "top");
+    }
+
+    #[test]
+    fn it_rests_only_when_nothing_can_change() {
+        let mut e = Watch::default();
+        e.step(at(500.0, 300.0));
+        e.step(at(520.0, 300.0));
+        assert!(!e.edges.resting());
+        for _ in 0..40 {
+            e.step(at(520.0, 300.0));
+        }
+        assert!(e.edges.resting());
+        e.edges.moves_again();
+        assert!(!e.edges.resting());
+        assert_eq!(e.step(at(520.0, 300.0)).1, FAST_MS, "looked at closely");
+        // A bar that waits for the pointer goes away by the clock.
+        e.step(at(900.0, 300.0));
+        assert_eq!(e.step(gone(960.0, -200.0)).0, "top");
+        while e.step(gone(960.0, -200.0)).0 == "top" {
+            assert!(!e.edges.resting());
+        }
     }
 
     #[test]
