@@ -7,8 +7,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
 
 copy = tempfile.mkdtemp(prefix='cons-prog-')
-for f in glob.glob(os.path.splitext(host.EXE)[0] + '*'):
-    if os.path.splitext(f)[1] in ('', '.exe', '.dll'): shutil.copy2(f, copy)
+beside = os.path.dirname(host.EXE)
+if WINDOWS and os.path.exists(os.path.join(beside, 'libcef.dll')):   # the program as it is installed
+    shutil.copytree(beside, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns('ui'))
+else:
+    for f in glob.glob(os.path.splitext(host.EXE)[0] + '*'):
+        if os.path.splitext(f)[1] in ('', '.exe', '.dll'): shutil.copy2(f, copy)
 folder = os.path.join(copy, 'ui')
 shutil.copytree(os.path.join(host.ROOT, 'ui'), folder)
 host.EXE = os.path.join(copy, os.path.basename(host.EXE))
