@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.8 released 24 Dec 2026** (tag `v0.1.8` on `2363912`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.8 |
+| Last pushed commit | See `git log`. **v0.1.9 released 24 Dec 2026** (tag `v0.1.9` on `dbb6f49`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.9 |
 | Last agent | Claude Code / Opus 5.6 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -179,6 +179,14 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-24: Claude Code / Opus 5.6: 0.1.9 released
+
+- On the owner's word. `dbb6f49`: CI and the release rehearsal green; Windows live checks 71 of 71; `downloads_race` seven times on Windows with 40 files each, 280 of 280 whole (before the fix 1 and 2 of 20 were lost).
+- Tag `v0.1.9`, release run `51635527469`: setup, AppImage, .deb, signed `latest.json` (`4b23cc2`).
+- **Checked:** the saved 0.1.8 program (Linux), run as it is, is offered 0.1.9, downloads it from GitHub and passes signature and size (`update_github.py` without its made-up version, 2/2).
+- Not verified: "Restart and install" itself from 0.1.8 (Q-17), and the update on a real Windows computer.
+- Next: the owner's laptop still has the build of `adb76bc` (About says 0.1.8); update it when they have closed the browser or press the update button themselves.
 
 ### 2026-12-24: Claude Code / Opus 5.6: Q-33: the lost download on Windows, now with its cause; 0.1.9 held back for it
 
