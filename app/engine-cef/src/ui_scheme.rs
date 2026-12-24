@@ -57,6 +57,28 @@ fn model(folder: &Path, url: &str) -> Option<PathBuf> {
     right.then(|| folder.join(name)).filter(|p| p.is_file())
 }
 
+/// Files the shell hands to our own pages (Q-29), once each: `odyssey-ui://app/given/<name>`, by a
+/// name nobody can guess.
+static GIVEN: std::sync::Mutex<Vec<(String, PathBuf)>> = std::sync::Mutex::new(Vec::new());
+
+/// The address under which our UI can read `file`, once. `name` must be random.
+pub fn give(name: &str, file: PathBuf) -> String {
+    let mut given = GIVEN.lock().unwrap();
+    // What was never asked for does not stay open for ever.
+    if given.len() >= 32 {
+        given.remove(0);
+    }
+    given.push((name.to_string(), file));
+    format!("{}given/{name}", prefix())
+}
+
+fn given(url: &str) -> Option<PathBuf> {
+    let name = url.strip_prefix(&prefix())?.strip_prefix("given/")?;
+    let mut all = GIVEN.lock().unwrap();
+    let at = all.iter().position(|(n, _)| n == name)?;
+    Some(all.remove(at).1)
+}
+
 /// Map a UI URL to a file inside `root`. `None` for anything outside the UI folder.
 pub fn resolve(root: &Path, url: &str) -> Option<PathBuf> {
     let rest = url.strip_prefix(&prefix())?;
@@ -91,6 +113,12 @@ pub fn mime_for(path: &Path) -> &'static str {
         "json" => "application/json",
         "svg" => "image/svg+xml",
         "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "pdf" => "application/pdf",
         "woff2" => "font/woff2",
         "txt" => "text/plain",
         "wasm" => "application/wasm",
@@ -155,7 +183,7 @@ wrap_scheme_handler_factory! {
     impl SchemeHandlerFactory {
         fn create(&self, _browser: Option<&mut Browser>, _frame: Option<&mut Frame>, _scheme_name: Option<&CefString>, request: Option<&mut Request>) -> Option<ResourceHandler> {
             let url = request.map(|r| CefString::from(&r.url()).to_string()).unwrap_or_default();
-            let body = match resolve(&self.root, &url).or_else(|| model(MODELS.get()?, &url)).and_then(|p| std::fs::read(&p).ok().map(|d| (p, d))) {
+            let body = match resolve(&self.root, &url).or_else(|| model(MODELS.get()?, &url)).or_else(|| given(&url)).and_then(|p| std::fs::read(&p).ok().map(|d| (p, d))) {
                 Some((path, data)) => Body { status: 200, mime: mime_for(&path), data, offset: 0 },
                 None => {
                     eprintln!("ui scheme: not found or refused: {url}");
@@ -227,6 +255,17 @@ mod tests {
             assert_eq!(resolve(&ui, url), None, "{url}");
         }
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_given_file_is_read_once_and_only_by_its_name() {
+        let file = PathBuf::from("/somewhere/a.png");
+        let url = give("0123abcd", file.clone());
+        assert_eq!(url, "odyssey-ui://app/given/0123abcd");
+        assert_eq!(given("odyssey-ui://app/given/0123abce"), None);
+        assert_eq!(given("odyssey-ui://app/given/"), None);
+        assert_eq!(given(&url), Some(file));
+        assert_eq!(given(&url), None);
     }
 
     #[test]

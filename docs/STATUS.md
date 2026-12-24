@@ -180,6 +180,15 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-29: the Pictures page
+
+- Did: `ui/pictures.js` (page), `ui/picturefile.js` (hidden details; a JPEG without them, its picture untouched), `ui/savefile.js` + `app/shell/src/made_files.rs` (files our pages make go over the bridge in 960 KB parts, jpg/png/webp/pdf/zip only, never replacing a file), `ui_scheme.rs` `give` (a file the shell hands to our UI, readable once under a random name), Edit on the Downloads page. The plan for 0.1.8 is Q-29 to Q-33 in PHASES.
+- Verified on Linux: `pictures_page.py` 20/20 (results read back with Pillow), `check.sh` exit 0. Windows for Q-17's fix: `update_flow` 15/15, `update_github` 2/2 (run `51530079597`).
+- Edge cases, tested: damaged file, HEIC (said in words), Exif turn, see-through to JPG (white), moving picture (first one kept, said), SVG, several at once, a name that is taken, a size limit. Handled, not tested: over 120 megapixels or 16,384 a side (refused).
+- **Owner OK wanted:** `out/live/pictures-one.png`, `out/live/pictures-crop.png`, `out/live/pictures-list.png`.
+- Needs testing on: Windows (`pictures_page`, in the list).
+- Next: Q-30 needs the owner's yes for a PDF library; meanwhile Q-32, Q-31, Q-33.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-17: no installed copy could update itself
 
 - The owner's 0.1.6 said "The update address is not allowed." when updating to 0.1.7. **Cause:** `allowed_url` refused addresses over 600 characters and is also used on the address a download is forwarded to; GitHub's have 941 (setup) and 953 (AppImage). So 0.1.0 to 0.1.7 cannot update themselves, on Windows or Linux. The checks missed it: their local server used short addresses and no forwarding.

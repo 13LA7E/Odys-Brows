@@ -55,7 +55,7 @@ mod dtpipe {
         cb(Err("Not available on this system yet.".into()));
     }
 }
-mod ui_scheme;
+pub mod ui_scheme;
 
 /// What the shell asks the engine to start with.
 pub struct StartOptions {

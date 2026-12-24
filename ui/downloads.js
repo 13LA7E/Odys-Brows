@@ -34,6 +34,9 @@ function convertLabel(item) {
   return /\.(docx?|odt|rtf)$/i.test(item.name) ? 'To PDF' : '';
 }
 
+/** What our Pictures page can work on (Q-29); the shell decides again. */
+const editable = (item) => item.exists && item.state === 'done' && /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i.test(item.name);
+
 /** How a conversion goes, under the file's name or under the search. */
 function convertLine(note, callbacks) {
   const line = el('div', 'downloads-convert');
@@ -82,6 +85,7 @@ function fill(list, items, query, callbacks, convert) {
     if (item.exists && item.state === 'done') row.append(action('Open', () => callbacks.onOpen(item.path), true));
     const to = convertLabel(item);
     if (to) row.append(action(to, () => callbacks.onConvert(item.key)));
+    if (editable(item)) row.append(action('Edit', () => callbacks.onEdit(item.key)));
     if (item.exists && (item.state === 'done' || item.state === 'infected')) row.append(action('Show in folder', () => callbacks.onShow(item.path)));
     const again = item.state === 'failed' || item.state === 'cancelled' || (item.state === 'done' && !item.exists);
     if (again && /^https?:/i.test(item.url)) row.append(action('Download again', () => callbacks.onRetry(item.key), true));

@@ -12,6 +12,7 @@ import { applyInterface, interfaceScale } from './interface.js';
 import { renderHistory, formatDayGroups } from './history.js';
 import { renderDownloadsPage } from './downloads.js';
 import { renderBookmarksPage } from './bookmarks.js';
+import { renderPicturesPage } from './pictures.js';
 import { renderNewTab, wallpaperVersion } from './newtab.js';
 import { renderChatPage, chatUpdate } from './chat.js';
 import { renderErrorPage, renderPromptCard } from './pagebasics.js';
@@ -293,6 +294,9 @@ export function toggleAsk(root, state) {
   renderShell(root, state);
 }
 
+const WORK_PAGES = new Set(['pictures']);
+const workPage = (state) => (state.page === 'internal' && !state.pageError ? state.pageName : '');
+
 function isChatPage(state) {
   return state.page === 'internal' && (state.pageName === 'chat' || state.pageName === 'ai');
 }
@@ -362,6 +366,8 @@ function chatActions(root, state) {
 function panelSig(state) {
   // The assistant page updates itself in place (so typing and scrolling survive); it is built once.
   if (isChatPage(state)) return { page: 'chat' };
+  // So does the page you work on a file with; each tab has its own.
+  if (WORK_PAGES.has(workPage(state))) return { page: workPage(state), tab: state.activeTab, given: state.given?.url };
   const o = {};
   for (const k of Object.keys(state)) if (!PANEL_EXCLUDE.has(k)) o[k] = state[k];
   if (state.pageName !== 'bookmarks') delete o.bookmarks; // can be thousands
@@ -938,6 +944,7 @@ export function renderShell(root, state) {
           onOpen: (path) => send({ type: 'open-download', path }),
           onShow: (path) => send({ type: 'show-in-folder', path }),
           onConvert: (key) => send({ type: 'convert-file', key }),
+          onEdit: (key) => send({ type: 'edit-file', key }),
           onOffice: () => send({ type: 'open', url: 'https://www.libreoffice.org/download/' }),
           onRetry: (key) => send({ type: 'retry-download', key }),
           onRemove: (key) => send({ type: 'remove-download', key }),
@@ -976,6 +983,12 @@ export function renderShell(root, state) {
             parts.push(part);
             parts.reverse().forEach((p) => send({ type: 'add-bookmarks', items: p }));
           },
+        });
+      } else if (WORK_PAGES.has(pageName)) {
+        const given = state.given?.page === pageName ? state.given : null;
+        renderPicturesPage(panel, { tab: state.activeTab, tabs: (state.tabs || []).map((t) => t.id), given }, {
+          onShow: (path) => window.odysseyBridge?.(JSON.stringify({ type: 'show-in-folder', path })),
+          onTaken: () => { state.given = null; },
         });
       } else if (pageName === 'chat' || pageName === 'ai') {
         renderChatPage(panel, state, chatActions(root, state));

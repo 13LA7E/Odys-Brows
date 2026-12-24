@@ -22,6 +22,7 @@ mod extensions_update;
 mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
+mod made_files;
 mod office;
 mod password_check;
 mod pdf_flow;
@@ -440,6 +441,8 @@ struct Shell {
     checked_downloads: std::collections::HashSet<u32>,
     /// The list that survives a restart, and which of its entries is which download of this run.
     downloads: downloads::Downloads,
+    /// Files our own pages are handing over, part by part.
+    made_files: made_files::MadeFiles,
     bookmarks: bookmarks::Bookmarks,
     /// The file being restored, until its password is right.
     backup_file: Vec<u8>,
@@ -561,6 +564,7 @@ impl Default for Shell {
             download_paths: HashMap::new(),
             checked_downloads: Default::default(),
             downloads: Default::default(),
+            made_files: Default::default(),
             backup_file: Vec::new(),
             bookmarks: Default::default(),
             saving_power: false,
@@ -625,13 +629,14 @@ fn bookmark_note(text: String, added: Option<usize>, path: Option<String>) {
     to_ui(ToUi::BookmarkNote { text, added, path });
 }
 
-const OUR_PAGES: [&str; 6] = [
+const OUR_PAGES: [&str; 7] = [
     "bookmarks",
     "history",
     "downloads",
     "settings",
     "extensions",
     "chat",
+    "pictures",
 ];
 
 /// How well a tab fits what was typed (lower case): 0 when the words stand together in its title
@@ -1545,6 +1550,23 @@ impl Shell {
         self.send_bookmarks(None);
     }
 
+    /// Adds a file that was made here, not fetched, to the list of downloads.
+    fn list_made_file(&mut self, path: &std::path::Path) -> i64 {
+        let size = std::fs::metadata(path).map_or(0, |m| m.len() as i64);
+        let name = path.file_name().unwrap_or_default();
+        self.downloads.add(downloads::Entry {
+            name: name.to_string_lossy().into_owned(),
+            path: path.to_string_lossy().into_owned(),
+            size,
+            when: unix_now() as u64,
+            state: downloads::State::Done,
+            ..Default::default()
+        });
+        self.downloads.save();
+        self.send_downloads();
+        size
+    }
+
     /// PDF to Word or back, next to the old file (Q-21). The new one joins the downloads.
     fn convert_file(&mut self, key: Option<u64>, path: PathBuf) {
         let say = move |text: String, missing: bool| {
@@ -1572,21 +1594,7 @@ impl Shell {
             let done = office::turn(&path, &scratch, &segdl::default_download_dir());
             on_shell(move |s| match done {
                 Ok((new, text)) => {
-                    let size = std::fs::metadata(&new).map_or(0, |m| m.len() as i64);
-                    s.downloads.add(downloads::Entry {
-                        name: new
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                            .into_owned(),
-                        path: new.to_string_lossy().into_owned(),
-                        size,
-                        when: unix_now() as u64,
-                        state: downloads::State::Done,
-                        ..Default::default()
-                    });
-                    s.downloads.save();
-                    s.send_downloads();
+                    s.list_made_file(&new);
                     say(text, false);
                 }
                 Err(office::Trouble::Missing) => say(
@@ -3828,6 +3836,58 @@ impl Shell {
                     }
                 }
             }
+            FromUi::SavePart {
+                id,
+                name,
+                first,
+                last,
+                data,
+            } => {
+                let dir = segdl::default_download_dir();
+                let (path, error) = match self.made_files.part(&dir, id, &name, first, last, &data)
+                {
+                    Ok(None) => return,
+                    Ok(Some(path)) => (path, None),
+                    Err(e) => (PathBuf::new(), Some(e)),
+                };
+                let size = if error.is_none() {
+                    self.list_made_file(&path)
+                } else {
+                    0
+                };
+                let name = path.file_name().unwrap_or_default();
+                engine.send_to_ui(&bridge::to_json(&ToUi::FileSaved {
+                    id,
+                    name: name.to_string_lossy().into_owned(),
+                    path: path.to_string_lossy().into_owned(),
+                    size: size as u64,
+                    error,
+                }));
+            }
+            FromUi::EditFile { key } => {
+                // Only what the list has, finished and not known to be harmful.
+                let path = self.downloads.get(key).and_then(|e| {
+                    (e.state == downloads::State::Done).then(|| PathBuf::from(&e.path))
+                });
+                let page = path.as_deref().and_then(made_files::page_for);
+                if let (Some(path), Some(page)) = (path, page)
+                    && path.is_file()
+                {
+                    let name = path.file_name().unwrap_or_default();
+                    let name = name.to_string_lossy().into_owned();
+                    let Some(url) = made_files::give(path) else {
+                        return;
+                    };
+                    self.handle(
+                        engine,
+                        FromUi::Open {
+                            url: format!("constellations://{page}"),
+                            opener: None,
+                        },
+                    );
+                    engine.send_to_ui(&bridge::to_json(&ToUi::FileGiven { page, name, url }));
+                }
+            }
             FromUi::ConvertFile { key: None } => {
                 let title = "Choose a PDF or Word file";
                 let endings = [".pdf", ".docx", ".doc", ".odt", ".rtf"];
@@ -4951,6 +5011,7 @@ fn connect(
         rail_width: saved_session.rail_width,
         active_space: saved_session.active_space,
         extensions: extensions::ExtensionsStore::load_or_default(&profile_dir()),
+        made_files: Default::default(),
         downloads: downloads::Downloads::load(
             (!is_private).then(|| profile_dir().join("downloads.json")),
         ),

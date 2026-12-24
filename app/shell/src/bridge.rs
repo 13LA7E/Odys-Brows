@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub const MAX_MESSAGE_BYTES: usize = 256 * 1024;
 /// The one message that carries a file: the new-tab wallpaper (4 MB image as text). wallpaper.rs checks it.
 pub const MAX_WALLPAPER_MESSAGE_BYTES: usize = 6 * 1024 * 1024;
+/// One part of a file our own pages made (`ui/savefile.js` cuts it to 960 KB of text).
+pub const MAX_PART_MESSAGE_BYTES: usize = 1024 * 1024;
 
 /// Our own pages were `odyssey://` until 0.1.2 (D-037): an old or typed address still works.
 pub fn renamed_scheme(url: String) -> String {
@@ -297,6 +299,18 @@ pub enum FromUi {
     /// Work out a finished download's SHA-256, to compare with the publisher's (N-08).
     HashDownload {
         id: String,
+    },
+    /// A part of a file the Pictures or PDF page made, for the downloads folder (Q-29).
+    SavePart {
+        id: u32,
+        name: String,
+        first: bool,
+        last: bool,
+        data: String,
+    },
+    /// Open a finished download on the page of ours that can work on it (Q-29).
+    EditFile {
+        key: u64,
     },
     /// PDF to Word or Word to PDF (Q-21): an entry of the list, or without a key a file the person
     /// chooses in the system's window. The UI never names a path.
@@ -789,6 +803,20 @@ pub enum ToUi {
         name: String,
         width: i32,
     },
+    /// The answer to `SavePart`, once: where the file is, or what went wrong.
+    FileSaved {
+        id: u32,
+        path: String,
+        name: String,
+        size: u64,
+        error: Option<String>,
+    },
+    /// A file for one of our pages, readable once at `url`.
+    FileGiven {
+        page: &'static str,
+        name: String,
+        url: String,
+    },
     /// How a conversion goes (Q-21). `missing`: LibreOffice is not on this computer.
     ConvertNote {
         key: Option<u64>,
@@ -972,6 +1000,8 @@ pub struct ClosedTabInfo {
 pub fn parse(json: &str) -> Result<FromUi, String> {
     let limit = if json.starts_with(r#"{"type":"set-wallpaper""#) {
         MAX_WALLPAPER_MESSAGE_BYTES
+    } else if json.starts_with(r#"{"type":"save-part""#) {
+        MAX_PART_MESSAGE_BYTES
     } else {
         MAX_MESSAGE_BYTES
     };
@@ -1183,7 +1213,19 @@ mod tests {
             "a".repeat(MAX_MESSAGE_BYTES)
         );
         assert!(parse(&huge).unwrap_err().contains("too large"));
-        // only the wallpaper may be big, and not without limit
+        // only the wallpaper and the parts of a file may be big, and not without limit
+        let part = |n: usize| {
+            let data = "a".repeat(n);
+            format!(
+                r#"{{"type":"save-part","id":1,"name":"a.jpg","first":true,"last":true,"data":"{data}"}}"#
+            )
+        };
+        assert!(parse(&part(960 * 1024)).is_ok());
+        assert!(
+            parse(&part(MAX_PART_MESSAGE_BYTES))
+                .unwrap_err()
+                .contains("too large")
+        );
         let wp = |n: usize| format!(r#"{{"type":"set-wallpaper","data":"{}"}}"#, "a".repeat(n));
         assert!(parse(&wp(MAX_MESSAGE_BYTES * 4)).is_ok());
         assert!(
