@@ -421,8 +421,9 @@ fn fields() -> Vec<Field> {
         },
         Field {
             key: "connections",
-            kind: Kind::IntChoice(&[1, 4, 8, 16]),
-            default: || json!(8),
+            // 0 decides by itself. 8 was the fixed number until 0.1.7 and falls back to that.
+            kind: Kind::IntChoice(&[0, 1, 4, 16, 32]),
+            default: || json!(0),
         },
         // --- Extensions (N-11)
         Field {

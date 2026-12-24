@@ -7,7 +7,7 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
-use segdl::{Emit, Request, control, path_key, run};
+use segdl::{Emit, Report, Request, control, path_key, run};
 
 const TOTAL_200MB: u64 = 200 * 1024 * 1024; // 209,715,200 bytes
 
@@ -142,14 +142,10 @@ async fn test_200mb_segmented_download_with_speed_and_no_leftover_files() {
     let p_clone = progress_events.clone();
     let s_clone = speeds_reported.clone();
 
-    let emit: Emit = Arc::new(move |ev, payload| {
-        if ev == "download-progress" {
+    let emit: Emit = Arc::new(move |report| {
+        if let Report::Progress { speed, .. } = report {
             p_clone.fetch_add(1, Ordering::Relaxed);
-            if let Some(_spd) = payload
-                .get("speed")
-                .and_then(|v| v.as_f64())
-                .filter(|&s| s > 0.0)
-            {
+            if speed > 0 {
                 s_clone.fetch_add(1, Ordering::Relaxed);
             }
         }
@@ -161,8 +157,7 @@ async fn test_200mb_segmented_download_with_speed_and_no_leftover_files() {
     let req = Request {
         url,
         path: target.clone(),
-        cookie: None,
-        referer: None,
+        ..Default::default()
     };
 
     run(emit, req, move |t| {
@@ -185,6 +180,7 @@ async fn test_200mb_segmented_download_with_speed_and_no_leftover_files() {
         progress_events.load(Ordering::Relaxed) > 0,
         "Should receive progress updates"
     );
+    assert!(speeds_reported.load(Ordering::Relaxed) > 0);
     assert!(
         peak_conns.load(Ordering::Relaxed) > 1,
         "Server should receive multiple concurrent segmented connections (saw {})",
@@ -210,20 +206,16 @@ async fn test_pause_and_resume_download() {
     let bytes_received = Arc::new(AtomicU64::new(0));
     let b_clone = bytes_received.clone();
 
-    let emit: Emit = Arc::new(move |ev, payload| {
-        if ev == "download-progress" {
-            let _ = payload
-                .get("bytes")
-                .and_then(|v| v.as_u64())
-                .map(|b| b_clone.store(b, Ordering::Relaxed));
+    let emit: Emit = Arc::new(move |report| {
+        if let Report::Progress { received, .. } = report {
+            b_clone.store(received, Ordering::Relaxed);
         }
     });
 
     let req = Request {
         url,
         path: target.clone(),
-        cookie: None,
-        referer: None,
+        ..Default::default()
     };
 
     let target_key_clone = target_key.clone();
@@ -290,17 +282,14 @@ async fn test_cancel_removes_odypart_immediately() {
     let started = Arc::new(AtomicBool::new(false));
     let s_clone = started.clone();
 
-    let emit: Emit = Arc::new(move |ev, _| {
-        if ev == "download-started" {
-            s_clone.store(true, Ordering::Relaxed);
-        }
+    let emit: Emit = Arc::new(move |_| {
+        s_clone.store(true, Ordering::Relaxed);
     });
 
     let req = Request {
         url,
         path: target.clone(),
-        cookie: None,
-        referer: None,
+        ..Default::default()
     };
 
     let target_key_clone = target_key.clone();
@@ -344,15 +333,14 @@ async fn test_files_under_8mib_fall_back_to_engine() {
     let tmp_dir = std::env::temp_dir().join(format!("segdl_small_test_{}", std::process::id()));
     let target = tmp_dir.join("test_small.bin");
 
-    let emit: Emit = Arc::new(|_, _| {});
+    let emit: Emit = Arc::new(|_| {});
     let taken = Arc::new(AtomicBool::new(true));
     let t_clone = taken.clone();
 
     let req = Request {
         url,
         path: target,
-        cookie: None,
-        referer: None,
+        ..Default::default()
     };
 
     run(emit, req, move |t| {
@@ -374,15 +362,14 @@ async fn test_server_without_range_falls_back_to_engine() {
     let tmp_dir = std::env::temp_dir().join(format!("segdl_norange_test_{}", std::process::id()));
     let target = tmp_dir.join("test_norange.bin");
 
-    let emit: Emit = Arc::new(|_, _| {});
+    let emit: Emit = Arc::new(|_| {});
     let taken = Arc::new(AtomicBool::new(true));
     let t_clone = taken.clone();
 
     let req = Request {
         url,
         path: target,
-        cookie: None,
-        referer: None,
+        ..Default::default()
     };
 
     run(emit, req, move |t| {

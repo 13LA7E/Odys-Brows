@@ -106,17 +106,18 @@ export async function startLive() {
       d.active = false; d.done = false; d.failed = true; d.detail = 'Cancelled';
     } else if (msg.interrupted) {
       // Chromium may still resume it by itself; the next report then makes it active again.
-      d.active = false; d.done = false; d.failed = true; d.detail = 'Did not finish';
+      d.active = false; d.done = false; d.failed = true; d.detail = msg.error || 'Did not finish';
     } else {
       d.active = true; d.done = false; d.failed = false;
       d.progress = d.total ? Math.min(1, d.received / d.total) : 0;
-      const connections = state.settings?.connections || 8;
-      const seg = d.total && d.total >= 8 * 1024 * 1024 && connections > 1;
+      // Our own downloader says what it does; the engine's does not, so the card remembers.
+      if (msg.phase) d.paused = msg.phase === 'paused';
       const parts = [d.total ? `${fmtBytes(d.received)} of ${fmtBytes(d.total)}` : fmtBytes(d.received)];
       if (d.speed > 0) parts.push(`${fmtBytes(d.speed)}/s`);
       if (d.speed > 0 && d.total > d.received) parts.push(timeLeft((d.total - d.received) / d.speed));
-      if (seg) parts.push(`${connections} connections`);
-      d.detail = d.paused ? ['Paused', parts[0]].join(', ') : parts.join(', ');
+      if (msg.connections > 1) parts.push(`${msg.connections} connections`);
+      if (d.paused) d.detail = `Paused, ${parts[0]}`;
+      else d.detail = msg.phase === 'waiting' ? 'Waiting for the others' : parts.join(', ');
     }
     if (!d.active) d.paused = false;
     if (d.note) d.detail = d.note; // what we said about it (installed, or why not) stays

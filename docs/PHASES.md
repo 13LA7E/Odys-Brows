@@ -438,7 +438,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 - [x] **Q-29** Pictures page (`constellations://pictures`, and Edit on the Downloads page): crop, turn, mirror, resize, JPG/PNG/WebP, a largest file size, several at once, hidden details left out. No new library: the engine reads and writes the pictures. `pictures_page.py` 20/20 on Linux. Owner OK on the look wanted.
 - [ ] **Q-30** PDF page: merge, split, reorder, turn and delete pages; highlight, text, drawing, signature; fill in forms; to Word and back (Q-21). Done when: a live check does each of these and another PDF program reads the results; a damaged, a locked and a 500-page file are handled. **Needs the owner's yes for a PDF library first.** Not planned: changing text that is already in a PDF.
 - [ ] **Q-31** WebP pictures are saved as JPG (owner: Google Images gives WebP). Done when: "Save image as" on a WebP gives a JPG; moving and see-through ones are not spoiled; it can be turned off.
-- [ ] **Q-32** Downloads as fast as the line (owner: 50 to 100 Mbps on a 1 Gbps line). Done when: the cause is measured, and on a simulated 1 Gbps line with a normal delay one file reaches most of it.
+- [x] **Q-32** Downloads as fast as the line (owner: 50 to 100 Mbps on a 1 Gbps line). Done when: the cause is measured, and on a simulated 1 Gbps line with a normal delay one file reaches most of it.
 - [ ] **Q-33** Download options as in a download manager: speed limit, how many at once, carry on after a restart, ask where to save, add by address. Done when: each has a live check on both systems.
 - Ideas not built: import of passwords straight from another browser (a CSV file works), sync between computers.
 

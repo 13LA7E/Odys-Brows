@@ -180,6 +180,16 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-32: faster downloads
+
+- The owner gets 50 to 100 Mbps on what should be a 1 Gbps line. **Two causes.** (1) The network: 12 connections to Cloudflare, Google and Hetzner stay flat at 98 Mbps together, so something before the internet stops at 100 Mbps, and the Wi-Fi link itself receives at 433 to 459 Mbps. No browser can change that. (2) Our downloader: a fixed 8 connections, a slow end (waiting for the last one), no cookies or referrer (a site with a sign-in fell back to one connection), and a made-up old Chrome identity that some servers refuse.
+- Did: `app/segdl/src/fetch.rs` (new core: pieces that idle connections take over, 8 to 16 connections by itself, HTTP/1.1, `If-Range`); the engine hands over cookies, referrer and its own identity (`app/engine-cef/src/lib.rs`); the card shows the real number of connections; setting "Faster downloads" is now Automatic, 1, 4, 16 or 32 (a stored 8 becomes Automatic); a new download never takes the name of one still running. The state for carrying on after a restart is in `fetch.rs` but not switched on: that is Q-33.
+- Verified on Linux: numbers in BENCHMARKS.md (`tools/speed/run.sh`, `tools/speed/browser.sh`); segdl 13 unit + 5 integration tests; `downloads_page` (2 new checks: a file behind a sign-in), `downloads_card`, `vpn_extension`, `general_settings` pass; `check.sh` exit 0.
+- Edge cases, tested: no Range support, file changed on the server, server limits or refuses connections, connection lost, cancel, pause, size differs from the engine's. Through a VPN extension Chromium still fetches (tested).
+- Not verified: more than 100 Mbps on a real line; Windows speed (it fills files with zeros first, so pieces are smaller there).
+- Needs testing on: Windows (`downloads_page`, `downloads_card`, `vpn_extension`: the run after this push; `general_settings` is not in the Windows list).
+- Next: Q-31, then Q-33.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-29: the Pictures page
 
 - Did: `ui/pictures.js` (page), `ui/picturefile.js` (hidden details; a JPEG without them, its picture untouched), `ui/savefile.js` + `app/shell/src/made_files.rs` (files our pages make go over the bridge in 960 KB parts, jpg/png/webp/pdf/zip only, never replacing a file), `ui_scheme.rs` `give` (a file the shell hands to our UI, readable once under a random name), Edit on the Downloads page. The plan for 0.1.8 is Q-29 to Q-33 in PHASES.

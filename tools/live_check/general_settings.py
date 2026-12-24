@@ -54,12 +54,12 @@ p = start(prof)
 try:
     st = json.loads(S('window.__uiState.settings'))
     check('invalid saved values load as defaults, valid ones are kept, unknown keys are dropped',
-          st.get('stars') == 'Still' and st.get('accent') == 'Sea' and st.get('connections') == 8 and st.get('searchEngine') == 'DuckDuckGo'
+          st.get('stars') == 'Still' and st.get('accent') == 'Sea' and st.get('connections') == 0 and st.get('searchEngine') == 'DuckDuckGo'
           and st.get('startup') == 'Restore tabs' and st.get('shootingStars') is True and 'evil' not in st, st)
     bridge({'type': 'save-settings', 'settings': {"stars": "Drifting", "connections": 99, "searchEngine": "Custom", "customEngine": {"name": "x", "url": "javascript:alert(1)%s"}, "junk": 1}})
     time.sleep(1)
     disk = json.load(open(settings_file(prof)))
-    check('saving junk writes a complete, valid file', disk['stars'] == 'Drifting' and disk['connections'] == 8 and disk['searchEngine'] == 'DuckDuckGo' and disk['customEngine']['url'] == '' and 'junk' not in disk and len(disk) >= 13, disk)
+    check('saving junk writes a complete, valid file', disk['stars'] == 'Drifting' and disk['connections'] == 0 and disk['searchEngine'] == 'DuckDuckGo' and disk['customEngine']['url'] == '' and 'junk' not in disk and len(disk) >= 13, disk)
 finally:
     kill(p)
 

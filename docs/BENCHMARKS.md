@@ -90,3 +90,17 @@ What the GPU process reports (DevTools `SystemInfo.getInfo`, the same data as `c
 | Then `Memory.simulatePressureNotification` (what the app does now, 2 s after) | 456 to 507 MB |
 
 The line above from P5-02, that sleeping "discards the renderer process", was **not true**: the old page stayed in the back/forward cache. The effect on battery life of the battery saver and on speed of the core limit is **not measured**.
+
+## Downloads on a simulated 1 Gbps line (Q-32, 24 Dec 2026, Linux)
+
+Delay 40 ms, inside the computer (`tools/speed/`), one run each. Averages include the start.
+
+| | Engine's one connection | Ours until 0.1.7 | Ours now |
+|---|---|---|---|
+| In the browser, 600 MB, open server | 533 Mbps | not measured | **738** (best second 884) |
+| In the browser, 600 MB, server gives each connection 60 Mbps | 60 (by definition) | not measured | **768** (best second 948) |
+| Downloader alone, 600 MB, HTTP/1.1 | | 615 to 727 | 719 |
+| Downloader alone, 600 MB, HTTP/2 | | 678 | 677 |
+| Downloader alone, 600 MB, 60 Mbps for each connection | | 407 | **744** |
+
+On a real line nothing was measured above 100 Mbps: the network this computer is on stops at 98 Mbps with 12 connections to three different servers.

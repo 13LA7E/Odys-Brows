@@ -1937,16 +1937,8 @@ impl Shell {
         let id = 0x4000_0000 | u32::try_from(id & 0x3FFF_FFFF).unwrap_or(0);
         let mut info = engine_api::DownloadInfo {
             id,
-            view: None,
-            url: String::new(),
             file_name: "Picture of the page".into(),
-            received_bytes: 0,
-            total_bytes: None,
-            bytes_per_second: 0,
-            complete: false,
-            cancelled: false,
-            interrupted: false,
-            path: String::new(),
+            ..Default::default()
         };
         let mut note = None;
         match saved {

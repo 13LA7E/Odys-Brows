@@ -61,8 +61,17 @@ pub struct SitePermission {
     pub allowed: bool,
 }
 
+/// What our own downloader is doing with a file; `None` in the reports of the engine's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadPhase {
+    Running,
+    Paused,
+    /// Other files come first.
+    Waiting,
+}
+
 /// A download's state, reported as it changes.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct DownloadInfo {
     /// Engine id of the download, unique within a run.
     pub id: u32,
@@ -79,6 +88,13 @@ pub struct DownloadInfo {
     pub interrupted: bool,
     /// Where the file is (or will be) saved.
     pub path: String,
+    pub phase: Option<DownloadPhase>,
+    /// Connections it is fetched over by our own downloader; 0: the engine's.
+    pub connections: u32,
+    /// It stopped, but what is there stays and it can go on.
+    pub kept: bool,
+    /// Why it stopped, in words; empty when the engine doesn't say.
+    pub error: String,
 }
 
 /// Something that happened in a page view. Delivered on the UI thread, in order.

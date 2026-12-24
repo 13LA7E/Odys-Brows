@@ -2,7 +2,7 @@
 //! Only our UI can send these (see `engine-cef`: the bridge exists only in our UI's frame, and
 //! only our UI's browser listens). Anything malformed is logged and ignored, never a crash.
 
-use engine_api::{Event, NewWindowKind, ViewId};
+use engine_api::{DownloadPhase, Event, NewWindowKind, ViewId};
 use serde::{Deserialize, Serialize};
 
 /// Largest message we accept from the UI (EDGE_CASES §1: huge input).
@@ -741,6 +741,12 @@ pub enum ToUi {
         cancelled: bool,
         interrupted: bool,
         path: String,
+        /// "running", "paused" or "waiting" for our own downloader; empty for the engine's.
+        phase: &'static str,
+        connections: u32,
+        /// Why it stopped, in words.
+        #[serde(skip_serializing_if = "String::is_empty")]
+        error: String,
     },
     Bookmarks {
         items: Vec<crate::bookmarks::Bookmark>,
@@ -1089,6 +1095,14 @@ pub fn event_to_ui(e: &Event) -> Option<ToUi> {
             cancelled: info.cancelled,
             interrupted: info.interrupted,
             path: info.path,
+            phase: match info.phase {
+                None => "",
+                Some(DownloadPhase::Running) => "running",
+                Some(DownloadPhase::Paused) => "paused",
+                Some(DownloadPhase::Waiting) => "waiting",
+            },
+            connections: info.connections,
+            error: info.error,
         },
         _ => return None,
     })

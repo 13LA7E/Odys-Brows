@@ -100,6 +100,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Pause, then quit the app: say whether it resumes after restart (Odyssey's didn't).
 - Cancel during the Range probe; the same file downloaded twice at once.
 - Downloads that need the page's cookies or auth headers, signed URLs that expire, redirects: the segmented downloader must send the same credentials as the engine would, or fall back to the engine's download.
+- The engine's download runs until ours has the file: it must be cancelled then, or both share the line. The engine's identity, cookies and referrer go along; a server that answers ours differently (other size, no parts) keeps the engine's download.
+- One slow connection at the end, or a server that limits or refuses connections: others take over its rest; the number goes down, the download goes on.
 - Private-window downloads: the file is kept, nothing is written to history.
 - No leftover `.odypart` files after cancel, failure or crash cleanup.
 - Opening: the path is one argument, never through a shell (names with `&`, `;`, `$( )`, `#`, `%`, spaces); programs and scripts are refused, on Linux also without an extension (content decides there).

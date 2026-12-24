@@ -12,8 +12,8 @@
 
 use cef::*;
 use engine_api::{
-    DownloadInfo, Engine, Event, NewWindowKind, PermissionKind, Rect as ViewRect, SitePermission,
-    ViewId,
+    DownloadInfo, DownloadPhase, Engine, Event, NewWindowKind, PermissionKind, Rect as ViewRect,
+    SitePermission, ViewId,
 };
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -2232,6 +2232,112 @@ wrap_run_file_dialog_callback! {
     }
 }
 
+/// Passes what our own downloader says about one file on to the shell.
+fn own_reports(id: u32, view: Option<ViewId>, url: String, path: PathBuf) -> segdl::Emit {
+    let file_name = path.file_name().unwrap_or_default();
+    let known = DownloadInfo {
+        id,
+        view,
+        url,
+        file_name: file_name.to_string_lossy().into_owned(),
+        path: path.to_string_lossy().into_owned(),
+        ..Default::default()
+    };
+    Arc::new(move |report| {
+        let info = known.clone();
+        emit_from_thread(Event::Download(match report {
+            segdl::Report::Progress {
+                received,
+                total,
+                speed,
+                connections,
+                phase,
+            } => DownloadInfo {
+                received_bytes: received as i64,
+                total_bytes: Some(total as i64),
+                bytes_per_second: speed as i64,
+                connections: connections as u32,
+                phase: Some(match phase {
+                    segdl::Phase::Running => DownloadPhase::Running,
+                    segdl::Phase::Paused => DownloadPhase::Paused,
+                    segdl::Phase::Waiting => DownloadPhase::Waiting,
+                }),
+                ..info
+            },
+            segdl::Report::Done => DownloadInfo {
+                complete: true,
+                ..info
+            },
+            segdl::Report::Cancelled => DownloadInfo {
+                cancelled: true,
+                ..info
+            },
+            segdl::Report::Failed { error, kept } => DownloadInfo {
+                interrupted: true,
+                kept,
+                error,
+                ..info
+            },
+        }));
+    })
+}
+
+/// What Chromium itself calls itself, for our own downloader: a site may tie a link to it.
+fn user_agent() -> String {
+    let system = if cfg!(windows) {
+        "Windows NT 10.0; Win64; x64"
+    } else {
+        "X11; Linux x86_64"
+    };
+    let major = sys::CHROME_VERSION_MAJOR;
+    format!(
+        "Mozilla/5.0 ({system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36"
+    )
+}
+
+/// The address a site may know you came from: all of it on the same site, else only the host, and
+/// nothing on the way from a secure page to an open one (Chromium's own default).
+fn referrer(page: &str, to: &str) -> Option<String> {
+    let origin = origin_of(page)?;
+    if page.starts_with("https:") && !to.starts_with("https:") {
+        return None;
+    }
+    Some(if origin_of(to).as_deref() == Some(&origin) {
+        page.split('#').next().unwrap_or_default().to_string()
+    } else {
+        format!("{origin}/")
+    })
+}
+
+/// Calls `then` with the `Cookie` line the profile has for `url`; it may run on another thread.
+fn with_cookies(url: &str, then: impl FnOnce(Option<String>) + Send + 'static) {
+    let gathered = Arc::new(std::sync::Mutex::new(Gathered {
+        found: Vec::new(),
+        then: Some(Box::new(then)),
+    }));
+    let context = private_context().or_else(request_context_get_global_context);
+    if let Some(cookies) = context.and_then(|c| c.cookie_manager(None)) {
+        let mut visitor = GatherCookies::new(gathered);
+        cookies.visit_url_cookies(Some(&url.into()), 1, Some(&mut visitor));
+    }
+}
+
+type WithCookies = Box<dyn FnOnce(Option<String>) + Send>;
+
+/// Chromium doesn't call the visitor at all when there are no cookies, but it always lets go of it.
+struct Gathered {
+    found: Vec<String>,
+    then: Option<WithCookies>,
+}
+
+impl Drop for Gathered {
+    fn drop(&mut self) {
+        if let Some(then) = self.then.take() {
+            then((!self.found.is_empty()).then(|| self.found.join("; ")));
+        }
+    }
+}
+
 /// The download behind the Web Store's "Add to Chrome" button (the store marks it "on demand").
 fn is_store_install(url: &str) -> bool {
     url.starts_with("https://clients2.google.com/service/update2/crx?")
@@ -2253,7 +2359,7 @@ wrap_download_handler! {
 
         fn on_before_download(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             download_item: Option<&mut DownloadItem>,
             suggested_name: Option<&CefString>,
             callback: Option<&mut BeforeDownloadCallback>,
@@ -2276,13 +2382,8 @@ wrap_download_handler! {
                     view: Some(self.id),
                     url: original,
                     file_name: name,
-                    received_bytes: 0,
-                    total_bytes: None,
-                    bytes_per_second: 0,
                     complete: true,
-                    cancelled: false,
-                    interrupted: false,
-                    path: String::new(),
+                    ..Default::default()
                 }));
                 return 1;
             }
@@ -2311,100 +2412,43 @@ wrap_download_handler! {
                 id,
                 view: Some(self.id),
                 url: url.clone(),
-                file_name: file_name.clone(),
-                received_bytes: 0,
-                total_bytes: if total > 0 { Some(total) } else { None },
-                bytes_per_second: 0,
-                complete: false,
-                cancelled: false,
-                interrupted: false,
-                path: target_str.clone(),
+                file_name,
+                total_bytes: (total > 0).then_some(total),
+                path: target_str,
+                ..Default::default()
             }));
 
             // Our own downloader connects by itself. Through a VPN extension Chromium has to fetch,
             // or the website would see the real address.
-            if segdl::enabled() && !proxy_in_use() && (url.starts_with("http://") || url.starts_with("https://")) {
+            let large = u64::try_from(total).is_ok_and(|n| n >= segdl::MIN_BYTES);
+            if large && segdl::enabled() && !proxy_in_use() && (url.starts_with("http://") || url.starts_with("https://")) {
+                let page = browser
+                    .and_then(|b| b.main_frame())
+                    .map(|f| CefString::from(&f.url()).to_string())
+                    .unwrap_or_default();
+                let reports = own_reports(id, Some(self.id), url.clone(), target.clone());
                 let req = segdl::Request {
+                    referer: referrer(&page, &url),
                     url: url.clone(),
                     path: target,
                     cookie: None,
-                    referer: None,
+                    user_agent: user_agent(),
+                    expect: u64::try_from(total).ok(),
                 };
-                let view_id = self.id;
-                let url_for_emit = url.clone();
-                let file_name_for_emit = file_name;
-                let path_for_emit = target_str.clone();
-                let emit_fn: segdl::Emit = Arc::new(move |ev, payload| {
-                    if ev == "download-started" {
-                        let total = payload.get("total").and_then(|v| v.as_i64());
-                        emit_from_thread(Event::Download(DownloadInfo {
-                            id,
-                            view: Some(view_id),
-                            url: url_for_emit.clone(),
-                            file_name: file_name_for_emit.clone(),
-                            received_bytes: 0,
-                            total_bytes: total,
-                            bytes_per_second: 0,
-                            complete: false,
-                            cancelled: false,
-                            interrupted: false,
-                            path: path_for_emit.clone(),
-                        }));
-                    } else if ev == "download-progress" {
-                        let bytes = payload.get("bytes").and_then(|v| v.as_i64()).unwrap_or(0);
-                        let total = payload.get("total").and_then(|v| v.as_i64());
-                        let speed = payload
-                            .get("speed")
-                            .and_then(|v| v.as_f64())
-                            .unwrap_or(0.0) as i64;
-                        emit_from_thread(Event::Download(DownloadInfo {
-                            id,
-                            view: Some(view_id),
-                            url: url_for_emit.clone(),
-                            file_name: file_name_for_emit.clone(),
-                            received_bytes: bytes,
-                            total_bytes: total,
-                            bytes_per_second: speed,
-                            complete: false,
-                            cancelled: false,
-                            interrupted: false,
-                            path: path_for_emit.clone(),
-                        }));
-                    } else if ev == "download-finished" {
-                        let success = payload
-                            .get("success")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(false);
-                        let stopped =
-                            payload.get("error").and_then(|v| v.as_str()) == Some("cancelled");
-                        emit_from_thread(Event::Download(DownloadInfo {
-                            id,
-                            view: Some(view_id),
-                            url: url_for_emit.clone(),
-                            file_name: file_name_for_emit.clone(),
-                            received_bytes: 0,
-                            total_bytes: None,
-                            bytes_per_second: 0,
-                            complete: success,
-                            // A network or disk error is not the same as pressing cancel.
-                            cancelled: !success && stopped,
-                            interrupted: !success && !stopped,
-                            path: path_for_emit.clone(),
-                        }));
-                    }
-                });
-
-                segdl::spawn(emit_fn, req, move |taken| {
-                    if taken {
-                        let mut task = Later::new(std::rc::Rc::new(RefCell::new(Some(Box::new(move || {
-                            STATE.with(|s| {
-                                if let Some(cb) = s.borrow_mut().cef_downloads.remove(&id) {
-                                    cb.cancel();
-                                }
-                            });
-                        })))));
-                        post_task(ThreadId::UI, Some(&mut task));
-                    }
+                with_cookies(&url, move |cookie| {
+                    let req = segdl::Request { cookie, ..req };
+                    segdl::spawn(reports, req, move |taken| {
+                        if taken {
+                            let mut task = Later::new(std::rc::Rc::new(RefCell::new(Some(Box::new(move || {
+                                STATE.with(|s| {
+                                    if let Some(cb) = s.borrow_mut().cef_downloads.remove(&id) {
+                                        cb.cancel();
+                                    }
+                                });
+                            })))));
+                            post_task(ThreadId::UI, Some(&mut task));
+                        }
+                    });
                 });
             }
 
@@ -2467,6 +2511,7 @@ wrap_download_handler! {
                 cancelled,
                 interrupted,
                 path: full_path.clone(),
+                ..Default::default()
             }));
         }
     }
@@ -3920,6 +3965,25 @@ pub fn origin_of(url: &str) -> Option<String> {
     let authority = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
     (matches!(scheme, "http" | "https") && !authority.is_empty())
         .then(|| format!("{scheme}://{authority}"))
+}
+
+wrap_cookie_visitor! {
+    struct GatherCookies { all: Arc<std::sync::Mutex<Gathered>> }
+
+    impl CookieVisitor {
+        fn visit(
+            &self,
+            cookie: Option<&Cookie>,
+            _count: ::std::os::raw::c_int,
+            _total: ::std::os::raw::c_int,
+            _delete_cookie: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            if let Some(c) = cookie {
+                self.all.lock().unwrap().found.push(format!("{}={}", c.name, c.value));
+            }
+            1
+        }
+    }
 }
 
 wrap_cookie_visitor! {

@@ -7,11 +7,20 @@ from scenario import *
 V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
 
 HITS = {'broken': 0, 'whole': False}     # broken.bin stops half way until 'whole'
+ASKED = []                               # (cookie, referrer) of every request for a part of members.bin
 
 class Files(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         name = self.path.strip('/').split('?')[0]
+        shown = name
+        if name == 'members.bin':
+            # Only for who is signed in, as on sites with an account.
+            if 'member=yes' not in (self.headers.get('Cookie') or ''):
+                self.send_response(403); self.send_header('Content-Length', '0'); self.end_headers(); return
+            if self.headers.get('Range'):
+                ASKED.append((self.headers['Cookie'], self.headers.get('Referer') or ''))
+            name = 'large.bin'
         if name == 'large.bin' and self.headers.get('Range'):
             first, _, last = self.headers['Range'].split('=')[1].partition('-')
             first, last = int(first), int(last or 16_000_000 - 1)
@@ -27,7 +36,7 @@ class Files(BaseHTTPRequestHandler):
                 pass
             return
         if name == '':
-            self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers()
+            self.send_response(200); self.send_header('Content-Type', 'text/html'); self.send_header('Set-Cookie', 'member=yes; HttpOnly'); self.end_headers()
             self.wfile.write(b'<title>files</title>files'); return
         size = {'slow.bin': 4_000_000, 'large.bin': 16_000_000}.get(name, 200_000)
         short = False
@@ -36,7 +45,7 @@ class Files(BaseHTTPRequestHandler):
             short = not HITS['whole']
         self.send_response(200)
         self.send_header('Content-Type', 'application/octet-stream')
-        self.send_header('Content-Disposition', 'attachment; filename=' + name)
+        self.send_header('Content-Disposition', 'attachment; filename=' + shown)
         self.send_header('Content-Length', str(size))
         self.end_headers()
         try:
@@ -119,6 +128,12 @@ try:
     if big:
         open_page(); press(big['name'], 'Remove')
         os.remove(big['path'])
+
+    fetch('members.bin')
+    check('a file behind a sign-in also comes over several connections', bool(wait(lambda: ' connections' in card(), 15, 0.3)) and len(ASKED) > 1, (card(), ASKED[:3]))
+    check('...which say who is signed in and where the link was', bool(ASKED) and all('member=yes' in c and r == BASE for c, r in ASKED), ASKED[:3])
+    press_card('Cancel download'); wait(lambda: state_of('members') == 'cancelled', 15)
+    open_page(); press('members.bin', 'Remove')
 
     fetch('broken.bin')
     wait(lambda: state_of('broken') == 'failed', 20)

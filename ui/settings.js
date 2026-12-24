@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS = {
   railOdysseus: true,
   railCustom: {},
   linkTarget: 'New tab',
-  connections: 8,
+  connections: 0,
   sleepMinutes: 10,
   globalPrivacyControl: true,
   httpsOnly: false,
@@ -703,7 +703,7 @@ export function renderSettings(container, state, onUpdate) {
       })
     ));
 
-    // 5. Faster downloads (Select: 1 / 4 / 8 / 16 connections)
+    // 5. Faster downloads (Select: Automatic / 1 / 4 / 16 / 32 connections)
     const selectWrap = el('div');
     selectWrap.style.cssText = 'position:relative;display:inline-block;';
 
@@ -711,7 +711,8 @@ export function renderSettings(container, state, onUpdate) {
     selectBtn.setAttribute('aria-label', 'Faster downloads');
     selectBtn.style.cssText = 'border:0;background:none;color:inherit;font:inherit;margin:0;cursor:pointer;height:34px;min-width:140px;padding:0 12px;border-radius:10px;background:var(--w-field);display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13.5px;color:var(--text);';
 
-    const valSpan = el('span', null, `${settings.connections || 8} connections`);
+    const connectionsLabel = (n) => (!n ? 'Automatic' : (n === 1 ? '1 connection' : `${n} connections`));
+    const valSpan = el('span', null, connectionsLabel(settings.connections));
     const chevSpan = el('span');
     chevSpan.style.cssText = 'color:var(--text-muted);display:flex;';
     const chevIco = svg('svg', {
@@ -726,13 +727,13 @@ export function renderSettings(container, state, onUpdate) {
     const dropdown = el('div');
     dropdown.style.cssText = 'display:none;position:absolute;right:0;top:38px;min-width:140px;border-radius:10px;background:var(--surface);box-shadow:var(--shadow-popover);padding:4px 0;z-index:20;';
 
-    [1, 4, 8, 16].forEach((conn) => {
-      const opt = el('button', null, `${conn} connections`);
+    [0, 1, 4, 16, 32].forEach((conn) => {
+      const opt = el('button', null, connectionsLabel(conn));
       opt.style.cssText = 'border:0;background:none;color:inherit;font:inherit;margin:0;cursor:pointer;width:100%;height:32px;padding:0 12px;display:flex;align-items:center;font-size:13px;color:var(--text);';
       opt.addEventListener('click', (e) => {
         e.stopPropagation();
         settings.connections = conn;
-        valSpan.textContent = `${conn} connections`;
+        valSpan.textContent = connectionsLabel(conn);
         dropdown.style.display = 'none';
         saveSettings(settings);
         if (onUpdate) onUpdate('connections', conn);
