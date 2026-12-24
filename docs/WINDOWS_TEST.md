@@ -49,9 +49,22 @@ Ask for one thing at a time and write down the answer.
 - [ ] Reveal on a saved password shows the Windows prompt first.
 - [ ] A local file whose path has a space opens as a tab from the command line.
 
-**Not a fault:** Netflix and other H.264/AAC video do not play on Windows. That needs our own engine built on Windows (Q-26): long, and only with the owner's yes.
+**Not a fault:** Netflix and other H.264/AAC video do not play on Windows. That needs our own engine built on Windows (Q-26): long, and only with the owner's yes. Part 5 finds out whether it would be enough.
 
-## 5. End
+## 5. Would Netflix play with our own engine? (Q-26, find out only)
+
+The owner said yes to this check on 24 Dec, **not** to building the engine. Do it after parts 1 to 4.
+
+The stock engine on Windows has no H.264/AAC, which Netflix needs. A build with them takes a night and about 150 GB. Before that is worth it: on Windows a streaming site may also refuse a browser whose program files don't carry Google's Widevine signature (VMP, "verified media path"). Ours have none. On Linux Netflix plays with our engine and no such signature, which says nothing about Windows. All of this is **unverified** for us.
+
+- [ ] Read up, and note the address of each source: what VMP is and on which systems licence servers can ask for it (Google's Widevine pages, castLabs' notes for their Electron); what Netflix is known to ask for on Windows; reports from other CEF or Electron programs without the signature.
+- [ ] How one gets the signature: from whom, for whom, what it costs, and whether it has to be renewed with each version. Don't sign up anywhere, contact anyone or upload our files.
+- [ ] Try what works without a new engine: does the Widevine module load in the installed 0.1.9, and does a public Widevine test stream in VP9 or AV1 play (Shaka's demo)? If a public test page shows whether the platform counts as verified, note what it says. A stream that plays there does not prove that Netflix would.
+- [ ] Netflix itself only with the owner, who signs in: note the exact error code. With the stock engine the missing codecs can be the cause, so an error alone proves nothing about the signature.
+- [ ] Look up what the build needs on Windows (CEF's own build guide) and what is free on the drive. Install and download nothing.
+- [ ] Write the answer here and in STATUS: likely yes, likely no, or can't be known without building; with the reasons. The owner decides about the build.
+
+## 6. End
 
 - [ ] Results in STATUS (session log, and "Needs testing on" cleared of what was seen); tick Q-24, Q-34 and others in PHASES only if every "Done when" is true. Commit and push as AGENTS.md says.
 - [ ] A plain report for the owner: what was done, what was checked, surprises, what is unverified, what they must do.

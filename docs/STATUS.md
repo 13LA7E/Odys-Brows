@@ -182,7 +182,7 @@ Copy this template for each session:
 
 ### 2026-12-24: Claude Code / Opus 5.6: handover to Windows
 
-- The owner goes on in Windows. What to do there, in order: `docs/WINDOWS_TEST.md`.
+- The owner goes on in Windows. What to do there, in order: `docs/WINDOWS_TEST.md`. Part 5 (asked for by the owner): find out whether Netflix would accept our own engine on Windows without the Widevine signature; the build itself is not approved.
 - `tools/live_check/host.py`: on Windows the checks used the **real** Downloads folder, and some delete files there by name or everything that is new. Each run has a folder of its own in its throwaway profile now.
 - Not verified: that change on Windows. Read the "Windows live checks" run of this commit before running a check on the owner's PC.
 
