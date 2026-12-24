@@ -121,7 +121,7 @@ try:
     bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(1)
     ui("(()=>{[...document.querySelectorAll('.settings-nav button')].find(b=>b.textContent==='Downloads').click()})(); 1"); time.sleep(0.5)
     if os.environ.get('SHOT'): host.capture(os.environ['SHOT'], 1)
-    ui("document.querySelector('[role=switch][aria-label=\"Save WebP pictures as JPG\"], [role=switch]').click(); 1"); time.sleep(1)
+    ui("document.querySelector('[role=switch][aria-label=\"Save WebP pictures as JPG\"]').click(); 1"); time.sleep(1)
     fetch('kept.webp')
     wait(lambda: 'kept.webp' in listed(), 10, 0.2); time.sleep(3)
     check('switched off in Settings, a WebP picture stays one', 'kept.webp' in files() and picture('kept.webp')[0] == 'WEBP', sorted(files()))

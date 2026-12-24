@@ -6,6 +6,7 @@
 //! is missing, so that the download can go on.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 mod fetch;
 pub use fetch::*;
@@ -86,8 +87,49 @@ pub fn unique_path(dir: &Path, name: &str) -> PathBuf {
     first
 }
 
-/// Get the user's default Downloads directory.
+/// The folder chosen in Settings, and whether files go into a folder for their kind.
+static FOLDER: Mutex<(Option<PathBuf>, bool)> = Mutex::new((None, false));
+
+pub fn set_folder(chosen: Option<PathBuf>, sorted: bool) {
+    *FOLDER.lock().unwrap() = (chosen, sorted);
+}
+
+/// The folder for this kind of file, if it is one of the common kinds.
+fn kind_folder(name: &str) -> Option<&'static str> {
+    let ending = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
+    Some(match ending.as_str() {
+        "jpg" | "jpeg" | "jfif" | "png" | "webp" | "gif" | "avif" | "bmp" | "svg" | "heic"
+        | "tif" | "tiff" | "ico" | "psd" => "Pictures",
+        "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" | "wmv" | "mpg" | "mpeg" | "ts" => "Videos",
+        "mp3" | "flac" | "wav" | "ogg" | "opus" | "m4a" | "aac" | "wma" => "Music",
+        "pdf" | "doc" | "docx" | "odt" | "rtf" | "txt" | "md" | "xls" | "xlsx" | "ods" | "csv"
+        | "ppt" | "pptx" | "odp" | "epub" => "Documents",
+        "zip" | "7z" | "rar" | "tar" | "gz" | "xz" | "bz2" | "zst" | "tgz" => "Archives",
+        "exe" | "msi" | "msix" | "deb" | "rpm" | "appimage" | "flatpak" | "iso" | "img" | "apk"
+        | "dmg" => "Programs",
+        _ => return None,
+    })
+}
+
+/// Where a download with this name goes: a free name in the right folder.
+pub fn place_for(name: &str) -> PathBuf {
+    let dir = default_download_dir();
+    let kind = kind_folder(name).filter(|_| FOLDER.lock().unwrap().1);
+    let sorted = kind.map(|k| dir.join(k));
+    let dir = match sorted {
+        Some(s) if std::fs::create_dir_all(&s).is_ok() => s,
+        _ => dir,
+    };
+    unique_path(&dir, name)
+}
+
+/// The folder for downloads: the chosen one while it is there, else the system's.
 pub fn default_download_dir() -> PathBuf {
+    let chosen = FOLDER.lock().unwrap().0.clone();
+    chosen.filter(|d| d.is_dir()).unwrap_or_else(system_folder)
+}
+
+fn system_folder() -> PathBuf {
     if cfg!(windows) {
         std::env::var_os("USERPROFILE")
             .map(|p| PathBuf::from(p).join("Downloads"))
@@ -174,6 +216,23 @@ mod tests {
         ] {
             assert_eq!(read(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn files_go_to_the_chosen_folder_and_the_one_for_their_kind() {
+        let dir = std::env::temp_dir().join(format!("segdl-folder-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        set_folder(Some(dir.clone()), true);
+        assert_eq!(place_for("a.JPG"), dir.join("Pictures").join("a.JPG"));
+        assert_eq!(place_for("notes"), dir.join("notes"));
+        std::fs::write(dir.join("Archives"), "a file is in the way").unwrap();
+        assert_eq!(place_for("b.zip"), dir.join("b.zip"));
+        set_folder(Some(dir.clone()), false);
+        assert_eq!(place_for("a.JPG"), dir.join("a.JPG"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        // A stick that was pulled out: the system's folder.
+        assert_eq!(default_download_dir(), system_folder());
+        set_folder(None, false);
     }
 
     #[test]

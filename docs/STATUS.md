@@ -180,6 +180,17 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-33: download options
+
+- Did: Settings > Downloads: folder (chosen in the system's window; the UI can't name one), ask where to save, sort into folders for each kind, speed limit, how many at the same time. Downloads page: progress, Pause and Cancel on the row, "From an address", and Resume for what was left by a restart, a crash or a broken line (`segdl` notes in `unfinished-downloads` in the profile, without cookies). The card shows Resume too and no longer opens over the Downloads page. A private window uses the same options, keeps no notes and deletes the parts when it closes. "Clear history" deletes notes and parts.
+- Speed limit and turns count for files over 8 MB (our own downloader); smaller ones come from the engine.
+- Verified on Linux: `downloads_options.py` 22/22 (files compared byte by byte; the system's windows for folder and file really used), `downloads_page`, `downloads_card`, `webp_to_jpg` pass; segdl 14 unit + 5 integration tests; `check.sh` exit 0.
+- Found on the way: CEF crashes when a file dialog gets no list of endings (`choose_folder` passes an empty one).
+- Not verified: on Windows the two system windows (the script leaves them out there): **please try by hand** Settings > Downloads > Change, and "Ask where to save".
+- **Owner OK wanted:** `out/live/downloads-page-00.png`, `out/live/downloads-paused-00.png`, `out/live/downloads-settings-00.png`.
+- Needs testing on: Windows (`downloads_options`, `downloads_page`, `downloads_card`, `webp_to_jpg`).
+- Next: tick Q-33 once Windows passes; Q-30 needs the owner's yes for a library.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-31: WebP pictures are saved as JPG
 
 - Did: a finished WebP or AVIF download becomes a JPG, or a PNG when it is see-through (`app/shell/src/webp.rs` tells what it is and swaps the files; `ui/turnpicture.js` decodes it in a sandboxed frame without the bridge and without network). On by default; Settings has a new section Downloads with the switch. Also fixed: with many downloads the card ran out of the top of the window, with Clear and Close out of reach; it now scrolls under its header.

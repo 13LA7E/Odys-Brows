@@ -15,6 +15,8 @@ pub enum State {
     Done,
     Cancelled,
     Failed,
+    /// Stopped, or left when the browser closed: what is there stays and it can go on (Q-33).
+    Paused,
     /// Done, but ClamAV found something in it: never opened from here.
     Infected,
 }
@@ -30,6 +32,12 @@ pub struct Entry {
     /// Seconds since 1970.
     pub when: u64,
     pub state: State,
+    /// Bytes that are there of one that can go on.
+    #[serde(default, skip_deserializing)]
+    pub received: u64,
+    /// The number of the running download, as in its progress reports.
+    #[serde(default, skip_deserializing)]
+    pub id: Option<u32>,
     /// Whether the file is still there; worked out when the list is asked for.
     #[serde(default, skip_deserializing)]
     pub exists: bool,
@@ -50,10 +58,11 @@ impl Downloads {
             .and_then(|f| std::fs::read_to_string(f).ok())
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
-        // What was still running when the browser closed did not finish.
+        // What was still running when the browser closed did not finish; most of it can go on.
         for e in &mut entries {
-            if e.state == State::Active {
-                e.state = State::Failed;
+            if matches!(e.state, State::Active | State::Paused) {
+                let rest = segdl::unfinished(e.path.as_ref());
+                e.state = rest.map_or(State::Failed, |_| State::Paused);
             }
         }
         Self { entries, file }
@@ -93,15 +102,19 @@ impl Downloads {
             .any(|e| e.path == path && e.state == State::Infected)
     }
 
-    /// Takes it off the list; the file stays on disk.
+    /// Takes it off the list; the file stays on disk, but not the parts of an unfinished one.
     pub fn remove(&mut self, key: u64) {
+        if let Some(e) = self.get(key).filter(|e| e.state == State::Paused) {
+            segdl::discard(e.path.as_ref());
+        }
         self.entries.retain(|e| e.key != key);
         self.save();
     }
 
-    /// Empties the list of everything that is not still running.
+    /// Empties the list of everything that ended: not of what runs or can go on.
     pub fn clear(&mut self) {
-        self.entries.retain(|e| e.state == State::Active);
+        let stays = |e: &Entry| matches!(e.state, State::Active | State::Paused);
+        self.entries.retain(stays);
         self.save();
     }
 
@@ -110,6 +123,10 @@ impl Downloads {
             .iter()
             .map(|e| Entry {
                 exists: !e.path.is_empty() && std::path::Path::new(&e.path).is_file(),
+                received: (e.state == State::Paused)
+                    .then(|| segdl::unfinished(e.path.as_ref()))
+                    .flatten()
+                    .map_or(0, |u| u.received()),
                 ..e.clone()
             })
             .collect()

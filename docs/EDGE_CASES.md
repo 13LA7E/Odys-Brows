@@ -97,7 +97,10 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - File name: already exists (`name (1).ext`), Windows-reserved names (`CON`, `NUL`, ...), invalid characters, Unicode from `Content-Disposition`, missing name.
 - Disk full, no write permission, the download folder deleted.
 - Network drop mid-download: retry and resume; ETag/Last-Modified changed: restart cleanly, never mix parts.
-- Pause, then quit the app: say whether it resumes after restart (Odyssey's didn't).
+- Quit or crash during a download over several connections: it is listed as paused and goes on with Resume, if the server gives the file a version (ETag or date) and still has the same one; otherwise "Did not finish". Cancel, Clear history and a private window that closes delete the parts. The note about what is missing is at most 5 s old and never claims more than the disk has.
+- Resume and retries through a VPN extension: our downloader would show the real address, so it says so instead.
+- The chosen folder is gone (a stick pulled out): the system's folder. A file where the folder for a kind should be: beside it. Asked where to save and closed: no download, no entry. Saving over a file the system's window asked about is allowed.
+- An address typed in tells its site nothing about the page that is open (no referrer).
 - Cancel during the Range probe; the same file downloaded twice at once.
 - Downloads that need the page's cookies or auth headers, signed URLs that expire, redirects: the segmented downloader must send the same credentials as the engine would, or fall back to the engine's download.
 - The engine's download runs until ours has the file: it must be cancelled then, or both share the line. The engine's identity, cookies and referrer go along; a server that answers ours differently (other size, no parts) keeps the engine's download.
@@ -106,7 +109,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Private-window downloads: the file is kept, nothing is written to history.
 - No leftover `.odypart` files after cancel, failure or crash cleanup.
 - Opening: the path is one argument, never through a shell (names with `&`, `;`, `$( )`, `#`, `%`, spaces); programs and scripts are refused, on Linux also without an extension (content decides there).
-- The downloads list: the engine's first report can come before the file name is known; what was running at quit is "Did not finish" after a restart and starts from zero with "Download again"; a moved or deleted file has no Open button; removing an entry keeps the file; a private window writes no list; "Delete browsing history" also deletes the list.
+- The downloads list: the engine's first report can come before the file name is known; what the engine itself was fetching at quit is "Did not finish" after a restart and starts from zero with "Download again"; a moved or deleted file has no Open button; removing an entry keeps the file; a private window writes no list; "Delete browsing history" also deletes the list.
 - "Download again" repeats a plain request (with the profile's cookies): a download that came from sending a form cannot be repeated that way.
 - Events from the multi-connection downloader come from its own threads: they must be posted to the UI thread or they vanish. Check large files (8 MB and up), not only small ones.
 - Linux Show in folder: ask `org.freedesktop.FileManager1`, fall back to opening the folder; neither may block the window or leave dead processes.

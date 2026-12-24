@@ -32,6 +32,11 @@ export const DEFAULT_SETTINGS = {
   linkTarget: 'New tab',
   connections: 0,
   webpToJpg: true,
+  downloadFolder: '',
+  askWhereToSave: false,
+  sortDownloads: false,
+  downloadLimit: 0,
+  downloadsAtOnce: 0,
   sleepMinutes: 10,
   globalPrivacyControl: true,
   httpsOnly: false,
@@ -850,6 +855,23 @@ export function renderSettings(container, state, onUpdate) {
     };
     const rows = el('div');
     rows.style.cssText = 'margin-top:28px;';
+    const send = (msg) => window.odysseyBridge?.(JSON.stringify(msg));
+    const folderBox = el('div');
+    folderBox.style.cssText = 'display:flex;gap:14px;flex:none;';
+    const link = (label, run, strong) => {
+      const b = el('button', null, label);
+      b.style.cssText = `border:0;background:none;font:inherit;font-size:13.5px;padding:6px 2px;cursor:pointer;color:var(${strong ? '--accent' : '--text-soft'});`;
+      b.addEventListener('click', run);
+      return b;
+    };
+    if (settings.downloadFolder) folderBox.append(link('Use the usual one', () => send({ type: 'download-folder', usual: true })));
+    folderBox.append(link('Change', () => send({ type: 'download-folder', usual: false }), true));
+    rows.append(makeRow('Folder', state.downloadsFolder || 'The usual folder for downloads.', folderBox));
+    rows.append(makeRow('Ask where to save each file', 'The system asks for the place and the name before every download.', makeSwitch(settings.askWhereToSave === true, keep('askWhereToSave'))));
+    rows.append(makeRow('Sort into folders', 'Pictures, Videos, Music, Documents, Archives and Programs, each in a folder of its own.', makeSwitch(settings.sortDownloads === true, keep('sortDownloads'))));
+    const speeds = [['0', 'No limit'], ['256', '256 KB/s'], ['512', '512 KB/s'], ['1024', '1 MB/s'], ['2048', '2 MB/s'], ['5120', '5 MB/s'], ['10240', '10 MB/s'], ['25600', '25 MB/s']];
+    rows.append(makeRow('Speed limit', 'For files over 8 MB, all of them together, so that the rest of your connection stays free.', makeSelect(speeds, String(settings.downloadLimit || 0), 'Speed limit', (v) => keep('downloadLimit')(Number(v)))));
+    rows.append(makeRow('At the same time', 'More files over 8 MB than this wait for their turn.', makeSelect([['0', 'All'], ['1', '1 file'], ['2', '2 files'], ['3', '3 files'], ['5', '5 files']], String(settings.downloadsAtOnce || 0), 'At the same time', (v) => keep('downloadsAtOnce')(Number(v)))));
     rows.append(makeRow(
       'Save WebP pictures as JPG',
       'WebP and AVIF pictures become a JPG that opens everywhere, or a PNG when they are see-through. Moving ones stay as they are.',

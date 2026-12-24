@@ -8,6 +8,7 @@ import { generateSky } from './sky.js';
 import { setWallpaper, wallpaperVersion } from './newtab.js';
 import { translateTexts } from './translator.js';
 import { turnPicture } from './turnpicture.js';
+import { updateDownloadRow } from './downloads.js';
 import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
 
 export async function startLive() {
@@ -77,13 +78,15 @@ export async function startLive() {
     return `${n} B`;
   };
 
+  const onDownloadsPage = () => state.page === 'internal' && state.pageName === 'downloads';
   const applyDownload = (msg) => {
     let d = state.downloads.find((x) => x.id === String(msg.id));
     const wasActive = !!d && d.active;
     if (!d) {
       d = { id: String(msg.id), name: msg.file_name || 'Download', path: msg.path, received: 0, total: null };
       state.downloads.unshift(d);
-      state.downloadsOpen = true; // a new download shows its card
+      // A new download shows its card, except over the Downloads page, which has it already.
+      if (!onDownloadsPage()) state.downloadsOpen = true;
     }
     d.name = msg.file_name || d.name;
     if (msg.path) d.path = msg.path;
@@ -107,7 +110,7 @@ export async function startLive() {
       d.active = false; d.done = false; d.failed = true; d.detail = 'Cancelled';
     } else if (msg.interrupted) {
       // Chromium may still resume it by itself; the next report then makes it active again.
-      d.active = false; d.done = false; d.failed = true; d.detail = msg.error || 'Did not finish';
+      d.active = false; d.done = false; d.failed = true; d.kept = !!msg.kept; d.detail = msg.error || 'Did not finish';
     } else {
       d.active = true; d.done = false; d.failed = false;
       d.progress = d.total ? Math.min(1, d.received / d.total) : 0;
@@ -121,9 +124,10 @@ export async function startLive() {
       else d.detail = msg.phase === 'waiting' ? 'Waiting for the others' : parts.join(', ');
     }
     if (!d.active) d.paused = false;
+    updateDownloadRow(d);
     if (d.note) d.detail = d.note; // what we said about it (installed, or why not) stays
     if (state.downloads.length > 20) state.downloads.length = 20;
-    if (state.downloads.some((x) => x.active)) state.downloadsOpen = state.downloadsOpen ?? true;
+    if (state.downloads.some((x) => x.active) && !onDownloadsPage()) state.downloadsOpen = state.downloadsOpen ?? true;
   };
 
   // What the assistant sends while it works: steps, answer text, sources, browser actions.
@@ -373,6 +377,8 @@ export async function startLive() {
     } else if (msg.type === 'settings-loaded') {
       state.settings = msg.settings;
       renderShellLive();
+    } else if (msg.type === 'downloads-go-to') {
+      if (state.downloadsFolder !== msg.folder) { state.downloadsFolder = msg.folder; renderShellLive(); }
     } else if (msg.type === 'scanners') {
       state.scanners = msg.names;
     } else if (msg.type === 'space-changed') {

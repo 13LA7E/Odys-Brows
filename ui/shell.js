@@ -10,7 +10,7 @@ import { renderSettings, applyAccent, saveSettings } from './settings.js';
 import { applySavedTheme, resolveTheme, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
 import { renderHistory, formatDayGroups } from './history.js';
-import { renderDownloadsPage } from './downloads.js';
+import { renderDownloadsPage, updateDownloadRow } from './downloads.js';
 import { renderBookmarksPage } from './bookmarks.js';
 import { renderPicturesPage } from './pictures.js';
 import { renderNewTab, wallpaperVersion } from './newtab.js';
@@ -292,6 +292,24 @@ export function toggleAsk(root, state) {
     state.dimPage = true;
   }
   renderShell(root, state);
+}
+
+/** The Downloads page shows the field for an address. */
+let downloadAddressOpen = false;
+
+/** Pause, resume or cancel, from the card or the Downloads page. */
+function controlDownload(root, state, id, action) {
+  if (typeof window.odysseyBridge === 'function') {
+    window.odysseyBridge(JSON.stringify({ type: 'download-control', id: String(id), action }));
+  }
+  // The engine does not report "paused", so the card remembers what was asked.
+  const d = state.downloads.find((x) => x.id === String(id));
+  if (d && (action === 'pause' || action === 'resume')) {
+    d.paused = action === 'pause';
+    if (d.paused) d.detail = 'Paused';
+    updateDownloadRow(d);
+    renderShell(root, state);
+  }
 }
 
 const WORK_PAGES = new Set(['pictures']);
@@ -939,7 +957,7 @@ export function renderShell(root, state) {
         const send = (msg) => {
           if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify(msg));
         };
-        renderDownloadsPage(panel, { items: state.downloadList || [], query: state.downloadQuery || '', convert: state.convertNote }, {
+        renderDownloadsPage(panel, { items: state.downloadList || [], query: state.downloadQuery || '', convert: state.convertNote, live: state.downloads, address: downloadAddressOpen }, {
           onSearch: (q) => { state.downloadQuery = q; },
           onOpen: (path) => send({ type: 'open-download', path }),
           onShow: (path) => send({ type: 'show-in-folder', path }),
@@ -947,6 +965,10 @@ export function renderShell(root, state) {
           onEdit: (key) => send({ type: 'edit-file', key }),
           onOffice: () => send({ type: 'open', url: 'https://www.libreoffice.org/download/' }),
           onRetry: (key) => send({ type: 'retry-download', key }),
+          onResume: (key) => send({ type: 'resume-download', key }),
+          onControl: (id, act) => controlDownload(root, state, id, act),
+          onAddress: (url) => send({ type: 'download-address', url }),
+          onAddressOpen: (open) => { downloadAddressOpen = open; },
           onRemove: (key) => send({ type: 'remove-download', key }),
           onClear: () => send({ type: 'clear-downloads' }),
         });
@@ -1218,18 +1240,13 @@ export function renderShell(root, state) {
       },
       onDismiss: (id) => { const d = state.downloads.find((x) => x.id === String(id)); if (d) d.dismissed = true; renderShell(root, state); },
       onClear: () => { for (const d of state.downloads) if (!d.active) d.dismissed = true; renderShell(root, state); },
-      onControl: (id, action) => {
-        if (typeof window.odysseyBridge === 'function') {
-          window.odysseyBridge(JSON.stringify({ type: 'download-control', id, action }));
-        }
-        // The engine does not report "paused", so the card remembers what was asked.
+      onResume: (id) => {
+        if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify({ type: 'resume-download', id: String(id) }));
         const d = state.downloads.find((x) => x.id === String(id));
-        if (d && (action === 'pause' || action === 'resume')) {
-          d.paused = action === 'pause';
-          if (d.paused) d.detail = 'Paused';
-          renderShell(root, state);
-        }
+        if (d) d.dismissed = true;
+        renderShell(root, state);
       },
+      onControl: (id, action) => controlDownload(root, state, id, action),
       onOpen: (path) => {
         if (typeof window.odysseyBridge === 'function') {
           window.odysseyBridge(JSON.stringify({ type: 'open-download', path }));

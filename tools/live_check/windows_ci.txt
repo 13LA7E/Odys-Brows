@@ -60,3 +60,4 @@ ext_started
 address_draft
 pictures_page
 webp_to_jpg
+downloads_options

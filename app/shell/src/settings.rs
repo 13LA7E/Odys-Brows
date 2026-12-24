@@ -431,6 +431,34 @@ fn fields() -> Vec<Field> {
             kind: Kind::Bool,
             default: || json!(true),
         },
+        // Empty: the system's folder. Only the shell writes it, from the system's window.
+        Field {
+            key: "downloadFolder",
+            kind: Kind::Text(1000),
+            default: || json!(""),
+        },
+        Field {
+            key: "askWhereToSave",
+            kind: Kind::Bool,
+            default: || json!(false),
+        },
+        Field {
+            key: "sortDownloads",
+            kind: Kind::Bool,
+            default: || json!(false),
+        },
+        // Kilobytes a second for all large files together; 0 is no limit.
+        Field {
+            key: "downloadLimit",
+            kind: Kind::IntChoice(&[0, 256, 512, 1024, 2048, 5120, 10240, 25600]),
+            default: || json!(0),
+        },
+        // Large files fetched at the same time; 0 is all of them.
+        Field {
+            key: "downloadsAtOnce",
+            kind: Kind::IntChoice(&[0, 1, 2, 3, 5]),
+            default: || json!(0),
+        },
         // --- Extensions (N-11)
         Field {
             key: "updateExtensions",
@@ -576,11 +604,22 @@ const PROTECTION: &[&str] = &[
     "hideCookieNotices",
 ];
 
-/// A private window's settings: the defaults with the user's own protection options.
+/// How files are fetched and where they go: the same in a private window, they are kept anyway.
+const DOWNLOADS: &[&str] = &[
+    "connections",
+    "webpToJpg",
+    "downloadFolder",
+    "askWhereToSave",
+    "sortDownloads",
+    "downloadLimit",
+    "downloadsAtOnce",
+];
+
+/// A private window's settings: the defaults with the user's own protection and download options.
 pub fn for_private(saved: &Value) -> Value {
     let mut out = defaults();
     let saved = normalize(saved);
-    for key in PROTECTION {
+    for key in PROTECTION.iter().chain(DOWNLOADS) {
         out[*key] = saved[*key].clone();
     }
     out
@@ -678,7 +717,7 @@ mod tests {
             "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false,
             "accent": "Rose", "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
-            "startup": "New tab", "linkTarget": "Same tab", "connections": 16, "webpToJpg": false,
+            "startup": "New tab", "linkTarget": "Same tab", "connections": 16, "webpToJpg": false, "downloadFolder": "/data/files", "askWhereToSave": true, "sortDownloads": true, "downloadLimit": 2048, "downloadsAtOnce": 3,
             "sleepMinutes": 0, "globalPrivacyControl": false, "httpsOnly": true, "blockThirdPartyCookies": true, "cleanLinks": false, "hideLocalAddress": true, "fingerprintProtection": true, "secureDns": "Quad9", "shieldsEnabled": false, "warnDangerousSites": false, "hideCookieNotices": false, "clearHistoryOnExit": true,
             "clearSiteDataOnExit": true, "updateExtensions": false, "batterySaver": "Always", "memoryLimit": 2048, "cpuCores": 4, "showClock": false, "clockFormat": "12-hour", "showGreeting": false, "greetingName": "Sam", "showTrailHint": false, "wallpaperDim": "60%", "wallpaperBlur": "Light", "reduceMotion": "On", "pinnedExtensions": ["abc"], "autoUpdateCheck": false, "updateUrl": "https://example.com/latest.json", "aiTools": false, "aiControl": false, "radius": "Round", "uiScale": "110%", "showNavButtons": false, "showReload": false, "showGuideBar": false, "floatingRail": true, "answerFont": "Mono", "answerSize": "Large", "answerWidth": "Wide", "skyDensity": "50%", "skySpeed": "Fast", "cometRate": "Rare", "lowPower": true, "theme": "Void", "customThemes": { "mine": { "name": "Mine", "bg": "#000000", "surface": "#111111", "panel": "#0a0a0a", "text": "#eeeeee", "accent": "#ff8800", "star": "#ffffff" } }, "shortcuts": { "reload": ["Ctrl+K"] }, "offerSavePasswords": false, "autofillPasswords": false
         });

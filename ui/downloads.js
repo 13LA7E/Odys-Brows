@@ -20,9 +20,11 @@ const host = (url) => {
 
 const day = (secs) => (secs ? new Date(secs * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-const STATE_WORDS = { active: 'Downloading', cancelled: 'Cancelled', failed: 'Did not finish', infected: 'Harmful' };
+const STATE_WORDS = { active: 'Downloading', paused: 'Paused', cancelled: 'Cancelled', failed: 'Did not finish', infected: 'Harmful' };
 
-function note(item) {
+function note(item, live) {
+  if (item.state === 'active' && live?.detail) return [live.detail, host(item.url)].filter(Boolean).join(' · ');
+  if (item.state === 'paused') return ['Paused', `${size(item.received)} of ${size(item.size)}`, host(item.url), day(item.when)].filter(Boolean).join(' · ');
   const state = STATE_WORDS[item.state] || (item.exists ? '' : 'File moved or deleted');
   return [state, item.size > 0 ? size(item.size) : '', host(item.url), day(item.when)].filter(Boolean).join(' · ');
 }
@@ -59,8 +61,18 @@ function action(label, run, strong) {
   return b;
 }
 
+/** Shows what a running download reports on its row, without drawing the page again. */
+export function updateDownloadRow(d) {
+  const row = document.querySelector(`.downloads-row[data-id="${CSS.escape(String(d.id))}"]`);
+  if (!row) return;
+  const text = row.querySelector('.downloads-note');
+  text.textContent = [d.detail, row.dataset.host].filter(Boolean).join(' · ');
+  row.querySelector('.downloads-bar').style.width = `${Math.round((d.progress || 0) * 100)}%`;
+  row.querySelector('.downloads-pause').textContent = d.paused ? 'Resume' : 'Pause';
+}
+
 /** The rows for the items that match the search. */
-function fill(list, items, query, callbacks, convert) {
+function fill(list, items, query, callbacks, convert, live) {
   const words = query.trim().toLowerCase();
   const shown = items.filter((i) => !words || `${i.name} ${i.url}`.toLowerCase().includes(words));
   list.replaceChildren();
@@ -77,11 +89,29 @@ function fill(list, items, query, callbacks, convert) {
     info.style.cssText = 'flex:1;min-width:0;';
     const name = el('div', 'downloads-name', item.name);
     name.style.cssText = `font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(${item.exists ? '--text' : '--text-soft'});`;
-    const detail = el('div', 'downloads-note', note(item));
+    // The first report of a new one can still be on its way.
+    const now = item.state === 'active' && item.id != null ? (live || []).find((d) => d.id === String(item.id)) || { id: String(item.id) } : null;
+    const detail = el('div', 'downloads-note', note(item, now));
     detail.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
     info.append(name, detail);
+    if (now) {
+      row.dataset.id = now.id;
+      row.dataset.host = host(item.url);
+      const track = el('div');
+      track.style.cssText = 'height:2px;border-radius:1px;background:var(--w-progress-track);margin-top:9px;';
+      const bar = el('div', 'downloads-bar');
+      bar.style.cssText = `height:2px;border-radius:1px;background:var(--accent);width:${Math.round((now.progress || 0) * 100)}%;`;
+      track.append(bar);
+      info.append(track);
+    }
     if (convert && convert.key === item.key) info.append(convertLine(convert, callbacks));
     row.append(info);
+    if (now) {
+      const pause = action(now.paused ? 'Resume' : 'Pause', () => callbacks.onControl(now.id, now.paused ? 'resume' : 'pause'), true);
+      pause.classList.add('downloads-pause');
+      row.append(pause, action('Cancel', () => callbacks.onControl(now.id, 'cancel')));
+    }
+    if (item.state === 'paused') row.append(action('Resume', () => callbacks.onResume(item.key), true), action('Cancel', () => callbacks.onRemove(item.key)));
     if (item.exists && item.state === 'done') row.append(action('Open', () => callbacks.onOpen(item.path), true));
     const to = convertLabel(item);
     if (to) row.append(action(to, () => callbacks.onConvert(item.key)));
@@ -89,9 +119,35 @@ function fill(list, items, query, callbacks, convert) {
     if (item.exists && (item.state === 'done' || item.state === 'infected')) row.append(action('Show in folder', () => callbacks.onShow(item.path)));
     const again = item.state === 'failed' || item.state === 'cancelled' || (item.state === 'done' && !item.exists);
     if (again && /^https?:/i.test(item.url)) row.append(action('Download again', () => callbacks.onRetry(item.key), true));
-    if (item.state !== 'active') row.append(action('Remove', () => callbacks.onRemove(item.key)));
+    if (item.state !== 'active' && item.state !== 'paused') row.append(action('Remove', () => callbacks.onRemove(item.key)));
     list.append(row);
   }
+}
+
+/** An address to download, typed or pasted. */
+function addressField(callbacks) {
+  const form = el('form', 'downloads-address');
+  form.style.cssText = 'display:flex;align-items:center;gap:12px;margin-top:20px;';
+  const field = el('input');
+  field.type = 'text';
+  field.placeholder = 'https://';
+  field.setAttribute('aria-label', 'Address of the file');
+  field.style.cssText = 'flex:1;height:46px;box-sizing:border-box;border:0;border-radius:12px;background:var(--w-field);color:var(--text);font:inherit;font-size:15px;padding:0 16px;';
+  const get = action('Download', () => {}, true);
+  get.type = 'submit';
+  form.append(field, get);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const typed = field.value.trim();
+    const url = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`;
+    let ok = false;
+    try { ok = /^https?:$/.test(new URL(url).protocol) && !/\s/.test(typed) && !!typed; } catch (_) { /* not an address */ }
+    if (!ok) { field.setAttribute('aria-invalid', 'true'); field.style.color = 'var(--text-muted)'; return; }
+    callbacks.onAddress(url);
+    field.value = '';
+  });
+  field.addEventListener('input', () => { field.removeAttribute('aria-invalid'); field.style.color = 'var(--text)'; });
+  return form;
 }
 
 export function renderDownloadsPage(container, data, callbacks) {
@@ -103,8 +159,15 @@ export function renderDownloadsPage(container, data, callbacks) {
   head.style.cssText = 'display:flex;align-items:baseline;gap:16px;';
   const title = el('div', 'downloads-title', 'Downloads');
   title.style.cssText = 'flex:1;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
-  head.append(title, action('Convert a file', () => callbacks.onConvert(null)));
-  if (data.items.some((i) => i.state !== 'active')) head.append(action('Clear list', callbacks.onClear));
+  const byAddress = action('From an address', () => {
+    const open = page.querySelector('.downloads-address');
+    callbacks.onAddressOpen(!open);
+    if (open) { open.remove(); return; }
+    head.after(addressField(callbacks));
+    page.querySelector('.downloads-address input').focus();
+  });
+  head.append(title, byAddress, action('Convert a file', () => callbacks.onConvert(null)));
+  if (data.items.some((i) => i.state !== 'active' && i.state !== 'paused')) head.append(action('Clear list', callbacks.onClear));
 
   const search = el('input', 'downloads-search');
   search.type = 'text';
@@ -116,14 +179,16 @@ export function renderDownloadsPage(container, data, callbacks) {
   const list = el('div', 'downloads-list');
   search.addEventListener('input', () => {
     callbacks.onSearch(search.value);
-    fill(list, data.items, search.value, callbacks, data.convert);
+    fill(list, data.items, search.value, callbacks, data.convert, data.live);
   });
-  fill(list, data.items, data.query, callbacks, data.convert);
+  fill(list, data.items, data.query, callbacks, data.convert, data.live);
 
   const foot = el('div', 'downloads-foot', 'Removing an entry keeps the file. A private window keeps no list.');
   foot.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-top:18px;';
 
-  page.append(head, search);
+  page.append(head);
+  if (data.address) page.append(addressField(callbacks));
+  page.append(search);
   if (data.convert && data.convert.key == null) page.append(convertLine(data.convert, callbacks));
   page.append(list, foot);
   container.append(page);

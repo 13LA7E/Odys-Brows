@@ -498,7 +498,7 @@ let downloadsScroll = 0;
 
 /** Render downloads popover aligned with Helm right edge (DESIGN.md §7). */
 export function renderDownloadsPopover(downloads = [], handlers = {}) {
-  const { onControl, onOpen, onClose, onDismiss, onClear, onHash, onShow, onRetry, onAll, onInstall, live } = handlers;
+  const { onControl, onOpen, onClose, onDismiss, onClear, onHash, onShow, onRetry, onResume, onAll, onInstall, live } = handlers;
   const pop = el('div', 'downloads-popover');
   pop.style.cssText = 'position:absolute;left:calc(var(--helm-x) + var(--helm-w) - 300px);bottom:92px;width:300px;border-radius:var(--r-popover);background:var(--surface);box-shadow:var(--shadow-popover);padding:6px 0;';
 
@@ -586,9 +586,9 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
       }
     } else if (item.failed) {
       if (live) {
-        const retry = el('button', 'dl-retry', 'Retry');
+        const retry = el('button', item.kept ? 'dl-resume' : 'dl-retry', item.kept ? 'Resume' : 'Retry');
         retry.style.cssText = 'border:0;background:none;font:inherit;font-size:13px;padding:6px 2px;cursor:pointer;color:var(--accent);';
-        retry.addEventListener('click', () => onRetry?.(item.id));
+        retry.addEventListener('click', () => (item.kept ? onResume : onRetry)?.(item.id));
         row.append(info, retry, xBtn('Remove from the list', () => onDismiss?.(item.id)));
       }
       else row.append(info);

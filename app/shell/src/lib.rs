@@ -112,6 +112,22 @@ fn note_on_download(id: u32, text: String, closed: bool) {
     }));
 }
 
+/// Settings > Downloads, and the number of connections.
+fn apply_downloads(settings: &serde_json::Value) {
+    let number = |key: &str| settings[key].as_u64().unwrap_or(0);
+    segdl::set_connections(number("connections") as usize);
+    segdl::set_speed_limit(number("downloadLimit") * 1024);
+    segdl::set_at_once(number("downloadsAtOnce") as usize);
+    let folder = settings["downloadFolder"].as_str().unwrap_or("");
+    let folder = Some(PathBuf::from(folder)).filter(|f| f.is_absolute());
+    segdl::set_folder(folder, settings["sortDownloads"] == true);
+    engine_cef::ASK_WHERE.store(settings["askWhereToSave"] == true, Ordering::Relaxed);
+    let now = segdl::default_download_dir();
+    CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadsGoTo {
+        folder: now.to_string_lossy().into_owned(),
+    }));
+}
+
 /// A download is complete: warn when it can run programs or came from an address on a danger list,
 /// and have the scanners of this computer look at it.
 fn check_download(id: u32, path: PathBuf, from_danger: bool) {
@@ -455,6 +471,8 @@ struct Shell {
     checked_downloads: std::collections::HashSet<u32>,
     /// Pictures being turned into JPG: the file, and whether it came from a dangerous address.
     turning: HashMap<u32, (PathBuf, bool)>,
+    /// Downloads that went on after they had stopped, counted for their numbers.
+    resumed: u32,
     /// The list that survives a restart, and which of its entries is which download of this run.
     downloads: downloads::Downloads,
     /// Files our own pages are handing over, part by part.
@@ -580,6 +598,7 @@ impl Default for Shell {
             download_paths: HashMap::new(),
             checked_downloads: Default::default(),
             turning: Default::default(),
+            resumed: 0,
             downloads: Default::default(),
             made_files: Default::default(),
             backup_file: Vec::new(),
@@ -1492,7 +1511,11 @@ impl Shell {
         } else if info.cancelled {
             State::Cancelled
         } else if info.interrupted {
-            State::Failed
+            if info.kept {
+                State::Paused
+            } else {
+                State::Failed
+            }
         } else {
             State::Active
         };
@@ -1678,9 +1701,46 @@ impl Shell {
     }
 
     fn send_downloads(&self) {
-        CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadsList {
-            items: self.downloads.list(),
-        }));
+        let mut items = self.downloads.list();
+        for e in items
+            .iter_mut()
+            .filter(|e| e.state == downloads::State::Active)
+        {
+            let id = self.download_keys.iter().find(|(_, k)| **k == e.key);
+            e.id = id.map(|(id, _)| *id);
+        }
+        CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadsList { items }));
+    }
+
+    /// The list's key of a download, given by that key or by its number in this run.
+    fn download_key(&self, key: Option<u64>, id: Option<String>) -> Option<u64> {
+        key.or_else(|| {
+            let id = id?.parse::<u32>().ok()?;
+            self.download_keys.get(&id).copied()
+        })
+    }
+
+    fn resume_download(&mut self, key: u64) {
+        let Some(entry) = self.downloads.get(key) else {
+            return;
+        };
+        if entry.state != downloads::State::Paused {
+            return;
+        }
+        let Some(state) = segdl::unfinished(entry.path.as_ref()) else {
+            // Somebody deleted the parts.
+            if let Some(e) = self.downloads.get_mut(key) {
+                e.state = downloads::State::Failed;
+            }
+            self.downloads.save();
+            return self.send_downloads();
+        };
+        // Far from the engine's own numbers and from those of `picture_progress`.
+        self.resumed += 1;
+        let id = 0x2000_0000 + self.resumed;
+        self.download_keys.retain(|_, k| *k != key);
+        self.download_keys.insert(id, key);
+        CefEngine.resume_download(id, state);
     }
 
     /// A downloaded Chrome extension (.crx) is unpacked into the profile and added to Extensions,
@@ -3783,12 +3843,13 @@ impl Shell {
                 self.persist_session();
             }
             FromUi::SaveSettings { settings } => {
-                let settings = settings::normalize(&settings);
+                let mut settings = settings::normalize(&settings);
+                // The UI never names a path: this one was chosen in the system's window.
+                settings["downloadFolder"] =
+                    load_settings_or_default(&dirs::config())["downloadFolder"].clone();
                 self.apply_protection(engine, &settings);
                 self.publish_shortcuts(&settings, engine);
-                if let Some(c) = settings.get("connections").and_then(|v| v.as_u64()) {
-                    segdl::set_connections(c as usize);
-                }
+                apply_downloads(&settings);
                 let saving = battery_saver_on(&settings);
                 if saving != self.saving_power {
                     self.saving_power = saving;
@@ -3808,9 +3869,7 @@ impl Shell {
                     let dir = dirs::config();
                     load_settings_or_default(&dir)
                 };
-                if let Some(c) = settings.get("connections").and_then(|v| v.as_u64()) {
-                    segdl::set_connections(c as usize);
-                }
+                apply_downloads(&settings);
                 self.apply_protection(engine, &settings);
                 self.publish_shortcuts(&settings, engine);
                 self.saving_power = battery_saver_on(&settings);
@@ -4024,12 +4083,43 @@ impl Shell {
                 self.downloads.clear();
                 self.send_downloads();
             }
+            FromUi::ResumeDownload { key, id } => {
+                if let Some(key) = self.download_key(key, id) {
+                    self.resume_download(key);
+                }
+            }
+            FromUi::DownloadAddress { url } => {
+                let web = url.starts_with("http://") || url.starts_with("https://");
+                let view = self.shown.or_else(|| self.tabs.first().map(|t| t.view));
+                if let Some(view) = view.filter(|_| web) {
+                    engine.start_download(view, &url);
+                }
+            }
+            FromUi::DownloadFolder { usual } => {
+                fn set(folder: String) {
+                    let mut settings = load_settings_or_default(&dirs::config());
+                    settings["downloadFolder"] = folder.into();
+                    let settings = settings::normalize(&settings);
+                    if let Err(e) = save_settings_atomic(&dirs::config(), &settings) {
+                        eprintln!("Failed to save settings: {e}");
+                    }
+                    apply_downloads(&settings);
+                    CefEngine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
+                }
+                if self.is_private {
+                    // It has no settings of its own to keep.
+                } else if usual {
+                    set(String::new());
+                } else {
+                    let now = segdl::default_download_dir();
+                    engine.choose_folder("Choose the folder for downloads", &now, |path| {
+                        set(path.to_string_lossy().into_owned());
+                    });
+                }
+            }
             FromUi::RetryDownload { key, id } => {
                 // By the list's key, or the number of a download of this run.
-                let key = key.or_else(|| {
-                    let id = id.as_deref()?.parse::<u32>().ok()?;
-                    self.download_keys.get(&id).copied()
-                });
+                let key = self.download_key(key, id);
                 let url = key
                     .and_then(|k| self.downloads.get(k))
                     .map(|e| e.url.clone());
@@ -4043,7 +4133,9 @@ impl Shell {
                         && self.downloads.get(k).is_some_and(|e| {
                             matches!(
                                 e.state,
-                                downloads::State::Failed | downloads::State::Cancelled
+                                downloads::State::Failed
+                                    | downloads::State::Cancelled
+                                    | downloads::State::Paused
                             )
                         })
                     {
@@ -5075,6 +5167,8 @@ fn connect(
         }
         saved_session.active_tab_index = None;
     }
+    // Before the list is read: it asks which unfinished downloads can go on.
+    segdl::set_keep_folder((!is_private).then(|| profile_dir().join(privacy::UNFINISHED)));
     let shell = Rc::new(RefCell::new(Shell {
         is_private,
         history: history_store,
@@ -5788,6 +5882,7 @@ pub fn main() {
         Ok(engine_cef::Role::Helper(code)) => std::process::exit(code),
         Ok(engine_cef::Role::BrowserFinished) => {
             finish_vault_work();
+            segdl::close();
             if is_private {
                 remove_private_folder(&dirs::private_session());
             }

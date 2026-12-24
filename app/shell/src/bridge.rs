@@ -289,6 +289,22 @@ pub enum FromUi {
         key: u64,
     },
     ClearDownloads,
+    /// Go on with a download that stopped: by the list's key, or a download of this run by its id.
+    ResumeDownload {
+        #[serde(default)]
+        key: Option<u64>,
+        #[serde(default)]
+        id: Option<String>,
+    },
+    /// Download an address the person typed in.
+    DownloadAddress {
+        #[serde(deserialize_with = "deserialize_url")]
+        url: String,
+    },
+    /// Settings: choose the folder for downloads in the system's window, or go back to the usual one.
+    DownloadFolder {
+        usual: bool,
+    },
     /// Fetch a download again: by the list's key, or a download of this run by its id.
     RetryDownload {
         #[serde(default)]
@@ -732,6 +748,10 @@ pub enum ToUi {
     SettingsLoaded {
         settings: serde_json::Value,
     },
+    /// Where downloads go now.
+    DownloadsGoTo {
+        folder: String,
+    },
     /// What scans downloads on this computer.
     Scanners {
         names: Vec<&'static str>,
@@ -748,6 +768,8 @@ pub enum ToUi {
         cancelled: bool,
         interrupted: bool,
         path: String,
+        /// It stopped, but can go on.
+        kept: bool,
         /// "running", "paused" or "waiting" for our own downloader; empty for the engine's.
         phase: &'static str,
         connections: u32,
@@ -1108,6 +1130,7 @@ pub fn event_to_ui(e: &Event) -> Option<ToUi> {
             cancelled: info.cancelled,
             interrupted: info.interrupted,
             path: info.path,
+            kept: info.kept,
             phase: match info.phase {
                 None => "",
                 Some(DownloadPhase::Running) => "running",

@@ -104,6 +104,9 @@ fn remove(path: &Path, report: &mut Report) {
     }
 }
 
+/// Folder in the profile with the notes about unfinished downloads (`segdl::set_keep_folder`).
+pub const UNFINISHED: &str = "unfinished-downloads";
+
 /// Chromium's web and code caches, where they live outside the profile (Linux, L-11).
 const CACHES: &[&str] = &["Cache", "Code Cache"];
 
@@ -123,6 +126,8 @@ pub fn clear(profile: &Path, cache: &Path, flags: Flags) -> Report {
         remove(&profile.join("chats.json"), &mut report);
         // The list of downloads, not the files.
         remove(&profile.join("downloads.json"), &mut report);
+        // Parts of unfinished ones nobody would know of any more.
+        let _ = segdl::discard_all(&profile.join(UNFINISHED));
         remove(&profile.join("chat-images"), &mut report);
     }
     if flags.site_data {

@@ -203,6 +203,10 @@ struct State {
     /// The window was already full screen when that page asked, so it stays so afterwards.
     was_full_screen: bool,
     cef_downloads: HashMap<u32, DownloadItemCallback>,
+    /// Downloads whose place is being asked for.
+    asked_where: HashMap<u32, Start>,
+    /// Addresses the shell itself asked to download.
+    own_addresses: std::collections::HashSet<String>,
     /// URL prefix of our UI folder; only frames under it get the bridge (P1-03).
     ui_prefix: String,
     /// Permission prompts waiting for the user's answer, by prompt id.
@@ -2338,6 +2342,71 @@ impl Drop for Gathered {
     }
 }
 
+/// Settings > Downloads: the system's window asks for the place of each file.
+pub static ASK_WHERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A download of the engine's that is about to begin.
+struct Start {
+    id: u32,
+    view: ViewId,
+    url: String,
+    referer: Option<String>,
+    total: i64,
+}
+
+impl Start {
+    /// Tells the shell, and has our own downloader take a large file over.
+    fn begin(self, target: PathBuf) {
+        let Self {
+            id,
+            view,
+            url,
+            referer,
+            total,
+        } = self;
+        let name = target.file_name().unwrap_or_default();
+        emit(Event::Download(DownloadInfo {
+            id,
+            view: Some(view),
+            url: url.clone(),
+            file_name: name.to_string_lossy().into_owned(),
+            total_bytes: (total > 0).then_some(total),
+            path: target.to_string_lossy().into_owned(),
+            ..Default::default()
+        }));
+
+        // Our own downloader connects by itself. Through a VPN extension Chromium has to fetch,
+        // or the website would see the real address.
+        let large = u64::try_from(total).is_ok_and(|n| n >= segdl::MIN_BYTES);
+        let web = url.starts_with("http://") || url.starts_with("https://");
+        if !large || !web || !segdl::enabled() || proxy_in_use() {
+            return;
+        }
+        let reports = own_reports(id, Some(view), url.clone(), target.clone());
+        let req = segdl::Request {
+            referer,
+            url: url.clone(),
+            path: target,
+            cookie: None,
+            user_agent: user_agent(),
+            expect: u64::try_from(total).ok(),
+        };
+        with_cookies(&url, move |cookie| {
+            let req = segdl::Request { cookie, ..req };
+            segdl::spawn(reports, req, move |taken| {
+                if taken {
+                    CefEngine.post_ui(move || {
+                        let cb = STATE.with(|s| s.borrow_mut().cef_downloads.remove(&id));
+                        if let Some(cb) = cb {
+                            cb.cancel();
+                        }
+                    });
+                }
+            });
+        });
+    }
+}
+
 /// The download behind the Web Store's "Add to Chrome" button (the store marks it "on demand").
 fn is_store_install(url: &str) -> bool {
     url.starts_with("https://clients2.google.com/service/update2/crx?")
@@ -2394,62 +2463,31 @@ wrap_download_handler! {
             } else {
                 name
             };
-            let dir = segdl::default_download_dir();
-            let target = segdl::unique_path(&dir, &name);
+            let target = segdl::place_for(&name);
             let target_str = target.to_string_lossy().to_string();
 
             segdl::clear_taken(&segdl::path_key(&target_str), &url);
 
-            callback.cont(Some(&CefString::from(target_str.as_str())), 0);
-
-            let total = item.total_bytes();
-            let file_name = target
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or(name);
-
-            emit(Event::Download(DownloadInfo {
+            let page = browser
+                .and_then(|b| b.main_frame())
+                .map(|f| CefString::from(&f.url()).to_string())
+                .unwrap_or_default();
+            // Started by us (an address typed in, another try): no page leads to it.
+            let ours = STATE.with(|s| s.borrow_mut().own_addresses.remove(&original));
+            let start = Start {
                 id,
-                view: Some(self.id),
-                url: url.clone(),
-                file_name,
-                total_bytes: (total > 0).then_some(total),
-                path: target_str,
-                ..Default::default()
-            }));
-
-            // Our own downloader connects by itself. Through a VPN extension Chromium has to fetch,
-            // or the website would see the real address.
-            let large = u64::try_from(total).is_ok_and(|n| n >= segdl::MIN_BYTES);
-            if large && segdl::enabled() && !proxy_in_use() && (url.starts_with("http://") || url.starts_with("https://")) {
-                let page = browser
-                    .and_then(|b| b.main_frame())
-                    .map(|f| CefString::from(&f.url()).to_string())
-                    .unwrap_or_default();
-                let reports = own_reports(id, Some(self.id), url.clone(), target.clone());
-                let req = segdl::Request {
-                    referer: referrer(&page, &url),
-                    url: url.clone(),
-                    path: target,
-                    cookie: None,
-                    user_agent: user_agent(),
-                    expect: u64::try_from(total).ok(),
-                };
-                with_cookies(&url, move |cookie| {
-                    let req = segdl::Request { cookie, ..req };
-                    segdl::spawn(reports, req, move |taken| {
-                        if taken {
-                            let mut task = Later::new(std::rc::Rc::new(RefCell::new(Some(Box::new(move || {
-                                STATE.with(|s| {
-                                    if let Some(cb) = s.borrow_mut().cef_downloads.remove(&id) {
-                                        cb.cancel();
-                                    }
-                                });
-                            })))));
-                            post_task(ThreadId::UI, Some(&mut task));
-                        }
-                    });
-                });
+                view: self.id,
+                referer: referrer(&page, &url).filter(|_| !ours),
+                url,
+                total: item.total_bytes(),
+            };
+            let ask = ASK_WHERE.load(std::sync::atomic::Ordering::Relaxed);
+            callback.cont(Some(&CefString::from(target_str.as_str())), ask.into());
+            if ask {
+                // The rest once the place is chosen (`on_download_updated`).
+                STATE.with(|s| s.borrow_mut().asked_where.insert(id, start));
+            } else {
+                start.begin(target);
             }
 
             1
@@ -2471,6 +2509,21 @@ wrap_download_handler! {
                 STATE.with(|s| {
                     s.borrow_mut().cef_downloads.insert(id, (*cb).clone());
                 });
+            }
+
+            let asked = STATE.with(|s| s.borrow_mut().asked_where.remove(&id));
+            if let Some(start) = asked {
+                if !full_path.is_empty() {
+                    start.begin(PathBuf::from(&full_path));
+                } else {
+                    // Still choosing, or the window was closed without a choice: then it never was.
+                    if item.is_canceled() == 0 && item.is_interrupted() == 0 {
+                        STATE.with(|s| s.borrow_mut().asked_where.insert(id, start));
+                    } else {
+                        STATE.with(|s| s.borrow_mut().cef_downloads.remove(&id));
+                    }
+                    return;
+                }
             }
 
             if segdl::was_taken(&path_key, &url) {
@@ -3691,6 +3744,51 @@ impl CefEngine {
         );
     }
 
+    /// Asks for a folder in the system's window.
+    pub fn choose_folder(&self, title: &str, now: &Path, then: impl Fn(PathBuf) + 'static) {
+        let host = STATE.with(|s| s.borrow().ui.as_ref()?.browser()?.host());
+        let Some(host) = host else { return };
+        let mut callback = FileChosen::new(std::rc::Rc::new(then));
+        // CEF reads the list of endings without looking whether there is one.
+        let mut any = CefStringList::new();
+        host.run_file_dialog(
+            FileDialogMode::OPEN_FOLDER,
+            Some(&title.into()),
+            Some(&CefString::from(now.to_string_lossy().as_ref())),
+            Some(&mut any),
+            Some(&mut callback),
+        );
+    }
+
+    /// Goes on with a download that stopped or was left when the browser closed, as number `id`.
+    pub fn resume_download(&self, id: u32, state: segdl::Unfinished) {
+        let reports = own_reports(id, None, state.url.clone(), state.path.clone());
+        if proxy_in_use() {
+            return reports(segdl::Report::Failed {
+                error: "It can only go on without the VPN extension. Download it again, or turn that off first.".into(),
+                kept: true,
+            });
+        }
+        reports(segdl::Report::Progress {
+            received: state.received(),
+            total: state.total,
+            speed: 0,
+            connections: 0,
+            phase: segdl::Phase::Running,
+        });
+        let req = segdl::Request {
+            url: state.url.clone(),
+            path: state.path.clone(),
+            referer: state.referer.clone(),
+            cookie: None,
+            user_agent: user_agent(),
+            expect: Some(state.total),
+        };
+        with_cookies(&state.url.clone(), move |cookie| {
+            segdl::spawn_resume(reports, segdl::Request { cookie, ..req }, state);
+        });
+    }
+
     /// The names of the danger lists an address is on, for a finished download.
     pub fn dangerous_address(&self, url: &str) -> bool {
         SHIELDS.get().is_some_and(|s| s.danger(url).is_some())
@@ -4272,6 +4370,7 @@ impl Engine for CefEngine {
     }
 
     fn start_download(&mut self, view: ViewId, url: &str) {
+        STATE.with(|s| s.borrow_mut().own_addresses.insert(url.to_string()));
         with_browser(view, |b| {
             if let Some(host) = b.host() {
                 host.start_download(Some(&CefString::from(url)));

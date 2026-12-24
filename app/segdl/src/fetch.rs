@@ -42,8 +42,11 @@ pub fn set_connections(n: usize) {
     CONNECTIONS.store(n.min(MOST_CONNECTIONS), Ordering::Relaxed);
 }
 
+/// With one connection the engine is as good, but it knows no limits.
 pub fn enabled() -> bool {
     CONNECTIONS.load(Ordering::Relaxed) != 1
+        || SPEED_LIMIT.load(Ordering::Relaxed) > 0
+        || AT_ONCE.load(Ordering::Relaxed) > 0
 }
 
 pub fn set_speed_limit(bytes_per_second: u64) {
@@ -153,6 +156,39 @@ pub fn unfinished(path: &Path) -> Option<Unfinished> {
     (state.path == path && state.sound()).then_some(state)
 }
 
+/// Deletes every unfinished download whose state is in `folder`, and the folder.
+pub fn discard_all(folder: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(folder)?.flatten() {
+        let state = std::fs::read(entry.path())
+            .ok()
+            .and_then(|t| serde_json::from_slice::<Unfinished>(&t).ok());
+        if let Some(s) = state.filter(|s| state_file(folder, &s.path) == entry.path()) {
+            let _ = std::fs::remove_file(part_path(&s.path));
+        }
+    }
+    std::fs::remove_dir_all(folder)
+}
+
+/// The program ends. What could not go on later (all of it in a private window) leaves nothing.
+pub fn close() {
+    let lost: Vec<_> = {
+        let jobs = jobs().lock().unwrap();
+        let lost = jobs.iter().filter(|(_, c)| !c.kept.load(Ordering::SeqCst));
+        lost.map(|(key, c)| (key.clone(), c.clone())).collect()
+    };
+    for (_, ctl) in &lost {
+        ctl.state.store(CANCEL, Ordering::SeqCst);
+    }
+    let there = || {
+        let jobs = jobs().lock().unwrap();
+        lost.iter().any(|(key, _)| jobs.contains_key(key))
+    };
+    let end = Instant::now() + Duration::from_secs(2);
+    while there() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Deletes what is there of an unfinished download.
 pub fn discard(path: &Path) {
     if let Some(folder) = KEEP.lock().unwrap().clone() {
@@ -173,6 +209,8 @@ struct Ctl {
     state: AtomicU8,
     /// It is this file's turn.
     turn: AtomicBool,
+    /// What is missing is written down: it can go on after a restart.
+    kept: AtomicBool,
 }
 
 impl Ctl {
@@ -622,21 +660,30 @@ async fn fetch_piece(
             Ok(None) => return Err(again("The connection closed early.", some)),
             Err(_) => return Err(again("The connection stalled.", some)),
         };
-        // Another connection may have taken over the end of this piece meanwhile.
-        let mine = all.plan.lock().unwrap().claim(who, bytes.len() as u64);
-        if mine > 0 {
-            file.write_all(&bytes[..mine as usize]).map_err(disk)?;
-            some = true;
-            all.received.fetch_add(mine, Ordering::Relaxed);
-        }
-        let done = {
+        // Under a speed limit in small steps, so that it goes evenly.
+        let limited = SPEED_LIMIT.load(Ordering::Relaxed) > 0;
+        let step = if limited {
+            32 * 1024
+        } else {
+            bytes.len().max(1)
+        };
+        for bytes in bytes.chunks(step) {
+            allow(bytes.len() as u64).await;
+            if all.over() || !all.ctl.running() {
+                return Ok(());
+            }
+            // Another connection may have taken over the end of this piece meanwhile.
+            let mine = all.plan.lock().unwrap().claim(who, bytes.len() as u64);
+            if mine > 0 {
+                file.write_all(&bytes[..mine as usize]).map_err(disk)?;
+                some = true;
+                all.received.fetch_add(mine, Ordering::Relaxed);
+            }
             let mut plan = all.plan.lock().unwrap();
             plan.wrote(who, mine);
-            plan.active.get(&who).is_none_or(|p| p.next >= p.end)
-        };
-        allow(mine).await;
-        if done {
-            return Ok(());
+            if plan.active.get(&who).is_none_or(|p| p.next >= p.end) {
+                return Ok(());
+            }
         }
     }
 }
@@ -664,6 +711,8 @@ async fn fetch(
     let part = part_path(&req.path);
     let chosen = CONNECTIONS.load(Ordering::Relaxed);
     let (first, most) = match chosen {
+        // Each one holds some more ready than the limit asks for.
+        0 if SPEED_LIMIT.load(Ordering::Relaxed) > 0 => (4, MOST_BY_ITSELF),
         0 => (FIRST_CONNECTIONS, MOST_BY_ITSELF),
         n => (n, n),
     };
@@ -696,7 +745,8 @@ async fn fetch(
     };
     // Written down at once: a crash in the first seconds leaves no part file nobody knows of.
     if let Some(folder) = &keep {
-        let _ = write_state(folder, &state(all.plan.lock().unwrap().left()));
+        let written = write_state(folder, &state(all.plan.lock().unwrap().left()));
+        ctl.kept.store(written.is_ok(), Ordering::SeqCst);
     }
 
     let mut connections = FuturesUnordered::new();
@@ -929,16 +979,21 @@ async fn carry_out(emit: &Emit, req: &Request, source: &Source, left: Vec<(u64, 
     let ctl = Arc::new(Ctl {
         state: AtomicU8::new(RUN),
         turn: AtomicBool::new(false),
+        kept: AtomicBool::new(false),
     });
     jobs().lock().unwrap().insert(key.clone(), ctl.clone());
     let result = fetch(emit, req, source, left, &ctl, &key).await;
-    jobs().lock().unwrap().remove(&key);
     turns().leave(&key);
     let part = part_path(&req.path);
     let forget = || {
         let _ = std::fs::remove_file(&part);
         discard(&req.path);
     };
+    // Before it is off the list of jobs: `close` waits for that.
+    if result == Err(Stop::Cancelled) {
+        forget();
+    }
+    jobs().lock().unwrap().remove(&key);
     match result {
         Ok(()) => {
             let moved = std::fs::rename(&part, &req.path).or_else(|_| {
@@ -955,10 +1010,7 @@ async fn carry_out(emit: &Emit, req: &Request, source: &Source, left: Vec<(u64, 
                 },
             });
         }
-        Err(Stop::Cancelled) => {
-            forget();
-            emit(Report::Cancelled);
-        }
+        Err(Stop::Cancelled) => emit(Report::Cancelled),
         Err(Stop::Useless(error)) => {
             forget();
             emit(Report::Failed { error, kept: false });
