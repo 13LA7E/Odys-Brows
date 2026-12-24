@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.6 released 23 Dec 2026** (tag `v0.1.6` on `db81b3e`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.6 |
+| Last pushed commit | See `git log`. **v0.1.7 released 24 Dec 2026** (tag `v0.1.7` on `1085de0`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.7 |
 | Last agent | Claude Code / Opus 5.6 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -179,6 +179,12 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-24: Claude Code / Opus 5.6: 0.1.7 released
+
+- Owner approved it for when the engine is rebuilt and Netflix runs. Before the tag: CI green, all 58 Windows live checks pass (`51485501055`), `helm_position` + `address_draft` 8 of 8 more Windows runs, on Linux 74 of 75 (`extensions.py` is Q-27).
+- Checked after publishing: all three files downloaded; size, SHA-256 and signature of the setup program and the AppImage match `latest.json`; the published AppImage starts and plays H.264 and AAC.
+- **Not verified:** a real self-update from 0.1.6 (Q-17), the owner's signed-in Claude (Q-24, Q-28), Prime Video.
 
 ### 2026-12-24: Claude Code / Opus 5.6: the address bar stayed over a page on Windows; typed text went along into another tab
 
