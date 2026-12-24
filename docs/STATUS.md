@@ -186,6 +186,8 @@ Copy this template for each session:
 - **YouTube is slow on the owner's usual route, not in the browser.** The same file with plain `curl`: slow in 13 of 24 downloads directly, in 0 of 12 through Cloudflare WARP (off, on, off, same minutes). Slow ones have 40 to 84 packets out of order, quick ones none; dl.google.com and Cloudflare run at full speed. The name server gives the same 8 addresses as two others. What changed on that route is not known.
 - The test scripts leave their throwaway folders in `/tmp` when they are stopped or fail: 8 GB of memory here after a few days. Removed; **not fixed** in the scripts.
 - Needs testing on: Windows (`cache_size`: the run after this push).
+- **Windows run of `452ae6c`:** `reload_stuck` 11/11 (tick Q-39), but `shields_restored` 6/8 again (8/8 on `625b871`): in a restored tab on Windows the rules still come too late **now and then**, with `runImmediately` and `at_start` both in. Q-37 reopened. Look first at whether `on_load_start` comes before `before_navigation` has set `fresh`, or the lists are not read in yet.
+- Installed on the owner's laptop: `a9a3b61`. Owed after its restart: the speed test (`out/speed/`, not in git).
 
 ### 2026-12-24: Claude Code / Opus 5.6: Q-39: Reload gets a stuck page off a bad connection
 
