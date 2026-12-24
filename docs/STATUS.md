@@ -7,11 +7,11 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **Windows on the owner's own PC: [WINDOWS_TEST.md](WINDOWS_TEST.md)** (24 Dec): parts 1 to 3 done but `download_safety`; Q-43 (lost tabs) and parts 4 and 5 are open. **Q-42 (half-done Windows updates) is fixed but needs a release**, with the owner's yes. Linux: **L-21** is the last open task (AppArmor profile and a project licence need the owner); L-14 lacks only a **real microphone**. |
+| Current task | **Windows on the owner's own PC: [WINDOWS_TEST.md](WINDOWS_TEST.md)** (24 Dec): parts 1 to 3 done but `download_safety`; Q-43 (lost tabs) and parts 4 and 5 are open. Q-42 (half-done Windows updates) is released in 0.1.10. Linux: **L-21** is the last open task (AppArmor profile and a project licence need the owner); L-14 lacks only a **real microphone**. |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.9 released 24 Dec 2026** (tag `v0.1.9` on `dbb6f49`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.9 |
+| Last pushed commit | See `git log`. **v0.1.10 released 24 Dec 2026** (tag `v0.1.10` on `5887e11`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.10 |
 | Last agent | Claude Code / Opus 5.6 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -190,6 +190,8 @@ Copy this template for each session:
 - Open: people updating from 0.1.8 or 0.1.9 still see the command window once. A copy already half updated is offered 0.1.9 again, because the old program still knows it is 0.1.8 (from the code, not tried). The owner says tabs are gone after closing: not reproduced on a clean profile (closed with the X button and by WM_CLOSE, tabs came back); On startup says "Restore tabs", so it is an open fault: Q-43. A close sent to a page's own window closes only that tab on Windows (Linux quits the browser).
 - GitHub, `f85bf6b`: CI passed on both systems, and the release rehearsal built, installed, started and uninstalled the real setup. The live checks run there is always green; its results were not read (no `gh` sign-in on this PC).
 - **Left for the next Windows session (WINDOWS_TEST.md):** Q-43, `download_safety`, all of part 4 (by hand) and part 5 (Netflix). The owner went back to Linux.
+- **Released 0.1.10** with the owner's yes, after CI and the release rehearsal passed on `5887e11`. Checked: both files in `latest.json` match the release (size, SHA-256) and their signatures verify with the built-in public key. Not tried: the real update from 0.1.9 to 0.1.10.
+- The owner postponed Q-43, `download_safety`, the by-hand tests and Netflix. They use Bitdefender (Defender's real-time protection is off), so `download_safety` meets Bitdefender there.
 - NSIS 3.13 was installed on this PC with the owner's yes.
 
 ### 2026-12-24: Claude Code / Opus 5.6: handover to Windows
