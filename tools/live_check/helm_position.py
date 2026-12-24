@@ -20,6 +20,12 @@ def place(name):
     time.sleep(0.5)
 
 
+# Why it stays: what the bar itself says, and where the focus and the pointer are.
+WHY = '''import('./shell.js').then((m) => { const { sel, ...h } = m.HIDERS.helm; const f = document.activeElement;
+  return JSON.stringify({ ...h, focus: f && f.className + '|' + f.tagName, docFocus: document.hasFocus(), hoverEl: [...document.querySelectorAll(':hover')].pop()?.className,
+    page: window.__uiState.page, answer: !!window.__uiState.answer, downloads: !!window.__uiState.downloadsOpen, kind: window.__uiState.helm?.kind }) })'''
+
+
 def picture(name):
     if SHOTS and not WINDOWS:
         host.capture(os.path.join(SHOTS, name), 1)
@@ -43,6 +49,7 @@ try:
         time.sleep(0.5)
         gone = box('.helm')
         check(f'{name}: it hides over a page, all of it', hid and (gone[3] <= 0 if top else gone[1] >= H), gone)
+        if not hid: print('   why:', ui(WHY))
         x = {'left': W // 4, 'right': W * 3 // 4}.get(key.split('-')[-1], W // 2)
         real_cursor(x, 2 if top else H - 2)
         back = wait(lambda: bar() == 'shown', 2, 0.05)

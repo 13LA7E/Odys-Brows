@@ -1297,7 +1297,8 @@ export function renderShell(root, state) {
 // on its thin strip (or, for the Helm, while you type, ask, or a download is open). While one
 // moves, the hole it has in the page window follows it frame by frame, so the page shows through
 // as it goes: the slide is visible instead of a black box vanishing.
-const HIDERS = {
+// Exported for the live checks only.
+export const HIDERS = {
   notch: { hidden: false, timer: 0, hover: false, edge: false, showMs: 2500, hideAfterMs: 700, sel: '.notch, .notch-grip' },
   helm: { hidden: false, timer: 0, hover: false, edge: false, showMs: 4500, hideAfterMs: 1200, sel: '.helm, .helm-grip' },
   // The floating trail; only the setting's CSS moves it, so "hidden" means nothing otherwise.
