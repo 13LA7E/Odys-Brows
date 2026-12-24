@@ -144,7 +144,7 @@ try:
     side = [int(n) for n in got.split(' × ')] if ' × ' in got else [0, 1]
     check('the crop frame follows the pointer and keeps its shape', abs(side[0] - 400) < 12 and side[0] == side[1], got)
     host_shot('crop')
-    ui('(()=>{const b=[...document.querySelectorAll(".pictures-action")].find(b=>b.textContent==="Crop");b.click();return 1})()'); ready()
+    ui('(()=>{const b=[...document.querySelectorAll(".work-action")].find(b=>b.textContent==="Crop");b.click();return 1})()'); ready()
     field('width', 200); ready()
     press('PNG'); ready()
     _, path = saved(); made.append(path)

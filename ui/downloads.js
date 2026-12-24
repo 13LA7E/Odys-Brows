@@ -36,8 +36,8 @@ function convertLabel(item) {
   return /\.(docx?|odt|rtf)$/i.test(item.name) ? 'To PDF' : '';
 }
 
-/** What our Pictures page can work on (Q-29); the shell decides again. */
-const editable = (item) => item.exists && item.state === 'done' && /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i.test(item.name);
+/** What our Pictures and PDF pages can work on (Q-29, Q-30); the shell decides again. */
+const editable = (item) => item.exists && item.state === 'done' && /\.(jpe?g|png|webp|gif|avif|bmp|svg|pdf)$/i.test(item.name);
 
 /** How a conversion goes, under the file's name or under the search. */
 function convertLine(note, callbacks) {

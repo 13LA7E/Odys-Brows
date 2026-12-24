@@ -180,6 +180,20 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-30 PDF page, Q-34 closing the answer and provider errors; Q-33 ticked
+
+- Did (Q-30): `constellations://pdf`: `ui/pdfengine.js` (pdf.js in a sealed frame, D-050), `ui/pdfmarks.js` (what is put on pages), `ui/pdfpage.js` (the page), `ui/workparts.js` (what it shares with Pictures). Edit on the Downloads page opens PDFs in it; To Word and Word to PDF go on with Q-21's conversion there. The signature is kept until the browser closes and never written to disk.
+- Did (Q-34), owner report with screenshot: the answer above the Helm had no way out once the field had lost the keyboard. Now a cross, Esc anywhere, a click beside it, or the word Ask. The 404 had two causes: Test connection put `/models` behind the full chat address the owner had entered, and the model's display name was entered instead of the provider's name for it. Any form of the address works now, a wrong name is said together with the nearest right ones, to pick with a click, and a refused key is found although some lists are open to everybody (one question of one word is asked for that).
+- Did besides: the window's own area could be scrolled by a few pixels when something in it got the keyboard (`overflow: clip`); error texts named a settings section that is called Odysseus.
+- Verified on Linux: `pdf_page.py` 46/46 (results read with Poppler: words, order, angles, colours at their places), 13 PDFs of this system reordered and turned and compared as pictures (the same but for the edges of small letters on turned pages), `ai_cloud.py` 13/13, `ai_chat` 31/31, `chat_page`, `private_ai`, `pictures_page`, `webp_to_jpg`, `downloads_page`, `convert_files`, `general_settings`, `download_safety` pass; `check.sh` exit 0.
+- Q-33 on Windows (run `51544998320`): `downloads_options` 17/17, `downloads_race` 3/3; CI green. By hand still: the two system windows (Change folder, Ask where to save). In the same run `download_safety` failed because Defender's first scan took longer than the script waited; the text was right a moment later. The script waits now.
+- Edge cases: EDGE_CASES §5b and §11.
+- Not verified: the owner's provider with the owner's key; a real signed PDF; a real form with sums; printing the results; a pen or touch screen. The live check of Q-30 on Windows reads words only (no Poppler there).
+- Decisions proposed: D-050.
+- **Owner OK wanted:** `out/live/pdf-pages.png`, `pdf-one-page.png`, `pdf-sign.png`, `pdf-form.png`, `answer-close.png`.
+- Needs testing on: Windows (`pdf_page`, `ai_cloud`, `download_safety`).
+- Next: tick Q-30 and Q-34 once Windows passes; then 0.1.8, with the owner's yes.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-33: a download could vanish on a very fast line; Windows findings
 
 - Windows run `51539865016`: 61 of 62 scripts pass, `downloads_options` 15 of 17; CI `51539865114` red on Windows (a segdl test). Three causes:

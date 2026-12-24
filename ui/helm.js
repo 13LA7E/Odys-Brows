@@ -171,8 +171,11 @@ export function renderHelm(state, handlers = {}) {
     starIcon.classList.add('mode-star');
     h.append(starIcon);
     if (live) {
-      const chip = el('span', 'mode-chip', 'Ask');
-      chip.style.cssText = 'font-size:12px;font-weight:500;color:var(--accent);background:var(--w-field);padding:3px 9px;border-radius:var(--r-chip);';
+      const chip = el('button', 'mode-chip', 'Ask');
+      chip.title = 'Back to the address bar (Esc)';
+      chip.setAttribute('aria-label', 'Back to the address bar');
+      chip.addEventListener('click', () => handlers.onToggleAsk?.());
+      chip.style.cssText = 'border:0;font-family:inherit;cursor:pointer;font-size:12px;font-weight:500;color:var(--accent);background:var(--w-field);padding:3px 9px;border-radius:var(--r-chip);';
       h.append(chip);
     }
 
@@ -623,9 +626,20 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
 }
 
 /** The live answer card: your question, what the assistant is doing, the answer, then the footer. */
-function renderLiveAnswer(answer, onOpenSource, onContinue) {
+function renderLiveAnswer(answer, onOpenSource, onContinue, onClose) {
   const card = el('div', 'answer-card answer-live');
   card.style.cssText = 'position:absolute;left:var(--answer-x);bottom:90px;width:var(--answer-w, 560px);box-sizing:border-box;border-radius:var(--r-answer);font-family:var(--answer-font, inherit);background:var(--surface);box-shadow:var(--shadow-popover);padding:18px 24px 16px;max-height:calc(100% - 190px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--w-trail) transparent;';
+
+  if (onClose) {
+    const x = el('button', 'ans-close');
+    x.setAttribute('aria-label', 'Close the answer');
+    x.title = 'Close (Esc)';
+    // Stays in reach while a long answer scrolls.
+    x.style.cssText = 'position:sticky;top:0;float:right;margin:-6px -10px 0 8px;width:30px;height:30px;border:0;border-radius:50%;background:var(--surface);color:var(--text-soft);cursor:pointer;display:grid;place-items:center;padding:0;';
+    x.append(ico('M6 6l12 12M18 6L6 18', 15));
+    x.addEventListener('click', onClose);
+    card.append(x);
+  }
 
   if (answer.question) {
     const q = el('div', 'ans-q', answer.question);
@@ -706,8 +720,8 @@ export function thinkingStars() {
 }
 
 /** Render asking answer card (HelmAnswer board, DESIGN.md §7). */
-export function renderAnswerCard(answer, onOpenSource, onContinue) {
-  if (answer.live) return renderLiveAnswer(answer, onOpenSource, onContinue);
+export function renderAnswerCard(answer, onOpenSource, onContinue, onClose) {
+  if (answer.live) return renderLiveAnswer(answer, onOpenSource, onContinue, onClose);
   const card = el('div', 'answer-card');
   card.style.cssText = 'position:absolute;left:var(--answer-x);bottom:90px;width:var(--answer-w, 560px);box-sizing:border-box;border-radius:var(--r-answer);font-family:var(--answer-font, inherit);background:var(--surface);box-shadow:var(--shadow-popover);padding:22px 24px 16px;';
 

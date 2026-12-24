@@ -1,5 +1,5 @@
 // Live browser UI: connects shell chrome to engine events (P2-01+).
-import { renderShell, requestRender, revealHelm, toggleAsk, edgeHover } from './shell.js';
+import { renderShell, requestRender, revealHelm, toggleAsk, wireAskEscape, edgeHover } from './shell.js';
 import { onMessage } from './bridge.js';
 import { focusHelm } from './pagebasics.js';
 import { helmSuggestions } from './helm.js';
@@ -172,6 +172,8 @@ export async function startLive() {
     }
     if (origin === 'chat') chatUpdate(state); else renderShellLive();
   };
+
+  wireAskEscape(app, state);
 
   onMessage((msg) => {
     if (!msg || typeof msg !== 'object') return;

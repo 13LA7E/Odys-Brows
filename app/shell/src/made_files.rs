@@ -107,6 +107,7 @@ pub fn page_for(path: &Path) -> Option<&'static str> {
     let ending = path.extension()?.to_str()?.to_ascii_lowercase();
     match ending.as_str() {
         "jpg" | "jpeg" | "png" | "webp" | "gif" | "avif" | "bmp" | "svg" => Some("pictures"),
+        "pdf" => Some("pdf"),
         _ => None,
     }
 }

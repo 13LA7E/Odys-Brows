@@ -665,7 +665,7 @@ fn bookmark_note(text: String, added: Option<usize>, path: Option<String>) {
     to_ui(ToUi::BookmarkNote { text, added, path });
 }
 
-const OUR_PAGES: [&str; 7] = [
+const OUR_PAGES: [&str; 8] = [
     "bookmarks",
     "history",
     "downloads",
@@ -673,6 +673,7 @@ const OUR_PAGES: [&str; 7] = [
     "extensions",
     "chat",
     "pictures",
+    "pdf",
 ];
 
 /// How well a tab fits what was typed (lower case): 0 when the words stand together in its title
@@ -4515,15 +4516,18 @@ impl Shell {
                         .build()
                         .unwrap();
                     let res = with_key(config)
+                        .map_err(ai::Trouble::from)
                         .and_then(|config| rt.block_on(client.test_connection(&config)));
                     CefEngine.post_ui(move || match res {
                         Ok(msg) => CefEngine.send_to_ui(&bridge::to_json(&ToUi::AiTestResult {
                             ok: true,
                             message: msg,
+                            models: Vec::new(),
                         })),
                         Err(e) => CefEngine.send_to_ui(&bridge::to_json(&ToUi::AiTestResult {
                             ok: false,
-                            message: e,
+                            message: e.message,
+                            models: e.models,
                         })),
                     });
                 });

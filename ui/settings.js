@@ -1028,7 +1028,7 @@ export function renderSettings(container, state, onUpdate) {
       // Model
       rows.append(makeRow(
         'Model name',
-        'Model to query (e.g. llama3, mistral, gpt-4o-mini, claude-3-5-sonnet)',
+        'The name the provider uses for it, such as gpt-4o-mini or llama3. Test connection suggests one when it doesn’t fit.',
         makeTextInput(edit.model, 'Model name', false, (v) => { edit.model = v; })
       ));
 
@@ -1075,8 +1075,9 @@ export function renderSettings(container, state, onUpdate) {
       const actionBox = el('div');
       actionBox.style.cssText = 'display:flex;gap:12px;align-items:center;';
 
-      const testBtn = makeButton('Test connection', false, () => {
+      const test = () => {
         state.aiTestStatus = 'Testing connection...';
+        state.aiTestResult = null;
         renderSettings(container, state, onUpdate);
         if (typeof window.odysseyBridge === 'function') {
           window.odysseyBridge(JSON.stringify({
@@ -1092,10 +1093,12 @@ export function renderSettings(container, state, onUpdate) {
             },
           }));
         }
-      });
+      };
+      const testBtn = makeButton('Test connection', false, test);
 
       const saveBtn = makeButton('Save settings', true, () => {
         state.aiTestStatus = 'Saved.';
+        state.aiTestResult = null;
         if (typeof window.odysseyBridge === 'function') {
           window.odysseyBridge(JSON.stringify({
             type: 'ai-save-config',
@@ -1120,6 +1123,18 @@ export function renderSettings(container, state, onUpdate) {
       if (state.aiTestResult) {
         statusDesc.textContent = state.aiTestResult.message;
         statusDesc.style.color = state.aiTestResult.ok ? 'var(--accent)' : 'var(--text-soft)';
+        // The name on a provider's page is rarely the one it wants: offer those it has.
+        if (state.aiTestResult.models?.length) statusDesc.append(el('div', null, 'Did you mean:'));
+        (state.aiTestResult.models || []).forEach((name) => {
+          const use = el('button', 'ai-model-pick', name);
+          use.style.cssText = 'display:block;border:0;background:none;font:inherit;color:var(--accent);padding:4px 0;cursor:pointer;text-align:left;overflow-wrap:anywhere;';
+          use.addEventListener('click', () => {
+            if (edit.vision_model === edit.model) edit.vision_model = name;
+            edit.model = name;
+            test();
+          });
+          statusDesc.append(use);
+        });
       } else if (state.aiTestStatus) {
         statusDesc.textContent = state.aiTestStatus;
         statusDesc.style.color = 'var(--text-muted)';

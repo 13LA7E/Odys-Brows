@@ -3,3 +3,6 @@
 *.bat text eol=crlf
 *.png binary
 *.woff2 binary
+# Taken from others unchanged: not one byte of them is touched.
+ui/pdfjs/** -text
+ui/pdfjs/README.txt text

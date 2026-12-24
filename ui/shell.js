@@ -13,6 +13,7 @@ import { renderHistory, formatDayGroups } from './history.js';
 import { renderDownloadsPage, updateDownloadRow } from './downloads.js';
 import { renderBookmarksPage } from './bookmarks.js';
 import { renderPicturesPage } from './pictures.js';
+import { renderPdfPage } from './pdfpage.js';
 import { renderNewTab, wallpaperVersion } from './newtab.js';
 import { renderChatPage, chatUpdate } from './chat.js';
 import { renderErrorPage, renderPromptCard } from './pagebasics.js';
@@ -276,6 +277,25 @@ const PANEL_EXCLUDE = new Set([
   'canGoBack', 'canGoForward', 'activeSpace', 'minute', 'tabCount',
   'chat', 'chatList', 'chatStream', 'aiOrigin', 'helmChat', 'chatOpenId',
 ]);
+/** Closes the answer and the question field, wherever the keyboard is. */
+function leaveAsk(root, state) {
+  if (state.helm?.kind !== 'asking') { state.savedHelm = state.helm; state.helm = { kind: 'asking' }; }
+  toggleAsk(root, state);
+}
+let escWired = false;
+/** Esc leaves the answer also when the question field has lost the keyboard. */
+export function wireAskEscape(root, state) {
+  if (escWired) return;
+  escWired = true;
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.isComposing || (state.prompts || []).length) return;
+    if (!state.answer && state.helm?.kind !== 'asking') return;
+    e.preventDefault();
+    e.stopPropagation();
+    leaveAsk(root, state);
+  }, true);
+}
+
 /** Switches the Helm between your address bar and asking the assistant (Ctrl+J, or the star button). */
 export function toggleAsk(root, state) {
   if (state.helm?.kind === 'asking') {
@@ -312,7 +332,7 @@ function controlDownload(root, state, id, action) {
   }
 }
 
-const WORK_PAGES = new Set(['pictures']);
+const WORK_PAGES = new Set(['pictures', 'pdf']);
 const workPage = (state) => (state.page === 'internal' && !state.pageError ? state.pageName : '');
 
 function isChatPage(state) {
@@ -1008,9 +1028,15 @@ export function renderShell(root, state) {
         });
       } else if (WORK_PAGES.has(pageName)) {
         const given = state.given?.page === pageName ? state.given : null;
-        renderPicturesPage(panel, { tab: state.activeTab, tabs: (state.tabs || []).map((t) => t.id), given }, {
-          onShow: (path) => window.odysseyBridge?.(JSON.stringify({ type: 'show-in-folder', path })),
+        const send = (m) => window.odysseyBridge?.(JSON.stringify(m));
+        const convert = (key) => { send({ type: 'convert-file', key }); send({ type: 'open', url: 'constellations://downloads' }); };
+        const entry = (path) => (state.downloadList || []).find((d) => d.path === path);
+        (pageName === 'pdf' ? renderPdfPage : renderPicturesPage)(panel, { tab: state.activeTab, tabs: (state.tabs || []).map((t) => t.id), given }, {
+          onShow: (path) => send({ type: 'show-in-folder', path }),
           onTaken: () => { state.given = null; },
+          canWord: (path) => !!entry(path),
+          onWord: (path) => convert(entry(path).key),
+          onFromWord: () => convert(null),
         });
       } else if (pageName === 'chat' || pageName === 'ai') {
         renderChatPage(panel, state, chatActions(root, state));
@@ -1060,7 +1086,11 @@ export function renderShell(root, state) {
     });
     add(panelNode);
     if (state.dimPage && !state.pageHtml?.includes('rgba(0,0,0,.5)')) {
-      add(region('dim', 1, () => el('div', 'page-dim'), { enter: true, exit: true }));
+      add(region('dim', 1, () => {
+        const dim = el('div', 'page-dim');
+        dim.addEventListener('click', () => leaveAsk(root, state));
+        return dim;
+      }, { enter: true, exit: true }));
     }
   }
 
@@ -1107,7 +1137,7 @@ export function renderShell(root, state) {
       state.helmChat = null;
       window.odysseyBridge?.(JSON.stringify({ type: 'open', url: 'constellations://chat' }));
       renderShell(root, state);
-    } : null), { enter: true, exit: true }));
+    } : null, () => leaveAsk(root, state)), { enter: true, exit: true }));
   }
 
   // Permission and certificate questions for the tab being shown (AUDIT-21).

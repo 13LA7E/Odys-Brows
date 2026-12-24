@@ -33,7 +33,8 @@ def download(name, page):
     bridge({'type': 'navigate', 'view': V('window.__uiState.activeTab'), 'url': 'http://127.0.0.1:%d/%s' % (SRV, page)})
     time.sleep(2)
     ev(wait(lambda: page_ws(page), 10), "location.href='http://127.0.0.1:%d/%s'" % (SRV, name), gesture=True)
-    wait(lambda: any(n.startswith(name.split('.')[0]) for n, _ in rows()), 20)
+    # Windows' first scan of a program can take a while; before it is over the row shows the size.
+    wait(lambda: any(n.startswith(name.split('.')[0]) and ' of ' not in (d or ' of ') for n, d in rows()), 45)
     time.sleep(2.5)
     return next((d for n, d in rows() if n.startswith(name.split('.')[0])), None)
 

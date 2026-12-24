@@ -53,6 +53,16 @@
   --accent-ring-private: color-mix(in srgb, var(--accent) 45%, transparent);
   --accent-ring-hover: color-mix(in srgb, var(--accent) 50%, transparent);
 
+  /* What is written on a PDF (Q-30): goes into the file, so not tied to the accent */
+  --mark-yellow: #ffe15a;
+  --mark-green: #a8ec9a;
+  --mark-pink: #ffb3cf;
+  --mark-blue: #a5dcff;
+  --ink-black: #14171a;
+  --ink-blue: #1c49b8;
+  --ink-red: #c3261f;
+  --paper-field: rgba(28, 73, 184, .10);
+
   /* Page dim behind a Helm answer */
   --page-dim: rgba(0, 0, 0, .5);
 

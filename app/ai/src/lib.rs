@@ -133,6 +133,106 @@ pub fn local_root(endpoint: &str) -> String {
     }
 }
 
+/// Root of a cloud provider, whichever form was typed: the bare host, `/v1`, or the whole address
+/// of the chat (`/v1/chat/completions`), as providers show it in their examples.
+pub fn cloud_root(endpoint: &str) -> String {
+    let typed = endpoint.trim().trim_end_matches('/');
+    if typed.is_empty() {
+        return "https://api.openai.com/v1".to_string();
+    }
+    // Anthropic's addresses are built from the host.
+    if typed.contains("anthropic") {
+        let t = typed.strip_suffix("/messages").unwrap_or(typed);
+        return t.strip_suffix("/v1").unwrap_or(t).to_string();
+    }
+    let mut root = typed;
+    for end in ["/chat/completions", "/completions", "/models"] {
+        root = root.strip_suffix(end).unwrap_or(root);
+    }
+    let host = root.split_once("://").map_or(root, |(_, h)| h);
+    if host.contains('/') {
+        root.to_string()
+    } else {
+        let path = match host {
+            "openrouter.ai" => "/api/v1",
+            "api.groq.com" => "/openai/v1",
+            _ => "/v1",
+        };
+        format!("{root}{path}")
+    }
+}
+
+/// The names most like `wanted`, best first: people type the name they see ("Nemotron 3 Nano"),
+/// providers want theirs ("nvidia/nemotron-3-nano-30b-a3b").
+pub fn closest_models(models: &[String], wanted: &str) -> Vec<String> {
+    fn pairs(name: &str) -> Vec<(char, char)> {
+        let name = name.rsplit('/').next().unwrap_or(name).to_lowercase();
+        let c: Vec<char> = name.chars().filter(|c| c.is_alphanumeric()).collect();
+        c.windows(2).map(|w| (w[0], w[1])).collect()
+    }
+    let want = pairs(wanted);
+    let mut found: Vec<(f64, &String)> = models
+        .iter()
+        .map(|m| {
+            let mut left = pairs(m);
+            let all = (left.len() + want.len()).max(1) as f64;
+            let same = want
+                .iter()
+                .filter(|p| {
+                    let at = left.iter().position(|q| q == *p);
+                    at.map(|i| left.swap_remove(i)).is_some()
+                })
+                .count();
+            (2.0 * same as f64 / all, m)
+        })
+        .filter(|(score, _)| *score >= 0.45)
+        .collect();
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    found.into_iter().take(4).map(|(_, m)| m.clone()).collect()
+}
+
+/// Why a connection does not work, and model names that would.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Trouble {
+    pub message: String,
+    pub models: Vec<String>,
+}
+
+impl From<String> for Trouble {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            models: Vec::new(),
+        }
+    }
+}
+
+/// The host of an address, for messages.
+fn host_of(root: &str) -> &str {
+    let host = root.split_once("://").map_or(root, |(_, h)| h);
+    host.split('/').next().unwrap_or(host)
+}
+
+fn key_refused(base: &str, status: reqwest::StatusCode) -> String {
+    format!("{} refused the API key ({status}).", host_of(base))
+}
+
+/// What a provider says about an error, shortened.
+async fn provider_words(resp: reqwest::Response) -> String {
+    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let said = [
+        &body["error"]["message"],
+        &body["message"],
+        &body["detail"],
+        &body["error"],
+    ];
+    let said = said.into_iter().find_map(Value::as_str).unwrap_or_default();
+    said.chars()
+        .filter(|c| !c.is_control())
+        .take(240)
+        .collect::<String>()
+}
+
 #[derive(Debug, Clone)]
 pub struct AiClient {
     http: reqwest::Client,
@@ -155,7 +255,7 @@ impl AiClient {
     }
 
     /// Test whether the configured provider is reachable and credentials are valid.
-    pub async fn test_connection(&self, config: &AiConfig) -> Result<String, String> {
+    pub async fn test_connection(&self, config: &AiConfig) -> Result<String, Trouble> {
         match config.provider {
             ProviderKind::None => Ok("AI is disabled.".to_string()),
             ProviderKind::Local => {
@@ -169,7 +269,7 @@ impl AiClient {
                     .await
                     .map_err(|e| format!("Cannot reach local AI at {base}: {e}"))?;
                 if !resp.status().is_success() {
-                    return Err(format!("Local AI returned status {}", resp.status()));
+                    return Err(format!("Local AI returned status {}", resp.status()).into());
                 }
                 let body: Value = resp.json().await.unwrap_or(Value::Null);
                 let models: Vec<String> = body["models"]
@@ -182,7 +282,7 @@ impl AiClient {
                     .unwrap_or_default();
                 let wanted = config.model.trim();
                 if !wanted.is_empty() && !model_installed(&models, wanted) {
-                    return Err(missing_model_message(wanted));
+                    return Err(missing_model_message(wanted).into());
                 }
                 if models.is_empty() {
                     Ok("Connected to local AI, but no models are installed yet.".to_string())
@@ -200,38 +300,61 @@ impl AiClient {
                     .map(|k| k.trim().is_empty())
                     .unwrap_or(true)
                 {
-                    return Err("API key is missing.".to_string());
+                    return Err("API key is missing.".to_string().into());
                 }
-                let base = if config.endpoint.trim().is_empty() {
-                    "https://api.openai.com/v1"
-                } else {
-                    config.endpoint.trim().trim_end_matches('/')
-                };
+                let base = cloud_root(&config.endpoint);
                 let key = config.api_key.as_deref().unwrap_or_default();
-                let url = format!("{base}/models");
-                let resp = self
-                    .http
-                    .get(&url)
-                    .bearer_auth(key)
-                    .timeout(Duration::from_secs(8))
-                    .send()
-                    .await
-                    .map_err(|e| format!("Cannot reach cloud provider at {base}: {e}"))?;
-                let status = resp.status();
-                if status.is_success() {
-                    Ok("Cloud provider connected.".to_string())
-                } else if status.as_u16() == 401 {
-                    Err("Invalid API key (401 Unauthorized).".to_string())
-                } else if status.as_u16() == 429 {
-                    Err("Rate limited (429 Too Many Requests).".to_string())
+                if base.contains("anthropic") {
+                    return self.test_anthropic(&base, key).await;
+                }
+                let models = self.cloud_models(&base, key).await?;
+                let wanted = config.model.trim();
+                if !wanted.is_empty() && !models.is_empty() && !models.iter().any(|m| m == wanted) {
+                    return Err(Trouble {
+                        message: format!(
+                            "{} answers, but has no model called \u{201c}{wanted}\u{201d}.",
+                            host_of(&base)
+                        ),
+                        models: closest_models(&models, wanted),
+                    });
+                }
+                // Some providers list their models to anyone: only a question tells whether the
+                // key is right. A small one, and only a clear no counts.
+                let model = if wanted.is_empty() {
+                    "gpt-4o-mini"
                 } else {
-                    Err(format!("Cloud provider returned status {status}"))
+                    wanted
+                };
+                let question = json!({"model": model, "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 1});
+                let answer = self
+                    .http
+                    .post(format!("{base}/chat/completions"))
+                    .bearer_auth(key)
+                    .json(&question)
+                    .timeout(Duration::from_secs(12))
+                    .send()
+                    .await;
+                match answer {
+                    Ok(r) if matches!(r.status().as_u16(), 401 | 403) => {
+                        Err(key_refused(&base, r.status()).into())
+                    }
+                    Ok(r) if r.status().as_u16() == 404 => {
+                        let words = provider_words(r).await;
+                        Err(format!(
+                            "{} does not answer with this model. {words}",
+                            host_of(&base)
+                        )
+                        .trim()
+                        .to_string()
+                        .into())
+                    }
+                    _ => Ok(format!("Connected to {}.", host_of(&base))),
                 }
             }
             ProviderKind::Odysseus => {
                 let base = config.endpoint.trim().trim_end_matches('/');
                 if base.is_empty() {
-                    return Err("Odysseus address is not configured.".to_string());
+                    return Err("Odysseus address is not configured.".to_string().into());
                 }
                 let key = config.api_key.as_deref().unwrap_or_default();
                 let url = format!("{base}/api/tokens/self");
@@ -247,12 +370,96 @@ impl AiClient {
                 if status.is_success() {
                     Ok("Connected to Odysseus.".to_string())
                 } else if status.as_u16() == 401 {
-                    Err("Odysseus token rejected. Please reconnect in Settings.".to_string())
+                    Err("Odysseus token rejected. Please reconnect in Settings."
+                        .to_string()
+                        .into())
                 } else {
-                    Err(format!("Odysseus returned status {status}"))
+                    Err(format!("Odysseus returned status {status}").into())
                 }
             }
         }
+    }
+
+    async fn test_anthropic(&self, base: &str, key: &str) -> Result<String, Trouble> {
+        let resp = self
+            .http
+            .get(format!("{base}/v1/models"))
+            .header("x-api-key", key)
+            .header("anthropic-version", "2023-06-01")
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+            .map_err(|e| format!("Cannot reach {}: {e}", host_of(base)))?;
+        let status = resp.status();
+        if status.is_success() {
+            Ok(format!("Connected to {}.", host_of(base)))
+        } else if matches!(status.as_u16(), 401 | 403) {
+            Err(key_refused(base, status).into())
+        } else {
+            Err(format!("{} answered {status}.", host_of(base)).into())
+        }
+    }
+
+    /// The names of the models a cloud provider has; empty when it doesn't say.
+    async fn cloud_models(&self, base: &str, key: &str) -> Result<Vec<String>, String> {
+        let resp = self
+            .http
+            .get(format!("{base}/models"))
+            .bearer_auth(key)
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+            .map_err(|e| format!("Cannot reach {}: {e}", host_of(base)))?;
+        let status = resp.status();
+        match status.as_u16() {
+            200..=299 => {}
+            401 | 403 => return Err(key_refused(base, status)),
+            429 => return Err("Too many requests for now (429). Try again in a minute.".into()),
+            // Not everyone has a list. The question that follows tells more.
+            404 | 405 => return Ok(Vec::new()),
+            _ => return Err(format!("{} answered {status}.", host_of(base))),
+        }
+        let body: Value = resp.json().await.unwrap_or(Value::Null);
+        let list = body["data"].as_array().or_else(|| body.as_array());
+        Ok(list
+            .into_iter()
+            .flatten()
+            .filter_map(|m| m["id"].as_str().map(str::to_string))
+            .collect())
+    }
+
+    /// A refused question, in words that say what to change.
+    pub(crate) async fn refusal(
+        &self,
+        base: &str,
+        model: &str,
+        key: &str,
+        resp: reqwest::Response,
+    ) -> String {
+        let status = resp.status();
+        if status.as_u16() == 404 && base.contains("11434") {
+            return missing_model_message(model);
+        }
+        if status.as_u16() == 401 {
+            return key_refused(base, status);
+        }
+        let words = provider_words(resp).await;
+        if status.as_u16() == 404 {
+            let models = self.cloud_models(base, key).await.unwrap_or_default();
+            if !models.is_empty() && !models.iter().any(|m| m == model) {
+                let near = closest_models(&models, model);
+                let near = near
+                    .first()
+                    .map_or(String::new(), |m| format!(" The closest is `{m}`."));
+                return format!(
+                    "{} has no model called \u{201c}{model}\u{201d}.{near} Change it under Settings > Odysseus.",
+                    host_of(base)
+                );
+            }
+        }
+        format!("{} answered {status}. {words}", host_of(base))
+            .trim()
+            .to_string()
     }
 
     /// Turns a recording into text with a speech-to-text server (`POST {base}/audio/transcriptions`).
@@ -272,14 +479,9 @@ impl AiClient {
                     .filter(|_| config.provider == ProviderKind::Cloud),
             )
         } else if config.provider == ProviderKind::Cloud && !config.endpoint.contains("anthropic") {
-            let b = if config.endpoint.trim().is_empty() {
-                "https://api.openai.com/v1".to_string()
-            } else {
-                config.endpoint.trim().trim_end_matches('/').to_string()
-            };
-            (b, config.api_key.clone())
+            (cloud_root(&config.endpoint), config.api_key.clone())
         } else {
-            return Err("Voice input needs a speech-to-text server. Add one under Settings > AI (for example a local Whisper server), or use an OpenAI key.".into());
+            return Err("Voice input needs a speech-to-text server. Add one under Settings > Odysseus (for example a local Whisper server), or use an OpenAI key.".into());
         };
         if audio.is_empty() || audio.len() > 25 * 1024 * 1024 {
             return Err("The recording is empty or too long.".into());
@@ -369,7 +571,7 @@ impl AiClient {
     ) {
         if config.provider == ProviderKind::None {
             sink(AiEvent::Error(
-                "No AI provider configured. Open Settings -> AI to choose one.".to_string(),
+                "No AI provider configured. Open Settings > Odysseus to choose one.".to_string(),
             ));
             sink(AiEvent::Done);
             return;
@@ -406,11 +608,7 @@ impl AiClient {
             }
             ProviderKind::Cloud => {
                 let key = config.api_key.as_deref().unwrap_or_default();
-                let base = if config.endpoint.trim().is_empty() {
-                    "https://api.openai.com/v1"
-                } else {
-                    config.endpoint.trim().trim_end_matches('/')
-                };
+                let base = &cloud_root(&config.endpoint);
                 let model = if config.model.trim().is_empty() {
                     if base.contains("anthropic") {
                         "claude-3-5-sonnet-20241022"
@@ -606,12 +804,7 @@ impl AiClient {
         };
 
         if !resp.status().is_success() {
-            let status = resp.status();
-            let msg = if status == reqwest::StatusCode::NOT_FOUND && base_url.contains("11434") {
-                missing_model_message(model)
-            } else {
-                format!("Provider responded with {status}")
-            };
+            let msg = self.refusal(base_url, model, key, resp).await;
             sink(AiEvent::Error(msg));
             sink(AiEvent::Done);
             return;
@@ -760,6 +953,52 @@ mod tests {
         );
         assert!(model_installed(&["llama3:latest".to_string()], "llama3"));
         assert!(!model_installed(&["mistral:latest".to_string()], "llama3"));
+    }
+
+    #[test]
+    fn cloud_root_accepts_every_form() {
+        for (typed, root) in [
+            ("", "https://api.openai.com/v1"),
+            (
+                "https://integrate.api.nvidia.com/v1/chat/completions",
+                "https://integrate.api.nvidia.com/v1",
+            ),
+            (
+                "https://integrate.api.nvidia.com/",
+                "https://integrate.api.nvidia.com/v1",
+            ),
+            ("https://openrouter.ai", "https://openrouter.ai/api/v1"),
+            (
+                " https://api.groq.com/openai/v1/ ",
+                "https://api.groq.com/openai/v1",
+            ),
+            (
+                "http://127.0.0.1:8772/v1/models",
+                "http://127.0.0.1:8772/v1",
+            ),
+            (
+                "https://api.anthropic.com/v1/messages",
+                "https://api.anthropic.com",
+            ),
+        ] {
+            assert_eq!(cloud_root(typed), root, "{typed}");
+        }
+    }
+
+    #[test]
+    fn the_name_people_see_finds_the_name_the_provider_wants() {
+        let models: Vec<String> = [
+            "nvidia/llama-3.1-nemotron-safety-guard-8b-v3",
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            "openai/gpt-oss-120b",
+        ]
+        .map(String::from)
+        .to_vec();
+        let near = closest_models(&models, "Nemotron 3 Nano Omni 308 A38");
+        assert_eq!(near[0], "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning");
+        assert!(!near.iter().any(|m| m.contains("gpt")));
+        assert!(closest_models(&models, "whatever").is_empty());
     }
 
     #[tokio::test]

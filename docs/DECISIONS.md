@@ -436,3 +436,12 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - The program is still compiled against the stock CEF of the `cef` crate, and development and CI tests run on it. The release job starts both packages and fails if the engine in them does not play H.264 and AAC.
 - **Cost:** each security update of Chromium needs a new build by hand (2 h 33 min on the owner's laptop, 146 GB). If that is not kept up, going back to stock is one line in `build_linux.sh`, and Netflix stops working.
 - **Windows** keeps the stock engine until somebody builds one on Windows.
+
+## D-050 PDF files are read and written by pdf.js, in a sealed frame. The library was approved by the owner (24 Dec 2026, "yes, add pdf.js"); how it is used is Proposed
+
+- `ui/pdfjs/` holds pdf.js 6.5.438 (Mozilla, Apache-2.0) unchanged from npm, 4.5 MB with its fonts, character maps and picture decoders, each with its licence. Left out: its viewer (the page is ours) and what runs the scripts inside a PDF.
+- pdf.js can highlight, write, draw, fill in forms, copy, reorder and join pages. It can't turn them, so one place in its worker is changed while loading; the files on disk stay as Mozilla made them.
+- A PDF comes from anywhere, so pdf.js never runs in our interface, which has the bridge. It runs in a frame with `sandbox="allow-scripts"` and a policy without network: a process of its own that hands back pictures, words and numbers. Our page draws the rest itself.
+- Saving always writes a new file, opened once more before it is called saved.
+- **Cost:** pdf.js has to be kept current by hand. It has had security faults; the sealed frame is there so that one of them does not reach the browser.
+- Not used: PDFium (inside Chromium, but CEF gives no way to edit with it) and native libraries (they would read foreign files in our own process).

@@ -118,6 +118,14 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - A scanner that fails is not "clean", and an error is not a find. A clean scan doesn't take back the warning about the address.
 
+## §5b Files our own pages work on (Pictures, PDF)
+
+- Anyone can have made the file: it is read in a sealed frame (own process, no bridge, no network, none of our files), and what comes back is checked. One that takes for ever is given up with the frame.
+- PDF, tested (`pdf_page.py`): damaged; not a PDF at all; locked (wrong password, right one, saved with the same one); 500 pages (only those near the window are drawn); turned pages and what is written on them; letters the plain font lacks (they go in as a picture); a form field that stands in two places; a taken name; undo.
+- PDF, handled, not tested: more than 500 MB; carries a digital signature, sums a form works out itself, forms only Adobe's program can show (each is said above the pages); a locked file put together with others (saved without a password, said); pages with a unit of their own; text up the side of a page.
+- PDF, not handled: highlighting by keyboard only; marks another program made can't be changed; a file's wish not to be changed is not obeyed (Firefox and Chrome don't either: unverified for Chrome); outline and links between files that are put together are pdf.js's work and not checked.
+- pdf.js copies pages but can't turn them: one place in its worker is changed while loading (`ui/pdfengine.js`). When pdf.js is updated and that place looks different, turning says so instead of saving wrong pages; `pdf_page.py` notices.
+
 ## §6 History, closed tabs and sessions
 
 - Private windows never write history, closed tabs or session data.
@@ -202,6 +210,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - No provider set: the Assistant button explains how to set one up. The browser is fully usable.
 - Provider offline, timeouts, wrong key (401), rate limited (429), model missing, server error: clear message with what to do; never a spinner forever.
+- The provider's address in any form: the host alone, `/v1`, or the whole address of the chat as in its examples (`ai_cloud.py`).
+- The model's name as people see it ("Nemotron 3 Nano") is not the one the provider wants (`nvidia/nemotron-3-nano-...`): say so and offer the nearest ones. A list of models that is open to everybody says nothing about the key: ask one small question.
+- An answer can always be closed: a cross, Esc wherever the keyboard is, a click beside it, the word Ask.
 - Streaming cut off midway; the user cancels (Esc); a new question while one is streaming.
 - Very large pages: truncate to the model's context in a sensible way and say so.
 - Non-English pages and questions.

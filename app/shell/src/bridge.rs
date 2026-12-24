@@ -514,7 +514,7 @@ pub enum FromUi {
         index: usize,
         to: usize,
     },
-    /// Turn a voice recording into text (needs a speech-to-text server, see Settings > AI).
+    /// Turn a voice recording into text (needs a speech-to-text server, see Settings > Odysseus).
     Transcribe {
         /// The recording, base64.
         audio: String,
@@ -883,6 +883,8 @@ pub enum ToUi {
     AiTestResult {
         ok: bool,
         message: String,
+        /// Names of models that could be the one meant.
+        models: Vec<String>,
     },
     /// Vault entries loaded (P8-02).
     /// The commands with their current keys (after the user's changes).

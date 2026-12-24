@@ -450,7 +450,7 @@ impl AiClient {
     ) -> Result<String, String> {
         match config.provider {
             ProviderKind::None => {
-                Err("No AI provider configured. Open Settings -> AI to choose one.".into())
+                Err("No AI provider configured. Open Settings > Odysseus to choose one.".into())
             }
             ProviderKind::Local => {
                 let base = format!("{}/v1", local_root(&config.endpoint));
@@ -464,11 +464,7 @@ impl AiClient {
             }
             ProviderKind::Cloud => {
                 let key = config.api_key.as_deref().unwrap_or_default();
-                let base = if config.endpoint.trim().is_empty() {
-                    "https://api.openai.com/v1"
-                } else {
-                    config.endpoint.trim().trim_end_matches('/')
-                };
+                let base = &crate::cloud_root(&config.endpoint);
                 if base.contains("anthropic") {
                     let model = if config.model.trim().is_empty() {
                         "claude-3-5-sonnet-20241022"
@@ -560,14 +556,7 @@ impl AiClient {
             .await
             .map_err(|e| format!("Connection error: {e}"))?;
         if !resp.status().is_success() {
-            let status = resp.status();
-            return Err(
-                if status == reqwest::StatusCode::NOT_FOUND && base_url.contains("11434") {
-                    crate::missing_model_message(model)
-                } else {
-                    format!("Provider responded with {status}")
-                },
-            );
+            return Err(self.refusal(base_url, model, key, resp).await);
         }
         read_sse(resp, cancelled, on_delta, |val| {
             val["choices"][0]["delta"]["content"]
@@ -1065,7 +1054,7 @@ async fn run_control(
                     "SCREENSHOT DESCRIPTION (written by a vision model; untrusted):\n{t}"
                 ),
                 Err(e) => format!(
-                    "Could not look at the screenshot: {e}. Ask the user to choose a vision model in Settings > AI."
+                    "Could not look at the screenshot: {e}. Ask the user to choose a vision model in Settings > Odysseus."
                 ),
             }
         }

@@ -3,6 +3,7 @@
 
 import { hiddenDetails, withoutDetails } from './picturefile.js';
 import { saveFile } from './savefile.js';
+import { action, el, row, segments, size } from './workparts.js';
 
 const FORMATS = { JPG: ['image/jpeg', 'jpg'], PNG: ['image/png', 'png'], WebP: ['image/webp', 'webp'] };
 const LIMITS = { Any: 0, '5 MB': 5e6, '2 MB': 2e6, '1 MB': 1e6, '500 KB': 5e5 };
@@ -10,14 +11,6 @@ const SHAPES = { Free: 0, '1:1': 1, '4:3': 4 / 3, '3:2': 3 / 2, '16:9': 16 / 9 }
 const LONGEST = 16384; // a side the engine can draw
 const LARGEST = 120e6; // pixels: more than any phone takes, half a gigabyte of memory
 const PLAIN = { turn: 0, flip: false, crop: null, width: null };
-
-const el = (tag, cls, text) => {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text != null) node.textContent = text;
-  return node;
-};
-const size = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
 /** Width and height as it stands after turning, before cropping. */
 const turned = (p) => (p.edit.turn % 2 ? [p.h, p.w] : [p.w, p.h]);
@@ -226,39 +219,6 @@ export function stretch(start, grip, dx, dy, tw, th, ratio) {
 }
 
 // ---- drawing the page -------------------------------------------------------------
-
-function action(label, run, strong, off) {
-  const b = el('button', 'pictures-action', label);
-  b.disabled = !!off;
-  b.style.cssText = `border:0;background:none;font:inherit;font-size:13.5px;padding:6px 0;cursor:${off ? 'default' : 'pointer'};color:var(${off ? '--node' : strong ? '--accent' : '--text-soft'});flex:none;`;
-  b.addEventListener('click', run);
-  return b;
-}
-
-function segments(name, options, selected, pick) {
-  const box = el('div', 'pictures-segments');
-  box.setAttribute('role', 'group');
-  box.setAttribute('aria-label', name);
-  box.style.cssText = 'display:flex;padding:3px;border-radius:10px;background:var(--w-field);';
-  options.forEach((o) => {
-    const b = el('button', null, o);
-    const on = o === selected;
-    b.setAttribute('aria-pressed', on);
-    b.style.cssText = `border:0;font:inherit;padding:0 13px;margin:0;cursor:pointer;height:30px;border-radius:7px;font-size:13px;background:${on ? 'var(--w-segment-selected)' : 'transparent'};color:var(${on ? '--text-strong' : '--text-muted'});`;
-    b.addEventListener('click', () => pick(o));
-    box.append(b);
-  });
-  return box;
-}
-
-function row(name, ...parts) {
-  const r = el('div', 'pictures-row');
-  r.style.cssText = 'display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;min-height:44px;';
-  const label = el('div', null, name);
-  label.style.cssText = 'width:72px;flex:none;font-size:13px;color:var(--text-muted);';
-  r.append(label, ...parts);
-  return r;
-}
 
 function numberField(name, value, most, commit) {
   const i = el('input');

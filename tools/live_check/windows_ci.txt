@@ -62,3 +62,5 @@ pictures_page
 webp_to_jpg
 downloads_options
 downloads_race
+pdf_page
+ai_cloud
