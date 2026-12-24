@@ -56,3 +56,4 @@ fingerprint
 vpn_extension
 convert_files
 ext_started
+address_draft

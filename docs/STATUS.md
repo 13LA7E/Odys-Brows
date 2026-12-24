@@ -180,6 +180,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: the address bar stayed over a page on Windows; typed text went along into another tab
+
+- `helm_position.py` failed in 4 of 10 Windows runs tonight, after 11 runs without a failure. It now prints why the bar stays: "typing", the cursor was still in the address field over a web page.
+- **Cause:** a redraw puts the cursor and the typed text back into the address field, and did so after a change of tab as well. Older than tonight; the event change (`878edf0`) most likely only moved the moment (not proven).
+- **Fix** (`ui/shell.js`): not when the tab is another one. New `address_draft.py` 5/5 (3/5 before the fix, on Linux too).
+- Needs testing on: Windows (the runs after this push).
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-28: Claude's Authorize page and no interface at every start (owner report, 0.1.6)
 
 - **Reproduced** on an empty profile with Claude's extension 1.0.122 and the released 0.1.6: its page at 6 of 6 starts, no interface at 2 of 6.

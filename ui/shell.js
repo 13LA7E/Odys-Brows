@@ -410,6 +410,8 @@ function mountSky(state, add) {
   skyHandle.setPaused(state.live === true && state.page === 'web');
 }
 
+let renderedTab = null; // the tab the window was last drawn for
+
 function captureFocus(root) {
   const a = document.activeElement;
   if (!a || !root.contains(a) || !(a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return null;
@@ -424,6 +426,8 @@ function restoreFocus(root, f) {
   const target = [...root.querySelectorAll(f.tag.toLowerCase())]
     .find((e) => e.className === f.cls && e.placeholder === f.ph);
   if (!target) return;
+  // Another tab: what was typed belonged to the one before, and the keys go to this page now.
+  if (target.classList.contains('helm-input') && f.otherTab) return;
   // Another page while nothing was typed: show its address instead of an empty field.
   if (target.classList.contains('helm-input') && !f.value && target.dataset.page !== f.page) return;
   if (target.classList.contains('helm-input') && target.style.display === 'none') {
@@ -607,6 +611,8 @@ export function renderShell(root, state) {
   window.__renderCount += 1;
   lastSignature = signature(state);
   const focused = captureFocus(root);
+  if (focused) focused.otherTab = !!renderedTab && !!state.activeTab && renderedTab !== state.activeTab;
+  renderedTab = state.activeTab;
   const nodes = [];
   const add = (n) => { if (n) nodes.push(n); };
   regionsUsed = new Set();
