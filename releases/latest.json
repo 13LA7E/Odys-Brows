@@ -1,19 +1,19 @@
 {
-  "version": "0.1.8",
-  "notes": "Constellations 0.1.8, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version adds a page for PDFs and one for pictures, makes downloads faster, and repairs the browser's own updates. It also includes everything from 0.1.7 and earlier, listed below.",
-  "pub_date": "2026-12-24T09:46:19Z",
+  "version": "0.1.9",
+  "notes": "Constellations 0.1.9, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version repairs websites that hung, such as YouTube with Claude's extension, and other faults found in 0.1.8. It also includes everything from 0.1.8 and earlier, listed below.",
+  "pub_date": "2026-12-24T17:49:09Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.8/Constellations-Setup-0.1.8.exe",
-      "sha256": "8b8df9f4e9dcf72bb74c61a30a8c30e723af678208287376ee83e1226e450377",
-      "size": 199349286,
-      "signature": "XHuWMd4SdkDjGlf0gDVle7p+JfZ4esecUOv4/8hG5OhhGkBuUt4pbkA3iezxM3WvRpLN0HqX0w1IkMj4GQ9GAA=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.9/Constellations-Setup-0.1.9.exe",
+      "sha256": "76c4e35bc66d8f193c70fcdb17b0fb46d7cd406eb84d849877cb6cb64124411e",
+      "size": 199335866,
+      "signature": "Gro/lcdrcFofJpq0XGWLlNkmfP+6j84s/9LGgYZP4xSTDuREc5GQwsFSaX24wnz8c7LfnFUM3i/8NEG3ktfyCw=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.8/Constellations-0.1.8-x86_64.AppImage",
-      "sha256": "4f84a589cc37876e6a0933d108afc098aa0be0ea73f0817b2fe96b623639e5b7",
-      "size": 159169016,
-      "signature": "cFNRmkCMDyn7Gz9JPc3WHLZMGeJ9kRA4cN5CDMpwbXlH9aCveFm7Oq4vTbIKjmN6f18ZmSjz9mJDBeRRcrZHAg=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.9/Constellations-0.1.9-x86_64.AppImage",
+      "sha256": "e7c768f80d6765f9b2320057b04e86d4b59b3f3fe7a39600037117a0e892631b",
+      "size": 159181304,
+      "signature": "pvnJ9VBTS/ZHiPibEO41CZWcNAfeAZ/gzMCpmRGnAnlgc6V65OIpYD3OUKEuFGZQikp+i3GEQBEeLUbbk7BfAw=="
     }
   }
 }
