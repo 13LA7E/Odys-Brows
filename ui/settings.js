@@ -1549,7 +1549,7 @@ export function renderSettings(container, state, onUpdate) {
     const rows = el('div');
     rows.style.cssText = 'margin-top:28px;';
 
-    const verBadge = el('span', null, '0.1.8 (Beta)');
+    const verBadge = el('span', null, '0.1.9 (Beta)');
     verBadge.style.cssText = 'font-size:13.5px;color:var(--accent);font-weight:500;';
     rows.append(makeRow('Version', 'Constellations desktop browser for Windows & Linux.', verBadge));
 

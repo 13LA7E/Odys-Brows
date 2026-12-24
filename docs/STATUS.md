@@ -180,6 +180,11 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: version 0.1.9 prepared
+
+- The owner tried the fix of Q-41 on their laptop, signed in: "yt opens fast now, publish it as 0.1.9".
+- Version set in all places, release notes written, `check.sh` exit 0. The tag follows when CI, the release rehearsal and the Windows live checks of this commit are green; then `update_github.py`.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-41: YouTube hung because of us (service workers held at their start)
 
 - **Cause, ours:** with an extension that has a side panel in use (Claude), `dtpipe.rs` catches every service worker at its start, paused. A website's own was told to go on and let go of **in the same moment**, and the "go on" got lost: YouTube's worker stayed paused and the page hung on it. Seen with a copy of the owner's site data (no cookies, passwords or history; deleted since): no content within 14 s in 5 of 5 tries and none within 60 s, 2.6 s without the Claude extension or without the saved workers. Any website with a worker of its own can be hit.

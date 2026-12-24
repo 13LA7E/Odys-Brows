@@ -1,6 +1,19 @@
-Constellations 0.1.8, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version adds a page for PDFs and one for pictures, makes downloads faster, and repairs the browser's own updates. It also includes everything from 0.1.7 and earlier, listed below.
+Constellations 0.1.9, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version repairs websites that hung, such as YouTube with Claude's extension, and other faults found in 0.1.8. It also includes everything from 0.1.8 and earlier, listed below.
 
-**Please install this version by hand, once:** earlier versions cannot update themselves (see "Install").
+**You have 0.1.8?** It offers this version in Settings > About. Older versions need to be updated by hand, once (see "Install").
+
+## New in 0.1.9
+
+- **Websites no longer hang when an extension with a side panel is in use**, such as Claude's. YouTube stayed blank for half a minute and more. Versions 0.1.6 to 0.1.8 have this fault.
+- **Ads in restored tabs:** a tab from last time loaded its first page without the blocking rules, so YouTube showed ads until it was reloaded.
+- **Reload helps a page that is stuck.** After five seconds of loading it takes new connections instead of the bad one. Other tabs may stumble for a moment; downloads are left alone.
+- **More website files are kept** (up to 1 GB, before 256 MB), so sites you visit often load less again.
+- **Shortcuts work after clicking a tab.** Ctrl+T, Ctrl+W, Ctrl+P and others did nothing then.
+- **The buttons at the top right come back reliably**, on Linux also under a desktop panel that lies over the window's edge.
+- **The address bar no longer lies over the floating trail** in the bottom left corner.
+- **The star lines meet the pointer** at every interface size, not only at 100%.
+- **Less work while nothing happens:** the browser no longer looks for the pointer all the time when it rests (Linux) or when the window is minimised.
+- **Windows: a finished download could vanish** when the virus scan took long. It is waited for now.
 
 ## New in 0.1.8
 
@@ -70,15 +83,15 @@ Constellations 0.1.8, a desktop web browser with tabs drawn as a trail of stars 
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.8.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.9.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.1.8_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.8_amd64.deb`.
-- `Constellations-0.1.8-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.1.9_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.9_amd64.deb`.
+- `Constellations-0.1.9-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
-**Coming from an earlier version? Install this one by hand, once.** Versions 0.1.0 to 0.1.7 cannot update themselves: they stop with "The update address is not allowed." Close the browser and install this version over the old one; your tabs, bookmarks and passwords stay. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` instead. After that, new versions are offered in Settings > About.
+**Coming from 0.1.8?** Settings > About offers this version. **Coming from an earlier one? Install this one by hand, once.** Versions 0.1.0 to 0.1.7 cannot update themselves: they stop with "The update address is not allowed." Close the browser and install this version over the old one; your tabs, bookmarks and passwords stay. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` instead. After that, new versions are offered in Settings > About.
 
 ## Known limits
 
