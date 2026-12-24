@@ -180,6 +180,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: speed after the restart; why `shields_restored` failed now and then on Windows
+
+- **Speed, installed build, WARP on (it came back by itself after the restart):** YouTube first visit 2.3 s, after reopening the browser 1.3 s; Brave 1.9 to 2.6 and 1.2 s. Four rounds, no slow one; the same as before the restart.
+- **Windows run of `a9a3b61`:** all pass, `reload_stuck` 11/11, `cache_size` 3/3, `shields_restored` 8/8 (Q-39, Q-40 ticked).
+- **The failures of `shields_restored`:** the check clicked before the lists were read in. Measured on Linux with the real lists: a release build has them within 0.5 s of the start, a debug build (what CI runs) only after 2.5 to 4.5 s. The check waits for them now. So the fallback in `at_start` may never have been needed on Windows; it stays, it costs nothing.
+- Known gap, as before: on a slow computer a page opened in the first moment after the start has no rules until it is reloaded.
+- Next: tick Q-37 once Windows passes with the new check. 0.1.9 waits for the owner's word.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-40: 1 GB of site files; where YouTube's slowness comes from
 
 - **Cache limit 256 MB to 1 GB** (`disk-cache-size`). The owner's was full, so files were thrown out and loaded again. `cache_size.py`, new: 3/3; with the old limit 1/3 (97 of 100 files loaded again after a restart). `check.sh` exit 0.

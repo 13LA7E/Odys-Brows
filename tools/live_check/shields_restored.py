@@ -8,19 +8,30 @@ from scenario import *
 HOST = f'ads.test:{SRV}'
 open(os.path.join(site, 'ads.html'), 'w').write('''<!doctype html><title>Ads</title>
 <div class="zz-site-only">hide me</div><p id="text">keep me</p>''')
+open(os.path.join(site, 'ready.html'), 'w').write('<!doctype html><title>Ready</title><div class="zz-ready">x</div>')
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 mine = os.path.join(prof, 'Constellations', 'shields')
 os.makedirs(mine)
-open(os.path.join(mine, 'my-filters.rules'), 'w').write('ads.test##.zz-site-only\n')
+open(os.path.join(mine, 'my-filters.rules'), 'w').write('ads.test##.zz-site-only\nready.test##.zz-ready\n')
 json.dump({'startup': 'Restore tabs'}, open(os.path.join(prof, 'Constellations', 'settings.json'), 'w'))
 state = lambda e: json.loads(ui(f'JSON.stringify({e})'))
 TAB = "window.__uiState.tabs.find(t=>(t.url||'').includes('ads.html'))"
 
 
 def start():
-    p = launch(['--host-resolver-rules=MAP ads.test 127.0.0.1'], prof)
+    p = launch(['--host-resolver-rules=MAP *.test 127.0.0.1'], prof)
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     time.sleep(3)
+    # A debug build needs seconds to read the lists in (a release build half a second); before that no
+    # page has its rules, and that is not what is asked here. Another site, so the tab keeps no process.
+    bridge({'type': 'open', 'url': f'http://ready.test:{SRV}/ready.html'})
+
+    def ready():
+        ws = page_ws('ready.html')
+        if ev(ws, "getComputedStyle(document.querySelector('.zz-ready')).display") == 'none':
+            return True
+        ev(ws, 'location.reload();1')
+    check('the lists are read in', wait(ready, 60, 1.5))
     return p
 
 
