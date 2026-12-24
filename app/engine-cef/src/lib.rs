@@ -2165,6 +2165,7 @@ wrap_load_handler! {
                 send_page_rules(f);
             }
             let Some(f) = frame.filter(|f| f.is_main() != 0) else { return };
+            shields_page::at_start(self.id, f);
             // Before anything can be typed: a slow page takes a sign-in long before it has loaded.
             f.execute_java_script(Some(&CefString::from(LOGIN_WATCH_JS)), None, 0);
             #[cfg(target_os = "linux")]

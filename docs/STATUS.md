@@ -180,6 +180,16 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-37 on Windows; YouTube slow to open, measured against Brave
+
+- **Windows run of `0ae6bac`:** `cursor_stars` 10/10 (Q-35 ticked), `notch_autohide` 9/9, `helm_autohide` 15/15, `shields_blocking` 16/16. Two faults of the push before: `shields_restored` 6/8 (the rules still came too late in a restored tab), and clippy on Windows (a comparison that can never be true there), so CI was red.
+- **Fixed:** a script registered only for the navigation under way is also run on the new document from `on_load_start`; the mark keeps it to one run. Checked alone on Linux, with `runImmediately` taken out: `shields_restored` 8/8. Clippy checked with the Windows value of the constant.
+- **Owner: YouTube takes 30 s here and 5 s in Brave.** Measured by turns with `tools/bench/open_site.py` (new). It is a draw for each new connection, not the browser: the same 331 kB file comes in 0.1 to 0.4 s or takes 3 to 9 s, with plain `curl` too, on all 8 addresses, and also when the same address and port are used again. Browsers keep their connection, so a session stays quick or slow. Clean first visits, last comparison: ours 2.6, 8.5, 19.5, 27.8 s; Brave 2.3, 12.9, 13.6, 14.9 s. With the cache filled mostly 1 to 2 s in both.
+- Not the cause: QUIC (both use it), the cache (both keep it), the owner's settings and extensions (first visit 3 to 17 s, later ones 1 to 2 s).
+- Not tested: signed in to YouTube, and why the owner sees Brave quick every time. Idea, **not built**: a reload of a page that is still loading after some seconds closes the old connections first (a new draw); it would also cut other tabs' connections.
+- Careful with this measurement: Alt+F4 did not close the browser there and it was killed, so its cache was never written and looked lost. The script closes it through the interface now.
+- Needs testing on: Windows (`shields_restored`: the run after this push).
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-37: ads in a restored tab; Q-38: the pill under KDE's floating panel
 
 - **Ads on YouTube, cause:** a tab restored from last time has no page process until it is clicked. Our rules were registered then, but only counted from the next page on, so the first one showed everything; a reload cured it. Not only YouTube: every site in a restored tab. `runImmediately` closes the gap, a mark on the document keeps the rules to one run.

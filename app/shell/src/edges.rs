@@ -103,7 +103,8 @@ impl Edges {
             highest = highest.min(p.y);
         }
         self.highest = Some((place, highest));
-        let hold = if highest > DEPTH && highest < COVERED {
+        // Never on Windows: there it is 0 at most.
+        let hold = if highest > DEPTH && highest != COVERED {
             COVERED_HOLD_MS
         } else {
             HOLD_MS

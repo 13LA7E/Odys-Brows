@@ -26,6 +26,9 @@ struct PageState {
     /// What Chromium calls the registered scripts: the only way to take one back. `Page.disable`
     /// leaves them, and they run again beside the new ones (Q-37).
     scripts: Vec<String>,
+    /// The script registered for the navigation under way, with its host: run on the document
+    /// itself too, should Chromium not have had it in time (Windows, a restored tab).
+    fresh: Option<(String, String)>,
     /// Keeps the answer listener alive.
     observer: Option<Registration>,
 }
@@ -174,6 +177,7 @@ pub(crate) fn before_navigation(view: ViewId, browser: &Browser, url: &str) {
     let enable = ALL.with(|a| {
         let mut a = a.borrow_mut();
         let page = a.pages.entry(view).or_default();
+        page.fresh = Some((name.clone(), source.clone()));
         page.hosts.insert(name);
         !std::mem::replace(&mut page.enabled, true)
     });
@@ -230,6 +234,25 @@ fn listen(view: ViewId, host: &BrowserHost) {
         let registration = host.add_dev_tools_message_observer(Some(&mut observer));
         ALL.with(|a| a.borrow_mut().pages.entry(view).or_default().observer = registration);
     }
+}
+
+/// A new document is there. If its rules were registered only for this navigation, they are run on it
+/// here as well; the mark on the document keeps that to one run.
+pub(crate) fn at_start(view: ViewId, frame: &Frame) {
+    let Some((_, source)) = ALL.with(|a| {
+        let mut a = a.borrow_mut();
+        let page = a.pages.get_mut(&view)?;
+        let here = hostname(&CefString::from(&frame.url()).to_string());
+        // `about:blank` and the like come before it.
+        if page.fresh.as_ref().map(|(name, _)| name) == here.as_ref() {
+            page.fresh.take()
+        } else {
+            None
+        }
+    }) else {
+        return;
+    };
+    frame.execute_java_script(Some(&CefString::from(source.as_str())), None, 0);
 }
 
 /// The document is loaded: the general rules for the class names it has, now and a little later
@@ -373,6 +396,7 @@ pub(crate) fn reset_all() {
             .iter_mut()
             .filter_map(|(view, page)| {
                 page.hosts.clear();
+                page.fresh = None;
                 let scripts = std::mem::take(&mut page.scripts);
                 std::mem::replace(&mut page.enabled, false).then_some((*view, scripts))
             })

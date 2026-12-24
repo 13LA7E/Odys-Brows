@@ -157,6 +157,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - CEF calls the request filter on its **network (IO) thread**: nothing per-thread may be used there (this had silently switched network blocking off).
 - The first visit to a site in a tab, from another site (new renderer process): scripts must already apply (`shields_blocking.py`).
 - A tab restored from last time has no page process when the rules are registered, so its first page can come without them; and rules registered once run on every later page until each is taken back by its name (`Page.disable` leaves them): old and new lists then run side by side (`shields_restored.py`, `shields_blocking.py`).
+- Registering a script for a navigation is a race, and Windows loses it for a restored tab even with `runImmediately`: a script that was registered only for this navigation is also run on the document itself, once (`shields_restored.py`).
 - A script the renderer still holds in its memory cache is not requested again, so no rule can stop it until the page is loaded anew.
 - Allowed site, the master switch off, private window: nothing injected, hidden or blocked where it shouldn't be.
 - The lists folder holds code that runs in pages: it must never be in a folder another user can write (the shared temp folder on Linux).
