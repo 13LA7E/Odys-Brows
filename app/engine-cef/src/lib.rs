@@ -2390,6 +2390,8 @@ impl Start {
             referer,
             total,
         } = self;
+        // Chromium gives its own file this name only later, on this thread's word.
+        let replaces = target.exists();
         let name = target.file_name().unwrap_or_default();
         emit(Event::Download(DownloadInfo {
             id,
@@ -2416,6 +2418,7 @@ impl Start {
             cookie: None,
             user_agent: user_agent(),
             expect: u64::try_from(total).ok(),
+            replaces,
         };
         with_cookies(&url, move |cookie| {
             let req = segdl::Request { cookie, ..req };
@@ -3811,6 +3814,7 @@ impl CefEngine {
             cookie: None,
             user_agent: user_agent(),
             expect: Some(state.total),
+            replaces: false,
         };
         with_cookies(&state.url.clone(), move |cookie| {
             segdl::spawn_resume(reports, segdl::Request { cookie, ..req }, state);

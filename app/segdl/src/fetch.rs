@@ -73,6 +73,8 @@ pub struct Request {
     /// The size the engine was told. Another one means another answer (a form, a one-time link):
     /// then the engine keeps its download.
     pub expect: Option<u64>,
+    /// There was a file of this name before, which the person chose to replace.
+    pub replaces: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -978,11 +980,13 @@ pub async fn resume(emit: Emit, req: Request, state: Unfinished) {
 }
 
 /// The engine, stopped at the last moment, may already have given its file the final name. It deletes
-/// that a little later, and must not find ours there.
-async fn engine_is_gone(stopped: Instant, path: &Path) {
+/// that later, and must not find ours there: on Windows only after the virus scan of its own file,
+/// which took longer than a second on a busy computer (1 of 20 files was lost, 24 Dec 2026).
+async fn engine_is_gone(stopped: Instant, path: &Path, replaces: bool) {
     tokio::time::sleep_until((stopped + Duration::from_millis(150)).into()).await;
-    // Still there after a second: a file the person chose to replace.
-    while path.exists() && stopped.elapsed() < Duration::from_secs(1) {
+    // A file that is to be replaced stays there, of course.
+    let most = Duration::from_secs(if replaces { 1 } else { 30 });
+    while path.exists() && stopped.elapsed() < most {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
@@ -1016,7 +1020,7 @@ async fn carry_out(
     match result {
         Ok(()) => {
             if let Some(stopped) = engine_stopped {
-                engine_is_gone(stopped, &req.path).await;
+                engine_is_gone(stopped, &req.path, req.replaces).await;
             }
             let moved = std::fs::rename(&part, &req.path).or_else(|_| {
                 std::fs::copy(&part, &req.path)

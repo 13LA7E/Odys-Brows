@@ -151,6 +151,7 @@ impl Try {
             referer: Some("http://127.0.0.1/page".into()),
             user_agent: "test".into(),
             expect: Some(TOTAL),
+            replaces: false,
         };
         let emit: Emit = Arc::new(move |r| to.lock().unwrap().push(r));
         Self {
@@ -442,4 +443,32 @@ fn a_connection_with_nothing_to_do_takes_half_of_the_largest_piece() {
     // what is claimed but not written yet counts as missing
     p.claim(5, 1000);
     assert_eq!(p.left().last(), Some(&(20 * MB, 21 * MB)));
+}
+
+/// Chromium, stopped at the last moment, gives its file the final name, has it scanned and only then
+/// deletes it.
+#[test]
+fn a_late_delete_of_the_engine_does_not_take_our_file() {
+    let _one = lock();
+    let server = Server::start();
+    let mut t = Try::new("late-delete", &server);
+    let engines = |t: &Try, for_ms: u64| {
+        let path = t.req.path.clone();
+        std::fs::write(&path, "the engine's").unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(for_ms));
+            let _ = std::fs::remove_file(path);
+        })
+    };
+    let late = engines(&t, 1600);
+    assert!(now(t.run()));
+    late.join().unwrap();
+    assert_eq!(t.last(), Report::Done);
+    assert!(t.whole(), "ours is still there");
+    // One the person chose to replace is not waited for that long.
+    std::fs::write(&t.req.path, "old").unwrap();
+    t.req.replaces = true;
+    let started = Instant::now();
+    assert!(now(t.run()));
+    assert!(t.whole() && started.elapsed() < Duration::from_millis(3000));
 }
