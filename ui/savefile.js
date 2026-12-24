@@ -14,8 +14,8 @@ const base64 = (blob) => new Promise((done, failed) => {
 
 let next = 1;
 
-/** Resolves to { path, name, size }; rejects with a sentence for the person. */
-export async function saveFile(blob, name) {
+/** Resolves to { path, name, size }; rejects with a sentence for the person. `turns`: the download it takes the place of. */
+export async function saveFile(blob, name, turns) {
   const id = next;
   next += 1;
   const answer = new Promise((done, failed) => {
@@ -28,7 +28,7 @@ export async function saveFile(blob, name) {
   answer.catch(() => {}); // told to whoever awaits it below
   for (let at = 0; at === 0 || at < blob.size; at += PART) {
     const data = await base64(blob.slice(at, at + PART));
-    if (!send({ type: 'save-part', id, name, first: at === 0, last: at + PART >= blob.size, data })) throw new Error('Not saved.');
+    if (!send({ type: 'save-part', id, name, first: at === 0, last: at + PART >= blob.size, turns, data })) throw new Error('Not saved.');
   }
   return answer;
 }

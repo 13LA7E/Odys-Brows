@@ -180,6 +180,17 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-24: Claude Code / Opus 5.6: Q-31: WebP pictures are saved as JPG
+
+- Did: a finished WebP or AVIF download becomes a JPG, or a PNG when it is see-through (`app/shell/src/webp.rs` tells what it is and swaps the files; `ui/turnpicture.js` decodes it in a sandboxed frame without the bridge and without network). On by default; Settings has a new section Downloads with the switch. Also fixed: with many downloads the card ran out of the top of the window, with Clear and Close out of reach; it now scrolls under its header.
+- Verified on Linux: `webp_to_jpg.py` 18/18 (files read back with Pillow; one is a real right click and "Save image as" on a picture written into the page, as on Google Images), `pictures_page`, `downloads_page`, `downloads_card`, `ui_downloads` pass; `check.sh` exit 0.
+- Windows, for Q-29: 20 of 20 checks of `pictures_page` passed, then the script failed deleting pictures it still had open itself (run `51533506779`; all other scripts pass). Fixed in the script.
+- Edge cases, tested: a WebP picture called `.jpg`, see-through, fully solid with an alpha channel, moving, damaged, turned by Exif, AVIF, a taken name, several at once, switched off. Handled, not tested: over 60 MB, `blob:` downloads, no answer within 40 s (the old file stays).
+- Not verified: Google Images itself (the check uses a local server).
+- **Owner OK wanted:** `out/live/settings-downloads.png` (new Settings section, the scrolling card).
+- Needs testing on: Windows (`webp_to_jpg`, `pictures_page`).
+- Next: Q-33.
+
 ### 2026-12-24: Claude Code / Opus 5.6: Q-32: faster downloads
 
 - The owner gets 50 to 100 Mbps on what should be a 1 Gbps line. **Two causes.** (1) The network: 12 connections to Cloudflare, Google and Hetzner stay flat at 98 Mbps together, so something before the internet stops at 100 Mbps, and the Wi-Fi link itself receives at 433 to 459 Mbps. No browser can change that. (2) Our downloader: a fixed 8 connections, a slow end (waiting for the last one), no cookies or referrer (a site with a sign-in fell back to one connection), and a made-up old Chrome identity that some servers refuse.

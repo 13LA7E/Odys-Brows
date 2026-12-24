@@ -7,6 +7,7 @@ import { initShortcuts, setShortcutTable } from './shortcuts.js';
 import { generateSky } from './sky.js';
 import { setWallpaper, wallpaperVersion } from './newtab.js';
 import { translateTexts } from './translator.js';
+import { turnPicture } from './turnpicture.js';
 import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
 
 export async function startLive() {
@@ -407,6 +408,8 @@ export async function startLive() {
     } else if (msg.type === 'file-given') {
       state.given = { page: msg.page, name: msg.name, url: msg.url };
       renderShellLive();
+    } else if (msg.type === 'turn-picture') {
+      turnPicture(msg);
     } else if (msg.type === 'convert-note') {
       state.convertNote = msg;
       if (state.pageName === 'downloads') renderShellLive();

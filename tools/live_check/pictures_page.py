@@ -171,22 +171,24 @@ try:
     check('all are saved', bool(wait(lambda: 'Saved 4 pictures' in text('.pictures-saved'), 40, 0.2)), text('.pictures-notes'))
     paths = [d['path'] for d in V('window.__uiState.downloadList')][:4][::-1]; made += paths
     imgs = [Image.open(q) for q in paths]
+    for i in imgs: i.load()
     check('as JPG, each under the limit', all(i.format == 'JPEG' for i in imgs) and all(os.path.getsize(q) <= 500000 for q in paths), [os.path.getsize(q) for q in paths])
     check('see-through parts become white', near(imgs[0].getpixel((10, 10)), (255, 255, 255)), imgs[0].getpixel((10, 10)))
     check('the first picture of a moving one, and a drawing', near(imgs[2].getpixel((5, 5)), (254, 0, 0)) and near(imgs[3].getpixel((5, 5)), (0, 255, 0)))
 
     bridge({'type': 'open', 'url': f'http://localhost:{SRV}/shot.webp'}); time.sleep(1.5)
     bridge({'type': 'open', 'url': 'constellations://downloads'}); time.sleep(1)
-    row = wait(lambda: V('[...document.querySelectorAll(".downloads-row")].filter(r=>r.innerText.includes("shot.webp")).map(r=>[...r.querySelectorAll("button")].map(b=>b.textContent))'), 8, 0.3)
+    row = wait(lambda: V('[...document.querySelectorAll(".downloads-row")].filter(r=>r.innerText.includes("shot.jpg")).map(r=>[...r.querySelectorAll("button")].map(b=>b.textContent))'), 8, 0.3)
     check('a downloaded picture offers Edit', bool(row) and 'Edit' in row[0], row)
-    ui('(()=>{const r=[...document.querySelectorAll(".downloads-row")].find(r=>r.innerText.includes("shot.webp"));[...r.querySelectorAll("button")].find(b=>b.textContent==="Edit").click();return 1})()')
-    check('and opens on the page', bool(wait(lambda: 'shot.webp · 300 × 200' in text('.pictures-about'), 10, 0.2)), text('.pictures-page')[:200])
+    ui('(()=>{const r=[...document.querySelectorAll(".downloads-row")].find(r=>r.innerText.includes("shot.jpg"));[...r.querySelectorAll("button")].find(b=>b.textContent==="Edit").click();return 1})()')
+    check('and opens on the page', bool(wait(lambda: 'shot.jpg · 300 × 200' in text('.pictures-about'), 10, 0.2)), text('.pictures-page')[:200])
     check('beside the ones already there', V('document.querySelectorAll(".pictures-strip button").length') == 5)
     host_shot('list')
 finally:
     kill(p)
     for f in made:
-        if f and os.path.dirname(f) and os.path.exists(f): os.remove(f)
+        try: os.path.dirname(f or '') and os.remove(f)
+        except OSError: pass                    # Windows: this script itself may still have it open
     shutil.rmtree(prof, ignore_errors=True)
 good = sum(1 for r in results if r[1])
 print('\nSUMMARY', good, '/', len(results))

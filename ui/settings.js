@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS = {
   railCustom: {},
   linkTarget: 'New tab',
   connections: 0,
+  webpToJpg: true,
   sleepMinutes: 10,
   globalPrivacyControl: true,
   httpsOnly: false,
@@ -402,10 +403,10 @@ export function renderSettings(container, state, onUpdate) {
   heading.style.cssText = 'font-size:15px;font-weight:600;padding:0 12px 14px;color:var(--text-strong);';
   nav.append(heading);
 
-  // Performance is not in the approved design, so fixture mode leaves it out.
+  // Downloads and Performance are not in the approved design, so fixture mode leaves them out.
   const sections = document.documentElement.classList.contains('fixture')
     ? SECTIONS
-    : SECTIONS.flatMap((s) => (s === 'Shields' ? [s, 'Performance'] : [s]));
+    : SECTIONS.flatMap((s) => (s === 'Shields' ? [s, 'Downloads', 'Performance'] : [s]));
   sections.forEach((sec) => {
     const item = el('button', null, sec);
     const isSelected = sec === currentSection;
@@ -834,6 +835,26 @@ export function renderSettings(container, state, onUpdate) {
       rows.append(makeRow('Blur', 'Softens the picture.', makeSegmented(['Off', 'Light', 'Medium', 'Strong'], settings.wallpaperBlur || 'Off', keep('wallpaperBlur'))));
     }
 
+    content.append(rows);
+  } else if (currentSection === 'Downloads') {
+    const title = el('h1', null, 'Downloads');
+    title.style.cssText = 'margin:0;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
+    const sub = el('div', null, 'What happens to the files you download.');
+    sub.style.cssText = 'margin-top:8px;font-size:15px;color:var(--text-muted);';
+    content.append(title, sub);
+    const keep = (key) => (v) => {
+      settings[key] = v;
+      saveSettings(settings);
+      if (onUpdate) onUpdate(key, v);
+      renderSettings(container, state, onUpdate);
+    };
+    const rows = el('div');
+    rows.style.cssText = 'margin-top:28px;';
+    rows.append(makeRow(
+      'Save WebP pictures as JPG',
+      'WebP and AVIF pictures become a JPG that opens everywhere, or a PNG when they are see-through. Moving ones stay as they are.',
+      makeSwitch(settings.webpToJpg !== false, keep('webpToJpg'))
+    ));
     content.append(rows);
   } else if (currentSection === 'Performance') {
     const title = el('h1', null, 'Performance');

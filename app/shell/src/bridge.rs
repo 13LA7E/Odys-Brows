@@ -306,7 +306,14 @@ pub enum FromUi {
         name: String,
         first: bool,
         last: bool,
+        /// The download it takes the place of (Q-31).
+        #[serde(default)]
+        turns: Option<u32>,
         data: String,
+    },
+    /// This download could not be turned into a JPG: it stays as it is.
+    PictureKept {
+        id: u32,
     },
     /// Open a finished download on the page of ours that can work on it (Q-29).
     EditFile {
@@ -816,6 +823,12 @@ pub enum ToUi {
         name: String,
         size: u64,
         error: Option<String>,
+    },
+    /// Turn this downloaded picture into `name`.jpg or .png and send it back (Q-31).
+    TurnPicture {
+        id: u32,
+        name: String,
+        url: String,
     },
     /// A file for one of our pages, readable once at `url`.
     FileGiven {

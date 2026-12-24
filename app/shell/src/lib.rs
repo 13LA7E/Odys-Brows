@@ -41,6 +41,7 @@ mod translate_models;
 mod updater;
 mod vault_worker;
 mod wallpaper;
+mod webp;
 mod webstore;
 mod widevine;
 
@@ -145,6 +146,19 @@ fn check_download(id: u32, path: PathBuf, from_danger: bool) {
             Some(found) if !results.is_empty() => show(found),
             _ => {}
         }
+    });
+}
+
+/// A download is complete: a WebP picture is turned into a JPG first, everything else is checked.
+fn turn_or_check(id: u32, url: String, path: PathBuf, danger: bool) {
+    std::thread::spawn(move || {
+        if !scan::wait_for(&path) || !webp::wanted(&url, &path) {
+            return check_download(id, path, danger);
+        }
+        on_shell(move |s| s.turn_picture(id, path, danger));
+        // Should the UI never answer, the picture stays and is checked like the others.
+        std::thread::sleep(std::time::Duration::from_secs(40));
+        on_shell(move |s| s.picture_kept(id));
     });
 }
 
@@ -439,6 +453,8 @@ struct Shell {
     download_paths: HashMap<u32, String>,
     /// Finished downloads already looked at, and the files ClamAV found something in.
     checked_downloads: std::collections::HashSet<u32>,
+    /// Pictures being turned into JPG: the file, and whether it came from a dangerous address.
+    turning: HashMap<u32, (PathBuf, bool)>,
     /// The list that survives a restart, and which of its entries is which download of this run.
     downloads: downloads::Downloads,
     /// Files our own pages are handing over, part by part.
@@ -563,6 +579,7 @@ impl Default for Shell {
             zoom_index: HashMap::new(),
             download_paths: HashMap::new(),
             checked_downloads: Default::default(),
+            turning: Default::default(),
             downloads: Default::default(),
             made_files: Default::default(),
             backup_file: Vec::new(),
@@ -1551,6 +1568,60 @@ impl Shell {
     }
 
     /// Adds a file that was made here, not fetched, to the list of downloads.
+    fn turn_picture(&mut self, id: u32, path: PathBuf, danger: bool) {
+        let name = path.file_stem().unwrap_or_default();
+        let name = name.to_string_lossy().into_owned();
+        match made_files::give(path.clone()) {
+            Some(url) => {
+                self.turning.insert(id, (path, danger));
+                CefEngine.send_to_ui(&bridge::to_json(&ToUi::TurnPicture { id, name, url }));
+            }
+            None => check_download(id, path, danger),
+        }
+    }
+
+    fn picture_kept(&mut self, id: u32) {
+        if let Some((path, danger)) = self.turning.remove(&id) {
+            check_download(id, path, danger);
+        }
+    }
+
+    /// `made` is the JPG or PNG for download `id`: it takes the old file's place, here and in the list.
+    fn picture_turned(&mut self, id: u32, made: PathBuf) {
+        let Some((old, danger)) = self.turning.remove(&id) else {
+            // Too late, the old one stays.
+            let _ = std::fs::remove_file(made);
+            return;
+        };
+        let path = webp::replace(&old, made);
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len() as i64);
+        let shown = path.to_string_lossy().into_owned();
+        let name = path.file_name().unwrap_or_default();
+        let name = name.to_string_lossy().into_owned();
+        self.download_paths.insert(id, shown.clone());
+        let key = self.download_keys.get(&id).copied();
+        if let Some(entry) = key.and_then(|k| self.downloads.get_mut(k)) {
+            entry.path = shown.clone();
+            entry.name = name.clone();
+            entry.size = size;
+            self.downloads.save();
+            self.send_downloads();
+        }
+        let done = engine_api::Event::Download(engine_api::DownloadInfo {
+            id,
+            file_name: name,
+            path: shown,
+            received_bytes: size,
+            total_bytes: Some(size),
+            complete: true,
+            ..Default::default()
+        });
+        if let Some(msg) = bridge::event_to_ui(&done) {
+            CefEngine.send_to_ui(&bridge::to_json(&msg));
+        }
+        check_download(id, path, danger);
+    }
+
     fn list_made_file(&mut self, path: &std::path::Path) -> i64 {
         let size = std::fs::metadata(path).map_or(0, |m| m.len() as i64);
         let name = path.file_name().unwrap_or_default();
@@ -3833,19 +3904,25 @@ impl Shell {
                 name,
                 first,
                 last,
+                turns,
                 data,
             } => {
-                let dir = segdl::default_download_dir();
+                let beside = turns.and_then(|t| self.turning.get(&t));
+                let beside = beside.and_then(|(p, _)| p.parent()).map(PathBuf::from);
+                let dir = beside.unwrap_or_else(segdl::default_download_dir);
                 let (path, error) = match self.made_files.part(&dir, id, &name, first, last, &data)
                 {
                     Ok(None) => return,
                     Ok(Some(path)) => (path, None),
                     Err(e) => (PathBuf::new(), Some(e)),
                 };
-                let size = if error.is_none() {
-                    self.list_made_file(&path)
-                } else {
-                    0
+                let size = match turns {
+                    _ if error.is_some() => 0,
+                    Some(id) => {
+                        self.picture_turned(id, path.clone());
+                        0
+                    }
+                    None => self.list_made_file(&path),
                 };
                 let name = path.file_name().unwrap_or_default();
                 engine.send_to_ui(&bridge::to_json(&ToUi::FileSaved {
@@ -3856,6 +3933,7 @@ impl Shell {
                     error,
                 }));
             }
+            FromUi::PictureKept { id } => self.picture_kept(id),
             FromUi::EditFile { key } => {
                 // Only what the list has, finished and not known to be harmful.
                 let path = self.downloads.get(key).and_then(|e| {
@@ -5209,11 +5287,13 @@ fn connect(
                     && !info.path.is_empty()
                     && s.checked_downloads.insert(info.id)
                 {
-                    check_download(
-                        info.id,
-                        PathBuf::from(&info.path),
-                        CefEngine.dangerous_address(&info.url),
-                    );
+                    let path = PathBuf::from(&info.path);
+                    let danger = CefEngine.dangerous_address(&info.url);
+                    if setting_on("webpToJpg") {
+                        turn_or_check(info.id, info.url.clone(), path, danger);
+                    } else {
+                        check_download(info.id, path, danger);
+                    }
                 }
                 if info.complete || info.cancelled || info.interrupted {
                     s.active_downloads.remove(&info.id);

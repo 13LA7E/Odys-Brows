@@ -102,6 +102,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Downloads that need the page's cookies or auth headers, signed URLs that expire, redirects: the segmented downloader must send the same credentials as the engine would, or fall back to the engine's download.
 - The engine's download runs until ours has the file: it must be cancelled then, or both share the line. The engine's identity, cookies and referrer go along; a server that answers ours differently (other size, no parts) keeps the engine's download.
 - One slow connection at the end, or a server that limits or refuses connections: others take over its rest; the number goes down, the download goes on.
+- Pictures turned into JPG: the content decides, not the name (sites call WebP pictures `.jpg`); a moving, damaged or very large one stays as it was; see-through ones become PNG; what a page made itself (`blob:`) stays; another file with the new name is never replaced. The picture is untrusted: it is only decoded in the sealed frame.
 - Private-window downloads: the file is kept, nothing is written to history.
 - No leftover `.odypart` files after cancel, failure or crash cleanup.
 - Opening: the path is one argument, never through a shell (names with `&`, `;`, `$( )`, `#`, `%`, spaces); programs and scripts are refused, on Linux also without an extension (content decides there).

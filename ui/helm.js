@@ -493,6 +493,9 @@ export function renderHelm(state, handlers = {}) {
   return h;
 }
 
+/** How far the list of downloads was scrolled: every progress report draws it again. */
+let downloadsScroll = 0;
+
 /** Render downloads popover aligned with Helm right edge (DESIGN.md §7). */
 export function renderDownloadsPopover(downloads = [], handlers = {}) {
   const { onControl, onOpen, onClose, onDismiss, onClear, onHash, onShow, onRetry, onAll, onInstall, live } = handlers;
@@ -508,9 +511,13 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
     return b;
   };
   if (live) {
+    // A long list scrolls under its header, so Clear and Close stay in reach.
+    pop.style.cssText += 'padding-top:0;max-height:calc(100% - 140px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--w-trail) transparent;';
+    pop.addEventListener('scroll', () => { downloadsScroll = pop.scrollTop; });
+    requestAnimationFrame(() => { pop.scrollTop = downloadsScroll; });
     // A header you can close, and (when nothing is running) clear
     const head = el('div', 'dl-head');
-    head.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px 2px 14px;';
+    head.style.cssText = 'position:sticky;top:0;z-index:1;background:var(--surface);display:flex;align-items:center;gap:8px;padding:12px 8px 2px 14px;';
     const t = el('div', null, 'Downloads');
     t.style.cssText = 'flex:1;font-size:12.5px;color:var(--text-muted);';
     head.append(t);
