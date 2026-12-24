@@ -1,19 +1,19 @@
 {
-  "version": "0.1.9",
-  "notes": "Constellations 0.1.9, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version repairs websites that hung, such as YouTube with Claude's extension, and other faults found in 0.1.8. It also includes everything from 0.1.8 and earlier, listed below.",
-  "pub_date": "2026-12-24T17:49:09Z",
+  "version": "0.1.10",
+  "notes": "Constellations 0.1.10, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version repairs updating on Windows. It also includes everything from 0.1.9 and earlier, listed below.",
+  "pub_date": "2026-12-24T21:00:07Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.9/Constellations-Setup-0.1.9.exe",
-      "sha256": "76c4e35bc66d8f193c70fcdb17b0fb46d7cd406eb84d849877cb6cb64124411e",
-      "size": 199335866,
-      "signature": "Gro/lcdrcFofJpq0XGWLlNkmfP+6j84s/9LGgYZP4xSTDuREc5GQwsFSaX24wnz8c7LfnFUM3i/8NEG3ktfyCw=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.10/Constellations-Setup-0.1.10.exe",
+      "sha256": "85b8eca37dc2ba3cd804a0dc7245f8ddcd4787077e0211f8daa952170fdc3426",
+      "size": 199338124,
+      "signature": "QwXM/LQTFVaFLYE3Q7hCRKfrd6MWB39mV1GBZm59gRx3qVap7O6+LOIFS0ggjgoSmGi3K44JsxLJMyMyNpfABg=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.9/Constellations-0.1.9-x86_64.AppImage",
-      "sha256": "e7c768f80d6765f9b2320057b04e86d4b59b3f3fe7a39600037117a0e892631b",
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.10/Constellations-0.1.10-x86_64.AppImage",
+      "sha256": "35143868e142acd199dbc56d8472ebe4d421d7f23250de0ac5c89c8c69dbb9a4",
       "size": 159181304,
-      "signature": "pvnJ9VBTS/ZHiPibEO41CZWcNAfeAZ/gzMCpmRGnAnlgc6V65OIpYD3OUKEuFGZQikp+i3GEQBEeLUbbk7BfAw=="
+      "signature": "4kwAyBws0hO99QZeI+SoUpiUcbu+RIU2ds0rk72oUPAGN9QncCm8gpaQ9/3unEmoPPEHmUF0AZ2S5ZvFhwJ2CA=="
     }
   }
 }
