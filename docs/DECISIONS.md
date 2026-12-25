@@ -461,10 +461,12 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Fetched only when a currency is typed, at most every 6 hours, the whole table at once: neither service learns what was typed. In memory only.
 - Not used: exchangerate-api.com (asks for a link to it on every page that shows its rates).
 
-## D-053 A phone version: Android first, on Mozilla's GeckoView. Proposed (25 Dec 2026)
+## D-053 A phone version: Android first, on Mozilla's GeckoView. Accepted for the trial (25 Dec 2026)
 
 - The owner thinks of a phone version and asked for designs first (`docs/MOBILE.md`). Nothing is built, and this decides nothing for the desktop.
 - **Engine:** GeckoView, Mozilla's library for putting Firefox's engine into Android apps; it runs WebExtensions. CEF builds for Windows, Linux and macOS only (`include/base/cef_build.h` in our CEF source stops with an error elsewhere). Android's own WebView has no extensions.
 - **A program of its own** with a native interface. It could share `app/shields`, `app/history` and `app/ai`, which hold next to no system-specific code; none has been compiled for Android yet.
 - **iPhone later, if at all:** Apple allows engines other than its own only in the EU and Japan, under conditions, and building needs a Mac.
 - **Cost:** a third system to build, test and keep secure.
+- **As built in M-02 (26 Dec 2026):** a folder `android/` here, Kotlin without a UI library. No Rust is shared yet: a blocker inside the engine's own extension system answers in about 0.03 ms a request on the laptop, without a detour through the app. All blocking is done by that extension, and the engine's tracker list is off, because its exception for a site had no effect when tried, and one switch has to hold for everything. The engine's separation of cookies by site stays on.
+- Open: the app's permanent name (`browser.constellations.android`) cannot change later without a new install; settle it before the Play Store.

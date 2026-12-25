@@ -182,6 +182,15 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-26: Claude Code / Opus 5.6: M-02 a trial app for Android
+- The owner said yes to the designs (M-01 ticked), and asked for the app and for its APK on GitHub.
+- **Did:** `android/` (see its README): new tab page, bar, pill, trail, page menu, typing with calculator, downloads, questions from pages, and an ad blocker of our own as an extension in the engine. Signed with a new key that only the owner has. Tools in `~/android-build` on the laptop, nothing else installed.
+- **Checked on a simulated phone** with the Nord 5's screen and Android 15: `phone.py` passes in all parts (scrolling, questions, lists, ads, windows, files, other apps, permissions, full screen, keyboard, tabs, errors, a page's process ended, restart). The release variant passes `type ads powers tabs` as a new install. Unit tests, lint with warnings as errors, and `test_match.js` pass. By eye: Wikipedia, DuckDuckGo, The Guardian, a YouTube video, landscape.
+- **Found while checking:** typing ended after one letter; a swipe right after the start was taken for a tap; a link from another app also loaded the tab open before; an ended card swallowed the next tap; the engine blocked trackers even where Shields was off; Android 10 lacks calls we use, so 11 is the oldest.
+- **Not checked:** any real phone. The published APK is for ARM and cannot run on the simulated one, which got the same code built for x64. Speed, battery, heat, sound in the background, Netflix, screen readers. One YouTube video without an ad proves little. What the engine itself sends to Mozilla or Google was not looked at.
+- **CI on `4c405d3`:** green. Windows live checks 79 of 80: `reload_stuck` 10 of 11 (a reload opened a new connection where a used one was expected). It passed on `2290c1e`, and no app code changed since; watch it in the next run.
+- Next: the owner tries it on the phone and says what to change. M-03 (sync) and M-04 each need a yes. Decision changed: D-053.
+
 ### 2026-12-25: Claude Code / Opus 5.6: M-01 designs for a phone version
 - The owner is thinking of a phone version and asked for a plan and designs before anything is built. They chose: the trail pulled up from the bar, a bar that shrinks while scrolling, a OnePlus Nord 5, and sync, AI, passwords and spaces as what matters most.
 - **Did:** eleven screens and the gestures (`docs/MOBILE.md`, `design/mobile/`), and a page only the owner can open, with a phone that can be tapped and swiped. No app code; the approved desktop boards are untouched. D-053 Proposed, Phase M in PHASES.

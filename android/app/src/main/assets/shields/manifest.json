@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "Shields",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "shields@constellations" } },
+  "permissions": ["webRequest", "webRequestBlocking", "<all_urls>", "storage", "unlimitedStorage", "nativeMessaging", "geckoViewAddons"],
+  "background": { "page": "background.html" },
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["page.js"], "run_at": "document_start", "all_frames": true, "match_about_blank": true }
+  ]
+}

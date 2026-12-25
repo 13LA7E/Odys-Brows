@@ -1,0 +1,315 @@
+package browser.constellations
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PathMeasure
+import android.text.Editable
+import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.abs
+
+/** The desktop says "Ask"; there is no AI in this version. */
+const val HINT = "Search or enter an address"
+
+/** The bar at the bottom. Swipe up or tap the number: trail. Sideways: next tab. Hold: page menu. */
+@SuppressLint("ViewConstructor")
+class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
+    interface Actions {
+        fun back()
+        fun edit()
+        fun trail()
+        fun menu()
+        fun step(by: Int)
+        /** The trail follows the finger: `up` points above where it began; `speed` (points a second, up) when it lifts. */
+        fun pull(up: Float, speed: Float?)
+        fun typed(text: String)
+        fun go(text: String)
+        fun cancel()
+        fun find(text: String, back: Boolean)
+    }
+
+    enum class Mode { SHOW, EDIT, FIND }
+
+    var mode = Mode.SHOW
+        private set
+    private val show = row()
+    private val edit = row()
+    private val back = c.button("Back", Icon(c, Look.BACK, 20, Look.SOFT)) { on.back() }
+    private val lock = View(c)
+    private val address = c.text("", 15f)
+    private val count = c.text("1", 12f, Look.SOFT, 600)
+    private val trail = FrameLayout(c)
+    private val field = EditText(c)
+    private val found = c.text("", 13f, Look.MUTED)
+    private val clear: View
+    private val go: View
+    private val previous: View
+    private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.ACCENT; style = Paint.Style.STROKE; strokeWidth = dp(1.5f); strokeCap = Paint.Cap.ROUND }
+    private var shown = 0f
+    private var fade = 0f
+    private var run: ValueAnimator? = null
+    private val slop = ViewConfiguration.get(c).scaledTouchSlop
+
+    private fun row() = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); setPadding(dp(4), dp(4), dp(4), dp(4)) }
+
+    init {
+        background = round(Look.SURFACE, dp(28f))
+        elevation = dp(10f)
+        val size = dp(48)
+        show.addView(back, size, size)
+        val middle = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0) }
+        middle.addView(lock, LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(10) })
+        middle.addView(address, LinearLayout.LayoutParams(0, size, 1f))
+        middle.contentDescription = "Address"
+        middle.background = c.press(null, dp(24f))
+        middle.setOnClickListener { on.edit() }
+        show.addView(middle, LinearLayout.LayoutParams(0, size, 1f))
+        count.gravity = Gravity.CENTER
+        count.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(12f); setStroke(dp(1.5f).toInt(), Look.SOFT) }
+        trail.addView(count, LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        trail.background = c.press(null, dp(24f))
+        trail.setOnClickListener { on.trail() }
+        show.addView(trail, size, size)
+        show.addView(c.button("Page menu", Icon(c, Look.MORE, 20, Look.SOFT)) { on.menu() }, size, size)
+        addView(show, LayoutParams(-1, -2))
+
+        edit.addView(android.widget.ImageView(c).apply { setImageDrawable(c.star(16)); scaleType = android.widget.ImageView.ScaleType.CENTER; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }, size, size)
+        field.apply {
+            background = null
+            setPadding(0, 0, 0, 0)
+            textSize = 15f
+            typeface = Look.font(c, 400)
+            setTextColor(Look.TEXT); setHintTextColor(Look.MUTED)
+            isSingleLine = true
+            setSelectAllOnFocus(true)
+            // No suggestions strip, and keyboards are asked not to learn addresses.
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            setOnEditorActionListener { _, _, _ -> submit(); true }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) = Unit
+                override fun afterTextChanged(s: Editable) {
+                    clear.visibility = if (s.isEmpty() && mode == Mode.EDIT) GONE else VISIBLE
+                    if (mode == Mode.EDIT) on.typed(s.toString()) else if (mode == Mode.FIND) on.find(s.toString(), false)
+                }
+            })
+        }
+        clear = c.button("Clear", Icon(c, Look.CLOSE, 18, Look.SOFT)) { if (mode == Mode.FIND) on.cancel() else field.setText("") }
+        go = c.button("Go", android.graphics.drawable.InsetDrawable(android.graphics.drawable.LayerDrawable(arrayOf(round(Look.ACCENT, dp(20f)), Icon(c, Look.UP, 18, Look.ON_ACCENT, 2f))).apply {
+            setLayerSize(0, dp(40), dp(40)); setLayerSize(1, dp(18), dp(18)); setLayerGravity(1, Gravity.CENTER)
+        }, 0)) { submit() }
+        previous = c.button("Previous match", Icon(c, Look.UP, 18, Look.SOFT)) { on.find(field.text.toString(), true) }
+        edit.addView(field, LinearLayout.LayoutParams(0, size, 1f))
+        edit.addView(found)
+        edit.addView(previous, size, size)
+        edit.addView(clear, size, size)
+        edit.addView(go, size, size)
+        edit.visibility = GONE
+        addView(edit, LayoutParams(-1, -2))
+        setWillNotDraw(false)
+    }
+
+    private fun submit() { if (mode == Mode.FIND) on.find(field.text.toString(), false) else on.go(field.text.toString()) }
+
+    fun state(tab: Tab, tabs: Int) {
+        back.visibility = if (tab.isHome) GONE else VISIBLE
+        lock.visibility = if (tab.isHome) GONE else VISIBLE
+        val busy = tab.progress < 100
+        lock.background = Icon(context, if (tab.secure || busy) Look.LOCK else Look.UNLOCKED, 14, if (tab.secure || busy) Look.MUTED else Look.WARN)
+        address.text = if (tab.isHome) SpannableStringBuilder(HINT).apply { setSpan(ForegroundColorSpan(Look.MUTED), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) } else shownAddress(tab, busy)
+        count.text = if (tabs > 99) "∞" else tabs.toString()
+        trail.contentDescription = "Open the trail, $tabs tabs"
+        progress(if (tab.isHome) 100 else tab.progress)
+    }
+
+    private fun shownAddress(tab: Tab, busy: Boolean): CharSequence {
+        val s = SpannableStringBuilder()
+        if (!tab.secure && !busy) s.append("Not secure  ", ForegroundColorSpan(Look.WARN), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        s.append(Address.site(tab.url).ifEmpty { tab.url })
+        return s.append(Address.path(tab.url), ForegroundColorSpan(Look.MUTED), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    fun begin(m: Mode, text: String, hint: String) {
+        mode = Mode.SHOW // the text that is put in is not typed
+        field.setText(text)
+        field.hint = hint
+        mode = m
+        found.text = ""
+        val finding = m == Mode.FIND
+        previous.visibility = if (finding) VISIBLE else GONE
+        found.visibility = previous.visibility
+        go.contentDescription = if (finding) "Next match" else "Go"
+        clear.contentDescription = if (finding) "Close find in page" else "Clear"
+        clear.visibility = if (text.isEmpty() && !finding) GONE else VISIBLE
+        show.visibility = GONE
+        edit.visibility = VISIBLE
+        field.requestFocus()
+        field.selectAll()
+        post { context.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
+    }
+
+    fun matches(text: String) { found.text = text }
+    fun put(text: String) { field.setText(text); field.setSelection(text.length) }
+
+    fun end() {
+        if (mode == Mode.SHOW) return
+        mode = Mode.SHOW
+        context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
+        field.clearFocus()
+        edit.visibility = GONE
+        show.visibility = VISIBLE
+    }
+
+    /** The light that runs once around the bar while a page loads. */
+    fun progress(p: Int) {
+        run?.cancel()
+        if (p >= 100 && fade == 0f) return
+        val to = p / 100f
+        if (to < shown) shown = 0f
+        if (p < 100) fade = 1f
+        run = ValueAnimator.ofFloat(shown, to).apply {
+            duration = 300
+            addUpdateListener { shown = it.animatedValue as Float; if (p >= 100) fade = 1f - it.animatedFraction * it.animatedFraction; invalidate() }
+            start()
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (fade > 0.01f && shown > 0f) drawLight(canvas, width.toFloat(), height.toFloat(), light, shown, fade)
+        else if (shown >= 1f) shown = 0f
+    }
+
+    // --- Gestures ---
+    private var startX = 0f
+    private var startY = 0f
+    private var way = 0 // 0 not yet, 1 up, 2 sideways, 3 over
+    private var speed: VelocityTracker? = null
+    private val hold = Runnable { way = 3; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); on.menu() }
+
+    override fun onInterceptTouchEvent(e: MotionEvent) = mode == Mode.SHOW
+
+    @SuppressLint("ClickableViewAccessibility") // a tap is handed to the button below the finger
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (mode != Mode.SHOW) return true
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                startX = e.rawX; startY = e.rawY; way = 0
+                speed?.recycle(); speed = VelocityTracker.obtain()
+                postDelayed(hold, 480)
+                under(e)?.isPressed = true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = e.rawX - startX; val up = startY - e.rawY
+                decide(dx, up)
+                track(e)
+                if (way == 1) on.pull(up, null)
+                if (way == 2) show.translationX = (dx * .35f).coerceIn(-dp(48f), dp(48f))
+            }
+            MotionEvent.ACTION_UP -> {
+                track(e)
+                speed?.computeCurrentVelocity(1000)
+                val dx = e.rawX - startX
+                decide(dx, startY - e.rawY) // when the app was busy, the lifting can be the first that is heard of a swipe
+                when (way) {
+                    0 -> { val v = under(e); letGo(); v?.performClick() }
+                    1 -> on.pull(startY - e.rawY, -(speed?.yVelocity ?: 0f))
+                    2 -> if (abs(dx) > dp(56f) || abs(speed?.xVelocity ?: 0f) > dp(500f)) on.step(if (dx < 0) 1 else -1)
+                }
+                finish()
+            }
+            MotionEvent.ACTION_CANCEL -> { if (way == 1) on.pull(0f, 0f); finish() }
+        }
+        return true
+    }
+
+    private fun decide(dx: Float, up: Float) {
+        if (way != 0 || (abs(dx) <= slop && abs(up) <= slop)) return
+        letGo()
+        way = if (up > abs(dx)) 1 else if (abs(dx) > abs(up)) 2 else 3
+    }
+
+    private fun track(e: MotionEvent) { val c = MotionEvent.obtain(e); c.setLocation(e.rawX, e.rawY); speed?.addMovement(c); c.recycle() }
+    private fun finish() { letGo(); show.animate().translationX(0f).setDuration(Look.QUIET).start(); speed?.recycle(); speed = null; way = 3 }
+    private fun letGo() { removeCallbacks(hold); for (i in 0 until show.childCount) show.getChildAt(i).isPressed = false }
+    private fun under(e: MotionEvent): View? { for (i in 0 until show.childCount) show.getChildAt(i).let { if (it.visibility == VISIBLE && e.x >= it.left && e.x < it.right) return it }; return null }
+}
+
+private val outline = Path()
+private val part = Path()
+private val measure = PathMeasure()
+
+/** A line along a rounded box from its top middle, clockwise, as far as `share`. */
+fun drawLight(canvas: Canvas, w: Float, h: Float, paint: Paint, share: Float, alpha: Float) {
+    val i = paint.strokeWidth / 2; val r = h.coerceAtMost(w) / 2 - i
+    outline.reset()
+    outline.moveTo(w / 2, i)
+    outline.lineTo(w - i - r, i)
+    outline.arcTo(w - i - 2 * r, i, w - i, i + 2 * r, -90f, 90f, false)
+    outline.lineTo(w - i, h - i - r)
+    outline.arcTo(w - i - 2 * r, h - i - 2 * r, w - i, h - i, 0f, 90f, false)
+    outline.lineTo(i + r, h - i)
+    outline.arcTo(i, h - i - 2 * r, i + 2 * r, h - i, 90f, 90f, false)
+    outline.lineTo(i, i + r)
+    outline.arcTo(i, i, i + 2 * r, i + 2 * r, 180f, 90f, false)
+    outline.close()
+    measure.setPath(outline, false)
+    part.reset()
+    measure.getSegment(0f, measure.length * share.coerceIn(0f, 1f), part, true)
+    paint.alpha = (alpha * 255).toInt()
+    canvas.drawPath(part, paint)
+}
+
+/** What the bar becomes while a page is read: the site's name. */
+@SuppressLint("ViewConstructor")
+class Pill(c: Context, tap: () -> Unit) : FrameLayout(c) {
+    private val name: TextView = c.text("", 13f)
+    private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.ACCENT; style = Paint.Style.STROKE; strokeWidth = dp(1.5f); strokeCap = Paint.Cap.ROUND }
+    private var share = 1f
+    private val body = object : LinearLayout(c) {
+        override fun dispatchDraw(canvas: Canvas) { super.dispatchDraw(canvas); if (share < 1f) drawLight(canvas, width.toFloat(), height.toFloat(), light, share, 1f) }
+    }
+
+    init {
+        body.gravity = Gravity.CENTER_VERTICAL
+        body.setPadding(dp(16), 0, dp(16), 0)
+        body.background = round(Look.SURFACE, dp(16f))
+        body.elevation = dp(10f)
+        name.maxWidth = dp(240)
+        name.compoundDrawablePadding = dp(8)
+        body.addView(name)
+        addView(body, LayoutParams(-2, dp(32), Gravity.CENTER))
+        clipToPadding = false; clipChildren = false
+        setPadding(dp(16), 0, dp(16), 0)
+        contentDescription = "Show the bar"
+        setOnClickListener { tap() }
+    }
+
+    fun state(tab: Tab) {
+        val fine = tab.secure || tab.progress < 100
+        name.text = Address.site(tab.url).ifEmpty { tab.name }
+        name.setCompoundDrawablesWithIntrinsicBounds(Icon(context, if (fine) Look.LOCK else Look.UNLOCKED, 12, if (fine) Look.MUTED else Look.WARN), null, null, null)
+        share = tab.progress / 100f
+        body.invalidate()
+    }
+}

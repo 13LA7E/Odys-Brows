@@ -1,6 +1,13 @@
 # Constellations on a phone
 
-A design proposal (M-01, 25 Dec 2026). **Nothing is built.** The owner has not approved it yet, and building an app needs a yes of its own.
+The design (M-01), approved by the owner on 25 Dec 2026 ("looks good, we can polish it later"), and what the trial app in `android/` has of it (M-02).
+
+## In the trial 0.0.1
+
+- **There:** new tab page, bar and pill, trail with branches and Relight, page menu (without "send", reading view and bookmarks), typing with the calculator, questions from pages, link card, find in page, downloads, Shields with a switch for each site.
+- **Different from the drawings:** the bar's right button opens the page menu, because there is no AI yet. The trail has no spaces row, and the new tab page has no settings button. The bar says "Search", not "Ask".
+- **New, not drawn before, owner OK open:** the link card, the download question and its message, the error page, find in page, About.
+- **Not there:** sync, AI, passwords, spaces, private tabs, settings, currencies in the calculator, updates by itself, more filter lists than EasyList and EasyPrivacy. Sites get no camera, microphone, place or notifications.
 
 ## What the owner chose
 
@@ -33,7 +40,7 @@ A design proposal (M-01, 25 Dec 2026). **Nothing is built.** The owner has not a
 | Hold | Page menu |
 | Tap the address | Typing |
 
-Android's own Back gesture at the screen's edges stays Android's. Every gesture that opens something needs a button too: the trail has the round number; **the page menu has none yet** (open).
+Android's own Back gesture at the screen's edges stays Android's. Every gesture that opens something needs a button too: the trail has the round number; **the page menu has the bar's right button in the trial, and needs a place once the AI comes** (open).
 
 ## Numbers
 
@@ -54,8 +61,8 @@ python design/mobile/check_page.py          # uses the tappable version with tou
 
 ## If it is built (each step needs the owner's yes)
 
-1. **A small trial:** a page, the bar, the trail and ad blocking. Engine: Mozilla's GeckoView (D-053). To be proven first: ad blocking that is fast enough.
+1. **A small trial:** built, see above.
 2. **Sync:** the desktop has none, so it has to be built there too. Proposed: devices pair with a code and talk to each other directly, encrypted end to end. Passwords last, after a security review.
 3. AI answers, passwords, spaces and private tabs, downloads.
 
-Open: a repository of its own or a folder here (AGENTS.md says Windows and Linux only); the oldest Android version; whether it goes to the Play Store.
+Open: whether AGENTS.md ("Windows and Linux only") names Android; the Play Store (the owner will get the account later).
