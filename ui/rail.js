@@ -189,6 +189,7 @@ export function renderCollapsedRail(railEl, options = {}) {
     tabs = [],
     activeTab = 1,
     activeSpace = 0,
+    spaceNames = ['Home', 'Work', 'Personal'],
     isPrivate = false,
     onSelectTab,
     onNewTab,
@@ -394,6 +395,9 @@ export function renderCollapsedRail(railEl, options = {}) {
         s.style.cursor = 'pointer';
         s.setAttribute('role', 'button');
         s.setAttribute('aria-label', `Space ${sIdx + 1}`);
+        const tip = svg('title', {});
+        tip.textContent = spaceNames[sIdx];
+        s.append(tip);
         s.addEventListener('click', () => {
           if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
         });
@@ -403,6 +407,7 @@ export function renderCollapsedRail(railEl, options = {}) {
         sdot.style.cssText = 'width:5px;height:5px;border-radius:3px;background:var(--space-dot);display:block;cursor:pointer;';
         sdot.setAttribute('role', 'button');
         sdot.setAttribute('aria-label', `Space ${sIdx + 1}`);
+        sdot.title = spaceNames[sIdx];
         sdot.addEventListener('click', () => {
           if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
         });
@@ -433,6 +438,7 @@ export function renderExpandedRail(railEl, options = {}) {
     tabs = [],
     activeTab = 1,
     activeSpace = 0,
+    spaceNames = ['Home', 'Work', 'Personal'],
     closed: allClosed = [],
     isPrivate = false,
     onSelectTab,
@@ -738,7 +744,6 @@ export function renderExpandedRail(railEl, options = {}) {
   }
 
   // Bottom: Home + spaces at left 20, top calc(100% - 40px)
-  const spaceNames = ['Home', 'Work', 'Personal'];
   const bottom = el('div', 'rail-bottom');
   bottom.style.cssText = 'position:absolute;left:20px;top:calc(100% - 40px);display:flex;align-items:center;gap:10px;font-size:14px;color:var(--text-soft);';
   if (activeSpace === 0) {
@@ -749,8 +754,8 @@ export function renderExpandedRail(railEl, options = {}) {
     s.addEventListener('click', () => {
       if (typeof onSwitchSpace === 'function') onSwitchSpace(0);
     });
-    const nameEl = el('span', null, 'Home');
-    nameEl.style.cursor = 'pointer';
+    const nameEl = el('span', null, spaceNames[0]);
+    nameEl.style.cssText = 'cursor:pointer;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
     nameEl.addEventListener('click', () => {
       if (typeof onSwitchSpace === 'function') onSwitchSpace(0);
     });
@@ -760,6 +765,7 @@ export function renderExpandedRail(railEl, options = {}) {
     sdot1.style.cssText = 'width:5px;height:5px;border-radius:3px;background:var(--space-dot);margin-left:2px;display:block;cursor:pointer;';
     sdot1.setAttribute('role', 'button');
     sdot1.setAttribute('aria-label', 'Space 2');
+    sdot1.title = spaceNames[1];
     sdot1.addEventListener('click', () => {
       if (typeof onSwitchSpace === 'function') onSwitchSpace(1);
     });
@@ -768,6 +774,7 @@ export function renderExpandedRail(railEl, options = {}) {
     sdot2.style.cssText = 'width:5px;height:5px;border-radius:3px;background:var(--space-dot);display:block;cursor:pointer;';
     sdot2.setAttribute('role', 'button');
     sdot2.setAttribute('aria-label', 'Space 3');
+    sdot2.title = spaceNames[2];
     sdot2.addEventListener('click', () => {
       if (typeof onSwitchSpace === 'function') onSwitchSpace(2);
     });
@@ -784,7 +791,7 @@ export function renderExpandedRail(railEl, options = {}) {
           if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
         });
         const nameEl = el('span', null, spaceNames[sIdx] || `Space ${sIdx + 1}`);
-        nameEl.style.cursor = 'pointer';
+        nameEl.style.cssText = 'cursor:pointer;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
         nameEl.addEventListener('click', () => {
           if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
         });
@@ -794,6 +801,7 @@ export function renderExpandedRail(railEl, options = {}) {
         sdot.style.cssText = 'width:5px;height:5px;border-radius:3px;background:var(--space-dot);display:block;cursor:pointer;';
         sdot.setAttribute('role', 'button');
         sdot.setAttribute('aria-label', `Space ${sIdx + 1}`);
+        sdot.title = spaceNames[sIdx];
         sdot.addEventListener('click', () => {
           if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
         });

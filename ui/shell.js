@@ -7,7 +7,7 @@ import { createSky } from './sky.js';
 import { renderCollapsedRail, renderExpandedRail, railPins } from './rail.js';
 import { renderHelm, renderDownloadsPopover, renderAnswerCard, setSearchEngine } from './helm.js';
 import { renderSettings, applyAccent, saveSettings } from './settings.js';
-import { applySavedTheme, resolveTheme, starColour } from './themes.js';
+import { applySavedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
 import { renderHistory, formatDayGroups } from './history.js';
 import { renderDownloadsPage, updateDownloadRow } from './downloads.js';
@@ -429,7 +429,7 @@ function mountSky(state, add) {
   const first = state.sky && state.sky[0];
   const so = skyOptions(state);
   const key = JSON.stringify([
-    so.mode, so.comets, so.cursor, state.settings?.reduceMotion || 'Auto', so.density, so.speed, so.cometRate, !!state.private, starColour(state.settings, !!state.private),
+    so.mode, so.comets, so.cursor, state.settings?.reduceMotion || 'Auto', so.density, so.speed, so.cometRate, !!state.private, starColour(spaceLook(state.settings, state.activeSpace, !!state.private), !!state.private),
     window.innerWidth, window.innerHeight, interfaceScale(), state.sky ? state.sky.length : 0,
     first ? [first.x, first.y] : 0,
   ]);
@@ -444,7 +444,7 @@ function mountSky(state, add) {
       density: so.density,
       speed: so.speed,
       cometRate: so.cometRate,
-      starColor: starColour(state.settings, !!state.private),
+      starColor: starColour(spaceLook(state.settings, state.activeSpace, !!state.private), !!state.private),
       private: state.private,
     });
     skyKey = key;
@@ -667,12 +667,11 @@ export function renderShell(root, state) {
   root.dataset.overPage = state.page === 'web' ? '1' : '0';
   syncNotch(root, state);
   setSearchEngine(state.settings);
-  applySavedTheme(state.settings, !!state.private);
+  const look = spaceLook(state.settings, state.activeSpace, !!state.private);
+  applySavedTheme(look, !!state.private);
   applyInterface(state.settings, root);
-  // A theme sets its own accent; without one the chosen accent swatch applies.
-  if (state.settings?.accent && !(resolveTheme(state.settings) && !state.private)) {
-    applyAccent(state.settings.accent);
-  }
+  // A theme sets its own accent; without one, or in a space with its own, the swatch applies.
+  if (look.accent && (look.ownAccent || state.private || !resolveTheme(look))) applyAccent(look.accent);
   // Room for an extension's side panel: its width is in window units, our CSS may be scaled.
   root.style.setProperty('--panel', `${(state.sidePanel?.width || 0) / interfaceScale()}px`);
   const railCss = state.rail === 'expanded' ? 264 : 56;
@@ -718,6 +717,7 @@ export function renderShell(root, state) {
     height: railHeight,
     rail: state.rail, tabs: state.tabs ?? state.tabCount, activeTab: state.activeTab,
     activeSpace: state.activeSpace, closed: state.closed, priv: !!state.private,
+    spaceNames: [0, 1, 2].map((i) => spaceName(state.settings, i)),
     // The design boards carry sample settings; they keep the design's own shortcuts.
     pins: railPins(state.live ? state.settings : null, state.rail === 'expanded'),
     siteIcons: state.settings?.tabIcons === 'Site icons',
@@ -740,6 +740,7 @@ export function renderShell(root, state) {
       tabs,
       activeTab: state.activeTab ?? 1,
       activeSpace: state.activeSpace ?? 0,
+      spaceNames: [0, 1, 2].map((i) => spaceName(state.settings, i)),
       isPrivate: !!state.private,
       onSelectTab: (id) => {
         state.activeTab = id;
@@ -829,6 +830,7 @@ export function renderShell(root, state) {
       tabs: tabsInSpace(state) || [],
       activeTab: state.activeTab ?? 1,
       activeSpace: state.activeSpace ?? 0,
+      spaceNames: [0, 1, 2].map((i) => spaceName(state.settings, i)),
       closed: state.closed || [],
       isPrivate: !!state.private,
       onSelectTab: (id) => {

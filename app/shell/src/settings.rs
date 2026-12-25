@@ -123,6 +123,31 @@ fn clean_custom_themes(v: &Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
+/// The names of the accent colours (their values are in ui/tokens.css).
+const ACCENTS: &[&str] = &["Sea", "Mint", "Lilac", "Amber", "Rose"];
+const SPACES: [&str; 3] = ["Home", "Work", "Personal"];
+
+/// Q-48: the name and look of each space. An empty accent or theme means "as everywhere".
+fn clean_spaces(v: &Value) -> Option<Value> {
+    let list = v.as_array()?;
+    let spaces = SPACES.iter().enumerate().map(|(i, standard)| {
+        let text = |key: &str, max: usize| -> String {
+            let given = list.get(i).and_then(|s| s.get(key)).and_then(Value::as_str);
+            let plain = given.unwrap_or("").chars().filter(|c| !c.is_control());
+            let short: String = plain.take(max).collect();
+            short.trim().to_string()
+        };
+        let name = Some(text("name", 20)).filter(|n| !n.is_empty());
+        let accent = Some(text("accent", 20)).filter(|a| ACCENTS.contains(&a.as_str()));
+        json!({
+            "name": name.unwrap_or_else(|| standard.to_string()),
+            "accent": accent.unwrap_or_default(),
+            "theme": text("theme", 40),
+        })
+    });
+    Some(Value::Array(spaces.collect()))
+}
+
 /// Ids of the extensions pinned to the notch: at most 24 short plain strings.
 fn clean_pinned(v: &Value) -> Option<Value> {
     let list = v.as_array()?;
@@ -261,8 +286,13 @@ fn fields() -> Vec<Field> {
         // --- Appearance
         Field {
             key: "accent",
-            kind: Kind::Choice(&["Sea", "Mint", "Lilac", "Amber", "Rose"]),
+            kind: Kind::Choice(ACCENTS),
             default: || json!("Sea"),
+        },
+        Field {
+            key: "spaces",
+            kind: Kind::Custom(clean_spaces),
+            default: || clean_spaces(&json!([])).unwrap_or_default(),
         },
         // --- Shortcuts at the top of the trail (N-04; the services are listed in rail.rs)
         Field {
@@ -705,6 +735,25 @@ mod tests {
     }
 
     #[test]
+    fn spaces_are_cleaned_one_by_one() {
+        let given = json!({ "spaces": [
+            { "name": "  Study\n ", "accent": "Mint", "theme": "Ember", "extra": 1 },
+            { "name": " ", "accent": "red; x", "theme": 5 },
+        ] });
+        let standard = |name: &str| json!({ "name": name, "accent": "", "theme": "" });
+        assert_eq!(
+            normalize(&given)["spaces"],
+            json!([
+                { "name": "Study", "accent": "Mint", "theme": "Ember" },
+                standard("Work"),
+                standard("Personal"),
+            ])
+        );
+        let long = json!({ "spaces": [{ "name": "x".repeat(99) }] });
+        assert_eq!(normalize(&long)["spaces"][0]["name"], "x".repeat(20));
+    }
+
+    #[test]
     fn anything_becomes_valid_settings() {
         for junk in [json!(null), json!(42), json!("x"), json!([1, 2]), json!({})] {
             assert_eq!(normalize(&junk), defaults());
@@ -715,7 +764,7 @@ mod tests {
     fn every_value_round_trips_through_save_and_reload() {
         let custom = json!({
             "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false,
-            "accent": "Rose", "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
+            "accent": "Rose", "spaces": [{ "name": "Home", "accent": "", "theme": "" }, { "name": "Study", "accent": "Mint", "theme": "Ember" }, { "name": "Personal", "accent": "", "theme": "Default" }], "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
             "startup": "New tab", "linkTarget": "Same tab", "connections": 16, "webpToJpg": false, "downloadFolder": "/data/files", "askWhereToSave": true, "sortDownloads": true, "downloadLimit": 2048, "downloadsAtOnce": 3,
             "sleepMinutes": 0, "globalPrivacyControl": false, "httpsOnly": true, "blockThirdPartyCookies": true, "cleanLinks": false, "hideLocalAddress": true, "fingerprintProtection": true, "secureDns": "Quad9", "shieldsEnabled": false, "warnDangerousSites": false, "hideCookieNotices": false, "clearHistoryOnExit": true,

@@ -2,7 +2,7 @@
 // Manages settings state, navigation, appearance, AI, passwords, privacy, shortcuts, and about.
 
 import { captureShortcut, cancelCapture } from './shortcuts.js';
-import { buildThemeRows } from './themes.js';
+import { buildThemeRows, spaceName, DEFAULT_THEME_NAME, SPACE_NAMES, THEME_PRESETS } from './themes.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -85,6 +85,7 @@ export const DEFAULT_SETTINGS = {
   answerWidth: 'Default',
   theme: 'Default',
   customThemes: {},
+  spaces: [{ name: 'Home', accent: '', theme: '' }, { name: 'Work', accent: '', theme: '' }, { name: 'Personal', accent: '', theme: '' }],
 };
 // The schema (allowed values and defaults) lives in app/shell/src/settings.rs; a test checks that
 // this list matches it. Values here are only used before the shell has sent the real settings.
@@ -155,6 +156,7 @@ export function applyAccent(accentName) {
 }
 
 let lastSection = null;
+let editedSpace = null; // the space whose look Settings shows; null: the one you are in
 let pwAddOpen = false;
 let pwCheckConfirm = false;
 let pwExportConfirm = false;
@@ -629,6 +631,26 @@ export function renderSettings(container, state, onUpdate) {
       rows.append(makeRow('Reload button', 'Show it in the Helm.', makeSwitch(settings.showReload !== false, set('showReload'))));
       rows.append(makeRow('Floating trail', 'Over a web page the trail floats above it and slides away after a few seconds, so the page gets the full width. Touch the left edge to bring it back.', makeSwitch(!!settings.floatingRail, set('floatingRail'))));
       rows.append(makeRow('Guide bar', 'A thin line at the edge while the address bar and shield pill are hidden. Off keeps them hiding; touch the bottom edge or the top-right corner to bring them back.', makeSwitch(settings.showGuideBar !== false, set('showGuideBar'))));
+      rows.append(group('Spaces'));
+      // Q-48: what each space is called and how it looks.
+      const space = editedSpace ?? state.activeSpace ?? 0;
+      const looks = [0, 1, 2].map((i) => ({ accent: '', theme: '', ...settings.spaces?.[i], name: spaceName(settings, i) }));
+      const setLook = (key) => (v) => {
+        looks[space][key] = v;
+        set('spaces')(looks);
+      };
+      const pickSpace = el('div');
+      pickSpace.append(makeSelect(looks.map((l, i) => [i, l.name]), space, 'Space', (i) => { editedSpace = i; renderSettings(container, state, onUpdate); }));
+      rows.append(makeRow('Space', 'The three dots at the bottom of the trail. Each has its own tabs and can have its own look; sign-ins, history and bookmarks are shared.', pickSpace));
+      const nameInput = makeTextInput(looks[space].name, SPACE_NAMES[space], false, () => {});
+      nameInput.maxLength = 20;
+      nameInput.setAttribute('aria-label', 'Name of the space');
+      nameInput.addEventListener('change', () => setLook('name')(nameInput.value.trim() || SPACE_NAMES[space]));
+      rows.append(makeRow('Name', '', nameInput));
+      const themes = [['', 'Same as the browser'], ...[DEFAULT_THEME_NAME, ...Object.keys(THEME_PRESETS)].map((n) => [n, n]),
+        ...Object.entries(settings.customThemes || {}).map(([id, t]) => [id, t.name])];
+      rows.append(makeRow('Colour', 'Used for the active tab, progress and focus.', makeSelect([['', 'Same as the browser'], ...Object.keys(ACCENTS).map((n) => [n, n])], looks[space].accent, 'Colour of the space', setLook('accent'))));
+      rows.append(makeRow('Theme', '', makeSelect(themes, looks[space].theme, 'Theme of the space', setLook('theme'))));
       rows.append(group('Trail'));
       rows.append(makeRow('Tabs in the trail', 'Stars, or each site\'s own icon. Right-click a tab to pin it.', makeSegmented(['Stars', 'Site icons'], settings.tabIcons || 'Stars', set('tabIcons'))));
       // The shortcuts at the top of the trail (N-04). The addresses live in app/shell/src/rail.rs.

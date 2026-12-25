@@ -84,6 +84,21 @@ export function resolveTheme(settings) {
   return t && !themeProblem({ name: 'x', ...t }) ? t : null;
 }
 
+export const SPACE_NAMES = ['Home', 'Work', 'Personal'];
+
+/** What you call a space (0 to 2). */
+export function spaceName(settings, space) {
+  return settings?.spaces?.[space]?.name || SPACE_NAMES[space] || `Space ${space + 1}`;
+}
+
+/** The look of a space: its own theme and accent where it has them, else the browser's (Q-48).
+    `ownAccent` is set only when the space chose one: it then also goes before a theme's accent. */
+export function spaceLook(settings, space, isPrivate) {
+  const own = (!isPrivate && settings?.spaces?.[space ?? 0]) || {};
+  const theme = own.theme && (own.theme === DEFAULT_THEME_NAME || resolveTheme({ ...settings, theme: own.theme })) ? own.theme : settings?.theme;
+  return { ...settings, theme, accent: own.accent || settings?.accent, ownAccent: own.accent || '' };
+}
+
 const VARS = ['--bg', '--surface', '--panel-internal', '--text', '--text-strong', '--text-soft', '--text-muted', '--accent', '--on-accent', '--star', '--toggle-knob'];
 
 /** Paints colours on the document (null = back to the design). Private windows keep their own look. */
@@ -120,7 +135,7 @@ export function starColour(settings, isPrivate) {
 let lastKey = '';
 export function applySavedTheme(settings, isPrivate) {
   const t = resolveTheme(settings);
-  const key = JSON.stringify([t, !!isPrivate]);
+  const key = JSON.stringify([t, !!isPrivate, settings?.ownAccent || '']);
   if (key === lastKey) return;
   lastKey = key;
   paintTheme(t, isPrivate);
