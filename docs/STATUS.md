@@ -188,8 +188,8 @@ Copy this template for each session:
 - **Q-54:** a light runs around the Helm while a page loads and closes the circle when it is there (also on Back). About 6% of one core while loading in a debug build (the old line: 3 to 4%), nothing otherwise. Reduced motion: a still ring.
 - **Q-55:** each space is a button of 40 x 30 (wide trail 32 x 32) with 30 between them (was 17); the trail comes in from the side the new space lies on, the star travels to its place. The page itself changes at once: it is another window.
 - **Checked on Linux:** `smooth_corners` (new) 6/6 at 100, 125, 150 and 175%: every edge pixel within 3 of 255 of a perfect blend; `answers` (new) 15/15, `loading_ring` (new) 13/13, `tools/test_calc.js` 117 cases; design comparison passes on all 7 boards, in the browser too; the other shared live checks and `linux_holes`, `linux_edges`, `linux_windows`, `linux_plasma`, `linux_panel_above`, `linux_page_colours` pass (`extensions` on the second try, Q-27). Not run here: `ext_flash`, `prompts_overlays` (Windows only), `update_flow` (needs Python's `cryptography`). All unit tests and clippy pass.
-- **Edge cases:** both new lines in EDGE_CASES are covered by those checks, except: full screen and split view with smooth corners (their own checks pass, the corners there were not looked at), a screen reader.
-- **Needs testing on: Windows** (the whole list: the run after this push). By hand: the corners on the real 125% screen.
+- **Edge cases:** both new lines in EDGE_CASES are covered by those checks; smooth corners in a split view were looked at (fine). Not tried: a screen reader.
+- **Checked on Windows** (run of `cecf507`): 79 of 80 scripts pass, with `smooth_corners` 6/6 and `answers` 15/15. `loading_ring` 12/13: the test machine asks for reduced motion, so the light stood still as it should; the check now turns motion on first, 13/13 on `b6c7911`. By hand, still open: the corners on the owner's real 125% screen.
 - **Owner OK wanted:** the loading light, the space buttons and the answer row.
 - Decisions proposed: D-051, D-052.
 
