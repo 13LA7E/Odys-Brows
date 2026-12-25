@@ -1,6 +1,19 @@
-Constellations 0.1.10, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version repairs updating on Windows. It also includes everything from 0.1.9 and earlier, listed below.
+Constellations 0.1.11, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version adds sums, units and currencies in the address bar, smooth corners, and spaces with their own look, and it repairs blank windows and lost pins. It also includes everything from 0.1.10 and earlier, listed below.
 
-**You have 0.1.8 or 0.1.9?** It offers this version in Settings > About. Older versions need to be updated by hand, once (see "Install").
+**You have 0.1.8 or later?** It offers this version in Settings > About. Older versions need to be updated by hand, once (see "Install").
+
+## New in 0.1.11
+
+- **The address bar answers sums, units and currencies.** Type `12*4+3`, `5 ft 11 in to cm` or `100 usd to eur`. Enter still searches; click the answer, or press Down and then Enter, to copy it. What you type for this is not sent anywhere. Only currencies need the internet: the browser fetches a list of rates (from the European Central Bank, and a second list for other currencies).
+- **Smooth round corners.** The address bar, cards and buttons no longer have stepped edges over a web page.
+- **A light runs around the address bar while a page loads**, also when you go back. It stays still if you have reduced motion on.
+- **Each space can have its own name, colour and theme** (Settings > Appearance > Spaces). The space buttons are larger and further apart, and switching is animated.
+- **Nothing of another space shows any more:** the new tab page's trail, pinned tabs and closing the last tab stay within the space you are in.
+- **Closing a pinned tab keeps the pin.** Its page loads again when you choose it. "Unpin and close" removes it for good.
+- **The browser opens maximised.** Settings > General > "Window at start" changes it back.
+- **Windows a website opens no longer stay blank** and freeze the page that opened them, when an extension with a side panel is in use, such as Claude's.
+- **Files that ClamAV cannot scan completely are no longer called clean.** Files up to 2 GB are scanned; for larger ones the browser says so. A clean scan no longer opens the downloads card again.
+- **The desktop's window preview shows the web page** instead of black (seen on KDE Plasma).
 
 ## New in 0.1.10
 
@@ -89,15 +102,15 @@ Constellations 0.1.10, a desktop web browser with tabs drawn as a trail of stars
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.10.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.11.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.1.10_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.10_amd64.deb`.
-- `Constellations-0.1.10-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.1.11_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.11_amd64.deb`.
+- `Constellations-0.1.11-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
-**Coming from 0.1.8 or 0.1.9?** Settings > About offers this version. **Coming from an earlier one? Install this one by hand, once.** Versions 0.1.0 to 0.1.7 cannot update themselves: they stop with "The update address is not allowed." Close the browser and install this version over the old one; your tabs, bookmarks and passwords stay. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` instead. After that, new versions are offered in Settings > About.
+**Coming from 0.1.8 or later?** Settings > About offers this version. **Coming from an earlier one? Install this one by hand, once.** Versions 0.1.0 to 0.1.7 cannot update themselves: they stop with "The update address is not allowed." Close the browser and install this version over the old one; your tabs, bookmarks and passwords stay. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` instead. After that, new versions are offered in Settings > About.
 
 ## Known limits
 
@@ -106,6 +119,7 @@ Constellations 0.1.10, a desktop web browser with tabs drawn as a trail of stars
 - Windows: Netflix and other sites that only offer H.264 video do not play yet.
 - Linux: one film on Netflix was watched with this engine. Other streaming services were not tried, and they may limit the picture quality on Linux.
 - This is an early version. Expect rough edges. The new features passed automated checks; on Windows nobody has looked at them by hand yet.
+- With two pages side by side, the desktop's window preview is still black.
 - Neither the Windows setup program nor the Linux packages are signed.
 - Blocking can break a site; the Shields button turns it off for that site. A page opened in the first seconds after starting may load before the filter lists are ready.
 - Faster downloads were measured on a simulated line, not on a real 1 Gbps one.

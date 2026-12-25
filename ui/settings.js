@@ -1581,7 +1581,7 @@ export function renderSettings(container, state, onUpdate) {
     rows.style.cssText = 'margin-top:28px;';
 
     // The program says which version it is; the number here is only for the fixture pages.
-    const verBadge = el('span', null, state.programVersion ? `${state.programVersion} (Beta)` : '0.1.10 (Beta)');
+    const verBadge = el('span', null, state.programVersion ? `${state.programVersion} (Beta)` : '0.1.11 (Beta)');
     verBadge.style.cssText = 'font-size:13.5px;color:var(--accent);font-weight:500;';
     rows.append(makeRow('Version', 'Constellations desktop browser for Windows & Linux.', verBadge));
 

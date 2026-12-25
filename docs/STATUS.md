@@ -182,6 +182,11 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-25: Claude Code / Opus 5.6: version 0.1.11
+- The owner looked at the loading light, the space buttons and the smooth corners on the laptop: all good. Q-54 and Q-55 ticked. They then asked for 0.1.11 to be published. It holds Q-44 to Q-55.
+- Version set to 0.1.11 and release notes written. `tools/check.sh` passes on Linux.
+- Next: tag `v0.1.11` once CI, the release rehearsal and the Windows live checks pass on this commit.
+
 ### 2026-12-25: Claude Code / Opus 5.6: Q-52 smooth corners, Q-53 answers in the address bar, Q-54 loading light, Q-55 spaces
 - **Q-52, cause:** a page is a window above ours and the Helm shows through a hole in it; a window's shape is whole pixels only. **Fix** (D-051): the pixels a curve runs through stay with the page, and small see-through CEF views in the page's window draw our share of them (`corners.rs`, `shape.rs`). The UI sends each overlay's exact edges, its edge colour and whether something is sliding (`set-overlay-rects`). Windows now makes its region from the same code as Linux.
 - **Q-53:** `ui/calc.js` (sums, 14 kinds of units, currencies) is worked out in our UI; the answer is the first row above the bar; a click, or Down and Enter, copies it; Enter alone still searches. Rates: `rates.rs`, D-052.
