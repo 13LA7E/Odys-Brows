@@ -296,7 +296,13 @@ fn it_goes_on_where_it_stopped() {
         let pause = async {
             tokio::time::sleep(Duration::from_millis(900)).await;
             assert!(control(&path, "pause"));
-            tokio::time::sleep(Duration::from_millis(900)).await;
+            // The data is put on the disk before the note is written: a busy machine takes its time.
+            let end = Instant::now() + Duration::from_secs(20);
+            while unfinished(&t.req.path).is_none_or(|s| s.received() == 0) && Instant::now() < end
+            {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(600)).await;
         };
         tokio::select! { _ = t.run() => panic!("ended"), _ = pause => {} }
         unfinished(&t.req.path).unwrap()

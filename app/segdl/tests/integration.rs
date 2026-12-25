@@ -55,7 +55,8 @@ fn start_mock_server() -> (String, Arc<AtomicUsize>) {
                         let pace = if req_text.starts_with("GET /200mb-slow") {
                             20
                         } else {
-                            1
+                            // Not faster: a speed is only known after 0.4 s, and the test wants to see one.
+                            4
                         };
                         handle_range_response(&mut stream, &range_header, total, Some(pace));
                     } else {

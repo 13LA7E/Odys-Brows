@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.10 released 24 Dec 2026** (tag `v0.1.10` on `5887e11`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.10 |
+| Last pushed commit | See `git log`. **v0.1.11 released 25 Dec 2026** (tag `v0.1.11` on `2290c1e`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.11 |
 | Last agent | Claude Code / Opus 5.6 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -193,7 +193,8 @@ Copy this template for each session:
 ### 2026-12-25: Claude Code / Opus 5.6: version 0.1.11
 - The owner looked at the loading light, the space buttons and the smooth corners on the laptop: all good. Q-54 and Q-55 ticked. They then asked for 0.1.11 to be published. It holds Q-44 to Q-55.
 - Version set to 0.1.11 and release notes written. `tools/check.sh` passes on Linux.
-- Next: tag `v0.1.11` once CI, the release rehearsal and the Windows live checks pass on this commit.
+- **Released 0.1.11** with the owner's yes, after CI, the release rehearsal and all 80 Windows live checks passed on `2290c1e`. `update_github.py` 2/2: the update is offered, downloads from GitHub and passes the size, hash and signature checks. Not tried: installing it over a real 0.1.10.
+- **CI was red on `fdf2522`** (Windows, no app code changed): `it_goes_on_where_it_stopped` gave the note of a paused download 0.9 s, and the data is put on the disk before that note. The same failure comes with 1.5 s of delay built in there. The test now waits for the note. Until it is written the older one counts, so at worst something is fetched again. Second one, seen on Linux: `test_200mb...` in 2 of 36 runs, because its server was done before a speed is known (0.4 s); slowed down, 0 of 36. Only tests changed.
 
 ### 2026-12-25: Claude Code / Opus 5.6: Q-52 smooth corners, Q-53 answers in the address bar, Q-54 loading light, Q-55 spaces
 - **Q-52, cause:** a page is a window above ours and the Helm shows through a hole in it; a window's shape is whole pixels only. **Fix** (D-051): the pixels a curve runs through stay with the page, and small see-through CEF views in the page's window draw our share of them (`corners.rs`, `shape.rs`). The UI sends each overlay's exact edges, its edge colour and whether something is sliding (`set-overlay-rects`). Windows now makes its region from the same code as Linux.
