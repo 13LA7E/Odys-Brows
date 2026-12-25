@@ -1,19 +1,19 @@
 {
-  "version": "0.1.10",
-  "notes": "Constellations 0.1.10, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version repairs updating on Windows. It also includes everything from 0.1.9 and earlier, listed below.",
-  "pub_date": "2026-12-24T21:00:07Z",
+  "version": "0.1.11",
+  "notes": "Constellations 0.1.11, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version adds sums, units and currencies in the address bar, smooth corners, and spaces with their own look, and it repairs blank windows and lost pins. It also includes everything from 0.1.10 and earlier, listed below.",
+  "pub_date": "2026-12-25T22:32:48Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.10/Constellations-Setup-0.1.10.exe",
-      "sha256": "85b8eca37dc2ba3cd804a0dc7245f8ddcd4787077e0211f8daa952170fdc3426",
-      "size": 199338124,
-      "signature": "QwXM/LQTFVaFLYE3Q7hCRKfrd6MWB39mV1GBZm59gRx3qVap7O6+LOIFS0ggjgoSmGi3K44JsxLJMyMyNpfABg=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.11/Constellations-Setup-0.1.11.exe",
+      "sha256": "d71dedfe081590b5b87d0ad5a90f24a1f73f7eba0786d340fcf3378c326d2c9c",
+      "size": 199399110,
+      "signature": "ivOPQS7WNqBlddL96ORo3INZrQR1+BX+ihekWA2XELh4EntIK7QYLZEN8chU1LD1Ek/8ra0hVkwvicGt3CLxBQ=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.10/Constellations-0.1.10-x86_64.AppImage",
-      "sha256": "35143868e142acd199dbc56d8472ebe4d421d7f23250de0ac5c89c8c69dbb9a4",
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.11/Constellations-0.1.11-x86_64.AppImage",
+      "sha256": "0302503b7a326198d394eb123363e0cecf61215879188184dcaf7e64c847b746",
       "size": 159181304,
-      "signature": "4kwAyBws0hO99QZeI+SoUpiUcbu+RIU2ds0rk72oUPAGN9QncCm8gpaQ9/3unEmoPPEHmUF0AZ2S5ZvFhwJ2CA=="
+      "signature": "9Gpc5vp5vefn3rDTR5HdRXBVb1yFC128oKJLF7nq0x+WRZywoCLcq5XX60mmuCErZb6Yuu6Fb2WfeaB6sXN8Dg=="
     }
   }
 }
