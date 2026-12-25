@@ -95,6 +95,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Known gaps (edge cases not handled yet)
 
+- **A file over 100 MB is called clean although ClamAV did not look at it** (25 Dec 2026, ClamAV 1.5.5): over its size limit `clamscan` says OK with exit code 0, and `scan.rs` shows "ClamAV found nothing harmful". Seen with the EICAR test file in a 130 MB zip; in a 1 MB zip it is found. `--alert-exceeds-max=yes` reports `Heuristics.Limits.Exceeded` (exit code 2 here). Not fixed yet.
+- Real ClamAV checked for the first time (installed 0.1.10, Linux, test profile): Settings names it, a clean file and EICAR get the right line, 6 s each because its service (`clamav-daemon`) is off and `clamscan` loads its lists every time (1 GB of memory meanwhile).
 - **Linux, file dialog without a desktop portal:** in the GTK dialog Chromium then shows, Enter closes it with nothing chosen; the Open and Save buttons work. Cause **unverified** (we have no dialog code). With a portal (KDE, GNOME) the desktop's own dialog is used; that one is **untested** (the test session can't run a portal).
 - **Linux, no hardware video decoding** (VP8, VP9, AV1 all in software) on either GPU, although VA-API works on the Intel one; cause unknown (BENCHMARKS.md, GPU on Linux).
 - **Linux, not tried:** a real microphone, a real printer (no CUPS). IME was tried on 15 Dec (`linux_ime.py`, fcitx5 + Pinyin, 6/6).
