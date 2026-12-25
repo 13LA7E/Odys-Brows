@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8">
+<title>Constellations on a phone</title>
+<meta name="claude:search" content="Design proposal for a phone version of a dark, star-themed web browser. A tappable phone mock-up shows the tab trail pulled up from the bottom bar, the bar shrinking while reading, and the page menu. Below it are eleven drawn screens: new tab, reading, tabs, typing, AI answer, private tabs, sign in, device pairing. Also known as a mobile browser prototype or app mock-up.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/*FONTS*/
+/*CSS*/
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html{background:#000}
+body{margin:0;background:#000;color:#e8ecef;font:16px/1.55 'Familjen Grotesk',system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:0 24px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 424px;gap:64px;align-items:center;min-height:100vh;padding:32px 0}
+.top>div>h1{font-size:52px;line-height:1.05;font-weight:600;letter-spacing:-1.200px;margin:0 0 16px;color:#f2f5f7}
+.top>div>p{max-width:46ch;margin:0;color:#aeb7bf}
+.do{list-style:none;margin:32px 0 0;padding:0;max-width:480px}
+.do li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;padding:10px 0;color:#aeb7bf}
+.do b{color:#e8ecef;font-weight:600}
+.note{font-size:14px;color:#7d868f!important;margin-top:28px!important}
+.frame{height:min(933px,calc(100vh - 48px));border-radius:44px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.16),0 0 0 10px #13161a}
+.layer{position:absolute;inset:0}.layer[hidden]{display:none}
+.sheet.down{transform:translateY(102%);visibility:hidden;transition:transform .22s,visibility 0s .22s}
+.phone .dim{transition:opacity .22s}
+.web:focus-visible{outline:2px solid #5ad0f0;outline-offset:-2px}
+.toast{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);z-index:8;background:#13161a;border-radius:14px;padding:12px 16px;font-size:13px;white-space:nowrap;box-shadow:0 16px 40px rgba(0,0,0,.55);transition:opacity .22s}
+h2{font-size:32px;line-height:1.1;font-weight:600;letter-spacing:-.5px;margin:48px 0 8px;color:#f2f5f7}
+.lead{color:#aeb7bf;margin:0 0 32px;max-width:60ch}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:48px 28px;padding-bottom:80px}
+figure{margin:0}
+figure img{display:block;width:100%;height:auto;border-radius:24px;box-shadow:0 0 0 1px rgba(255,255,255,.16)}
+figcaption{margin-top:14px;font-size:14px;line-height:1.5;color:#aeb7bf}
+figcaption b{display:block;font-size:16px;color:#e8ecef;font-weight:600}
+@media(max-width:900px){
+ main{padding:0 16px}
+ .top{display:flex;flex-direction:column;align-items:stretch;gap:0;min-height:0;padding:16px 0 0}
+ .top>div:first-child{display:contents}
+ .top>div>h1{font-size:28px;margin:0}
+ .top>div>p:not(.note){display:none}
+ .do,.note{order:2}
+ .frame{order:1;width:100%;margin:16px auto 0;height:min(933px,calc(100svh - 80px));max-width:424px;border-radius:28px;box-shadow:0 0 0 1px rgba(255,255,255,.16)}
+ .do li{grid-template-columns:124px minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<section class="top">
+<div><h1>Constellations on a phone</h1>
+<p>A design to try, not an app yet. The phone here responds to taps and swipes.</p>
+<ul class="do">
+<li><b>Swipe up on the bar</b><span>opens your tabs. The round number does the same.</span></li>
+<li><b>Scroll the page</b><span>and the bar shrinks. Scroll up or tap it to bring it back.</span></li>
+<li><b>Swipe the bar sideways</b><span>to go to the next or previous tab.</span></li>
+<li><b>Hold the bar</b><span>for Shields, sharing and more.</span></li>
+</ul>
+<p class="note">All sites, tabs and names are samples. The drawn keyboard and the signs at the top belong to Android.</p></div>
+<div class="frame" id="frame"><!--PROTO--></div>
+</section>
+<section><h2>Every screen</h2><p class="lead">Drawn at the size of a OnePlus Nord 5. Sharing with your computer needs new work on the computer’s side as well.</p>
+<div class="shots"><!--SHOTS--></div></section>
+</main>
+<script>{
+const $ = (id) => document.getElementById(id);
+const frame = $('frame'), helm = $('helm'), pill = $('pill'), sheet = $('sheet'), menu = $('menu'), dim = $('dim'), web = $('web'), home = $('home'), site = $('site');
+const addr = helm.querySelector('.addr'), back = helm.querySelector('.bk'), list = sheet.querySelector('.list');
+const reading = web.innerHTML, count = helm.querySelector('.count'), strip = frame.querySelector('.strip');
+const text = (title, body) => `<header><b>${title[0]}</b><span>Menu</span></header><article><h1>${title[1]}</h1>${body.map((p) => `<p>${p}</p>`).join('')}</article>`;
+const filler = ['This is a sample page, so that you can try going from tab to tab.', 'Scroll down and the bar gets out of the way. Scroll up and it comes back.', 'Swipe the bar to the side to reach the tab next to this one, or up to see them all.', 'The page keeps the whole height of the screen, because the only bar floats over its bottom edge.', 'Nothing here is loaded from the internet.', 'Keep going. By now the bar should be a small pill with the name of the site on it.', 'A tap on that pill brings the whole bar back, wherever you are on the page.', 'Holding the bar opens the page menu, with Shields, sharing and the downloads.', 'The other screens, such as typing, asking the AI and private tabs, are drawn further down.', 'This is the end of the sample page.'];
+const TABS = {
+  'New tab': null,
+  'Search: celestial navigation': ['search.example', '/celestial-navigation', text(['Search', 'celestial navigation'], filler)],
+  'Reading the sky before maps': ['northstar.example', '/essays', reading],
+  'Star chart (PDF)': ['northstar.example', '/star-chart', text(['Northstar', 'Star chart'], filler)],
+  'Tide tables': ['tides.example', '/today', text(['Tides', 'Tide tables'], filler)],
+  'Lecture notes, week 9': ['notes.example', '/week-9', text(['Notes', 'Lecture notes, week 9'], filler)],
+  'Train timetable': ['trains.example', '/times', text(['Trains', 'Train timetable'], filler)],
+  'Recipe: lentil soup': ['kitchen.example', '/lentil-soup', text(['Kitchen', 'Lentil soup'], filler)],
+};
+const order = Object.keys(TABS).slice(0, 6); // the last two are closed tabs
+const lock = `${pill.querySelector('svg').outerHTML}`;
+let now = 'New tab', last = 0, turned = 0, toastTimer = 0;
+const small = (on) => { helm.classList.toggle('off', on); pill.classList.toggle('off', !on); helm.inert = on; pill.inert = !on; };
+const cover = () => { const open = !sheet.classList.contains('down') || !menu.classList.contains('off'); dim.classList.toggle('off', !open); strip.classList.toggle('dark', !open && !!TABS[now]); sheet.inert = sheet.classList.contains('down'); menu.inert = menu.classList.contains('off'); };
+const trail = (open) => { sheet.style.transform = sheet.style.visibility = sheet.style.transition = ''; if (open) menu.classList.add('off'); sheet.classList.toggle('down', !open); cover(); };
+const hold = (open) => { if (open) trail(false); menu.classList.toggle('off', !open); cover(); };
+const say = (words) => { let t = frame.querySelector('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); frame.firstElementChild.append(t); } t.textContent = words; t.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.style.opacity = 0; }, 1800); };
+const go = (tab) => {
+  now = tab;
+  const page = TABS[tab];
+  home.hidden = !!page; site.hidden = !page;
+  if (page) { web.innerHTML = page[2]; web.scrollTop = last = turned = 0; pill.querySelector('span span:last-child').textContent = page[0]; menu.querySelector('.one').textContent = tab; menu.querySelector('.sub').textContent = page[0]; }
+  addr.innerHTML = page ? `<span style="color:var(--muted)">${lock}</span><span class="one">${page[0]}<span class="p">${page[1]}</span></span>` : '<span class="p">Ask or enter an address</span>';
+  back.style.display = page ? '' : 'none';
+  addr.style.marginLeft = page ? '' : '10px';
+  count.textContent = page ? 5 : 6;
+  for (const r of sheet.querySelectorAll('.row')) r.classList.toggle('on', r.dataset.row === tab && !r.classList.contains('new'));
+  small(false); trail(false); hold(false);
+};
+web.addEventListener('scroll', () => {
+  const y = web.scrollTop;
+  if ((y > last) !== (turned > 0)) turned = 0;
+  turned += y - last; last = y;
+  if (turned > 24 && y > 40) small(true); else if (turned < -24 || y < 8) small(false);
+});
+pill.addEventListener('click', () => { small(false); turned = 0; });
+dim.addEventListener('click', () => { trail(false); hold(false); });
+
+// one finger on the bar: up opens the trail, sideways changes the tab, resting on it opens the menu
+let start = null, held = 0;
+const drag = (box, grab) => {
+  grab.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId, open: !sheet.classList.contains('down'), way: '' };
+    if (box === helm) held = setTimeout(() => { if (start && !start.way && TABS[now]) { start = null; hold(true); } }, 480);
+  });
+  grab.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (!start.way) {
+      if (Math.hypot(dx, dy) < 10) return;
+      clearTimeout(held);
+      start.way = Math.abs(dx) > Math.abs(dy) && box === helm ? 'x' : 'y';
+      grab.setPointerCapture(e.pointerId);
+      if (start.way === 'y') { hold(false); sheet.style.transition = 'none'; sheet.style.visibility = 'visible'; dim.classList.remove('off'); }
+    }
+    if (start.way === 'y') { const h = sheet.offsetHeight; sheet.style.transform = `translateY(${Math.min(h, Math.max(0, (start.open ? 0 : h) + dy))}px)`; }
+  });
+  const end = (e) => {
+    clearTimeout(held);
+    if (!start || e.pointerId !== start.id) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y, s = start;
+    start = null;
+    if (!s.way && box === helm && e.type === 'pointerup') press(document.elementFromPoint(e.clientX, e.clientY)?.closest('#helm button'));
+    if (s.way === 'y') { void sheet.offsetHeight; trail(s.open ? dy < 60 : dy < -60); }
+    if (s.way === 'x' && Math.abs(dx) > 50) { const i = order.indexOf(now) + (dx < 0 ? 1 : -1); if (order[i]) go(order[i]); else say('No tab on this side'); }
+  };
+  grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
+};
+drag(helm, helm); drag(sheet, sheet.querySelector('.grab'));
+helm.addEventListener('contextmenu', (e) => { e.preventDefault(); if (TABS[now]) hold(true); });
+// The bar acts when the finger lifts: right after a swipe the browser gives no click. Clicks without a pointer (keyboard, screen reader) come here.
+helm.addEventListener('click', (e) => { if (!e.detail) press(e.target.closest('button')); });
+function press(b) {
+  if (!b) return;
+  if (b.classList.contains('tr')) trail(sheet.classList.contains('down'));
+  else if (b.classList.contains('bk')) go('New tab');
+  else if (b.classList.contains('ai')) say('See “Asking the AI” below');
+  else say('See “Typing” below');
+}
+sheet.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.tab) go(b.dataset.tab);
+  else if (b.classList.contains('again')) go(b.parentElement.querySelector('.t').textContent);
+  else if (b.classList.contains('sp')) { for (const o of sheet.querySelectorAll('.sp')) o.classList.toggle('on', o === b); say(`${b.textContent.trim()}: its own tabs and colour`); }
+  else if (b.classList.contains('x')) say('Closes the tab in the real app');
+  else if (b.classList.contains('t')) go(b.textContent);
+  else say(b.getAttribute('aria-label'));
+});
+home.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b && b.dataset.tab !== 'New tab') go(b.dataset.tab); else if (e.target.closest('.gear')) say('Settings'); });
+menu.addEventListener('click', (e) => { const b = e.target.closest('button'), s = b?.querySelector('.sw'); if (s) s.classList.toggle('on'); else if (b) { hold(false); say(b.textContent.trim()); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { trail(false); hold(false); } });
+go('Reading the sky before maps');
+}</script></body></html>

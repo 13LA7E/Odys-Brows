@@ -182,6 +182,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-25: Claude Code / Opus 5.6: M-01 designs for a phone version
+- The owner is thinking of a phone version and asked for a plan and designs before anything is built. They chose: the trail pulled up from the bar, a bar that shrinks while scrolling, a OnePlus Nord 5, and sync, AI, passwords and spaces as what matters most.
+- **Did:** eleven screens and the gestures (`docs/MOBILE.md`, `design/mobile/`), and a page only the owner can open, with a phone that can be tapped and swiped. No app code; the approved desktop boards are untouched. D-053 Proposed, Phase M in PHASES.
+- **Checked:** `render.py`: nothing cut off or overlapping at 424, 412 and 360 points, no button under 48 points, only DESIGN.md colours. `check_page.py`: 39/39 with touch at two phone sizes and with a mouse. All screens looked at by eye. `tools/check.sh` passes.
+- **Found while checking:** the star background lay over the pull handle; a tap right after a swipe was lost (Chromium takes it as stopping the swipe), so the bar acts when the finger lifts. A real app should keep both in mind.
+- **Not checked:** a real phone; the Nord 5's scale and camera hole are assumed. The page menu has no button yet, only the hold gesture.
+- Next: the owner's opinion on the designs. Do not start M-02 without their yes.
+
 ### 2026-12-25: Claude Code / Opus 5.6: version 0.1.11
 - The owner looked at the loading light, the space buttons and the smooth corners on the laptop: all good. Q-54 and Q-55 ticked. They then asked for 0.1.11 to be published. It holds Q-44 to Q-55.
 - Version set to 0.1.11 and release notes written. `tools/check.sh` passes on Linux.

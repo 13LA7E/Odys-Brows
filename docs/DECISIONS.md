@@ -460,3 +460,11 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **European Central Bank** first (official, working days, 29 currencies and the euro), then the public list of `fawazahmed0/exchange-api` (CC0, daily, about 340, no key; its README does not say where its rates come from). Compared on 25 Dec: they differ by at most 0.4%. The answer always names the source and the day, and never mixes the two in one conversion.
 - Fetched only when a currency is typed, at most every 6 hours, the whole table at once: neither service learns what was typed. In memory only.
 - Not used: exchangerate-api.com (asks for a link to it on every page that shows its rates).
+
+## D-053 A phone version: Android first, on Mozilla's GeckoView. Proposed (25 Dec 2026)
+
+- The owner thinks of a phone version and asked for designs first (`docs/MOBILE.md`). Nothing is built, and this decides nothing for the desktop.
+- **Engine:** GeckoView, Mozilla's library for putting Firefox's engine into Android apps; it runs WebExtensions. CEF builds for Windows, Linux and macOS only (`include/base/cef_build.h` in our CEF source stops with an error elsewhere). Android's own WebView has no extensions.
+- **A program of its own** with a native interface. It could share `app/shields`, `app/history` and `app/ai`, which hold next to no system-specific code; none has been compiled for Android yet.
+- **iPhone later, if at all:** Apple allows engines other than its own only in the EU and Japan, under conditions, and building needs a Mac.
+- **Cost:** a third system to build, test and keep secure.
