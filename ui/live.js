@@ -471,6 +471,17 @@ export async function startLive() {
         state.shieldsEnabled = msg.enabled;
         renderShellLive();
       }
+    } else if (msg.type === 'pinned-put-away') {
+      // A pinned tab was closed: it keeps its place, and loads again when chosen.
+      const tabs = (state.tabs || []).filter((t) => t.id !== msg.old);
+      const old = state.tabs?.find((t) => t.id === msg.old);
+      tabs.splice(msg.at, 0, {
+        ...old, id: msg.view, url: msg.url, title: msg.title, icon: msg.icon || '', space: msg.space, pinned: true, sleeping: true, muted: false,
+      });
+      for (const t of tabs) if (t.parent === msg.old) t.parent = msg.view;
+      state.tabs = tabs;
+      if (state.prompts) state.prompts = state.prompts.filter((p) => p.view !== msg.old);
+      renderShellLive();
     } else if (msg.type === 'tab-sleeping') {
       if (state.tabs) {
         const tab = state.tabs.find((t) => t.id === msg.view);

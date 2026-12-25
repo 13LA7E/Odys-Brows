@@ -182,6 +182,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-25: Claude Code / Opus 5.6: Q-46: a pinned tab survives being closed
+- **Cause:** a pin only kept a tab awake and safe from "Close other tabs"; closing it (Ctrl+W, menu) removed it like any other.
+- **Fix** (`put_pinned_away` in `app/shell/src/lib.rs`, message `pinned-put-away`): the page really closes (so "Leave this page?" and Forget on close work as always) and an empty view takes its place, which loads when chosen. It comes back at the address it was closed on, without its Back history. New line "Unpin and close" in a pinned tab's menu; "Close tab" is left out when its page is already gone.
+- **Also changed:** the rail's buttons (Mail, Calendar, ...) opened tabs that were pinned without the trail showing it. They would now have refused to close, so they are ordinary tabs; they may sleep like others.
+- **Checked on Linux:** `pin_close` (new) 6 of 12 checks failed on the installed program, 18/18 now, also after closing the browser the normal way; `tab_icons` 8/8, `tab_menu` 18/18, `tab_more` 22/22, `rail_shortcuts` 6/6, `forget_on_close` 20/20, `split_view` 20/20, `popups_history` 11/11, `restore` 8/8, `start_tab` 13/13, `side_panel_tabs` 18/18, `backup_file` 14/14, `floating_rail` 14/14; `check.sh` passes; one unit test.
+- **Edge cases:** private window: same code, not tried by hand. A pinned page that closes itself keeps its place too (same path, not tried). Unsaved text: Chromium's own question comes first, as before (not tried).
+- **Owner OK wanted** on the menu line "Unpin and close" and the hollow ring for a closed pinned tab (the look sleeping tabs already have).
+
 ### 2026-12-25: Claude Code / Opus 5.6: the owner's laptop runs the Q-44 and Q-45 build
 - **Installed** on the owner's word with `install_local.sh --skip-build`: release build of `ad1495f`. It still calls itself 0.1.10; only the program file differs from the released 0.1.10. That copy is kept in `out/installed-0.1.10`.
 - **Checked** on the installed program with throwaway profiles: `popup_with_panel` 9/9, `download_safety` 9/9, `popup_signin` 12/12, `popups_history` 11/11, `side_panel_worker` 25/25, `site_worker` 4/4, `downloads_race` 3/3, `restore` 8/8, `restore_sign_in` 4/4, `start_tab` 13/13. Not tried on Flightradar24 itself.

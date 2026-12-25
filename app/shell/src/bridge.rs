@@ -817,6 +817,17 @@ pub enum ToUi {
         view: ViewId,
         sleeping: bool,
     },
+    /// A pinned tab was closed (Q-46): it stays at `at` in the trail with its page let go, and has a
+    /// new view that loads when chosen.
+    PinnedPutAway {
+        old: ViewId,
+        view: ViewId,
+        at: usize,
+        url: String,
+        title: String,
+        icon: Option<String>,
+        space: usize,
+    },
     /// A line to show under a download in the list (for example that it was installed).
     DownloadNote {
         id: String,

@@ -2641,6 +2641,56 @@ impl Shell {
         Some(record)
     }
 
+    /// Whether closing this tab only lets its page go: it is pinned, and has a page to come back to.
+    fn keeps_its_place(&self, view: ViewId) -> bool {
+        !self.quitting
+            && self.tabs.iter().any(|t| t.view == view && t.pinned)
+            && self
+                .tab_urls
+                .get(&view)
+                .is_some_and(|u| !u.is_empty() && u != "about:blank")
+    }
+
+    /// A pinned tab was closed (Q-46): `new`, an empty view, takes its place and loads when chosen.
+    fn put_pinned_away(&mut self, view: ViewId, new: ViewId) -> Option<ToUi> {
+        let at = self.tabs.iter().position(|t| t.view == view)?;
+        let (opener, space) = (self.tabs[at].opener, self.tabs[at].space);
+        let mut tab = Tab::with_details(new, opener, space, true);
+        tab.sleeping = true;
+        tab.restore_pending = true;
+        self.tabs[at] = tab;
+        for tab in &mut self.tabs {
+            if tab.opener == Some(view) {
+                tab.opener = Some(new);
+            }
+        }
+        let url = self.tab_urls.remove(&view).unwrap_or_default();
+        let title = self.tab_titles.remove(&view).unwrap_or_default();
+        let icon = self.tab_icons.remove(&view);
+        self.tab_urls.insert(new, url.clone());
+        self.tab_titles.insert(new, title.clone());
+        if let Some(icon) = &icon {
+            self.tab_icons.insert(new, icon.clone());
+        }
+        self.tab_visit_id.remove(&view);
+        self.last_recorded.remove(&view);
+        if self.shown == Some(view) {
+            self.shown = None;
+        }
+        self.drop_panel_of_tab(view);
+        self.forget_after(view);
+        self.persist_session();
+        Some(ToUi::PinnedPutAway {
+            old: view,
+            view: new,
+            at,
+            url,
+            title,
+            icon,
+            space,
+        })
+    }
+
     fn relight_closed_tab(&mut self, id: u64) -> Option<(String, Option<ViewId>)> {
         self.expire_closed();
         let pos = self.closed_tabs.iter().position(|c| c.id == id)?;
@@ -2860,6 +2910,8 @@ impl Shell {
         }));
     }
 
+    /// A button of the rail (Mail, Calendar, ...). The button is what stays, so its tab is an
+    /// ordinary one: closing it closes it.
     fn open_pinned_site(&mut self, engine: &mut CefEngine, name: &str) {
         let settings = if self.is_private {
             default_settings()
@@ -2871,14 +2923,14 @@ impl Shell {
         if let Some(existing) = self
             .tabs
             .iter()
-            .find(|t| t.pinned && self.tab_urls.get(&t.view).map(|u| u.as_str()) == Some(url))
+            .find(|t| self.tab_urls.get(&t.view).map(|u| u.as_str()) == Some(url))
         {
             let view = existing.view;
             self.show(engine, view);
         } else {
             let view = engine.create_view(url);
             self.tabs
-                .push(Tab::with_details(view, None, self.active_space, true));
+                .push(Tab::with_details(view, None, self.active_space, false));
             self.show(engine, view);
             self.on_url_changed(view, url);
             engine.send_to_ui(&bridge::to_json(&ToUi::ViewOpened {
@@ -3715,6 +3767,9 @@ impl Shell {
             }
             FromUi::Close { view } => {
                 if let Some(v) = view.or(self.shown).filter(|&v| known(self, v)) {
+                    if self.keeps_its_place(v) && self.is_restore_pending(v) {
+                        return; // pinned, and its page is not there to close
+                    }
                     if self.shown == Some(v) {
                         self.closing = Some((v, CefEngine.page_is_active(v)));
                     }
@@ -5393,9 +5448,30 @@ fn connect(
                 if s.partner(*view).is_some() {
                     s.set_split(&mut CefEngine, None);
                 }
-                s.close_tab(*view);
-                if s.shown.is_none()
-                    && let Some(next) = beside.or(back_to).or_else(|| s.tabs.last().map(|t| t.view))
+                if s.keeps_its_place(*view) {
+                    let new = CefEngine.create_view("");
+                    if let Some(msg) = s.put_pinned_away(*view, new) {
+                        CefEngine.send_to_ui(&bridge::to_json(&msg));
+                    }
+                } else {
+                    s.close_tab(*view);
+                }
+                // A pinned tab that was closed is not woken because another one closes.
+                let next = beside.or(back_to).or_else(|| {
+                    let mut open = s.tabs.iter().rev();
+                    open.find(|t| !(t.pinned && t.restore_pending))
+                        .map(|t| t.view)
+                });
+                if s.shown.is_none() && next.is_none() && !s.quitting && !s.tabs.is_empty() {
+                    s.handle(
+                        &mut CefEngine,
+                        FromUi::Open {
+                            url: String::new(),
+                            opener: None,
+                        },
+                    );
+                } else if s.shown.is_none()
+                    && let Some(next) = next
                 {
                     s.show(&mut CefEngine, next);
                     CefEngine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view: next }));
@@ -6930,6 +7006,41 @@ mod tests {
         drop_extension_sign_ins(&mut only);
         assert!(only.tabs.is_empty());
         assert_eq!(only.active_tab_index, None);
+    }
+
+    /// Q-46: closing a pinned tab lets its page go and keeps the tab.
+    #[test]
+    fn a_closed_pinned_tab_keeps_its_place() {
+        let mut shell = Shell {
+            is_private: true, // writes nothing down
+            ..Shell::default()
+        };
+        for (view, pinned) in [(1, true), (2, true), (3, false)] {
+            shell.tabs.push(Tab::with_details(view, None, 0, pinned));
+            shell
+                .tab_urls
+                .insert(view, format!("https://example.com/{view}"));
+        }
+        shell.tabs[2].opener = Some(1);
+        shell.tab_titles.insert(1, "One".into());
+        shell.shown = Some(1);
+        assert!(shell.keeps_its_place(1) && !shell.keeps_its_place(3));
+
+        assert!(shell.put_pinned_away(1, 9).is_some());
+        let order: Vec<_> = shell.tabs.iter().map(|t| (t.view, t.pinned)).collect();
+        assert_eq!(order, [(9, true), (2, true), (3, false)]);
+        assert!(shell.tabs[0].restore_pending && shell.tabs[0].sleeping);
+        assert_eq!(shell.tabs[2].opener, Some(9));
+        assert_eq!(shell.shown, None);
+        assert_eq!(shell.tab_urls[&9], "https://example.com/1");
+        assert_eq!(shell.tab_titles[&9], "One");
+        assert!(!shell.tab_urls.contains_key(&1));
+        assert!(shell.closed_tabs.is_empty(), "it was not closed");
+
+        shell.tab_urls.remove(&2);
+        assert!(!shell.keeps_its_place(2), "nothing to come back to");
+        shell.quitting = true;
+        assert!(!shell.keeps_its_place(9), "the whole browser is closing");
     }
 
     #[test]

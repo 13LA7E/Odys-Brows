@@ -595,7 +595,9 @@ function tabMenu(root, state, tab) {
   }
   const others = (state.tabs || []).some((t) => t.id !== tab.id && !t.pinned && (t.space ?? 0) === (tab.space ?? 0));
   if (others) item('Close other tabs', { type: 'close-other-tabs', view: tab.id });
-  item('Close tab', { type: 'close', view: tab.id });
+  if (tab.pinned) item('Unpin and close', { type: 'pin-tab', view: tab.id, pinned: false }, () => window.odysseyBridge?.(JSON.stringify({ type: 'close', view: tab.id })));
+  // Closing a pinned tab only lets its page go; one whose page is gone has nothing to close.
+  if (!(tab.pinned && tab.sleeping)) item('Close tab', { type: 'close', view: tab.id });
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('keydown', escape, true);
   // A click on the web page lands in another window: our own only loses the focus.

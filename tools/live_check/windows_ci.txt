@@ -71,3 +71,4 @@ downloads_options
 downloads_race
 pdf_page
 ai_cloud
+pin_close

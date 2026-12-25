@@ -51,6 +51,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Switching tabs from the keyboard: the new page must get the keys too, or the next shortcut is lost (N-14). Test two presses in a row.
 - A tab clicked in the trail, or left over after closing another: its window being in front is not enough, its content needs the keyboard. Not while its window is still coming up, or the print window opens without it (`linux_tab_keys.py`).
 - A popover in our UI over a page window: a click on the page never reaches our document, so it must also close when the UI loses focus.
+- Closing a pinned tab only lets its page go (`pin_close.py`): it keeps its place, name and icon, is not listed as recently closed, and is not woken because another tab closes. With only such tabs left an empty tab opens. "Unpin and close" removes it. The buttons of the rail (Mail, Files, ...) open ordinary tabs.
 - "Close other tabs" keeps pinned tabs and other spaces' tabs, and is not offered when there is nothing to close.
 
 - More tabs than fit the window's height: 44 px steps as designed, then closer (28 narrow, 36 wide), then the tabs scroll and New tab stays put. Nothing may run under the space dots or Settings; the active tab is always in view. A low window counts too. (`tools/test_trail.py`)
