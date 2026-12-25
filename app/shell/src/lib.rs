@@ -2920,11 +2920,10 @@ impl Shell {
         };
         let url = rail::address(name, &settings);
         let url = url.as_str();
-        if let Some(existing) = self
-            .tabs
-            .iter()
-            .find(|t| self.tab_urls.get(&t.view).map(|u| u.as_str()) == Some(url))
-        {
+        if let Some(existing) = self.tabs.iter().find(|t| {
+            t.space == self.active_space
+                && self.tab_urls.get(&t.view).map(|u| u.as_str()) == Some(url)
+        }) {
             let view = existing.view;
             self.show(engine, view);
         } else {
@@ -3531,7 +3530,6 @@ impl Shell {
                     engine.focus_page_soon(v);
                     // A tab found by searching can be in another space: go there with it.
                     if let Some(t) = self.tabs.iter().find(|t| t.view == v)
-                        && !t.pinned
                         && t.space != self.active_space
                     {
                         self.active_space = t.space;
@@ -5456,10 +5454,10 @@ fn connect(
                 } else {
                     s.close_tab(*view);
                 }
-                // A pinned tab that was closed is not woken because another one closes.
+                // The next one is of the same space, and not a pinned tab that was closed.
                 let next = beside.or(back_to).or_else(|| {
                     let mut open = s.tabs.iter().rev();
-                    open.find(|t| !(t.pinned && t.restore_pending))
+                    open.find(|t| t.space == s.active_space && !(t.pinned && t.restore_pending))
                         .map(|t| t.view)
                 });
                 if s.shown.is_none() && next.is_none() && !s.quitting && !s.tabs.is_empty() {

@@ -227,7 +227,8 @@ export function wallpaperVersion() { return wallpaperRev; }
 /** Render New Tab greeting, clock, date, hint, and constellation. */
 export function renderNewTab(container, state, onSelectTab) {
   const data = state.newTab || {};
-  const tabs = state.tabs || [];
+  // The trail of the space you are in, as in the rail.
+  const tabs = (state.tabs || []).filter((t) => (t.space ?? 0) === (state.activeSpace ?? 0));
   const activeTabId = state.activeTab ?? (tabs[0]?.id || 1);
 
   // 1. Clock, greeting, date block (left 120, top 92)

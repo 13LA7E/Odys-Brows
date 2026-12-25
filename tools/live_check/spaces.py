@@ -52,6 +52,40 @@ try:
     check('every tab kept its space after a restart', sp == [0, 1, 1, 2], sp)
 finally:
     kill(p)
+# Q-47: nothing of another space shows
+def go(space):
+    bridge({'type': 'switch-space', 'space': space}); time.sleep(1.5)
+
+
+def tabs_of(space):
+    return V("window.__uiState.tabs.filter(t=>(t.space||0)===%d).map(t=>[t.id,(t.url||'').split('/').pop()])" % space)
+
+
+p = launch([], tempfile.mkdtemp(prefix='cons-prof-'))
+try:
+    wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(2)
+    bridge({'type': 'open', 'url': B}); time.sleep(2)
+    go(1)
+    drawn = ui("document.querySelector('.newtab-region')?.textContent || ''")
+    check('the new tab page of Work draws no star of Home', drawn != '' and 'Page B' not in drawn, drawn)
+    bridge({'type': 'open', 'url': B.replace('b.html', 'c.html')}); time.sleep(2)
+    for view, _ in tabs_of(1)[::-1]:
+        bridge({'type': 'close', 'view': view}); time.sleep(1.2)
+    check('closing the last tab of Work leaves an empty tab of Work, not a page of Home',
+          V('window.__uiState.activeSpace') == 1 and active_space_of_tab() == 1 and V('window.__uiState.page') == 'none'
+          and len(tabs_of(1)) == 1, (V('window.__uiState.activeSpace'), active_space_of_tab(), tabs_of(1)))
+    # A pinned tab found from another space (search, the assistant) takes you to its space.
+    home = next(i for i, u in tabs_of(0) if u == 'b.html')
+    bridge({'type': 'pin-tab', 'view': home, 'pinned': True}); time.sleep(0.5)
+    bridge({'type': 'show', 'view': home}); time.sleep(1.5)
+    check('showing a pinned tab of Home goes to Home', V('window.__uiState.activeSpace') == 0, V('window.__uiState.activeSpace'))
+    bridge({'type': 'open-pinned-site', 'name': 'Files'}); time.sleep(1.2)
+    go(1)
+    bridge({'type': 'open-pinned-site', 'name': 'Files'}); time.sleep(1.2)
+    check('a button of the rail opens its page in the space you are in',
+          V('window.__uiState.activeSpace') == 1 and active_space_of_tab() == 1, active_space_of_tab())
+finally:
+    kill(p)
 # the new-tab clock stays clear of an expanded rail
 prof2 = tempfile.mkdtemp(prefix='cons-prof-')
 p = launch([], prof2)
