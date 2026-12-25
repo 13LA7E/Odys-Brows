@@ -191,6 +191,7 @@ Copy this template for each session:
 - **Edge cases:** both new lines in EDGE_CASES are covered by those checks; smooth corners in a split view were looked at (fine). Not tried: a screen reader.
 - **Checked on Windows** (run of `cecf507`): 79 of 80 scripts pass, with `smooth_corners` 6/6 and `answers` 15/15. `loading_ring` 12/13: the test machine asks for reduced motion, so the light stood still as it should; the check now turns motion on first, 13/13 on `b6c7911`. By hand, still open: the corners on the owner's real 125% screen.
 - **Owner OK wanted:** the loading light, the space buttons and the answer row.
+- **Installed on the owner's laptop** on their word: release build of `2eaae8a`, still called 0.1.10; the copy before it is in `out/installed-c43e06a`. On the installed program: `smooth_corners` 6/6, `loading_ring` 13/13, `space_looks`, `spaces`, `floating_rail`, `tab_icons`, `window_start`, `window_preview`, `pin_close`, `restore`, `start_tab`, `split_view`, `linux_holes`, `linux_edges`, `linux_windows`, `linux_page_colours` pass. `answers` 13/15 online with the real rates (European Central Bank and the second list both answer): a release build ignores `CONSTELLATIONS_TEST_RATES`, so the two lines that expect no connection cannot pass there.
 - Decisions proposed: D-051, D-052.
 
 ### 2026-12-25: Claude Code / Opus 5.6: Q-50 opens maximised, Q-51 the downloads card stays closed
