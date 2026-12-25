@@ -182,6 +182,11 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-25: Claude Code / Opus 5.6: the owner's laptop runs the Q-44 and Q-45 build
+- **Installed** on the owner's word with `install_local.sh --skip-build`: release build of `ad1495f`. It still calls itself 0.1.10; only the program file differs from the released 0.1.10. That copy is kept in `out/installed-0.1.10`.
+- **Checked** on the installed program with throwaway profiles: `popup_with_panel` 9/9, `download_safety` 9/9, `popup_signin` 12/12, `popups_history` 11/11, `side_panel_worker` 25/25, `site_worker` 4/4, `downloads_race` 3/3, `restore` 8/8, `restore_sign_in` 4/4, `start_tab` 13/13. Not tried on Flightradar24 itself.
+- **0.1.11 waits.** The owner uses this build for a while first and wants other features and fixes in that release too. Windows stays on 0.1.10 without Q-44 and Q-45 until then.
+
 ### 2026-12-25: Claude Code / Opus 5.6: Q-44 opened windows stayed held; Q-45 large files and ClamAV
 
 - **Q-44, cause, ours:** with an extension that has a side panel (Claude), `dtpipe.rs` catches service workers at their start through `Target.setAutoAttach`. Chromium then also starts every window a page opens held for a debugger, whatever the filter says (`TargetHandler::ShouldThrottlePopups` is just `auto_attach_`), and nobody let it go. The new tab stayed blank and the page that opened it froze. Installed 0.1.10: `popup_with_panel` 7 of 11 fail with such an extension, none of these without it. Links that open apart (`noopener`, the usual `target=_blank`) were never hit. Seen on Flightradar24 by the owner; the site itself was not used to test, and the yellow line was not caught in a picture: that it has only this cause is read from Chromium's source.
