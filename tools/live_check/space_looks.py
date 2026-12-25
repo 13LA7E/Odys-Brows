@@ -63,7 +63,7 @@ try:
     shot('work')
     go(0)
     check('back in Home: the usual look', look() == [SEA, BLACK], look())
-    names = V("[...document.querySelectorAll('.rail-spaces [role=button]')].map(b=>b.title||b.querySelector('title')?.textContent)")
+    names = V("[...document.querySelectorAll('.rail-spaces button')].map(b=>b.title)")
     check('pointing at a dot shows the name', names == ['Home', 'Study', 'Personal'], names)
     # the browser's own theme changes only the spaces without one
     s = V('window.__uiState.settings')

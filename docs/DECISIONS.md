@@ -445,3 +445,18 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Saving always writes a new file, opened once more before it is called saved.
 - **Cost:** pdf.js has to be kept current by hand. It has had security faults; the sealed frame is there so that one of them does not reach the browser.
 - Not used: PDFium (inside Chromium, but CEF gives no way to edit with it) and native libraries (they would read foreign files in our own process).
+
+## D-051 Smooth corners over a page are drawn inside the page's own window. Proposed (25 Dec 2026)
+
+- A page's window lies above ours (D-017) and our Helm, cards and notch show through holes in it. X11 and Windows shape a window in whole pixels, so every curve had steps.
+- The pixels a curve runs through now stay with the page, and a small see-through CEF view on each corner (`AddOverlayView`, a button that is only a picture) draws our share of them. Chromium blends it with the page, live: `app/engine-cef/src/corners.rs`, the shape in `shape.rs`. Windows now takes its region from the same `shape.rs` as Linux.
+- While something slides there are no such views and the holes are cut as before: two windows never move in exactly the same frame.
+- **Costs:** four small views per open card; clicks on the few page pixels right outside a corner go nowhere. A screen reader may find unnamed, switched off buttons there (not tried).
+- Not done: shadows of the Helm and cards over a page. They would need views as big as the shadow, which would take the page's clicks.
+- Instead of: the Helm in a window of its own with real transparency (D-009). That would also give the shadow, but is a rebuild of how every card works.
+
+## D-052 Where exchange rates come from. Proposed (25 Dec 2026)
+
+- **European Central Bank** first (official, working days, 29 currencies and the euro), then the public list of `fawazahmed0/exchange-api` (CC0, daily, about 340, no key; its README does not say where its rates come from). Compared on 25 Dec: they differ by at most 0.4%. The answer always names the source and the day, and never mixes the two in one conversion.
+- Fetched only when a currency is typed, at most every 6 hours, the whole table at once: neither service learns what was typed. In memory only.
+- Not used: exchangerate-api.com (asks for a link to it on every page that shows its rates).

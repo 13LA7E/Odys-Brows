@@ -182,6 +182,17 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-25: Claude Code / Opus 5.6: Q-52 smooth corners, Q-53 answers in the address bar, Q-54 loading light, Q-55 spaces
+- **Q-52, cause:** a page is a window above ours and the Helm shows through a hole in it; a window's shape is whole pixels only. **Fix** (D-051): the pixels a curve runs through stay with the page, and small see-through CEF views in the page's window draw our share of them (`corners.rs`, `shape.rs`). The UI sends each overlay's exact edges, its edge colour and whether something is sliding (`set-overlay-rects`). Windows now makes its region from the same code as Linux.
+- **Q-53:** `ui/calc.js` (sums, 14 kinds of units, currencies) is worked out in our UI; the answer is the first row above the bar; a click, or Down and Enter, copies it; Enter alone still searches. Rates: `rates.rs`, D-052.
+- **Q-54:** a light runs around the Helm while a page loads and closes the circle when it is there (also on Back). About 6% of one core while loading in a debug build (the old line: 3 to 4%), nothing otherwise. Reduced motion: a still ring.
+- **Q-55:** each space is a button of 40 x 30 (wide trail 32 x 32) with 30 between them (was 17); the trail comes in from the side the new space lies on, the star travels to its place. The page itself changes at once: it is another window.
+- **Checked on Linux:** `smooth_corners` (new) 6/6 at 100, 125, 150 and 175%: every edge pixel within 3 of 255 of a perfect blend; `answers` (new) 15/15, `loading_ring` (new) 13/13, `tools/test_calc.js` 117 cases; design comparison passes on all 7 boards, in the browser too; the other shared live checks and `linux_holes`, `linux_edges`, `linux_windows`, `linux_plasma`, `linux_panel_above`, `linux_page_colours` pass (`extensions` on the second try, Q-27). Not run here: `ext_flash`, `prompts_overlays` (Windows only), `update_flow` (needs Python's `cryptography`). All unit tests and clippy pass.
+- **Edge cases:** both new lines in EDGE_CASES are covered by those checks, except: full screen and split view with smooth corners (their own checks pass, the corners there were not looked at), a screen reader.
+- **Needs testing on: Windows** (the whole list: the run after this push). By hand: the corners on the real 125% screen.
+- **Owner OK wanted:** the loading light, the space buttons and the answer row.
+- Decisions proposed: D-051, D-052.
+
 ### 2026-12-25: Claude Code / Opus 5.6: Q-50 opens maximised, Q-51 the downloads card stays closed
 - **Q-50** (owner request): the window opens maximised (`initial_show_state`, so it does not jump). Settings > General > "Window at start": Maximised (default) or Normal size; private windows follow it. `--window=normal` or `--window=maximised` goes before the setting. The live checks measure places in a 1280x800 window, so `host.launch` passes `--window=normal`; `WINDOW=maximised` runs one maximised.
 - **Q-51:** the note "ClamAV found nothing harmful" comes seconds after a download and opened the card again, for good. It is now marked `quiet` and only changes the row. Anything found, not scanned or worth a warning still opens it. Seen as three failures of `downloads_card` that came and went with the timing, in both window sizes.

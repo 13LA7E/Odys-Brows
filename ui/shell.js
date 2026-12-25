@@ -4,8 +4,8 @@
 // file from design/preview.
 
 import { createSky } from './sky.js';
-import { renderCollapsedRail, renderExpandedRail, railPins } from './rail.js';
-import { renderHelm, renderDownloadsPopover, renderAnswerCard, setSearchEngine } from './helm.js';
+import { renderCollapsedRail, renderExpandedRail, railPins, spaceMotion } from './rail.js';
+import { paintLoading, renderHelm, renderDownloadsPopover, renderAnswerCard, setSearchEngine } from './helm.js';
 import { renderSettings, applyAccent, saveSettings } from './settings.js';
 import { placeStill, stillSoon } from './still.js';
 import { applySavedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
@@ -1115,6 +1115,7 @@ export function renderShell(root, state) {
     }, () => {
     const wrap = el('div', 'newtab-region');
     wrap.style.display = 'contents';
+    spaceMotion(wrap, state.activeSpace ?? 0);
     renderNewTab(wrap, state, (tabId) => {
       state.activeTab = tabId;
       const current = state.tabs?.find((t) => t.id === tabId);
@@ -1359,7 +1360,7 @@ export function renderShell(root, state) {
     const d = 69.1 * Math.max(0, Math.min(1, helmState.download));
     ring.setAttribute('stroke-dasharray', `${d.toFixed(1)} ${(69.1 - d).toFixed(1)}`);
   }
-  root.querySelector('.helm')?.classList.toggle('is-loading', !!state.isLoading && state.page === 'web');
+  paintLoading(!!state.isLoading && state.page === 'web');
   restoreFocus(root, focused);
   watchOverlays(root, state);
 }
@@ -1391,7 +1392,7 @@ function setHidden(name, hidden) {
   shellRoot.dataset[name] = hidden ? 'hidden' : 'shown';
   // With motion off nothing animates, so the hole has to be told here.
   clearTimeout(overlayTimer);
-  overlayTimer = setTimeout(reportOverlays, 30);
+  overlayTimer = setTimeout(settleOverlays, 30);
 }
 
 function scheduleHide(name, ms) {
@@ -1532,19 +1533,39 @@ function syncNotch(root, state) {
 // hover previews).
 const OVERLAY_SELECTOR = '.tab-menu, .helm-suggest, .notch-grip, .downloads-popover, .answer-card, .shields-popover, .find-bar, .closed-preview-card, .permission-card, .helm, .helm-grip, #app[data-rail-float="1"] .rail, .rail-grip';
 let overlayObserver = null;
-let lastOverlayJson = '[]';
+let lastOverlayJson = '{"rects":[]}';
 let lastNotchHeight = 34;
 let lastNotchWidth = 224;
 let overlayTimer = 0;
 
-function reportOverlays() {
+/** A computed colour as [r, g, b, a], or null ("color(srgb …)", as color-mix gives, is in shares of 1). */
+function rgba(css) {
+  const n = (css.match(/-?[\d.]+/g) || []).map(Number);
+  if (css.startsWith('color(srgb ')) return [n[0] * 255, n[1] * 255, n[2] * 255, n[3] ?? 1];
+  return css.startsWith('rgb') && n.length >= 3 ? [n[0], n[1], n[2], n[3] ?? 1] : null;
+}
+
+/** The colour an element has at its edge, line around it included: the engine smooths its corners over
+    a page with it (Q-52). Null if it isn't one plain colour. */
+export function edgeColour(e) {
+  const st = getComputedStyle(e);
+  const base = rgba(st.backgroundColor);
+  if (!base || base[3] < 1 || st.backgroundImage !== 'none') return null;
+  const ring = parseFloat(st.borderTopWidth) > 0 ? rgba(st.borderTopColor)
+    : /inset/.test(st.boxShadow) ? rgba(st.boxShadow) : null;
+  const a = ring ? ring[3] : 0;
+  return [0, 1, 2].map((i) => Math.round(base[i] * (1 - a) + (ring ? ring[i] : 0) * a));
+}
+
+function reportOverlays(moving = false) {
   if (typeof window.odysseyBridge !== 'function') return;
+  const fine = (n) => Math.round(n * 100) / 100; // whole ones miss the drawn edge on a scaled screen
   const rects = [...document.querySelectorAll(OVERLAY_SELECTOR)].map((e) => {
     const r = e.getBoundingClientRect();
     // As drawn: scaled with the interface, and never rounder than half the box.
     const css = (parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0) * interfaceScale();
     const radius = Math.min(css, r.width / 2, r.height / 2);
-    return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), radius: Math.round(radius) };
+    return { x: fine(r.left), y: fine(r.top), width: fine(r.width), height: fine(r.height), radius: fine(radius), colour: radius >= 2 ? edgeColour(e) : null };
   }).filter((r) => r.width > 0 && r.height > 0);
   // How much of the notch is showing (it slides away): the page window's notch hole follows.
   const notch = document.querySelector('.notch');
@@ -1561,10 +1582,16 @@ function reportOverlays() {
       window.odysseyBridge(JSON.stringify({ type: 'set-notch-height', height: h, width: w }));
     }
   }
-  const json = JSON.stringify(rects);
+  const app = document.getElementById('app');
+  const json = JSON.stringify({ rects, around: app && edgeColour(app), moving });
   if (json === lastOverlayJson) return;
   lastOverlayJson = json;
-  window.odysseyBridge(JSON.stringify({ type: 'set-overlay-rects', rects }));
+  window.odysseyBridge(`{"type":"set-overlay-rects",${json.slice(1)}`);
+}
+
+/** After a change that isn't an animation; one that is running reports by itself. */
+function settleOverlays() {
+  if (!trackingOverlays) reportOverlays();
 }
 
 // While a card animates its rectangle moves every frame: keep the hole glued to it.
@@ -1574,11 +1601,12 @@ function trackOverlayAnimations() {
   trackingOverlays = true;
   let frames = 0;
   const tick = () => {
-    reportOverlays();
-    frames += 1;
     // The notch is tracked too: its hole height follows it while it slides.
-    const animating = [...document.querySelectorAll(`${OVERLAY_SELECTOR}, .notch`)].some((e) => e.getAnimations().length > 0);
-    if (animating && frames < 120) {
+    const animating = frames < 120
+      && [...document.querySelectorAll(`${OVERLAY_SELECTOR}, .notch`)].some((e) => e.getAnimations().length > 0);
+    if (animating) reportOverlays(true);
+    frames += 1;
+    if (animating) {
       requestAnimationFrame(tick);
     } else {
       trackingOverlays = false;
@@ -1590,19 +1618,19 @@ function trackOverlayAnimations() {
 
 function watchOverlays(root, state) {
   if (!state.live) return;
-  window.__overlayRects = () => JSON.parse(lastOverlayJson);
+  window.__overlayRects = () => JSON.parse(lastOverlayJson).rects;
   if (!overlayObserver) {
     overlayObserver = new MutationObserver(() => {
       clearTimeout(overlayTimer);
-      overlayTimer = setTimeout(reportOverlays, 30);
+      overlayTimer = setTimeout(settleOverlays, 30);
     });
     overlayObserver.observe(root, { childList: true, subtree: true });
     root.addEventListener('animationstart', trackOverlayAnimations, true);
     root.addEventListener('transitionrun', trackOverlayAnimations, true);
-    window.addEventListener('resize', () => { clearTimeout(overlayTimer); overlayTimer = setTimeout(reportOverlays, 60); });
+    window.addEventListener('resize', () => { clearTimeout(overlayTimer); overlayTimer = setTimeout(settleOverlays, 60); });
   }
   clearTimeout(overlayTimer);
-  overlayTimer = setTimeout(reportOverlays, 30);
+  overlayTimer = setTimeout(settleOverlays, 30);
 }
 
 export function renderShieldsPanel(state, onClose) {

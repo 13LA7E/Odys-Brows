@@ -20,15 +20,15 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-#[cfg(any(windows, target_os = "linux"))]
+mod corners;
 mod danger;
+#[cfg(any(windows, target_os = "linux"))]
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
 mod page_guard;
 #[cfg(target_os = "linux")]
 mod sandbox;
-#[cfg(any(target_os = "linux", test))]
 mod shape;
 mod shields_page;
 #[cfg(target_os = "linux")]
@@ -225,14 +225,12 @@ struct State {
     /// Certificate errors waiting for the user's answer, by our own id.
     cert_callbacks: HashMap<u64, Callback>,
     next_cert_id: u64,
-    /// Rectangles (main-window DIP, corner radius) where our UI draws over the page area. Page
-    /// windows cover the UI, so each of these is cut out of them (AUDIT-06).
-    #[cfg_attr(not(windows), allow(dead_code))]
-    overlay_holes: Vec<(ViewRect, i32)>,
+    /// Where our UI draws over the page area. Page windows cover the UI, so each of these is cut
+    /// out of them (AUDIT-06).
+    overlays: Overlays,
     /// How much of the notch is showing, in DIP from the top (0 = not reported yet, so full).
     /// The UI reports it every frame while the notch slides, so the hole in the page windows
     /// follows the animation and the page shows through as the notch moves away.
-    #[cfg_attr(not(windows), allow(dead_code))]
     notch_height: f32,
     /// Width of the notch in DIP as the UI reports it (0 = not reported yet).
     notch_width: f32,
@@ -470,11 +468,9 @@ mod win32 {
     }
     #[link(name = "gdi32")]
     unsafe extern "system" {
-        pub fn CreateRoundRectRgn(x1: i32, y1: i32, x2: i32, y2: i32, w: i32, h: i32) -> isize;
-        pub fn CombineRgn(dst: isize, src1: isize, src2: isize, mode: i32) -> i32;
+        pub fn ExtCreateRegion(transform: *const u8, size: u32, data: *const u8) -> isize;
         pub fn DeleteObject(ho: isize) -> i32;
     }
-    pub const RGN_DIFF: i32 = 4;
     pub const GWL_EXSTYLE: i32 = -20;
     pub const WS_EX_LAYERED: isize = 0x0008_0000;
     pub const WS_EX_TRANSPARENT: isize = 0x0000_0020;
@@ -482,172 +478,146 @@ mod win32 {
     pub const LWA_ALPHA: u32 = 2;
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Somewhere our UI shows through the page windows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hole {
+    /// Its edges in the main window, in DIP: not whole ones when the screen is scaled.
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub radius: f32,
+    /// Its colour at the edge (0xRRGGBB), if that is one plain colour: its corners are smooth then.
+    pub colour: Option<u32>,
+}
+
+/// What our UI shows over the pages.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Overlays {
+    pub holes: Vec<Hole>,
+    /// The colour around the page, if it is one plain colour.
+    pub around: Option<u32>,
+    /// Something is sliding. The corners' pictures would trail behind the holes, so there are none.
+    pub moving: bool,
+}
+
+/// A page window's shape is set by rectangles, of which Windows makes a region.
 #[cfg(windows)]
-fn update_page_window_region(
-    win: &Window,
-    width: i32,
-    height: i32,
-    origin_x: i32,
-    // How far the main window goes on to the right of this page: the notch is in its corner.
-    beyond: i32,
-    holes: &[(ViewRect, i32)],
-    notch_height: f32,
-    notch_width: f32,
-    _resizable: bool, // Windows resizes from a border outside the window
-) {
+fn set_window_shape(win: &Window, bands: &[shape::Band], _pointer: &[shape::Band]) -> bool {
+    let h = win.window_handle().0 as isize;
+    if h == 0 {
+        return true;
+    }
+    // RGNDATA: a header (its size, RDH_RECTANGLES, how many, their bytes, the bounds), then RECTs.
+    let mut data: Vec<i32> = vec![32, 1, bands.len() as i32, bands.len() as i32 * 16];
+    let right = bands.iter().map(|b| b.x + b.width).max().unwrap_or(0);
+    let bottom = bands.iter().map(|b| b.y + b.height).max().unwrap_or(0);
+    data.extend([0, 0, right, bottom]);
+    for b in bands {
+        data.extend([b.x, b.y, b.x + b.width, b.y + b.height]);
+    }
+    // SAFETY: `data` is a whole RGNDATA of the size given; the window takes over the region,
+    // unless it refuses it.
     unsafe {
-        let h = win.window_handle().0 as isize;
-        if h == 0 {
-            return;
+        let region = win32::ExtCreateRegion(
+            std::ptr::null(),
+            data.len() as u32 * 4,
+            data.as_ptr().cast(),
+        );
+        if region == 0 {
+            return false;
         }
-        let dpi = win32::GetDpiForWindow(h).max(96) as f32 / 96.0;
-
-        let w = (width as f32 * dpi).round() as i32;
-        let h_px = (height as f32 * dpi).round() as i32;
-
-        // Rounded left corners (DESIGN.md §4: 16 0 0 16). The rectangle is made wider than the
-        // window so only the left corners show as rounded. A page that starts at the window's
-        // edge (floating trail) has square ones.
-        let r2 = if origin_x == 0 {
-            0
-        } else {
-            (32.0 * dpi).round() as i32
-        };
-        let base_rgn = win32::CreateRoundRectRgn(0, 0, w + r2, h_px + 1, r2, r2);
-
-        // Notch in top-right corner: height 34 DIP, width 224 DIP.
-        // Cutting out the notch leaves the main window's notch controls (shields, minimize,
-        // maximize, close) visible and interactive.
-        // The notch grows when extensions are pinned: the UI reports its width (0 = not reported: 224).
-        let notch_w = ((if notch_width > 0.0 {
-            notch_width
-        } else {
-            224.0
-        }) * dpi)
-            .round() as i32;
-        // The notch hole is as tall as the notch currently is (34 when fully shown and the interface
-        // has its normal size, less while it slides).
-        let shown = if notch_height > 0.0 {
-            notch_height
-        } else {
-            34.0
-        };
-        let notch_h = (shown * dpi).round() as i32;
-        // Only the bottom-left corner is rounded (--r-notch: 0 0 0 14px): the round rectangle is
-        // made taller and wider than the window so the other corners fall outside it.
-        let r2 = (28.0 * dpi).round() as i32;
-        // The UI notch sits NOTCH_SHIFT past the right edge (--notch-shift in tokens.css), so its
-        // hole starts that much further right.
-        const NOTCH_SHIFT: f32 = 0.0;
-        let shift = ((NOTCH_SHIFT + beyond as f32) * dpi).round() as i32;
-        // Fully slid away: no hole at all (the page is whole; the corner is reached by the pointer
-        // position, see cursor_in_main).
-        if shown > 0.05 && w - notch_w + shift < w {
-            let notch_rgn = win32::CreateRoundRectRgn(
-                (w - notch_w + shift).max(0),
-                -r2,
-                w + r2,
-                notch_h + 1,
-                r2,
-                r2,
-            );
-            win32::CombineRgn(base_rgn, base_rgn, notch_rgn, win32::RGN_DIFF);
-            win32::DeleteObject(notch_rgn);
+        let set = win32::SetWindowRgn(h, region, 1) != 0;
+        if !set {
+            win32::DeleteObject(region);
         }
-
-        // The Helm's hole comes from the UI like every other overlay (its rectangle is reported
-        // as it slides), so there is no fixed Helm hole here.
-
-        // Our UI's open overlays (popovers, cards, find bar): cut them out too.
-        for (r, radius) in holes {
-            let x0 = (((r.x - origin_x) as f32) * dpi).round() as i32;
-            let y0 = ((r.y as f32) * dpi).round() as i32;
-            let x1 = x0 + ((r.width as f32) * dpi).round() as i32;
-            let y1 = y0 + ((r.height as f32) * dpi).round() as i32;
-            if x1 <= 0 || y1 <= 0 || x0 >= w || y0 >= h_px {
-                continue;
-            }
-            let d = ((*radius as f32) * 2.0 * dpi).round() as i32;
-            let rgn =
-                win32::CreateRoundRectRgn(x0.max(0), y0.max(0), x1.min(w), y1.min(h_px), d, d);
-            win32::CombineRgn(base_rgn, base_rgn, rgn, win32::RGN_DIFF);
-            win32::DeleteObject(rgn);
-        }
-
-        win32::SetWindowRgn(h, base_rgn, 1);
+        set
     }
 }
 
-/// Linux: the same shape as on Windows, applied with the X SHAPE extension (D-030).
-#[allow(clippy::too_many_arguments)]
 #[cfg(target_os = "linux")]
-fn update_page_window_region(
-    win: &Window,
+fn set_window_shape(win: &Window, bands: &[shape::Band], pointer: &[shape::Band]) -> bool {
+    x11::set_shape(get_xdisplay().cast(), win.window_handle(), bands, pointer)
+}
+
+/// Pixels per DIP in this window.
+#[cfg(windows)]
+fn window_scale(win: &Window) -> f32 {
+    let h = win.window_handle().0 as isize;
+    // SAFETY: asks about a window; 0 for one that is gone.
+    unsafe { win32::GetDpiForWindow(h) }.max(96) as f32 / 96.0
+}
+
+#[cfg(target_os = "linux")]
+fn window_scale(win: &Window) -> f32 {
+    win.display()
+        .map_or(1.0, |d| d.device_scale_factor())
+        .max(1.0)
+}
+
+/// Where a page window is in the main one, in DIP.
+struct PageSpan {
+    x: i32,
     width: i32,
     height: i32,
-    origin_x: i32,
-    // How far the main window goes on to the right of this page: the notch is in its corner.
+    /// How far the main window goes on to the right of this page: the notch is in its corner.
     beyond: i32,
-    holes: &[(ViewRect, i32)],
-    notch_height: f32,
-    notch_width: f32,
-    resizable: bool,
-) {
-    let scale = win
-        .display()
-        .map_or(1.0, |d| d.device_scale_factor())
-        .max(1.0);
-    let w = (width as f32 * scale).round() as i32;
-    let h = (height as f32 * scale).round() as i32;
-    let mut cuts = Vec::with_capacity(holes.len() + 1);
-    // The notch (see the Windows version for the numbers): 224 DIP wide unless the UI says it
-    // grew, as tall as it currently shows, only its bottom left corner rounded.
-    let shown = if notch_height > 0.0 {
-        notch_height
-    } else {
-        34.0
-    };
+}
+
+/// Cut everything of ours out of a page window. Returns the corners that are to be drawn on it
+/// (see `corners.rs`), which has to wait until [`STATE`] is free again.
+fn update_page_window_region(
+    win: &Window,
+    span: &PageSpan,
+    s: &State,
+    resizable: bool, // Windows resizes from a border outside the window
+) -> (Vec<shape::Piece>, f32) {
+    let scale = window_scale(win);
+    let px = |dip: f32| (dip * scale).round();
+    let (w, h) = (px(span.width as f32) as i32, px(span.height as f32) as i32);
+    let smooth = |colour: Option<u32>| colour.filter(|_| !s.overlays.moving);
+    let around = smooth(s.overlays.around);
+    let mut cuts = Vec::with_capacity(s.overlays.holes.len() + 1);
+    // The notch, in the top right corner: 224 DIP wide unless the UI says it grew (pinned
+    // extensions), as tall as it currently shows (34 when it is all there; none at all when it
+    // has slid away: the corner is reached by the pointer's position, see cursor_in_main). Only
+    // its bottom left corner is rounded (--r-notch: 0 0 0 14px).
+    let or = |n: f32, usual: f32| if n > 0.0 { n } else { usual };
+    let shown = or(s.notch_height, 34.0);
     if shown > 0.05 {
-        let notch = if notch_width > 0.0 {
-            notch_width
-        } else {
-            224.0
-        };
         cuts.push(shape::Cut {
-            left: w as f32 - ((notch - beyond as f32) * scale).round(),
+            left: w as f32 - px(or(s.notch_width, 224.0) - span.beyond as f32),
             top: 0.0,
-            right: w as f32 + beyond as f32 * scale,
-            bottom: (shown * scale).round(),
+            right: w as f32 + px(span.beyond as f32),
+            bottom: px(shown),
             radius: [0.0, 0.0, 14.0 * scale, 0.0],
+            colour: around,
         });
     }
-    // Our UI's open overlays (Helm, popovers, cards, find bar).
-    cuts.extend(holes.iter().map(|(r, radius)| {
-        let left = (r.x - origin_x) as f32 * scale;
-        let top = r.y as f32 * scale;
-        shape::Cut {
-            left,
-            top,
-            right: left + r.width as f32 * scale,
-            bottom: top + r.height as f32 * scale,
-            radius: [*radius as f32 * scale; 4],
-        }
+    // Our UI's open overlays (Helm, popovers, cards, find bar), reported as they slide.
+    cuts.extend(s.overlays.holes.iter().map(|hole| shape::Cut {
+        left: px(hole.left - span.x as f32),
+        top: px(hole.top),
+        right: px(hole.right - span.x as f32),
+        bottom: px(hole.bottom),
+        radius: [hole.radius * scale; 4],
+        colour: smooth(hole.colour),
     }));
-    // No rounded left corners where the page starts at the window's edge (floating trail).
-    let corner = if origin_x == 0 { 0.0 } else { 16.0 * scale };
+    // Rounded left corners (DESIGN.md §4: 16 0 0 16), unless the page starts at the window's edge
+    // (floating trail).
+    let corner = shape::Corner {
+        radius: if span.x == 0 { 0.0 } else { 16.0 * scale },
+        colour: around,
+    };
     let bands = shape::visible(w, h, corner, &cuts);
     // CEF resizes a frameless window from a border inside it, which the page window would cover
     // on three sides: let the pointer through there (4 DIP, `kResizeBorderThickness` in libcef).
-    let edge = if resizable {
-        (4.0 * scale).round() as i32
-    } else {
-        0
-    };
+    let edge = if resizable { px(4.0) as i32 } else { 0 };
     let pointer = shape::inside(&bands, 0, edge, w - edge, h - edge);
-    if !x11::set_shape(get_xdisplay().cast(), win.window_handle(), &bands, &pointer) {
+    if !set_window_shape(win, &bands, &pointer) {
         eprintln!("A page window could not be shaped; it may cover the toolbar.");
     }
+    (shape::pieces(w, h, corner, &cuts), scale)
 }
 
 /// The whole page window: no rounded corners and nothing of ours showing through. A
@@ -670,7 +640,11 @@ fn shape_whole_page(win: &Window, width: i32, height: i32, click_through: bool) 
         .max(1.0);
     let w = (width as f32 * scale).round() as i32;
     let h = (height as f32 * scale).round() as i32;
-    let bands = shape::visible(w, h, 0.0, &[]);
+    let square = shape::Corner {
+        radius: 0.0,
+        colour: None,
+    };
+    let bands = shape::visible(w, h, square, &[]);
     let pointer: &[shape::Band] = if click_through { &[] } else { &bands };
     if !x11::set_shape(get_xdisplay().cast(), win.window_handle(), &bands, pointer) {
         eprintln!("A page window could not be shaped.");
@@ -762,6 +736,7 @@ fn is_resizable(main: &Window) -> bool {
 
 /// Re-cut the holes in every visible page window (overlays moved or appeared).
 fn refresh_holes() {
+    let mut corners = Vec::new();
     STATE.with(|s| {
         let s = s.borrow();
         let Some(main) = s.main.as_ref() else { return };
@@ -777,19 +752,19 @@ fn refresh_holes() {
             };
             let b = page.bounds;
             let (x, width) = page_span(&s, *id, b.x, c.width - b.x - side_inset(&s));
-            update_page_window_region(
-                win,
-                width,
-                c.height.max(1),
+            let span = PageSpan {
                 x,
-                c.width - x - width,
-                &s.overlay_holes,
-                s.notch_height,
-                s.notch_width,
-                is_resizable(main),
-            );
+                width,
+                height: c.height.max(1),
+                beyond: c.width - x - width,
+            };
+            let found = update_page_window_region(win, &span, &s, is_resizable(main));
+            corners.push((*id, win.clone(), found));
         }
     });
+    for (id, win, (pieces, scale)) in corners {
+        corners::draw(id, &win, &pieces, scale);
+    }
 }
 
 /// Show a page window (on Linux never animated: see `x11::make_utility_window`).
@@ -913,6 +888,7 @@ fn set_window_bounds(id: ViewId, win: &Window, rect: Rect) {
 
 /// Put a page window where the shell wants it: client-area DIP → screen DIP.
 fn place(id: ViewId) {
+    let mut corners = None;
     STATE.with(|s| {
         let s = s.borrow();
         let (Some(main), Some(page)) = (s.main.as_ref(), s.pages.get(&id)) else {
@@ -991,24 +967,25 @@ fn place(id: ViewId) {
         if page.visible && (full || s.full_page.is_none()) {
             if full || page.ghost {
                 shape_whole_page(win, pw, ph, page.ghost);
+                corners = Some((win.clone(), (Vec::new(), 1.0)));
             } else {
-                update_page_window_region(
-                    win,
-                    pw,
-                    ph,
-                    px,
-                    c.width - px - pw,
-                    &s.overlay_holes,
-                    s.notch_height,
-                    s.notch_width,
-                    is_resizable(main),
-                );
+                let span = PageSpan {
+                    x: px,
+                    width: pw,
+                    height: ph,
+                    beyond: c.width - px - pw,
+                };
+                let found = update_page_window_region(win, &span, &s, is_resizable(main));
+                corners = Some((win.clone(), found));
             }
             show_page_window(win);
         } else {
             win.hide();
         }
     });
+    if let Some((win, (pieces, scale))) = corners {
+        corners::draw(id, &win, &pieces, scale);
+    }
 }
 
 thread_local! {
@@ -1636,6 +1613,7 @@ wrap_window_delegate! {
             }
         }
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
+            corners::forget(self.id);
             PAGE_SIZES.with(|m| m.borrow_mut().remove(&self.id));
             *self.view.borrow_mut() = None;
         }
@@ -3455,23 +3433,14 @@ impl CefEngine {
         })
     }
 
-    /// Tell the engine where our UI is drawing over the page area, so those rectangles are cut
-    /// out of the page windows (AUDIT-06). Rectangles are main-window DIP plus a corner radius.
-    pub fn set_overlay_rects(&self, rects: Vec<(ViewRect, i32)>) {
+    /// Tell the engine where our UI is drawing over the page area, so those places are cut out of
+    /// the page windows (AUDIT-06).
+    pub fn set_overlays(&self, overlays: Overlays) {
         let changed = STATE.with(|s| {
             let mut s = s.borrow_mut();
-            let same = s.overlay_holes.len() == rects.len()
-                && s.overlay_holes.iter().zip(&rects).all(|(a, b)| {
-                    a.1 == b.1
-                        && a.0.x == b.0.x
-                        && a.0.y == b.0.y
-                        && a.0.width == b.0.width
-                        && a.0.height == b.0.height
-                });
-            if !same {
-                s.overlay_holes = rects;
-            }
-            !same
+            let changed = s.overlays != overlays;
+            s.overlays = overlays;
+            changed
         });
         if changed {
             // Only the hole shapes change: don't re-place the page windows for this.

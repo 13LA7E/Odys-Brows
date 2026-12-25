@@ -183,6 +183,49 @@ export function reattachChildrenOnClose(tabs, closingTabId) {
     .map((t) => (t.parent === closingTabId ? { ...t, parent: newParent } : t));
 }
 
+// Three spaces, each as tall as SPACE_STEP, ending 8 above Settings.
+const SPACE_STEP = 30;
+const SPACES_TOP = 60 + 3 * SPACE_STEP;
+
+/** A space to switch to (Home, Work, Personal): a star for the one you are in, a dot for another. The
+    whole box is the button (Q-55, owner request); the design has bare 5 px dots. */
+function spaceButton(i, active, names, onSwitch, css) {
+  const b = el('button', i === active ? 'space-btn space-star' : 'space-btn');
+  b.setAttribute('aria-label', i === active ? `Space ${i + 1} (active)` : `Space ${i + 1}`);
+  b.title = names[i];
+  b.style.cssText = `display:flex;align-items:center;justify-content:center;border-radius:var(--r-row);cursor:pointer;${css}`;
+  if (i === active) {
+    const s = star(13, 'var(--text-strong)', false);
+    s.style.flex = 'none';
+    b.append(s);
+  } else {
+    const dot = el('span');
+    dot.style.cssText = 'width:5px;height:5px;border-radius:3px;background:var(--space-dot);display:block;transition:transform var(--dur-fast) var(--ease-out),background var(--dur-fast) var(--ease-out);';
+    b.append(dot);
+  }
+  b.addEventListener('click', () => { if (typeof onSwitch === 'function') onSwitch(i); });
+  return b;
+}
+
+let lastSpace = null;
+let spaceSwitch = { at: -1e9, steps: 0 };
+/** For a moment after switching: how many places the new space is from the old one, and for how long. */
+export function spaceSwitched(active) {
+  if (lastSpace != null && lastSpace !== active) spaceSwitch = { at: performance.now(), steps: active - lastSpace };
+  lastSpace = active;
+  const since = performance.now() - spaceSwitch.at;
+  return since < 400 ? { steps: spaceSwitch.steps, since: Math.round(since) } : null;
+}
+/** Marks something drawn just after a switch, so that it comes in from the new space's side. */
+export function spaceMotion(node, active, starFrom = null) {
+  const now = spaceSwitched(active);
+  if (!now) return;
+  node.classList.add('space-in');
+  node.style.setProperty('--from', `${Math.sign(now.steps) * 18}px`);
+  node.style.setProperty('--since', `-${now.since}ms`);
+  if (starFrom) node.style.setProperty('--star-from', starFrom(-now.steps));
+}
+
 /** Render collapsed rail (56px wide). */
 export function renderCollapsedRail(railEl, options = {}) {
   const {
@@ -211,7 +254,7 @@ export function renderCollapsedRail(railEl, options = {}) {
   // The trail starts below the shortcuts (the design has three: 214).
   const y0 = 214 + Math.max(0, pins.length - 3) * 36;
   // Above the space dots (or, in a private window, above Settings).
-  const { step, scrolls, ring: plusCy } = fitTrail(n, y0, height - (isPrivate ? 78 : 146), 28);
+  const { step, scrolls, ring: plusCy } = fitTrail(n, y0, height - (isPrivate ? 78 : SPACES_TOP + 24), 28);
   const cys = [];
   for (let i = 0; i < n; i++) cys.push(y0 + i * step);
   const isActiveTab = (tab, i) => (tab.id != null ? tab.id === activeTab : i + 1 === activeTab);
@@ -385,36 +428,13 @@ export function renderCollapsedRail(railEl, options = {}) {
   });
   railEl.append(newTabBtn);
 
-  // Spaces column at left 21, top height - 122 (not shown in private mode)
+  // Spaces column above Settings (not shown in private mode)
   if (!isPrivate) {
     const spaces = el('div', 'rail-spaces');
-    spaces.style.cssText = 'position:absolute;left:21px;top:calc(100% - 122px);display:flex;flex-direction:column;gap:12px;align-items:center;width:14px;';
-    for (let sIdx = 0; sIdx < 3; sIdx++) {
-      if (sIdx === activeSpace) {
-        const s = star(13, 'var(--text-strong)', isPrivate);
-        s.style.cursor = 'pointer';
-        s.setAttribute('role', 'button');
-        s.setAttribute('aria-label', `Space ${sIdx + 1}`);
-        const tip = svg('title', {});
-        tip.textContent = spaceNames[sIdx];
-        s.append(tip);
-        s.addEventListener('click', () => {
-          if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
-        });
-        spaces.append(s);
-      } else {
-        const sdot = el('span');
-        sdot.style.cssText = 'width:5px;height:5px;border-radius:3px;background:var(--space-dot);display:block;cursor:pointer;';
-        sdot.setAttribute('role', 'button');
-        sdot.setAttribute('aria-label', `Space ${sIdx + 1}`);
-        sdot.title = spaceNames[sIdx];
-        sdot.addEventListener('click', () => {
-          if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
-        });
-        spaces.append(sdot);
-      }
-    }
+    spaces.style.cssText = `position:absolute;left:8px;top:calc(100% - ${SPACES_TOP}px);display:flex;flex-direction:column;`;
+    for (let i = 0; i < 3; i++) spaces.append(spaceButton(i, activeSpace, spaceNames, onSwitchSpace, `width:40px;height:${SPACE_STEP}px;`));
     railEl.append(spaces);
+    spaceMotion(railEl, activeSpace, (steps) => `translateY(${steps * SPACE_STEP}px)`);
   }
 
   // Settings button at left 12, top height - 52
@@ -486,7 +506,7 @@ export function renderExpandedRail(railEl, options = {}) {
 
   // Background SVG with trunk, branches, new-tab ring and nodes
   const bgSvg = svg('svg', {
-    width: W, height, viewBox: `0 0 ${W} ${height}`,
+    width: W, height, viewBox: `0 0 ${W} ${height}`, class: 'rail-bg-svg',
     style: 'position:absolute;left:0;top:0;pointer-events:none;',
     'aria-hidden': 'true',
   });
@@ -743,73 +763,20 @@ export function renderExpandedRail(railEl, options = {}) {
     });
   }
 
-  // Bottom: Home + spaces at left 20, top calc(100% - 40px)
+  // Bottom: the space you are in with its name, and the others
   const bottom = el('div', 'rail-bottom');
-  bottom.style.cssText = 'position:absolute;left:20px;top:calc(100% - 40px);display:flex;align-items:center;gap:10px;font-size:14px;color:var(--text-soft);';
-  if (activeSpace === 0) {
-    const s = star(13, 'var(--text-strong)', isPrivate);
-    s.style.cursor = 'pointer';
-    s.setAttribute('role', 'button');
-    s.setAttribute('aria-label', 'Space 1 (active)');
-    s.addEventListener('click', () => {
-      if (typeof onSwitchSpace === 'function') onSwitchSpace(0);
-    });
-    const nameEl = el('span', null, spaceNames[0]);
-    nameEl.style.cssText = 'cursor:pointer;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-    nameEl.addEventListener('click', () => {
-      if (typeof onSwitchSpace === 'function') onSwitchSpace(0);
-    });
-    bottom.append(s, nameEl);
-
-    const sdot1 = el('span');
-    sdot1.style.cssText = 'width:5px;height:5px;border-radius:3px;background:var(--space-dot);margin-left:2px;display:block;cursor:pointer;';
-    sdot1.setAttribute('role', 'button');
-    sdot1.setAttribute('aria-label', 'Space 2');
-    sdot1.title = spaceNames[1];
-    sdot1.addEventListener('click', () => {
-      if (typeof onSwitchSpace === 'function') onSwitchSpace(1);
-    });
-
-    const sdot2 = el('span');
-    sdot2.style.cssText = 'width:5px;height:5px;border-radius:3px;background:var(--space-dot);display:block;cursor:pointer;';
-    sdot2.setAttribute('role', 'button');
-    sdot2.setAttribute('aria-label', 'Space 3');
-    sdot2.title = spaceNames[2];
-    sdot2.addEventListener('click', () => {
-      if (typeof onSwitchSpace === 'function') onSwitchSpace(2);
-    });
-
-    bottom.append(sdot1, sdot2);
-  } else {
-    for (let sIdx = 0; sIdx < 3; sIdx++) {
-      if (sIdx === activeSpace) {
-        const s = star(13, 'var(--text-strong)', isPrivate);
-        s.style.cursor = 'pointer';
-        s.setAttribute('role', 'button');
-        s.setAttribute('aria-label', `Space ${sIdx + 1} (active)`);
-        s.addEventListener('click', () => {
-          if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
-        });
-        const nameEl = el('span', null, spaceNames[sIdx] || `Space ${sIdx + 1}`);
-        nameEl.style.cssText = 'cursor:pointer;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-        nameEl.addEventListener('click', () => {
-          if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
-        });
-        bottom.append(s, nameEl);
-      } else {
-        const sdot = el('span');
-        sdot.style.cssText = 'width:5px;height:5px;border-radius:3px;background:var(--space-dot);display:block;cursor:pointer;';
-        sdot.setAttribute('role', 'button');
-        sdot.setAttribute('aria-label', `Space ${sIdx + 1}`);
-        sdot.title = spaceNames[sIdx];
-        sdot.addEventListener('click', () => {
-          if (typeof onSwitchSpace === 'function') onSwitchSpace(sIdx);
-        });
-        bottom.append(sdot);
-      }
+  bottom.style.cssText = 'position:absolute;left:8px;top:calc(100% - 52px);height:32px;max-width:208px;display:flex;align-items:center;font-size:14px;color:var(--text-soft);';
+  for (let i = 0; i < 3; i++) {
+    const b = spaceButton(i, activeSpace, spaceNames, onSwitchSpace, i === activeSpace ? 'height:32px;padding:0 10px 0 12px;gap:10px;min-width:0;' : 'width:32px;height:32px;flex:none;');
+    if (i === activeSpace) {
+      const name = el('span', 'space-name', spaceNames[i]);
+      name.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      b.append(name);
     }
+    bottom.append(b);
   }
   railEl.append(bottom);
+  spaceMotion(railEl, activeSpace, (steps) => `translateX(${steps * 32}px)`);
 
   // Settings button at left 220, top calc(100% - 52px)
   const settingsBtn = el('button', 'rail-settings-btn');

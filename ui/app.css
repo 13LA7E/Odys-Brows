@@ -14,6 +14,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .rail { position: absolute; left: 0; top: 0; bottom: 0; width: var(--rail-w, var(--rail)); }
 /* More tabs than fit: they scroll, the New tab ring stays. */
 .rail-scroll { overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
+/* The dots of the other spaces light up under the pointer. */
+.space-btn:hover > span:not(.space-name), .space-btn:focus-visible > span:not(.space-name) { background: var(--text-soft) !important; transform: scale(1.4); }
 /* Floating trail (a setting, not in the design): a quiet card over the page that slides away. */
 #app[data-rail-float='1'] .rail {
   left: 8px; top: 8px; bottom: 8px; z-index: 100; border-radius: var(--r-popover);

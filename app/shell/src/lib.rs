@@ -30,6 +30,7 @@ mod performance;
 mod picture;
 mod privacy;
 mod rail;
+mod rates;
 mod scan;
 mod selftest;
 mod settings;
@@ -47,7 +48,7 @@ mod widevine;
 
 use bridge::{FromUi, ToUi};
 use engine_api::{Engine, Rect, ViewId};
-use engine_cef::CefEngine;
+use engine_cef::{CefEngine, Hole, Overlays};
 use history::HistoryStore;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -3929,24 +3930,31 @@ impl Shell {
                 }
                 engine.set_notch_height(height.clamp(0.0, 200.0) as f32, width)
             }
-            FromUi::SetOverlayRects { rects } => {
-                let rects = rects
+            FromUi::SetOverlayRects {
+                rects,
+                around,
+                moving,
+            } => {
+                let colour =
+                    |c: Option<[u8; 3]>| c.map(|[r, g, b]| u32::from_be_bytes([0, r, g, b]));
+                let holes = rects
                     .iter()
                     .take(16)
                     .filter(|r| r.width > 0.0 && r.height > 0.0)
-                    .map(|r| {
-                        (
-                            Rect {
-                                x: r.x.floor() as i32,
-                                y: r.y.floor() as i32,
-                                width: r.width.ceil() as i32,
-                                height: r.height.ceil() as i32,
-                            },
-                            r.radius.round() as i32,
-                        )
+                    .map(|r| Hole {
+                        left: r.x as f32,
+                        top: r.y as f32,
+                        right: (r.x + r.width) as f32,
+                        bottom: (r.y + r.height) as f32,
+                        radius: r.radius as f32,
+                        colour: colour(r.colour),
                     })
                     .collect();
-                engine.set_overlay_rects(rects);
+                engine.set_overlays(Overlays {
+                    holes,
+                    around: colour(around),
+                    moving,
+                });
             }
             FromUi::AnswerPermission { request, allow } => {
                 engine.answer_permission(request, allow);
@@ -4325,6 +4333,13 @@ impl Shell {
                     // It may be resting.
                     edge_again();
                 }
+            }
+            FromUi::GetRates => {
+                std::thread::spawn(|| {
+                    to_ui(ToUi::Rates {
+                        sets: rates::latest(),
+                    })
+                });
             }
             FromUi::Suggest { query } => {
                 // Pages you visited that match, best first: address starts with it, then the rest;

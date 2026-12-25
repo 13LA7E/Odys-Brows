@@ -3,7 +3,7 @@ import { interfaceScale } from './interface.js';
 import { renderShell, requestRender, revealHelm, toggleAsk, wireAskEscape, edgeHover } from './shell.js';
 import { onMessage } from './bridge.js';
 import { focusHelm } from './pagebasics.js';
-import { helmSuggestions } from './helm.js';
+import { helmRates, helmSuggestions, paintLoading } from './helm.js';
 import { initShortcuts, setShortcutTable } from './shortcuts.js';
 import { generateSky } from './sky.js';
 import { setWallpaper, wallpaperVersion } from './newtab.js';
@@ -254,6 +254,8 @@ export async function startLive() {
       if (msg.install || (!onDownloadsPage() && (early || !msg.quiet))) state.downloadsOpen = true; renderShellLive();
     } else if (msg.type === 'edge-hover') {
       edgeHover(msg.zone);
+    } else if (msg.type === 'rates') {
+      helmRates(msg);
     } else if (msg.type === 'suggestions') {
       helmSuggestions(msg.query, msg.items);
     } else if (msg.type === 'helm-focus') {
@@ -365,7 +367,7 @@ export async function startLive() {
       if (!msg.loading && state.activeTab === msg.view) stillSoon(state);
       if (state.activeTab === msg.view && state.helm && state.helm.kind === 'address') {
         state.isLoading = msg.loading;
-        document.querySelector('.helm')?.classList.toggle('is-loading', !!msg.loading && state.page === 'web');
+        paintLoading(!!msg.loading && state.page === 'web');
         state.canGoBack = msg.can_go_back;
         state.canGoForward = msg.can_go_forward;
       }

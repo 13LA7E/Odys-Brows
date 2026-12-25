@@ -3,6 +3,8 @@
 
 import { STAR_PATH } from './rail.js';
 import { renderMarkdown } from './markdown.js';
+import { answerFor } from './calc.js';
+import { copyText } from './chat.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -136,6 +138,37 @@ export function helmSuggestions(query, items) {
   if (onSuggestions) onSuggestions(query, items);
 }
 
+// Exchange rates (Q-53): asked for when a currency is typed, and kept as long as Rust keeps them.
+let rates = null;
+let ratesAt = 0;
+let ratesAsked = 0;
+let onRates = null;
+export function helmRates(msg) {
+  rates = { sets: msg.sets || [] };
+  // Without internet it is worth another try soon.
+  ratesAt = rates.sets.length ? Date.now() : Date.now() - RATES_FRESH + 5000;
+  ratesAsked = 0;
+  onRates?.();
+}
+const RATES_FRESH = 3600e3;
+const LAP = 1400; // --lap in tokens.css
+
+/** Loading (Q-54): a light runs around the Helm and closes the circle when the page is there. */
+export function paintLoading(loading) {
+  const h = document.querySelector('.helm');
+  if (!h) return;
+  const was = h.classList.contains('is-loading');
+  if (was && !loading) {
+    // The circle closes from where the light is now.
+    const ring = h.querySelector('.helm-load rect');
+    if (ring) h.style.setProperty('--load-at', getComputedStyle(ring).strokeDashoffset);
+    h.classList.add('load-done');
+    setTimeout(() => h.classList.remove('load-done'), 700);
+  }
+  if (loading) h.classList.remove('load-done');
+  h.classList.toggle('is-loading', loading);
+}
+
 /** Render the Helm toolbar. */
 export function renderHelm(state, handlers = {}) {
   const {
@@ -158,6 +191,13 @@ export function renderHelm(state, handlers = {}) {
   lastHelmKind = state.kind;
   h.setAttribute('role', 'toolbar');
   h.setAttribute('aria-label', 'Helm');
+  if (live) {
+    const ring = svg('svg', { class: 'helm-load', 'aria-hidden': 'true' });
+    ring.append(svg('rect', { pathLength: 100 }));
+    // Drawn again while loading (the address changes then), the light goes on where it was.
+    ring.style.setProperty('--phase', `-${Math.round(performance.now()) % LAP}ms`);
+    h.append(ring);
+  }
 
   if (state.kind === 'asking') {
     // Asking mode (HelmAnswer board, DESIGN.md §7)
@@ -322,8 +362,10 @@ export function renderHelm(state, handlers = {}) {
   let sugItems = [];
   let sugSel = -1;
   let typed = '';
+  let found = []; // pages that match, as the shell sent them
   let noInline = false; // after Backspace the finished text must not come back
   function closeSuggest() {
+    found = [];
     sugItems = [];
     sugSel = -1;
     if (sugBox.parentNode) sugBox.remove();
@@ -332,6 +374,7 @@ export function renderHelm(state, handlers = {}) {
     sugBox.replaceChildren();
     if (!sugItems.length) { closeSuggest(); return; }
     sugItems.forEach((it, i) => {
+      if (it.answer) { sugBox.append(answerRow(it.answer, i === sugSel)); return; }
       const row = el('div', 'helm-suggest-row');
       row.setAttribute('role', 'option');
       row.style.cssText = `display:flex;gap:10px;align-items:baseline;padding:7px 12px;border-radius:var(--r-row);cursor:pointer;font-size:14px;white-space:nowrap;overflow:hidden;${i === sugSel ? 'background:var(--w-field);' : ''}`;
@@ -353,11 +396,55 @@ export function renderHelm(state, handlers = {}) {
     });
     if (!sugBox.parentNode) h.append(sugBox);
   }
+  /** A sum, a length or an amount of money (Q-53): choosing it copies the number. */
+  function answerRow(a, selected) {
+    const row = el('div', 'helm-suggest-row helm-answer');
+    row.setAttribute('role', 'option');
+    row.style.cssText = `display:flex;gap:10px;align-items:baseline;padding:9px 12px;border-radius:var(--r-row);font-size:14px;white-space:nowrap;overflow:hidden;${a.copy ? 'cursor:pointer;' : ''}${selected ? 'background:var(--w-field);' : ''}`;
+    const value = el('span', 'helm-answer-value', a.copy ? `= ${a.text}` : a.problem || 'Getting the exchange rates…');
+    value.style.cssText = a.copy ? 'color:var(--text-strong);font-size:17px;font-weight:500;overflow:hidden;text-overflow:ellipsis;' : 'color:var(--text-muted);';
+    const detail = el('span', 'helm-answer-detail', a.detail || '');
+    detail.style.cssText = 'color:var(--text-muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:0;';
+    row.append(value, detail);
+    if (!a.copy) return row;
+    const hint = el('span', 'helm-answer-copy', 'Copy');
+    hint.style.cssText = 'color:var(--accent);font-size:12.5px;';
+    row.append(hint);
+    row.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      copyAnswer(a);
+    });
+    return row;
+  }
+  async function copyAnswer(a) {
+    const ok = await copyText(a.copy);
+    // Copying the old way takes the keyboard away, which closes the list.
+    const hint = sugBox.querySelector('.helm-answer-copy');
+    if (hint) hint.textContent = ok ? 'Copied' : 'Could not copy';
+    setTimeout(deactivateInput, 900);
+  }
+  /** The answer first, then the pages. */
+  function combine() {
+    const old = rates && Date.now() - ratesAt > RATES_FRESH;
+    let answer = answerFor(typed, rates);
+    if ((answer?.needs || (old && (answer?.problem || answer?.rated))) && Date.now() - ratesAsked > 15000) {
+      ratesAsked = Date.now();
+      window.odysseyBridge?.(JSON.stringify({ type: 'get-rates' }));
+    }
+    // Asking again after a failure: say so rather than repeat the failure.
+    if (answer?.problem && ratesAsked) answer = { needs: 'rates' };
+    sugItems = [...(answer ? [{ answer }] : []), ...found].slice(0, 6);
+  }
+  onRates = () => {
+    if (inputEl.style.display === 'none' || !typed.trim() || !sugItems[0]?.answer) return;
+    combine();
+    paintSuggest();
+  };
   function inlineComplete() {
     const v = inputEl.value;
     if (!v.trim() || /\s/.test(v)) return;
     const lower = v.toLowerCase();
-    for (const it of sugItems) {
+    for (const it of found) {
       const d = plainUrl(it.url);
       if (d.toLowerCase().startsWith(lower) && d.length > v.length) {
         inputEl.value = v + d.slice(v.length);
@@ -369,10 +456,13 @@ export function renderHelm(state, handlers = {}) {
   onSuggestions = (query, items) => {
     if (inputEl.style.display === 'none') return;
     if (query.trim().toLowerCase() !== typed.trim().toLowerCase()) return; // an older answer
-    sugItems = (items || []).slice(0, 6);
-    sugSel = -1;
+    // A row chosen with the arrows meanwhile stays chosen (the answer does not wait for this list).
+    const chosen = sugSel === 0 && sugItems[0]?.answer;
+    found = items || [];
+    combine();
+    if (!chosen) sugSel = -1;
     paintSuggest();
-    if (sugItems.length && inputEl.selectionStart === inputEl.selectionEnd && inputEl.value === typed && !noInline) inlineComplete();
+    if (found.length && inputEl.selectionStart === inputEl.selectionEnd && inputEl.value === typed && !noInline) inlineComplete();
   };
   inputEl.addEventListener('input', (e) => {
     if (e.isComposing) return;
@@ -381,6 +471,11 @@ export function renderHelm(state, handlers = {}) {
     const deleting = typeof e.inputType === 'string' && e.inputType.startsWith('delete');
     noInline = deleting;
     if (!deleting) inlineComplete();
+    if (sugItems[0]?.answer || answerFor(typed, rates)) {
+      sugSel = -1;
+      combine();
+      paintSuggest();
+    }
     onSuggest?.(typed);
   });
 
@@ -393,9 +488,12 @@ export function renderHelm(state, handlers = {}) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (sugItems.length) {
         e.preventDefault();
+        // An answer that is still to come, or none, cannot be chosen.
+        if (sugItems.length === 1 && sugItems[0].answer && !sugItems[0].answer.copy) return;
         const n = sugItems.length;
         sugSel = e.key === 'ArrowDown' ? (sugSel + 1 >= n ? -1 : sugSel + 1) : (sugSel <= -1 ? n - 1 : sugSel - 1);
-        inputEl.value = sugSel === -1 ? typed : plainUrl(sugItems[sugSel].url);
+        const at = sugItems[sugSel];
+        inputEl.value = !at || at.answer ? typed : plainUrl(at.url);
         paintSuggest();
       }
     } else if (e.key === 'Tab' && inputEl.selectionStart !== inputEl.selectionEnd) {
@@ -404,6 +502,11 @@ export function renderHelm(state, handlers = {}) {
       typed = inputEl.value;
     } else if (e.key === 'Enter') {
       const picked = sugItems[sugSel];
+      if (picked?.answer?.copy) {
+        e.preventDefault();
+        copyAnswer(picked.answer);
+        return;
+      }
       if (picked?.tab != null && inputEl.value === plainUrl(picked.url)) onShowTab?.(picked.tab);
       else {
         const classified = classifyInput(inputEl.value);

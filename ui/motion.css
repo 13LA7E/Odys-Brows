@@ -11,7 +11,11 @@
 @keyframes ody-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ody-star-in { from { opacity: 0; transform: scale(var(--enter-scale)); } to { opacity: 1; transform: none; } }
 @keyframes ody-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes ody-load { 0% { transform: scaleX(.08); opacity: .9; } 55% { transform: scaleX(1); opacity: .55; } 100% { transform: scaleX(.08); opacity: .9; } }
+@keyframes ody-lap { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
+@keyframes ody-lap-end { from { stroke-dasharray: 20 80; stroke-dashoffset: var(--load-at, 0); } 65%, to { stroke-dasharray: 100 0; stroke-dashoffset: var(--load-at, 0); } }
+@keyframes ody-lap-out { 0%, 60% { opacity: 1; } to { opacity: 0; } }
+@keyframes ody-space { from { opacity: 0; translate: 0 var(--from); } }
+@keyframes ody-space-star { from { transform: var(--star-from) scale(.5); } to { transform: none; } }
 @keyframes ody-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.14); } 100% { transform: scale(1); } }
 
 /* Hover and press: a soft wash (inset shadow, so it follows each button's own shape and never
@@ -45,16 +49,30 @@ button:active:not(:disabled) { box-shadow: inset 0 0 0 100vmax var(--press-wash)
 /* Page and settings-section switches: a short cross-fade of the content. */
 .page-in, .section-in { animation: ody-fade var(--dur-base) var(--ease-out) both; }
 
+/* Another space (Q-55, owner request): its trail comes in from the side it lies on, and the star
+   travels to its place. Drawn again meanwhile, it goes on where it was (--since). */
+.space-in :is(.rail-bg-svg, .rail-tab-btn, .rail-scroll, .rail-newtab-btn, .rail-tab-row, .rail-newtab-row, .rail-closed-label, .rail-closed-row),
+.newtab-region.space-in > :not(.newtab-header, :has(.newtab-wallpaper)) { animation: ody-space var(--dur-slow) var(--ease-out) var(--since, 0ms) backwards; }
+.space-in .rail-scroll :is(svg, button) { animation: none; }
+.space-in .space-star svg { animation: ody-space-star var(--dur-slow) var(--ease-out) var(--since, 0ms) both; }
+.space-in .space-name { animation: ody-fade var(--dur-slow) var(--ease-out) var(--since, 0ms) both; }
+
 /* The trail: a new star grows in once, a new branch draws in once, the active ring fades. */
 .star-enter { transform-box: fill-box; transform-origin: center; animation: ody-star-in var(--dur-slow) var(--ease-out) both; }
 .branch-enter { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ody-draw var(--dur-slow) var(--ease-out) forwards; }
 .ring-in { animation: ody-fade var(--dur-base) var(--ease-out) both; }
 
-/* Loading: a thin line under the Helm's address, not a spinner. */
-.helm.is-loading::after {
-  content: ''; position: absolute; left: 28px; right: 28px; bottom: 5px; height: 2px; border-radius: 1px;
-  background: var(--accent); transform-origin: left; animation: ody-load 1.3s var(--ease-in-out) infinite;
+/* Loading (Q-54, owner request): a light runs around the Helm, and closes the circle when the page
+   is there. Drawn just inside the edge, so the corners over a page stay plain (corners.rs). */
+.helm-load { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
+.helm-load rect {
+  x: 2px; y: 2px; width: calc(100% - 4px); height: calc(100% - 4px); rx: calc(var(--r-helm) - 2px);
+  fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linecap: round; stroke-dasharray: 20 80;
 }
+.is-loading .helm-load, .load-done .helm-load { opacity: 1; }
+.is-loading .helm-load rect { animation: ody-lap var(--lap) linear var(--phase, 0ms) infinite; }
+.load-done .helm-load { animation: ody-lap-out var(--dur-lap-end) var(--ease-out) both; transition: none; }
+.load-done .helm-load rect { animation: ody-lap-end var(--dur-lap-end) var(--ease-out) both; }
 
 /* Download ring: smooth progress, one pulse when it completes. */
 .helm-dl-progress { transition: stroke-dasharray var(--dur-base) linear; }
@@ -70,7 +88,10 @@ button:active:not(:disabled) { box-shadow: inset 0 0 0 100vmax var(--press-wash)
   :root:not([data-reduce='off']) .branch-enter { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; }
   :root:not([data-reduce='off']) .leaving { transform: none; }
   :root:not([data-reduce='off']) #app[data-over-page='1'] .enter { animation: none; }
-  :root:not([data-reduce='off']) .helm.is-loading::after { animation: none; opacity: .6; }
+  :root:not([data-reduce='off']) .helm-load rect { animation: none !important; stroke-dasharray: none; }
+  :root:not([data-reduce='off']) .is-loading .helm-load { opacity: .6; }
+  :root:not([data-reduce='off']) .load-done .helm-load { animation: none; opacity: 0; }
+  :root:not([data-reduce='off']) :is(.space-in, .space-in *) { animation: none !important; }
   :root:not([data-reduce='off']) .helm-dl-btn.pulse { animation: none; }
 }
 :root[data-reduce='on'] #app { transition: none; }
@@ -80,7 +101,10 @@ button:active:not(:disabled) { box-shadow: inset 0 0 0 100vmax var(--press-wash)
 :root[data-reduce='on'] .branch-enter { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; }
 :root[data-reduce='on'] .leaving { transform: none; }
 :root[data-reduce='on'] #app[data-over-page='1'] .enter { animation: none; }
-:root[data-reduce='on'] .helm.is-loading::after { animation: none; opacity: .6; }
+:root[data-reduce='on'] .helm-load rect { animation: none !important; stroke-dasharray: none; }
+:root[data-reduce='on'] .is-loading .helm-load { opacity: .6; }
+:root[data-reduce='on'] .load-done .helm-load { animation: none; opacity: 0; }
+:root[data-reduce='on'] :is(.space-in, .space-in *) { animation: none !important; }
 :root[data-reduce='on'] .helm-dl-btn.pulse { animation: none; }
 
 /* Fixture and visual-check mode, and anything that sets data-motion="off". */

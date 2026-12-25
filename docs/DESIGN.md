@@ -151,7 +151,7 @@ There is no top toolbar and no tab strip. The page keeps the full window height.
   - Each tab is a 32×32 round button, `aria-label "Tab N"`.
 - New tab: 44 px below the last tab. Dashed circle r 10, fill `#000`, stroke white `.28`, dash `2.5 3`, with a 7 px **plus** in `#aeb7bf`, stroke 1.4.
   - **Known flaw in the sketch:** the plus is drawn as a "T" (its path is `M24.5 cy h7 M28 cy v7` shifted up 3.5, so the vertical stroke starts at the top of the bar). Build a real plus centred in the ring. Everything else about the ring is as drawn.
-- Spaces: column at left 21, top 678 (window height − 122), gap 12: star 13 `#f2f5f7` (current space), then two 5 px dots `#3a424a`.
+- Spaces: column at left 21, top 678 (window height − 122), gap 12: star 13 `#f2f5f7` (current space), then two 5 px dots `#3a424a`. **Changed on the owner's request (25 Dec 2026, Q-55):** each sits in a button of 40 x 30 (top: window height − 150), 32 x 32 in the wide trail.
 - Settings: sliders icon in a 32×32 button at left 12, top 748 (height − 52).
 
 ### Expanded (264 wide). Boards: Browsing, ClosedTabs

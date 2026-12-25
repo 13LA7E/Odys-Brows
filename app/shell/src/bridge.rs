@@ -54,6 +54,9 @@ pub struct OverlayRect {
     pub height: f64,
     #[serde(default)]
     pub radius: f64,
+    /// Its colour at the edge, if that is one plain colour: its corners are smooth then.
+    #[serde(default)]
+    pub colour: Option<[u8; 3]>,
 }
 
 /// Messages our UI sends to Rust.
@@ -160,6 +163,12 @@ pub enum FromUi {
     /// Where the UI draws over the page area, so the page windows leave holes there (AUDIT-06).
     SetOverlayRects {
         rects: Vec<OverlayRect>,
+        /// The colour around the page and in the notch.
+        #[serde(default)]
+        around: Option<[u8; 3]>,
+        /// Something of it is sliding: this comes with every frame until it stops.
+        #[serde(default)]
+        moving: bool,
     },
     /// The user's answer to a permission prompt (AUDIT-21).
     AnswerPermission {
@@ -358,6 +367,8 @@ pub enum FromUi {
         #[serde(default)]
         helm: String,
     },
+    /// A currency is being typed: the exchange rates, please (Q-53).
+    GetRates,
     /// Address bar suggestions from history for what is being typed.
     Suggest {
         query: String,
@@ -676,6 +687,10 @@ pub enum ToUi {
     /// away from our UI ("page", Linux only) or none of these ("").
     EdgeHover {
         zone: String,
+    },
+    /// Exchange rates, best source first; none if they could not be fetched.
+    Rates {
+        sets: Vec<crate::rates::Table>,
     },
     /// History matches for what is typed in the address bar.
     Suggestions {

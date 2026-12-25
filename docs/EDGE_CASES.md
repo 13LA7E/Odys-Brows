@@ -69,6 +69,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Typed `javascript:` URLs: don't run them. `data:` top-level navigation: block. `chrome://` and `devtools://` internals: block or map to our own pages. Unknown `odyssey://` page: a clear "page not found".
 - Enter pressed while a page is loading; Esc while typing; IME input (Chinese, Japanese, Korean) must not submit early.
 - No network when searching.
+- Sums, units and currencies (Q-53): dates, telephone numbers, versions, addresses and ordinary searches ("made in china", "windows 11") get no answer; "in" is an inch as well as a word; pounds are money or weight depending on the other side; no internet; rates of two sources are never mixed; Enter still searches unless the answer was chosen.
 
 ## §4 Pages and the engine
 
@@ -261,6 +262,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A panel's window can reach further down than the room it reserves (KDE, "Floating": 16 pixels), so the top of a maximised window never sees the pointer. Panels that cover only a part of the width, or whose window comes and goes, differ (`linux_panel_above.py`).
 - Nothing may ask again and again while nobody does anything: a pointer at rest, a minimised window. Wait for the event; where there is none, look seldom. The first movement after a rest must still count (`pill_returns.py`).
 - Bars that can share a corner (Helm at the left, floating trail) must not lie over each other at any interface size (`bars_apart.py`).
+- Round corners over a page (Q-52): a screen scale with half pixels, a window whose size is not whole pixels, a page that changes colour, something sliding, full screen, a split view, a card that sticks out of the page.
 
 ## §13 Install and update
 

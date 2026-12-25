@@ -76,3 +76,6 @@ spaces
 space_looks
 window_preview
 window_start
+smooth_corners
+answers
+loading_ring
