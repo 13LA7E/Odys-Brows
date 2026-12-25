@@ -34,6 +34,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 }
 .page-web { background: var(--panel-web); }
 .page-web:not(:has(.page-site)) { background: var(--bg); }
+/* Q-49: behind the page's own window, seen only in the desktop's window previews. */
+[data-still="1"] .page-web:not(:has(.page-site)) { background: var(--page-still) top left / 100% auto no-repeat var(--bg); }
 .page-internal { background: var(--panel-internal); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--w-trail) transparent; }
 .page-site { position: absolute; inset: 0; }
 .page-dim { position: absolute; left: var(--rail); top: 0; right: 0; bottom: 0; border-radius: var(--r-page); background: var(--page-dim); }

@@ -7,6 +7,7 @@ import { createSky } from './sky.js';
 import { renderCollapsedRail, renderExpandedRail, railPins } from './rail.js';
 import { renderHelm, renderDownloadsPopover, renderAnswerCard, setSearchEngine } from './helm.js';
 import { renderSettings, applyAccent, saveSettings } from './settings.js';
+import { placeStill, stillSoon } from './still.js';
 import { applySavedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
 import { renderHistory, formatDayGroups } from './history.js';
@@ -664,6 +665,7 @@ export function renderShell(root, state) {
   const add = (n) => { if (n) nodes.push(n); };
   regionsUsed = new Set();
   root.classList.toggle('private', !!state.private);
+  if (placeStill(root, state)) stillSoon(state);
   root.dataset.overPage = state.page === 'web' ? '1' : '0';
   syncNotch(root, state);
   setSearchEngine(state.settings);

@@ -182,6 +182,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-25: Claude Code / Opus 5.6: Q-47 spaces no longer mix, Q-48 their own look, Q-49 black window preview
+- The owner calls the spaces "profiles". They confirmed: Flightradar24 works, pins work in a private window.
+- **Q-47, causes:** the new tab page drew the tabs of every space; closing the last tab of a space showed a page of another space while you stayed in the empty one; showing a pinned tab of another space did not go there. All fixed. The rail's buttons now look for an open tab in the space you are in only.
+- **Q-48:** setting `spaces` (name up to 20 letters, accent, theme; empty = as the browser), Settings > Appearance > Spaces. A space's own colour goes before its theme's accent. Names show when pointing at the dots and in the wide trail. Sign-ins, history and bookmarks stay shared, and Settings says so.
+- **Q-49, cause:** a page is a window of its own above ours (D-017) and KDE's previews draw one window. A JPEG of the page is kept in memory and drawn behind the page's window (`ui/still.js`, `take_still`): after loading, on a tab switch, when you leave the page, and every 30 s (not while saving power). One costs 55 to 75 ms of processor time at 1280x800, about 0.2 %. Not in a split view. Opening Overview does not count as leaving, so a playing video can be up to 30 s old there.
+- **Checked on Linux:** `spaces` 14 of 17 before, 17/17 now; `space_looks` 10/10; `window_preview` 11/11 (KDE's real Overview in the test session, and nothing of the picture shows in the browser but the soft corners of the guide lines); `pin_close`, `split_view`, `side_panel_tabs`, `floating_rail`, `popups_history`, `bars_apart`, `restore`, `forget_on_close`, `popup_with_panel` pass; `check.sh` passes.
+- **Owner OK wanted:** the Spaces part of Settings (`out/live/space-looks/settings-00.png`).
+
 ### 2026-12-25: Claude Code / Opus 5.6: Q-46: a pinned tab survives being closed
 - **Cause:** a pin only kept a tab awake and safe from "Close other tabs"; closing it (Ctrl+W, menu) removed it like any other.
 - **Fix** (`put_pinned_away` in `app/shell/src/lib.rs`, message `pinned-put-away`): the page really closes (so "Leave this page?" and Forget on close work as always) and an empty view takes its place, which loads when chosen. It comes back at the address it was closed on, without its Back history. New line "Unpin and close" in a pinned tab's menu; "Close tab" is left out when its page is already gone.

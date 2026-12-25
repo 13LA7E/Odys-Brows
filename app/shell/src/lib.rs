@@ -486,6 +486,10 @@ struct Shell {
     last_web: Option<ViewId>,
     /// Screenshots the UI asked for (to attach to a message): DevTools id -> (tab, UI request id).
     ui_captures: HashMap<u64, (ViewId, u64)>,
+    /// The still picture being taken of the page on screen: DevTools id, tab.
+    still: Option<(u64, ViewId)>,
+    /// When the last one was asked for.
+    still_at: Option<std::time::Instant>,
     /// Pages being saved as a picture: DevTools id -> tab.
     pictures: HashMap<u64, ViewId>,
     /// Pages brought up off to the side for a screenshot: DevTools id -> tab (a page that is not
@@ -625,6 +629,8 @@ impl Default for Shell {
             update_file: None,
             last_web: None,
             ui_captures: HashMap::new(),
+            still: None,
+            still_at: None,
             pictures: HashMap::new(),
             shot_hidden: HashMap::new(),
             shot_partial: std::collections::HashSet::new(),
@@ -1265,6 +1271,19 @@ impl Shell {
 
     /// Takes a screenshot of `view`. A page that is not being shown is brought up far off to the
     /// side for a moment (it is never visible on screen), because hidden pages draw nothing.
+    /// A picture of the page on screen, for the desktop's window previews (Q-49). Nothing is brought
+    /// up for it, and one that never arrives is simply replaced by the next.
+    fn take_still(&mut self, engine: &mut CefEngine, view: ViewId) {
+        if self.quitting || self.shown != Some(view) || !self.is_web_tab(view) {
+            return;
+        }
+        self.agent_next += 1;
+        let id = self.agent_next & 0x7FFF_FFFF;
+        self.still = Some((id, view));
+        self.still_at = Some(std::time::Instant::now());
+        engine.capture_screenshot(view, id as i32, false, false);
+    }
+
     fn start_capture(&mut self, engine: &mut CefEngine, view: ViewId, id: u64, full: bool) {
         if self.on_screen(view) {
             engine.capture_screenshot(view, id as i32, full, self.pictures.contains_key(&id));
@@ -5191,6 +5210,7 @@ impl Shell {
                 let ui_cfg = ai::AiSettingsUi::from(&self.ai_config);
                 engine.send_to_ui(&bridge::to_json(&ToUi::AiConfigLoaded { config: ui_cfg }));
             }
+            FromUi::TakeStill { view } => self.take_still(engine, view),
             FromUi::CapturePage { full, request } => match self.agent_target() {
                 Some(view) => {
                     self.agent_next += 1;
@@ -5552,6 +5572,13 @@ fn connect(
                     CefEngine.close_view(*view);
                 }
             }
+            // You leave the browser: the picture for its preview is taken now.
+            // Not each time while you go back and forth between the page and the address bar.
+            engine_api::Event::PageDeactivated { view } => {
+                if s.still_at.is_none_or(|t| t.elapsed().as_secs() >= 5) {
+                    s.take_still(&mut CefEngine, *view);
+                }
+            }
             engine_api::Event::PageActivated { view } => {
                 let settling = s
                     .split_settles
@@ -5568,6 +5595,16 @@ fn connect(
                 }
             }
             engine_api::Event::AgentResult { view, id, json } => {
+                if s.still.take_if(|(i, _)| i == id).is_some() {
+                    let data = serde_json::from_str::<serde_json::Value>(json)
+                        .ok()
+                        .and_then(|j| j["data"].as_str().map(str::to_string));
+                    if let Some(data) = data.filter(|_| s.shown == Some(*view)) {
+                        CefEngine
+                            .send_to_ui(&bridge::to_json(&ToUi::PageStill { view: *view, data }));
+                    }
+                    return;
+                }
                 s.end_capture(*id);
                 if let Some((v, i, left)) = s.reading
                     && (v, i) == (*view, *id)
@@ -5726,6 +5763,7 @@ fn connect(
                 | engine_api::Event::AgentResult { .. }
                 | engine_api::Event::PopupDeactivated { .. }
                 | engine_api::Event::PageActivated { .. }
+                | engine_api::Event::PageDeactivated { .. }
                 | engine_api::Event::Command { .. }
                 | engine_api::Event::NewWindowRequested { .. }
                 | engine_api::Event::PopupAdopted { .. }

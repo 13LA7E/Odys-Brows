@@ -193,6 +193,8 @@ pub enum Event {
     PopupDeactivated { view: ViewId },
     /// One of two pages side by side got the keyboard (you clicked in it).
     PageActivated { view: ViewId },
+    /// A page's window is no longer the one you are in (it may still be on screen).
+    PageDeactivated { view: ViewId },
     /// Alt+F4: close the whole browser (not rebindable).
     ShortcutQuit,
     /// The browser is closing (every route: the close button, Alt+F4, the taskbar). Sent once,

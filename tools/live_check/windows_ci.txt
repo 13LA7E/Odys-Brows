@@ -74,3 +74,4 @@ ai_cloud
 pin_close
 spaces
 space_looks
+window_preview

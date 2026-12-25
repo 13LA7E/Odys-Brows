@@ -545,6 +545,10 @@ pub enum FromUi {
     AiSetModel {
         model: String,
     },
+    /// Take the still picture of the page on screen (see `ToUi::PageStill`).
+    TakeStill {
+        view: ViewId,
+    },
     /// Take a picture of the page being shown, to attach to a message.
     CapturePage {
         #[serde(default)]
@@ -816,6 +820,12 @@ pub enum ToUi {
     TabSleeping {
         view: ViewId,
         sleeping: bool,
+    },
+    /// What the page on screen looks like (JPEG, base64). Our window keeps it behind the page's own
+    /// window, for the desktop's window previews, which draw our window only (Q-49).
+    PageStill {
+        view: ViewId,
+        data: String,
     },
     /// A pinned tab was closed (Q-46): it stays at `at` in the trail with its page let go, and has a
     /// new view that loads when chosen.

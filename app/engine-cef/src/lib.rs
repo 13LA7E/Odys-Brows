@@ -1618,6 +1618,8 @@ wrap_window_delegate! {
         fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: ::std::os::raw::c_int) {
             if active == 0 && STATE.with(|s| s.borrow().pages.get(&self.id).is_some_and(|p| p.popup.is_some())) {
                 emit(Event::PopupDeactivated { view: self.id });
+            } else if active == 0 {
+                emit(Event::PageDeactivated { view: self.id });
             }
             // Side by side, the page you click is the one the address bar is about.
             if active != 0
