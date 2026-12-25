@@ -17,12 +17,32 @@ def start(args=()):
     return p
 
 
+def zoomed():
+    """Windows: whether the system says our window is maximised. The test machine's screen is smaller
+    than our normal window, so the size alone does not tell."""
+    import ctypes, ctypes.wintypes as wt
+    u32 = ctypes.windll.user32
+    pids, found = set(host.app_pids()), []
+
+    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+    def each(h, _):
+        pid = wt.DWORD(); u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value in pids and u32.IsWindowVisible(h) and u32.IsZoomed(h):
+            found.append(h)
+        return True
+    u32.EnumWindows(each, 0)
+    return bool(found)
+
+
 def full(size):
     # A few pixels of frame may be left on Windows.
-    return size[0] >= size[2] - 20 and size[1] >= size[3] - 20
+    fills = size[0] >= size[2] - 20 and size[1] >= size[3] - 20
+    return fills and (not WINDOWS or zoomed())
 
 
 def normal(size):
+    if WINDOWS:
+        return not zoomed()
     return abs(size[0] - 1280) <= 20 and abs(size[1] - 800) <= 20
 
 
