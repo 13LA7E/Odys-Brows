@@ -187,6 +187,7 @@ Copy this template for each session:
 - **Fix** (`put_pinned_away` in `app/shell/src/lib.rs`, message `pinned-put-away`): the page really closes (so "Leave this page?" and Forget on close work as always) and an empty view takes its place, which loads when chosen. It comes back at the address it was closed on, without its Back history. New line "Unpin and close" in a pinned tab's menu; "Close tab" is left out when its page is already gone.
 - **Also changed:** the rail's buttons (Mail, Calendar, ...) opened tabs that were pinned without the trail showing it. They would now have refused to close, so they are ordinary tabs; they may sleep like others.
 - **Checked on Linux:** `pin_close` (new) 6 of 12 checks failed on the installed program, 18/18 now, also after closing the browser the normal way; `tab_icons` 8/8, `tab_menu` 18/18, `tab_more` 22/22, `rail_shortcuts` 6/6, `forget_on_close` 20/20, `split_view` 20/20, `popups_history` 11/11, `restore` 8/8, `start_tab` 13/13, `side_panel_tabs` 18/18, `backup_file` 14/14, `floating_rail` 14/14; `check.sh` passes; one unit test.
+- **Checked on Windows** (`e3dedc2`, the workflow): all 73 scripts pass, `pin_close` 18/18. CI is green.
 - **Edge cases:** private window: same code, not tried by hand. A pinned page that closes itself keeps its place too (same path, not tried). Unsaved text: Chromium's own question comes first, as before (not tried).
 - **Owner OK wanted** on the menu line "Unpin and close" and the hollow ring for a closed pinned tab (the look sleeping tabs already have).
 
