@@ -33,6 +33,7 @@ shields_restored
 reload_stuck
 cache_size
 site_worker
+popup_with_panel
 danger_warning
 download_safety
 downloads_page

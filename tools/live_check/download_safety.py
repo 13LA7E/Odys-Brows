@@ -9,12 +9,15 @@ V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
 open(os.path.join(site, 'tool.exe'), 'wb').write(b'MZ harmless test bytes')
 open(os.path.join(site, 'bad.bin'), 'wb').write(b'VIRUS marker for the stand-in scanner')
 open(os.path.join(site, 'fine.bin'), 'wb').write(b'nothing to see')
+open(os.path.join(site, 'signin.html'), 'w').write('<!doctype html><title>Another page</title>')
+open(os.path.join(site, 'huge.bin'), 'wb').write(b'HUGE marker for the stand-in scanner')
 
 if not WINDOWS:
     # Exit codes and report as clamscan's: 1 and "<file>: <name> FOUND" when something is there.
     tools = tempfile.mkdtemp(prefix='cons-clam-')
     fake = os.path.join(tools, 'clamscan')
-    open(fake, 'w').write('#!/bin/sh\nfor f; do :; done\nif grep -q VIRUS "$f"; then echo "$f: Test.Marker FOUND"; exit 1; fi\nexit 0\n')
+    open(fake, 'w').write('#!/bin/sh\nfor f; do :; done\nif grep -q VIRUS "$f"; then echo "$f: Test.Marker FOUND"; exit 1; fi\n'
+                          'if grep -q HUGE "$f"; then case "$*" in *--alert-exceeds-max=yes*) echo "$f: Heuristics.Limits.Exceeded.MaxFileSize FOUND"; exit 2;; esac; fi\nexit 0\n')
     os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
     os.environ['PATH'] = tools + os.pathsep + os.environ['PATH']
 
@@ -64,6 +67,8 @@ try:
     if not WINDOWS:
         check('an ordinary file is scanned', note and 'found nothing harmful' in note, note)
         check('...and can be opened', button('fine', 'Open') is True)
+        note = download('huge.bin', 'signin.html')
+        check('one that is over the scanner\'s limits is not called clean', note and 'Too large' in note and 'nothing harmful' not in note, note)
         note = download('bad.bin', 'a.html')
         check('what ClamAV finds is named', note and 'Test.Marker' in note and "Don't open" in note, note)
         check('...and there is no Open button for it', button('bad', 'Open') is False)

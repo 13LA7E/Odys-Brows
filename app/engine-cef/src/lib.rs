@@ -311,6 +311,32 @@ fn release_memory(view: ViewId) {
     });
 }
 
+/// While workers are caught (`dtpipe::watch_workers`), Chromium also starts every window a page opens
+/// held for a debugger, whatever the filter says (`TargetHandler::ShouldThrottlePopups`). Nobody lets
+/// it go: the tab stayed blank and its opener, in the same process, froze under "Debugger paused in
+/// another tab". The window waits from the moment it is shown, so one word before that is lost:
+/// it is said again. Saying it to a page that does not wait does nothing.
+fn let_popup_go(view: ViewId) {
+    if !dtpipe::watching() {
+        return;
+    }
+    for delay_ms in [0, 50, 200, 600, 1500, 4000] {
+        let job: Job = Box::new(move || {
+            with_browser(view, |b| {
+                if let Some(host) = b.host() {
+                    host.execute_dev_tools_method(
+                        shields_page::next_id(),
+                        Some(&CefString::from("Runtime.runIfWaitingForDebugger")),
+                        None,
+                    );
+                }
+            });
+        });
+        let mut task = Later::new(std::rc::Rc::new(RefCell::new(Some(job))));
+        post_delayed_task(ThreadId::UI, Some(&mut task), delay_ms);
+    }
+}
+
 /// Width of the side panel, and where it starts below the top of the window (the notch and the
 /// panel's own header, `.side-head` in the UI). DIP.
 pub const SIDE_PANEL_WIDTH: i32 = 380;
@@ -1698,6 +1724,7 @@ wrap_browser_view_delegate! {
             let Some(pending) = pending else { return 0 };
             let mut window = PageWindow::new(pending.view, RefCell::new(Some(view.clone())));
             window_create_top_level(Some(&mut window));
+            let_popup_go(pending.view);
             emit(Event::PopupAdopted {
                 opener: self.id,
                 view: pending.view,

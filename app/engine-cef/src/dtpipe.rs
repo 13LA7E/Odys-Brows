@@ -274,6 +274,11 @@ pub fn extension_had_before(id: &str, version: Option<&str>) {
     };
 }
 
+/// Whether workers are caught as they start (see [`watch_workers`]).
+pub fn watching() -> bool {
+    WATCHING.load(Ordering::Relaxed)
+}
+
 /// Starts catching extension workers as they start (once). Other workers are let go at once.
 pub fn watch_workers() {
     if WATCHING.swap(true, Ordering::Relaxed) {
@@ -286,7 +291,8 @@ pub fn watch_workers() {
             "autoAttach": true,
             "waitForDebuggerOnStart": true,
             "flatten": true,
-            // Only workers: a page held at its start would be a blank tab.
+            // Only workers: a page held at its start would be a blank tab. Chromium holds windows
+            // that a page opens all the same: see `let_popup_go`.
             "filter": [{ "type": "service_worker" }, { "exclude": true }],
         }),
         |_| {},

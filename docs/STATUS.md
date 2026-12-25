@@ -95,8 +95,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Known gaps (edge cases not handled yet)
 
-- **A file over 100 MB is called clean although ClamAV did not look at it** (25 Dec 2026, ClamAV 1.5.5): over its size limit `clamscan` says OK with exit code 0, and `scan.rs` shows "ClamAV found nothing harmful". Seen with the EICAR test file in a 130 MB zip; in a 1 MB zip it is found. `--alert-exceeds-max=yes` reports `Heuristics.Limits.Exceeded` (exit code 2 here). Not fixed yet.
-- Real ClamAV checked for the first time (installed 0.1.10, Linux, test profile): Settings names it, a clean file and EICAR get the right line, 6 s each because its service (`clamav-daemon`) is off and `clamscan` loads its lists every time (1 GB of memory meanwhile).
+- **ClamAV's service has limits of its own** (100 MB a file, 400 MB unpacked, unless changed) and does not say when something is over them. We ask it only for files up to 95 MB; a small archive that unpacks to more than its limit can still be called clean. Off on the owner's laptop, where `clamscan` does it all (about 6 s and 1 GB of memory a scan).
+- ClamAV 1.5.5 missed the EICAR file in a zip whose first entry is it and whose next one has a zip64 header (exit code 0, an error on stderr). Ordinary zips of the same size are fine. Its fault, not ours.
 - **Linux, file dialog without a desktop portal:** in the GTK dialog Chromium then shows, Enter closes it with nothing chosen; the Open and Save buttons work. Cause **unverified** (we have no dialog code). With a portal (KDE, GNOME) the desktop's own dialog is used; that one is **untested** (the test session can't run a portal).
 - **Linux, no hardware video decoding** (VP8, VP9, AV1 all in software) on either GPU, although VA-API works on the Intel one; cause unknown (BENCHMARKS.md, GPU on Linux).
 - **Linux, not tried:** a real microphone, a real printer (no CUPS). IME was tried on 15 Dec (`linux_ime.py`, fcitx5 + Pinyin, 6/6).
@@ -181,6 +181,15 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-25: Claude Code / Opus 5.6: Q-44 opened windows stayed held; Q-45 large files and ClamAV
+
+- **Q-44, cause, ours:** with an extension that has a side panel (Claude), `dtpipe.rs` catches service workers at their start through `Target.setAutoAttach`. Chromium then also starts every window a page opens held for a debugger, whatever the filter says (`TargetHandler::ShouldThrottlePopups` is just `auto_attach_`), and nobody let it go. The new tab stayed blank and the page that opened it froze. Installed 0.1.10: `popup_with_panel` 7 of 11 fail with such an extension, none of these without it. Links that open apart (`noopener`, the usual `target=_blank`) were never hit. Seen on Flightradar24 by the owner; the site itself was not used to test, and the yellow line was not caught in a picture: that it has only this cause is read from Chromium's source.
+- **Fix** (`let_popup_go` in `app/engine-cef/src/lib.rs`): the new window is told to go on, six times within 4 s, as a word before it is shown is lost. Opens in 0.1 to 0.2 s, 3 of 3 runs 9/9.
+- **Q-45** (`app/shell/src/scan.rs`): `clamscan` runs with its limits near their maximum (2000 MB) and `--alert-exceeds-max=yes`; over that the card says "Too large for ClamAV to scan fully." Files over 95 MB skip the service. With the real ClamAV through the browser: EICAR in a 130 MB zip found (12 s), a clean one clean (24 s), 2.2 GB "Too large". 900 MB took about a minute.
+- Verified on Linux: `check.sh` exit 0, `popup_signin`, `popups_history`, `site_worker`, `side_panel_worker`, `download_safety` 9/9.
+- Needs testing on: Windows (`popup_with_panel`, new in the list: the run after this push).
+- Next: the owner's word on installing it on the laptop, or a 0.1.11.
 
 ### 2026-12-24: Claude Code / Opus 5.6: Q-42, 0.1.9 on the owner's Windows PC (WINDOWS_TEST.md parts 1 to 3)
 

@@ -12,6 +12,8 @@ pub enum Scan {
     Clean,
     /// The name the scanner gives what it found.
     Found(String),
+    /// Over the scanner's limits: it did not look at all of it.
+    TooLarge,
     /// A scanner is there but could not finish.
     Failed,
 }
@@ -95,19 +97,32 @@ fn clamav() -> Vec<PathBuf> {
         .collect()
 }
 
+/// ClamAV leaves out what is over its limits (100 MB a file) and still answers "OK". These are close
+/// to the most it can do, and it says so when even they are not enough.
+const CLAMSCAN_LIMITS: [&str; 4] = [
+    "--alert-exceeds-max=yes",
+    "--max-filesize=2000M",
+    "--max-scansize=2000M",
+    "--max-scantime=600000",
+];
+const OVER_THE_LIMITS: &str = "Heuristics.Limits.Exceeded";
+
+/// Up to this size ClamAV's service is asked. Its limits are its own (100 MB unless changed), and it
+/// does not tell when a file is over them.
+const SERVICE_MAX: u64 = 95 * 1024 * 1024;
+
 /// ClamAV's exit code and report, turned into an answer.
 fn verdict(code: Option<i32>, report: &str) -> Scan {
-    match code {
-        Some(0) => Scan::Clean,
-        Some(1) => Scan::Found(
-            report
-                .lines()
-                .find_map(|l| {
-                    let name = l.strip_suffix(" FOUND")?;
-                    name.rsplit_once(": ").map(|(_, n)| n.to_string())
-                })
-                .unwrap_or_else(|| "something harmful".to_string()),
-        ),
+    let mut names = report.lines().filter_map(|l| {
+        let name = l.strip_suffix(" FOUND")?;
+        name.rsplit_once(": ").map(|(_, n)| n)
+    });
+    let over = |n: &&str| n.starts_with(OVER_THE_LIMITS);
+    match (code, names.clone().find(|n| !over(n))) {
+        (Some(0), _) => Scan::Clean,
+        // Its exit code for "over the limits" is 1 or 2.
+        (_, None) if names.any(|n| over(&n)) => Scan::TooLarge,
+        (Some(1), name) => Scan::Found(name.unwrap_or("something harmful").to_string()),
         _ => Scan::Failed,
     }
 }
@@ -169,7 +184,12 @@ pub fn summary(results: &[(&'static str, Scan)], runs_code: bool) -> Option<(Str
         (true, _) if !results.is_empty() => {
             let failed = by(&|s| *s == Scan::Failed);
             let caution = if runs_code { CAUTION } else { "" };
-            format!("Done. {failed} could not scan this file. {caution}")
+            if failed.is_empty() {
+                let who = by(&|s| *s == Scan::TooLarge);
+                format!("Done. Too large for {who} to scan fully. {caution}")
+            } else {
+                format!("Done. {failed} could not scan this file. {caution}")
+            }
         }
         (true, true) => format!("Done. {CAUTION}"),
         (true, false) => return None,
@@ -179,11 +199,19 @@ pub fn summary(results: &[(&'static str, Scan)], runs_code: bool) -> Option<(Str
 
 fn scan_with_clamav(file: &Path) -> Option<Scan> {
     let mut answer = None;
+    let small = std::fs::metadata(file).is_ok_and(|m| m.len() <= SERVICE_MAX);
     for program in clamav() {
+        let service = program.file_stem().is_some_and(|n| n == "clamdscan");
+        if service && !small {
+            continue;
+        }
         let mut command = crate::files::system_command(&program);
         // The service runs as another user: it gets the file handed over.
-        if program.file_stem().is_some_and(|n| n == "clamdscan") && cfg!(unix) {
+        if service && cfg!(unix) {
             command.arg("--fdpass");
+        }
+        if !service {
+            command.args(CLAMSCAN_LIMITS);
         }
         quiet(&mut command);
         // As arguments, never through a shell; `--` ends the options.
@@ -238,6 +266,14 @@ mod tests {
             Scan::Found("Win.Test.EICAR_HDB-1".into())
         );
         assert_eq!(verdict(Some(2), "ERROR"), Scan::Failed);
+        // As clamscan 1.5.5 writes it for a file over its limits.
+        let over = "a.zip: Heuristics.Limits.Exceeded.MaxFileSize FOUND\na.zip: Virus(es) detected ERROR\n";
+        assert_eq!(verdict(Some(2), over), Scan::TooLarge);
+        assert_eq!(verdict(Some(1), over), Scan::TooLarge);
+        assert_eq!(
+            verdict(Some(1), &format!("{over}a.zip: Eicar FOUND\n")),
+            Scan::Found("Eicar".into())
+        );
         assert_eq!(verdict(None, ""), Scan::Failed);
     }
 
@@ -280,6 +316,11 @@ mod tests {
         let (text, bad) = summary(&half[..1], false).unwrap();
         assert!(text.ends_with("Microsoft Defender could not scan this file.") && !bad);
         assert_eq!(summary(&[], false), None);
+        let large = [("ClamAV", Scan::TooLarge)];
+        assert_eq!(
+            summary(&large, false),
+            Some(("Done. Too large for ClamAV to scan fully.".into(), false))
+        );
     }
 
     #[test]
