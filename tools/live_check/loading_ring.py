@@ -32,6 +32,9 @@ open(os.path.join(prof, 'urls.txt'), 'w').write(f'http://127.0.0.1:{SRV}/a.html\
 p = launch([f'--urls-file={os.path.join(prof, "urls.txt")}'], prof)
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(3)
+    # The Windows test machine asks for reduced motion.
+    s = V('window.__uiState.settings'); s['reduceMotion'] = 'Off'
+    bridge({'type': 'save-settings', 'settings': s}); bridge({'type': 'load-settings'}); time.sleep(1)
     r = V(RING)
     check('no light, and nothing moving, when no page loads', r and not r['on'] and r['seen'] == 0 and r['runs'] == 0, r)
     ui("window.ends=0;new MutationObserver(l=>{for(const m of l)if(!/load-done/.test(m.oldValue)&&/load-done/.test(m.target.className))ends++}).observe(document.querySelector('#app'),{subtree:true,attributes:true,attributeFilter:['class'],attributeOldValue:true}); 1")
