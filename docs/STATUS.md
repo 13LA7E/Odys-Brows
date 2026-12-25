@@ -188,7 +188,7 @@ Copy this template for each session:
 - **Fix** (`let_popup_go` in `app/engine-cef/src/lib.rs`): the new window is told to go on, six times within 4 s, as a word before it is shown is lost. Opens in 0.1 to 0.2 s, 3 of 3 runs 9/9.
 - **Q-45** (`app/shell/src/scan.rs`): `clamscan` runs with its limits near their maximum (2000 MB) and `--alert-exceeds-max=yes`; over that the card says "Too large for ClamAV to scan fully." Files over 95 MB skip the service. With the real ClamAV through the browser: EICAR in a 130 MB zip found (12 s), a clean one clean (24 s), 2.2 GB "Too large". 900 MB took about a minute.
 - Verified on Linux: `check.sh` exit 0, `popup_signin`, `popups_history`, `site_worker`, `side_panel_worker`, `download_safety` 9/9.
-- Needs testing on: Windows (`popup_with_panel`, new in the list: the run after this push).
+- Windows run of `70528c8`: all 72 scripts pass, `popup_with_panel` 9/9; CI green. Q-44 ticked. Not tried: ClamAV on Windows.
 - Next: the owner's word on installing it on the laptop, or a 0.1.11.
 
 ### 2026-12-24: Claude Code / Opus 5.6: Q-42, 0.1.9 on the owner's Windows PC (WINDOWS_TEST.md parts 1 to 3)
