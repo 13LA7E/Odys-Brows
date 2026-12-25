@@ -75,3 +75,4 @@ pin_close
 spaces
 space_looks
 window_preview
+window_start

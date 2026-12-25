@@ -7,6 +7,7 @@ import { buildThemeRows, spaceName, DEFAULT_THEME_NAME, SPACE_NAMES, THEME_PRESE
 const SVG = 'http://www.w3.org/2000/svg';
 
 export const DEFAULT_SETTINGS = {
+  windowStart: 'Maximised',
   stars: 'Still',
   shootingStars: false,
   starsFollowCursor: true,
@@ -547,6 +548,14 @@ export function renderSettings(container, state, onUpdate) {
         renderSettings(container, state, onUpdate);
       })
     ));
+    // Not in the approved design, so fixture mode leaves it out.
+    if (!document.documentElement.classList.contains('fixture')) {
+      rows.append(makeRow('Window at start', 'How big Constellations opens. It counts from the next start.', makeSegmented(['Maximised', 'Normal size'], settings.windowStart || 'Maximised', (val) => {
+        settings.windowStart = val;
+        saveSettings(settings);
+        renderSettings(container, state, onUpdate);
+      })));
+    }
 
     // Downloads location
     const dlInfo = el('span', null, 'Default Downloads folder');

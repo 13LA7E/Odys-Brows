@@ -72,6 +72,8 @@ pub struct StartOptions {
     pub ui_suffix: String,
     /// Window title (the product name; one place, DESIGN.md §11).
     pub title: String,
+    /// Whether the window opens maximised.
+    pub maximized: bool,
     /// Unpacked extension folders to load at start (`--load-extension`, verified in P0-05).
     pub extension_paths: Vec<String>,
 }
@@ -1148,6 +1150,7 @@ wrap_window_delegate! {
     struct MainWindow {
         ui: RefCell<Option<BrowserView>>,
         title: String,
+        maximized: bool,
     }
 
     impl ViewDelegate {
@@ -1166,6 +1169,10 @@ wrap_window_delegate! {
     impl PanelDelegate {}
 
     impl WindowDelegate {
+        fn initial_show_state(&self, _window: Option<&mut Window>) -> ShowState {
+            if self.maximized { ShowState::MAXIMIZED } else { ShowState::NORMAL }
+        }
+
         fn on_window_created(&self, window: Option<&mut Window>) {
             let Some(window) = window else { return };
             window.set_background_color(0xFF000000);
@@ -4727,10 +4734,10 @@ wrap_browser_process_handler! {
         }
 
         fn on_context_initialized(&self) {
-            let (dir, suffix, title) = STATE.with(|s| {
+            let (dir, suffix, title, maximized) = STATE.with(|s| {
                 let s = s.borrow();
                 let o = s.options.as_ref().expect("start options are set before CEF starts");
-                (o.ui_dir.clone(), o.ui_suffix.clone(), o.title.clone())
+                (o.ui_dir.clone(), o.ui_suffix.clone(), o.title.clone(), o.maximized)
             });
             let url = match dir {
                 Some(root) => {
@@ -4755,7 +4762,7 @@ wrap_browser_process_handler! {
                 None,
                 Some(&mut delegate),
             );
-            let mut window = MainWindow::new(RefCell::new(ui), title);
+            let mut window = MainWindow::new(RefCell::new(ui), title, maximized);
             window_create_top_level(Some(&mut window));
         }
     }

@@ -248,9 +248,10 @@ export async function startLive() {
     } else if (msg.type === 'download-note') {
       let d = state.downloads.find((x) => x.id === String(msg.id));
       // The note can arrive before the first progress report of its download.
+      const early = !d;
       if (!d) { d = { id: String(msg.id), name: 'Extension', received: 0, total: null, active: false }; state.downloads.unshift(d); }
       d.note = msg.text; d.detail = msg.text; d.offer = !!msg.install; if (msg.closed) d.installed = true;
-      if (msg.install || !onDownloadsPage()) state.downloadsOpen = true; renderShellLive();
+      if (msg.install || (!onDownloadsPage() && (early || !msg.quiet))) state.downloadsOpen = true; renderShellLive();
     } else if (msg.type === 'edge-hover') {
       edgeHover(msg.zone);
     } else if (msg.type === 'suggestions') {

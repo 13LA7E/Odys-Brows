@@ -191,6 +191,11 @@ def launch(args, profile):
     # Nor the extension that comes with the browser (`CHECK_PLASMA=1` leaves this out).
     if not os.environ.get('CHECK_PLASMA'):
         args = ['--no-default-extensions'] + args
+    # Many checks measure places in a window of a known size. `WINDOW=maximised` runs one the way the
+    # program opens by itself; `WINDOW=` leaves it to the setting.
+    size = os.environ.get('WINDOW', 'normal')
+    if size and not any(a.startswith('--window=') for a in args):
+        args = [f'--window={size}'] + args
     p = subprocess.Popen([EXE] + args, env=app_env(profile), stdout=subprocess.DEVNULL,
                          stderr=open(os.path.join(profile, 'stderr.txt'), 'w'),
                          start_new_session=not WINDOWS)

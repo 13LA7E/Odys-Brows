@@ -142,15 +142,17 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 
 /// Says something on a download's row.
 fn download_note(id: u32, text: String) {
-    note_on_download(id, text, false);
+    note_on_download(id, text, false, false);
 }
 
-fn note_on_download(id: u32, text: String, closed: bool) {
+/// With `quiet` the list of downloads does not open for it.
+fn note_on_download(id: u32, text: String, closed: bool, quiet: bool) {
     CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadNote {
         id: id.to_string(),
         text,
         closed,
         install: false,
+        quiet,
     }));
 }
 
@@ -188,20 +190,26 @@ fn check_download(id: u32, path: PathBuf, from_danger: bool) {
             // Said at once: a scan can take a while.
             scan::summary(&[], runs_code)
         };
-        let show = |(text, harmful): (String, bool)| {
+        let show = |(text, harmful): (String, bool), quiet: bool| {
             CefEngine.post_ui(move || {
                 if harmful {
                     on_shell(move |s| s.mark_infected(id));
                 }
-                note_on_download(id, text, harmful);
+                note_on_download(id, text, harmful, quiet);
             });
         };
-        first.into_iter().for_each(show);
+        if let Some(first) = first {
+            show(first, false);
+        }
         let results = scan::scan(&path);
         match scan::summary(&results, runs_code) {
             // A scan that finds nothing does not take the warning about the address back.
             Some((_, false)) if from_danger => {}
-            Some(found) if !results.is_empty() => show(found),
+            // Nothing found is no reason to open the list again: it comes seconds later, when you
+            // may have closed it.
+            Some(found) if !results.is_empty() => {
+                show(found, results.iter().all(|(_, s)| *s == scan::Scan::Clean));
+            }
             _ => {}
         }
     });
@@ -1404,6 +1412,7 @@ impl Shell {
                 text: note,
                 closed: true,
                 install: false,
+                quiet: false,
             }));
         }
     }
@@ -1838,6 +1847,7 @@ impl Shell {
                 text,
                 closed: true,
                 install: false,
+                quiet: false,
             }));
         };
         if self.is_private {
@@ -1878,6 +1888,7 @@ impl Shell {
             text: "An extension, not added from the Web Store's page. Install it only if you trust where it came from.".into(),
             closed: true,
             install: true,
+            quiet: false,
         }));
     }
 
@@ -2022,6 +2033,7 @@ impl Shell {
                 text,
                 closed: true,
                 install: false,
+                quiet: false,
             }));
         };
         if self.is_private {
@@ -2079,6 +2091,7 @@ impl Shell {
                                 text: format!("Not installed: {e}"),
                                 closed: true,
                                 install: false,
+                                quiet: false,
                             })),
                         }
                     }
@@ -6023,6 +6036,12 @@ pub fn main() {
             } else {
                 String::new()
             },
+            // The self-tests measure a window of a known size.
+            maximized: !any_selftest
+                && settings::opens_maximised(
+                    std::env::args(),
+                    &load_settings_or_default(&dirs::config()),
+                ),
             // Not passed as `--load-extension`: Chromium cannot remove those while running.
             // They are started through the private DevTools pipe right after launch instead.
             extension_paths: Vec::new(),

@@ -846,6 +846,8 @@ pub enum ToUi {
         closed: bool,
         /// An extension package: offer "Install".
         install: bool,
+        /// Only for the row itself: the list does not open for it.
+        quiet: bool,
     },
     Performance {
         /// The battery saver is at work.

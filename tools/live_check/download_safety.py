@@ -9,6 +9,7 @@ V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
 open(os.path.join(site, 'tool.exe'), 'wb').write(b'MZ harmless test bytes')
 open(os.path.join(site, 'bad.bin'), 'wb').write(b'VIRUS marker for the stand-in scanner')
 open(os.path.join(site, 'fine.bin'), 'wb').write(b'nothing to see')
+open(os.path.join(site, 'slow.bin'), 'wb').write(b'nothing to see here')
 open(os.path.join(site, 'signin.html'), 'w').write('<!doctype html><title>Another page</title>')
 open(os.path.join(site, 'huge.bin'), 'wb').write(b'HUGE marker for the stand-in scanner')
 
@@ -16,7 +17,7 @@ if not WINDOWS:
     # Exit codes and report as clamscan's: 1 and "<file>: <name> FOUND" when something is there.
     tools = tempfile.mkdtemp(prefix='cons-clam-')
     fake = os.path.join(tools, 'clamscan')
-    open(fake, 'w').write('#!/bin/sh\nfor f; do :; done\nif grep -q VIRUS "$f"; then echo "$f: Test.Marker FOUND"; exit 1; fi\n'
+    open(fake, 'w').write('#!/bin/sh\nfor f; do :; done\ncase "$f" in *slow*) sleep 4;; esac\nif grep -q VIRUS "$f"; then echo "$f: Test.Marker FOUND"; exit 1; fi\n'
                           'if grep -q HUGE "$f"; then case "$*" in *--alert-exceeds-max=yes*) echo "$f: Heuristics.Limits.Exceeded.MaxFileSize FOUND"; exit 2;; esac; fi\nexit 0\n')
     os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
     os.environ['PATH'] = tools + os.pathsep + os.environ['PATH']
@@ -67,6 +68,16 @@ try:
     if not WINDOWS:
         check('an ordinary file is scanned', note and 'found nothing harmful' in note, note)
         check('...and can be opened', button('fine', 'Open') is True)
+        # The scan of slow.bin ends seconds after the card was closed: that must not open it again.
+        card = "!!document.querySelector('.downloads-popover')"
+        bridge({'type': 'navigate', 'view': V('window.__uiState.activeTab'), 'url': f'http://127.0.0.1:{SRV}/spam.html'})
+        time.sleep(2)
+        ev(wait(lambda: page_ws('spam.html'), 10), f"location.href='http://127.0.0.1:{SRV}/slow.bin'", gesture=True)
+        was = wait(lambda: any(n.startswith('slow') for n, _ in rows()) and ui(card) is True, 10, 0.1)
+        ui("document.querySelector('.downloads-popover [aria-label=Close]').click(); 1")
+        scanned = wait(lambda: any('nothing harmful' in d for n, d in rows() if n.startswith('slow')), 15)
+        time.sleep(0.5)
+        check('a clean scan does not open the closed card again', was and scanned and ui(card) is False, (was, scanned, ui(card)))
         note = download('huge.bin', 'signin.html')
         check('one that is over the scanner\'s limits is not called clean', note and 'Too large' in note and 'nothing harmful' not in note, note)
         note = download('bad.bin', 'a.html')

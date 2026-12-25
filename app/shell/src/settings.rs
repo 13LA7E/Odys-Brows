@@ -440,6 +440,11 @@ fn fields() -> Vec<Field> {
             default: || json!({ "name": "", "url": "" }),
         },
         Field {
+            key: "windowStart",
+            kind: Kind::Choice(&["Maximised", "Normal size"]),
+            default: || json!("Maximised"),
+        },
+        Field {
             key: "startup",
             kind: Kind::Choice(&["Restore tabs", "New tab"]),
             default: || json!("Restore tabs"),
@@ -634,8 +639,9 @@ const PROTECTION: &[&str] = &[
     "hideCookieNotices",
 ];
 
-/// How files are fetched and where they go: the same in a private window, they are kept anyway.
-const DOWNLOADS: &[&str] = &[
+/// How files are fetched and where they go, and how the window opens: the same in a private window.
+const SAME_IN_PRIVATE: &[&str] = &[
+    "windowStart",
     "connections",
     "webpToJpg",
     "downloadFolder",
@@ -649,10 +655,19 @@ const DOWNLOADS: &[&str] = &[
 pub fn for_private(saved: &Value) -> Value {
     let mut out = defaults();
     let saved = normalize(saved);
-    for key in PROTECTION.iter().chain(DOWNLOADS) {
+    for key in PROTECTION.iter().chain(SAME_IN_PRIVATE) {
         out[*key] = saved[*key].clone();
     }
     out
+}
+
+/// Whether the window opens maximised. `--window=normal` or `--window=maximised` goes before the
+/// setting (the live checks measure a window of a known size).
+pub fn opens_maximised(mut args: impl Iterator<Item = String>, s: &Value) -> bool {
+    match args.find_map(|a| a.strip_prefix("--window=").map(str::to_string)) {
+        Some(size) => size != "normal",
+        None => s["windowStart"] != "Normal size",
+    }
 }
 
 /// What the engine is told about privacy.
@@ -735,6 +750,18 @@ mod tests {
     }
 
     #[test]
+    fn the_window_opens_maximised_unless_told_otherwise() {
+        let opens = |args: &[&str], s: Value| {
+            opens_maximised(args.iter().map(|a| a.to_string()), &normalize(&s))
+        };
+        let normal = json!({ "windowStart": "Normal size" });
+        assert!(opens(&[], json!({})));
+        assert!(!opens(&[], normal.clone()));
+        assert!(!opens(&["x", "--window=normal"], json!({})));
+        assert!(opens(&["--window=maximised"], normal));
+    }
+
+    #[test]
     fn spaces_are_cleaned_one_by_one() {
         let given = json!({ "spaces": [
             { "name": "  Study\n ", "accent": "Mint", "theme": "Ember", "extra": 1 },
@@ -766,7 +793,7 @@ mod tests {
             "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false,
             "accent": "Rose", "spaces": [{ "name": "Home", "accent": "", "theme": "" }, { "name": "Study", "accent": "Mint", "theme": "Ember" }, { "name": "Personal", "accent": "", "theme": "Default" }], "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
-            "startup": "New tab", "linkTarget": "Same tab", "connections": 16, "webpToJpg": false, "downloadFolder": "/data/files", "askWhereToSave": true, "sortDownloads": true, "downloadLimit": 2048, "downloadsAtOnce": 3,
+            "startup": "New tab", "windowStart": "Normal size", "linkTarget": "Same tab", "connections": 16, "webpToJpg": false, "downloadFolder": "/data/files", "askWhereToSave": true, "sortDownloads": true, "downloadLimit": 2048, "downloadsAtOnce": 3,
             "sleepMinutes": 0, "globalPrivacyControl": false, "httpsOnly": true, "blockThirdPartyCookies": true, "cleanLinks": false, "hideLocalAddress": true, "fingerprintProtection": true, "secureDns": "Quad9", "shieldsEnabled": false, "warnDangerousSites": false, "hideCookieNotices": false, "clearHistoryOnExit": true,
             "clearSiteDataOnExit": true, "updateExtensions": false, "batterySaver": "Always", "memoryLimit": 2048, "cpuCores": 4, "showClock": false, "clockFormat": "12-hour", "showGreeting": false, "greetingName": "Sam", "showTrailHint": false, "wallpaperDim": "60%", "wallpaperBlur": "Light", "reduceMotion": "On", "pinnedExtensions": ["abc"], "autoUpdateCheck": false, "updateUrl": "https://example.com/latest.json", "aiTools": false, "aiControl": false, "radius": "Round", "uiScale": "110%", "showNavButtons": false, "showReload": false, "showGuideBar": false, "floatingRail": true, "answerFont": "Mono", "answerSize": "Large", "answerWidth": "Wide", "skyDensity": "50%", "skySpeed": "Fast", "cometRate": "Rare", "lowPower": true, "theme": "Void", "customThemes": { "mine": { "name": "Mine", "bg": "#000000", "surface": "#111111", "panel": "#0a0a0a", "text": "#eeeeee", "accent": "#ff8800", "star": "#ffffff" } }, "shortcuts": { "reload": ["Ctrl+K"] }, "offerSavePasswords": false, "autofillPasswords": false
         });
