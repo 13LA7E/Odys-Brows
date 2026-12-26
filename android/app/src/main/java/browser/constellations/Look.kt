@@ -114,6 +114,7 @@ object Look {
     const val PIN = "M9 4h6l-1 6 3 3H7l3-3zM12 13v7"
     const val WINDOW = "M4 6h16v12H4zM12 12h6v4h-6z"
     const val SCREEN = "M4 5h16v11H4zM9 20h6M12 16v4"
+    const val LAPTOP = "M6 5h12a1 1 0 0 1 1 1v9H5V6a1 1 0 0 1 1-1zM3 18.5h18"
     const val PUZZLE = "M9 5a2 2 0 1 1 4 0h5v5a2 2 0 1 1 0 4v5h-5a2 2 0 1 0-4 0H4v-5a2 2 0 1 0 0-4V5z"
     const val TRASH = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"
     const val HAND = "M12 21c-4 0-6-3-7-7l-1-3 2-.5 2 3V5.500a1.300 1.300 0 0 1 2.600 0V11M10.600 11V4.500a1.300 1.300 0 0 1 2.600 0V11M13.200 11V5.500a1.300 1.300 0 0 1 2.600 0V12M15.800 12V8a1.300 1.300 0 0 1 2.600 0v6c0 4-2.400 7-6.400 7"

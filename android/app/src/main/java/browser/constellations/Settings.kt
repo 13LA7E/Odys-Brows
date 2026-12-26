@@ -14,6 +14,7 @@ fun MainActivity.settingsPage() = sheets.open("Settings") {
     link("Privacy", "Cookies, encryption, what is forgotten", Look.EYE) { privacy() }
     link("Sites", "What each site may do", Look.GLOBE) { sites() }
     link("Passwords", "Saved on this phone, behind your fingerprint", Look.KEY) { passwordsPage() }
+    link("Your devices", "Connect this phone with your computer", Look.LAPTOP) { devicesPage() }
     link("Downloads", "Checks, speed, folders", Look.SAVE) { downloadSettings() }
     link("AI and Odysseus", "Optional. Your own model, a key, or your server", Look.STAR) { aiSettings() }
     link("Extensions", "Add-ons from Mozilla’s store", Look.PUZZLE) { extensionsPage() }

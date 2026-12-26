@@ -79,3 +79,4 @@ window_start
 smooth_corners
 answers
 loading_ring
+devices

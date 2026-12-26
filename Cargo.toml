@@ -9,6 +9,7 @@ members = [
     "app/shields",
     "app/vault",
     "app/ai",
+    "app/sync",
 ]
 
 [workspace.package]
@@ -33,6 +34,7 @@ tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "m
 adblock = { version = "0.13", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 shields = { path = "app/shields" }
 ai = { path = "app/ai" }
+sync = { path = "app/sync" }
 vault = { path = "app/vault" }
 base64 = "0.22"
 windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

@@ -491,7 +491,7 @@ def trail_open():
 
 def t_pages():
     go("/two"); tap("Page menu"); tap("Settings"); see("Appearance")
-    for page, sign in (("General", "Search engine"), ("Appearance", "Accent"), ("Shields", "Filter lists"), ("Privacy", "Only encrypted"), ("Sites", "Sites have to ask"), ("Passwords", "Passwords"),
+    for page, sign in (("General", "Search engine"), ("Appearance", "Accent"), ("Shields", "Filter lists"), ("Privacy", "Only encrypted"), ("Sites", "Sites have to ask"), ("Passwords", "Passwords"), ("Your devices", "On your computer, open"),
                        ("Downloads", "Check for known"), ("AI and Odysseus", "Who answers"), ("Extensions", "From Mozilla"), ("Backup", "Save a backup"), ("About", "Look for a new")):
         scroll_to(page); tap(page); check("Settings > %s" % page, see(sign, 5)); back(); time.sleep(.4)
     leave()

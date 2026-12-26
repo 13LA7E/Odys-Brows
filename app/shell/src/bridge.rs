@@ -250,6 +250,18 @@ pub enum FromUi {
     BackupRestore {
         password: String,
     },
+    /// Your devices (M-03): the list; a code to scan, or none; the answer to a device; taking one off.
+    ListDevices,
+    DeviceCode {
+        on: bool,
+    },
+    DeviceDecide {
+        number: u64,
+        yes: bool,
+    },
+    DeviceRemove {
+        id: String,
+    },
     /// What sites may use (Q-10): the list, and taking one back.
     ListPermissions,
     /// What this tab's site keeps lasts until the browser closes (Q-13).
@@ -732,6 +744,15 @@ pub enum ToUi {
         code: i32,
         text: String,
     },
+    /// Your devices. `code`: the squares of a QR code, `left`: for how many seconds it works.
+    Devices {
+        items: Vec<DeviceRow>,
+        code: Vec<String>,
+        left: u64,
+        asked: Option<AskedDevice>,
+        error: Option<String>,
+        port: u16,
+    },
     /// How saving or restoring a backup went.
     BackupDone {
         ok: bool,
@@ -1070,6 +1091,24 @@ pub enum ToUi {
         username: String,
         password: String,
     },
+}
+
+/// A device that is paired.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct DeviceRow {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    /// When it was here last, in seconds since 1970.
+    pub seen: i64,
+}
+
+/// A device that has the right code and waits for your yes.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct AskedDevice {
+    pub number: u64,
+    pub name: String,
+    pub kind: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

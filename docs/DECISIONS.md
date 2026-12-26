@@ -471,8 +471,8 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **As built in M-02 (26 Dec 2026):** a folder `android/` here, Kotlin without a UI library. No Rust is shared yet: a blocker inside the engine's own extension system answers in about 0.03 ms a request on the laptop, without a detour through the app. All blocking is done by that extension, and the engine's tracker list is off, because its exception for a site had no effect when tried, and one switch has to hold for everything. The engine's separation of cookies by site stays on.
 - Open: the app's permanent name (`browser.constellations.android`) cannot change later without a new install; settle it before the Play Store.
 
-## D-054 Sync goes directly between devices, without a server. Proposed (26 Dec 2026)
+## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, owner: "yea approved")
 
 - The whole plan is `docs/SYNC.md`. In short: the computer listens, the phone calls; TLS 1.3 with a certificate on each side, exchanged once through a QR code; changes with ids and times, deletions remembered; the phone carries changes between computers that are never on together.
-- **Cost:** both have to be on and reachable; a listening port and a firewall rule on the computer; four small libraries.
+- **Cost:** both have to be on and reachable; a listening port and a firewall rule on the computer; four small libraries (`rustls` itself in the place of `tokio-rustls`).
 - **Instead of:** a mailbox on a server, a cloud folder, Firefox Sync (reasons in the plan).

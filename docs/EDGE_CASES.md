@@ -309,3 +309,14 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Android has not allowed it yet, or takes it back: a card says so once a version is there, and Settings has a link.
 - The app is in front, plays, downloads, or has a private tab: it waits. A version the owner said "Not now" to is not installed by itself.
 - The app closes while it is replaced: tabs are saved before, and it says at its next start that it was updated.
+
+### Pairing and the connection (M-03a)
+
+- The code: used twice, older than five minutes, guessed (five wrong tries end it), of something else, pointing outside the home network.
+- The computer's owner says no, or nothing; another phone was quicker with the code; the phone is closed while it waits.
+- The computer is off, has another address, or only its first address is wrong; two computers in the same network.
+- A device is removed while it is connected; the last device is removed (the computer stops listening, so the phone can only say "not reachable"); it is removed on the phone while the computer is off.
+- A damaged list of devices lets nobody in. Without a keyring there is no key and so no sync; nothing falls back to a file.
+- A name with line breaks, signs that turn the writing direction, or markup is one short line of text.
+- No camera, camera refused or taken by another app; the phone held sideways.
+- The firewall or the Wi-Fi keeps the phone out: both pages say what to look at.

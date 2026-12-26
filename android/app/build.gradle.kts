@@ -56,6 +56,7 @@ dependencies {
     "arm64Implementation"("org.mozilla.geckoview:geckoview-arm64-v8a:$gecko")
     "x64Implementation"("org.mozilla.geckoview:geckoview-x86_64:$gecko")
     implementation("androidx.core:core:1.19.1") // the engine brings it along; named here to use its path reader
+    implementation("com.google.zxing:core:3.6.0") // reads the code a computer shows to connect with it (M-03); no Google services
     testImplementation("junit:junit:4.13.2")
 }
 

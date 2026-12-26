@@ -20,6 +20,7 @@ history.workspace = true
 shields.workspace = true
 ai.workspace = true
 vault.workspace = true
+sync.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -39,6 +40,8 @@ futures-util.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Reason: check the RSA and ECDSA signatures of extension packages (webstore.rs). Already built in, through TLS.
 ring = "0.17"
+# Reason: draws the code a phone scans to be paired (devices.rs; approved by the owner, 26 Dec 2026).
+qrcodegen = "1.8"
 
 [lints]
 workspace = true

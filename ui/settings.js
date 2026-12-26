@@ -1,6 +1,7 @@
 // Settings page shell (DESIGN.md §9, PHASES.md P2-07, P7-02, P8-01, P8-02).
 // Manages settings state, navigation, appearance, AI, passwords, privacy, shortcuts, and about.
 
+import { renderDevices } from './devices.js';
 import { captureShortcut, cancelCapture } from './shortcuts.js';
 import { buildThemeRows, spaceName, DEFAULT_THEME_NAME, SPACE_NAMES, THEME_PRESETS } from './themes.js';
 
@@ -411,10 +412,10 @@ export function renderSettings(container, state, onUpdate) {
   heading.style.cssText = 'font-size:15px;font-weight:600;padding:0 12px 14px;color:var(--text-strong);';
   nav.append(heading);
 
-  // Downloads and Performance are not in the approved design, so fixture mode leaves them out.
+  // Downloads, Performance and Devices are not in the approved design, so fixture mode leaves them out.
   const sections = document.documentElement.classList.contains('fixture')
     ? SECTIONS
-    : SECTIONS.flatMap((s) => (s === 'Shields' ? [s, 'Downloads', 'Performance'] : [s]));
+    : SECTIONS.flatMap((s) => (s === 'Shields' ? [s, 'Downloads', 'Performance'] : s === 'Passwords' ? [s, 'Devices'] : [s]));
   sections.forEach((sec) => {
     const item = el('button', null, sec);
     const isSelected = sec === currentSection;
@@ -1201,6 +1202,8 @@ export function renderSettings(container, state, onUpdate) {
     }
 
     content.append(rows);
+  } else if (currentSection === 'Devices') {
+    renderDevices(content, state, { el, makeRow, makeButton }, () => renderSettings(container, state, onUpdate));
   } else if (currentSection === 'Passwords') {
     // Brave-style: switches, Add / Import / Export, the list, and the sites "Never" was chosen for.
     const title = el('h1', null, 'Passwords');

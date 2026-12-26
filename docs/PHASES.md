@@ -473,7 +473,13 @@ M-01 to M-06 are approved. M-03 starts with a plan the owner agrees to.
 - [x] **M-01** Designs of how it works on a phone. Done when: the screens in `docs/MOBILE.md` are drawn in the desktop's language, hold at 360 to 424 points, the gestures can be tried on a phone, and the owner has said yes to them. Drawn and tried with touch in a browser; owner OK: yes, to be polished later (25 Dec).
 - [ ] **M-02** (approved 25 Dec) A small trial app: a page, the bar, the trail, ad blocking (`android/`). Done when: unit tests, lint, `test_match.js` and `phone.py` pass on a simulated phone, the APK is on GitHub as a pre-release, and the owner has used it on their phone. The owner tried 0.0.1: it works but feels rough, without transitions. 0.0.2 answers that (26 Dec, "How it moves" in MOBILE.md); open: its APK on GitHub and the owner's OK.
 - [ ] **M-03** (approved 26 Dec: "add support for browser sync between devices") Sync between computer and phone, on both sides. First a written plan: what is shared, how devices are paired, how it is encrypted, whether a server is needed; passwords last, after a security review.
-  - The plan is written: [SYNC.md](SYNC.md), with the steps M-03a to M-03e. **Waiting for the owner's yes; nothing is built before.**
+  - The plan: [SYNC.md](SYNC.md), approved 26 Dec.
+  - [ ] **M-03a** Pairing, the connection, Settings > Devices on both. Done when: a phone pairs, is refused after being removed, a stranger learns nothing, it reconnects after both restart and after the computer's address changes; `devices` passes on the Windows runner; owner OK on both pages; once with the owner's real phone and Wi-Fi. All but the last three are done (26 Dec).
+  - [ ] **M-03b** Tabs
+  - [ ] **M-03c** Bookmarks and history
+  - [ ] **M-03d** Security review
+  - [ ] **M-03e** Passwords (the owner decides after the review)
+  - The "Done when" of M-03b to M-03e is in SYNC.md.
 - [ ] **M-04** (approved 26 Dec: "add the rest of the remaining features including the adblocking, virus scans … as close to the desktop version as you can", then publish) The desktop's features on the phone. Done when: each line below works on a simulated phone, `phone.py`, unit tests, lint and `test_match.js` pass, the APK is on GitHub as a pre-release, and the owner has used it on their phone.
   - Shields as on the desktop: the same lists, hiding, script replacements, disguised trackers, dangerous sites, link cleaning, cookie banners, a switch per site
   - Spaces, private tabs, pinned tabs, history, bookmarks, settings, themes

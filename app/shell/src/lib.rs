@@ -13,6 +13,7 @@ mod bookmarks;
 mod brand;
 mod bridge;
 mod chats;
+mod devices;
 mod dirs;
 mod downloads;
 mod edges;
@@ -538,6 +539,7 @@ struct Shell {
     bookmarks: bookmarks::Bookmarks,
     /// The file being restored, until its password is right.
     backup_file: Vec<u8>,
+    devices: devices::Devices,
     /// Whether the battery saver was at work the last time we looked.
     saving_power: bool,
     /// What Chromium was last told about privacy (Q-01).
@@ -663,6 +665,7 @@ impl Default for Shell {
             downloads: Default::default(),
             made_files: Default::default(),
             backup_file: Vec::new(),
+            devices: devices::Devices::default(),
             bookmarks: Default::default(),
             saving_power: false,
             privacy_applied: None,
@@ -3684,6 +3687,10 @@ impl Shell {
                     }),
                 });
             }
+            FromUi::ListDevices => self.send_devices(),
+            FromUi::DeviceCode { on } => self.show_device_code(on),
+            FromUi::DeviceDecide { number, yes } => self.decide_device(number, yes),
+            FromUi::DeviceRemove { id } => self.remove_device(&id),
             FromUi::ListPermissions => self.send_permissions(),
             FromUi::ForgetOnClose { view, on } => {
                 if self.is_web_tab(view)
@@ -5432,6 +5439,7 @@ fn connect(
     let pending_events_sink = pending_events.clone();
     SHELL_REF.with(|r| *r.borrow_mut() = Some(shell.clone()));
     shell.borrow().look_up_ai_key();
+    shell.borrow_mut().start_sync();
     // Start the enabled extensions (same way as adding one, so they can be removed while running).
     if !any_selftest && !is_private {
         shell.borrow_mut().apply_extension_updates();

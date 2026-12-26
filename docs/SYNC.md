@@ -1,6 +1,6 @@
-# Sync between your devices (M-03): the plan
+# Sync between your devices (M-03)
 
-Written 26 Dec 2026 for the owner's approval. **Nothing of this is built.** The screens are drawn: `design/mobile/png/Devices.png` and `SentTab.png`. The desktop's page (Settings > Devices) is not drawn yet and needs an OK with a picture.
+The plan, approved by the owner on 26 Dec 2026 with its four libraries. **Built so far: step M-03a** (pairing and the connection, at the end of this page). Nothing is synced yet. The phone's screens are drawn: `design/mobile/png/Devices.png` and `SentTab.png`. The desktop's page (Settings > Devices) was not; its owner OK is open.
 
 ## In short
 
@@ -34,7 +34,7 @@ Written 26 Dec 2026 for the owner's approval. **Nothing of this is built.** The 
 3. The computer asks "Add this phone?". From then on each side accepts only the certificates it knows.
 
 - **Encryption:** TLS 1.3 with certificates on both sides. No encryption of our own making. The phone's key is made in Android's Keystore and can't leave it; the computer's is kept in the system's keyring, as the saved passwords' key is.
-- **The computer listens, the phone calls**, since Android stops apps in the background. The computer only listens once a device is paired, on one port, and says nothing to anyone without a known certificate: no name, no version.
+- **The computer listens, the phone calls**, since Android stops apps in the background. The computer only listens once a device is paired, on one port, and tells anyone without a known certificate only that it doesn't know them: no name, no version of the browser.
 - **Removing a device** ends its access at once. What it already has stays on it, and the page says so. After a lost phone, change the important passwords.
 - What arrives from a paired device is treated as untrusted data: only web addresses, limited lengths and numbers, never anything that runs.
 
@@ -48,7 +48,7 @@ Written 26 Dec 2026 for the owner's approval. **Nothing of this is built.** The 
 
 ## What it needs
 
-- **New libraries** (each needs the owner's yes): `tokio-rustls` (TLS for the listening side) and `rcgen` (makes the certificate), both MIT/Apache-2.0 and released in the last months; `qrcodegen` (draws the code; MIT, last release 2022, small and finished); on the phone ZXing `core` 3.6.0 (reads the code; Apache-2.0). The code could be read without a library by the camera app, but then the secret passes through another app.
+- **New libraries** (approved 26 Dec): `rustls` for the listening side (planned as `tokio-rustls`; its async layer turned out not to be needed, and `rustls` was in the build already) and `rcgen` (makes the certificate), both MIT/Apache-2.0 and released in the last months; `qrcodegen` (draws the code; MIT, last release 2022, small and finished); on the phone ZXing `core` 3.6.0 (reads the code; Apache-2.0). The code could be read without a library by the camera app, but then the secret passes through another app.
 - **A firewall rule on the computer.** `ufw` is on on the owner's Linux and most likely blocks the phone. The rule needs sudo: one port, only from the local network and Tailscale. Windows asks by itself when a program first listens.
 - **To find out first:** whether the laptop's Cloudflare WARP lets connections from the local network in, whether WARP and Tailscale work side by side, and whether the owner's Wi-Fi lets devices reach each other (the laptop reaches the phone; the other way is not tried).
 - **Android later:** while the app targets API 35 or 36 it may reach the local network without asking. From API 37 on Android asks the owner once.
@@ -68,3 +68,14 @@ Each is a task of its own, is tried on a simulated phone, Linux and the Windows 
 - Laptop asleep or its browser closed: nothing syncs until both are open. A tab sent to the phone shows when Constellations is opened there; there is no notification.
 - History is a full picture of what someone reads. Whoever unlocks one of the devices sees that of all of them.
 - Sync is no backup: a deletion travels too.
+
+## How the connection works (M-03a, built)
+
+The computer's half is `app/sync` (tests: `cargo test -p sync`) and `app/shell/src/devices.rs`; the phone's is `Link.kt`, `Scan.kt` and `Devices.kt`. Both must change together.
+
+- **Port 47815**, TCP for the connection and UDP for finding the computer. The computer listens only while a device is paired or a code is on the screen.
+- **The code:** `CNST1|<fingerprint>|<secret>|<port>|<address,address>`. Fingerprint: SHA-256 of the certificate, base64url, 43 characters. Secret: 16 random bytes, 22 characters. The phone takes only addresses of home networks and Tailscale (10/8, 172.16/12, 192.168/16, 100.64/10).
+- **The line:** TLS 1.3 only, protocol name `cnst-sync/1`, no resumed sessions. Each side compares the other's fingerprint and asks no authority. A message is its length (4 bytes, big-endian) and JSON.
+- **Hello:** the phone says `{"hello":1,"kind":"phone","name":…}`, with `"secret"` when it pairs. Then `{"wait":true}` while the computer asks its owner, and `{"ok":true,"name","kind","find","at"}` or `{"no":"code"|"refused"|"unknown"|"full"|"error"}`.
+- **After it:** `{"do":"ping"}`, `{"do":"leave"}`. Anything else is answered with `{"no":"later"}` until M-03b.
+- **Finding it again:** the phone tries the addresses it knows, then asks everyone in its network: time (8 bytes), 16 random bytes and an HMAC-SHA256 over both with the `find` key from pairing. Only the right computer can answer, and to others it stays silent. The key opens nothing. Examples both halves are tested with: `app/sync/tests/ask.txt`, `answer.txt`.
