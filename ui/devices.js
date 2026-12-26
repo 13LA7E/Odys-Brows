@@ -28,7 +28,7 @@ const unfolded = new Set(); // the lists of tabs that are open
 
 /** `parts`: el, makeRow and makeButton of the settings page. */
 export function renderDevices(content, state, parts, rerender) {
-  const { el, makeRow, makeButton, makeSwitch, setTabs } = parts;
+  const { el, makeRow, makeButton, makeSwitch, setSync } = parts;
   const send = (m) => window.odysseyBridge?.(JSON.stringify(m));
   const d = state.devices || { items: [], code: [], left: 0, asked: null, error: null };
   if (!state.devices) { state.devices = d; send({ type: 'list-devices' }); }
@@ -68,7 +68,7 @@ export function renderDevices(content, state, parts, rerender) {
       makeButton('No', false, () => send({ type: 'device-decide', number: d.asked.number, yes: false })),
       makeButton('Add', true, () => send({ type: 'device-decide', number: d.asked.number, yes: true })),
     );
-    box.append(q, words('It scanned the code just now. Say no if that was not you.'), foot);
+    box.append(q, words('It scanned the code just now. Say no if that was not you. It gets your open tabs, your bookmarks and the history of the last 90 days, unless you switched them off.'), foot);
     rows.append(box);
   } else if (d.code.length) {
     const box = el('div', 'device-code');
@@ -77,7 +77,7 @@ export function renderDevices(content, state, parts, rerender) {
     side.style.cssText = 'display:flex;flex-direction:column;gap:14px;align-items:flex-start;';
     const how = el('div', null, 'Scan this with your phone');
     how.style.cssText = 'font-size:16px;font-weight:600;color:var(--text-strong);';
-    side.append(how, words('In Constellations on the phone: Settings, then Your devices. Both have to be in the same Wi‑Fi.'), words(`The code works once and for five minutes. If the phone can’t reach this computer, its firewall has to let port ${d.port} through.`), makeButton('Cancel', false, () => send({ type: 'device-code', on: false })));
+    side.append(how, words('In Constellations on the phone: Settings, then Your devices. Both have to be in the same Wi‑Fi. Open tabs, bookmarks and the history of the last 90 days are then shared; you can switch each off here.'), words(`The code works once and for five minutes. If the phone can’t reach this computer, its firewall has to let port ${d.port} through.`), makeButton('Cancel', false, () => send({ type: 'device-code', on: false })));
     box.append(codePicture(d.code), side);
     rows.append(box);
     // Gone from the screen when it no longer works.
@@ -87,8 +87,13 @@ export function renderDevices(content, state, parts, rerender) {
     rows.append(makeRow('Add a phone', 'Shows a code to scan with Constellations on your phone.', makeButton('Show the code', true, () => send({ type: 'device-code', on: true }))));
   }
 
-  if (d.items.length) {
-    rows.append(makeRow('Open tabs', 'See what is open on your devices, and send tabs to them. Private tabs are never shared.', makeSwitch(state.settings?.syncTabs !== false, setTabs)));
+  // Also while a phone is being added: what it gets can be chosen before.
+  if (d.items.length || d.code.length || d.asked) {
+    rows.append(makeRow('Open tabs', 'See what is open on your devices, and send tabs to them. Private tabs are never shared.', makeSwitch(state.settings?.syncTabs !== false, (on) => setSync('syncTabs', on))));
+    rows.append(makeRow('Bookmarks', 'The same list everywhere. Deleting one counts everywhere.', makeSwitch(state.settings?.syncBookmarks !== false, (on) => setSync('syncBookmarks', on))));
+    // Clearing it here on closing would clear it everywhere.
+    if (state.settings?.clearHistoryOnExit) rows.append(makeRow('History', 'Not shared, because this computer clears its history when you close the browser (Settings, Privacy).', el('span')));
+    else rows.append(makeRow('History', 'The last 90 days, then everything new. Forgetting a page counts everywhere.', makeSwitch(state.settings?.syncHistory !== false, (on) => setSync('syncHistory', on))));
   }
   /** The tabs that are open on a device; a click opens one here. */
   const openTabs = (key, name, at, tabs) => {

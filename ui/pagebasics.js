@@ -226,6 +226,7 @@ export function renderPromptCard(prompt, onAnswer) {
     'agent-confirm': () => prompt.text,
     'vault-error': () => prompt.text,
     arrived: () => prompt.title || prompt.url,
+    'many-deleted': () => `${prompt.count} bookmarks were deleted on ${prompt.name}. Delete them here too?`,
   };
   const title = el('div', null, heading[prompt.kind]());
   title.style.cssText = 'font-size:15.5px;line-height:1.5;color:var(--text);';
@@ -260,6 +261,8 @@ export function renderPromptCard(prompt, onAnswer) {
     row.append(btn('OK', true, null));
   } else if (prompt.kind === 'arrived') {
     row.append(btn('Discard', false, 'discard'), btn('Keep in the trail', false, 'keep'), btn('Open now', true, 'open'));
+  } else if (prompt.kind === 'many-deleted') {
+    row.append(btn('Delete them', false, true), btn('Keep them everywhere', true, false));
   } else if (prompt.kind === 'permission') {
     row.append(btn('Block', false, false), btn('Allow', true, true));
   } else if (prompt.kind === 'agent-confirm') {

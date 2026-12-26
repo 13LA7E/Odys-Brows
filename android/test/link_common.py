@@ -11,7 +11,7 @@ ph.REAL = False
 CAM, SHOTS = os.environ["CAM"], os.environ.get("SHOTS")
 ph.W, ph.H = map(int, re.findall(r"(\d+)x(\d+)", ph.sh("wm size"))[-1])
 ph.D = int(re.findall(r"\d+", ph.sh("wm density"))[-1]) / 160
-pc.host.fake_keyring()
+KEYRING = pc.host.fake_keyring()
 os.environ["CONSTELLATIONS_SYNC_PORT"] = "47915"
 ui, see, tap = pc.ui, ph.see, ph.tap
 
@@ -30,7 +30,7 @@ def shot(name):
         ph.adb("shell", "screencap -p /data/local/tmp/s.png"); ph.adb("pull", "/data/local/tmp/s.png", os.path.join(SHOTS, name + ".png"))
 
 
-def browser():
+def browser(prof=prof):
     p = pc.launch([], prof)
     pc.wait(lambda: pc.ui_ws() and ui("typeof window.__uiState") == "object", 30); time.sleep(1.5)
     pc.bridge({"type": "open", "url": "constellations://settings"}); time.sleep(.8)
@@ -56,12 +56,15 @@ def photograph():
 
 def app():
     ph.sh("am force-stop %s" % ph.APP); ph.sh("am start -n %s/browser.constellations.MainActivity" % ph.APP); time.sleep(2)
+    if not see("Settings", 6): ph.wake(); tap("Page menu"); time.sleep(.6)  # a page is open
     tap("Settings", 15); time.sleep(.6); ph.scroll_to("Your devices"); tap("Your devices"); time.sleep(1)
 
 
-def pair():
+def pair(more=False):
     """Shows the code, scans it and says yes."""
-    app(); photograph(); tap("Scan the code")
+    app(); photograph()
+    if more: ph.scroll_to("Add another computer")
+    tap("Add another computer" if more else "Scan the code")
     if not pc.wait(lambda: devices().get("asked"), 20, .3): check("the code is read", False)
     button("Add"); check("paired", see("Here now", 12))
 

@@ -37,6 +37,8 @@ object Prefs {
     var updateCheck by Kept("autoUpdateCheck", true)
     var updateSelf by Kept("updateBySelf", true)
     var syncTabs by Kept("syncTabs", true)
+    var syncMarks by Kept("syncBookmarks", true)
+    var syncVisits by Kept("syncHistory", true)
     // Appearance
     var accent by Kept("accent", "Sea", ACCENTS.keys.toList())
     var theme by Kept("theme", "Default", listOf("Default") + Look.THEMES.keys)

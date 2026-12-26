@@ -577,6 +577,9 @@ export async function startLive() {
       const cards = (state.prompts || []).filter((p) => p.kind !== 'arrived');
       const next = (msg.arrived || [])[0];
       if (next) cards.push((state.prompts || []).find((p) => p.kind === 'arrived' && p.id === next.id) || { kind: 'arrived', ...next });
+      const many = cards.findIndex((p) => p.kind === 'many-deleted');
+      if (many >= 0) cards.splice(many, 1);
+      if (msg.deletes) cards.push({ kind: 'many-deleted', ...msg.deletes });
       state.prompts = cards;
       renderShellLive();
     } else if (msg.type === 'backup-done') {

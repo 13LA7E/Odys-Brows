@@ -15,7 +15,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{Error, ErrorKind, Read, Result as Io, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
@@ -26,7 +26,9 @@ pub const PORT: u16 = 47815;
 pub const LARGEST: usize = 8 * 1024 * 1024;
 /// What someone may send who is not known yet.
 const FIRST: usize = 4096;
-const AT_ONCE: usize = 16;
+const AT_ONCE: usize = 32;
+/// From one address, so that nobody in the network can keep the others out.
+const FROM_ONE: usize = 6;
 /// The owner has this long to say yes.
 const TO_DECIDE: Duration = Duration::from_secs(60);
 
@@ -48,7 +50,7 @@ struct Inner {
     offer: Mutex<Option<Offer>>,
     waiting: Mutex<HashMap<u64, Sender<bool>>>,
     number: AtomicU64,
-    open: AtomicUsize,
+    open: Mutex<Vec<Ipv4Addr>>,
     running: Mutex<Option<Running>>,
     handler: Box<dyn Handler>,
 }
@@ -82,7 +84,7 @@ impl Sync {
             offer: Mutex::new(None),
             waiting: Mutex::new(HashMap::new()),
             number: AtomicU64::new(1),
-            open: AtomicUsize::new(0),
+            open: Mutex::new(Vec::new()),
             running: Mutex::new(None),
             handler,
         }));
@@ -377,23 +379,35 @@ pub fn read_frame(from: &mut impl Read, most: usize) -> Io<Value> {
 }
 
 fn knock(inner: Arc<Inner>, config: Arc<ServerConfig>, tcp: TcpStream) {
-    let near = matches!(tcp.peer_addr().map(|a| a.ip()), Ok(IpAddr::V4(a)) if address::near(&a));
-    if !near || inner.open.fetch_add(1, Ordering::SeqCst) >= AT_ONCE {
-        if near {
-            inner.open.fetch_sub(1, Ordering::SeqCst);
-        }
+    let Ok(IpAddr::V4(from)) = tcp.peer_addr().map(|a| a.ip()) else {
         return;
+    };
+    {
+        let mut open = lock(&inner.open);
+        let mine = open.iter().filter(|a| **a == from).count();
+        if !address::near(&from) || open.len() >= AT_ONCE || mine >= FROM_ONE {
+            return;
+        }
+        open.push(from);
     }
-    let i = inner.clone();
-    let ok = std::thread::Builder::new()
+    let seat = Seat(inner, from);
+    let _ = std::thread::Builder::new()
         .name("sync-device".into())
         .spawn(move || {
             // An error ends this one connection; there is nobody to tell.
-            let _ = i.talk(config, tcp);
-            i.open.fetch_sub(1, Ordering::SeqCst);
+            let _ = seat.0.talk(config, tcp);
         });
-    if ok.is_err() {
-        inner.open.fetch_sub(1, Ordering::SeqCst);
+}
+
+/// A connection's place. It is free again however the connection ends, also by a mistake in the program.
+struct Seat(Arc<Inner>, Ipv4Addr);
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        let mut open = lock(&self.0.open);
+        if let Some(i) = open.iter().position(|a| *a == self.1) {
+            open.swap_remove(i);
+        }
     }
 }
 

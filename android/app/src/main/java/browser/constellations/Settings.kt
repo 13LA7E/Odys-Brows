@@ -109,7 +109,7 @@ private fun MainActivity.privacy() = sheets.open("Privacy") {
     choice("Encrypted name lookups", "Who tells the browser where a site is. Automatic uses the phone’s own setting (Private DNS). With a provider, no other is asked.", listOf("Automatic", "Cloudflare", "Quad9", "Mullvad", "Off"), Prefs.dns) { Prefs.dns = it; Engine.apply() }
     switch("Hide in the list of open apps", "And no screenshots. Always so for private tabs.", Prefs.hideInRecents) { Prefs.hideInRecents = it; window.setFlags(if (it) android.view.WindowManager.LayoutParams.FLAG_SECURE else 0, android.view.WindowManager.LayoutParams.FLAG_SECURE) }
     group("Forgotten when you close the app")
-    switch("History", "", Prefs.clearHistory) { Prefs.clearHistory = it }
+    switch("History", "", Prefs.clearHistory) { Prefs.clearHistory = it; Shared.again() }
     switch("Cookies and site data", "You are signed out everywhere.", Prefs.clearSites) { Prefs.clearSites = it }
     words("Android can end an app without telling it. Then it happens at the next start, before the first page opens.", 13f)
     if (Prefs.forgetSites.isNotEmpty()) { group("Forgotten with their last tab"); for (site in Prefs.forgetSites.sorted()) switch(site, "", true) { on -> Prefs.forgetSites = if (on) Prefs.forgetSites + site else Prefs.forgetSites - site } }
@@ -120,8 +120,9 @@ private fun MainActivity.privacy() = sheets.open("Privacy") {
 private fun MainActivity.deleteNow() {
     val col = cards.column().apply { setPadding(0, dp(6), 0, dp(6)) }
     fun item(name: String, note: String, act: () -> Unit) = col.addView(cards.item(null, name, note) { cards.close(true); cards.question("Delete: $name?", "This can’t be undone.", buttons = listOf("Cancel" to {}, "Delete" to { act(); say("Deleted") })) })
-    item("History of the last hour", "") { tabs.book.forgetSince(System.currentTimeMillis() - 3_600_000) }
-    item("All history", "") { tabs.book.forgetSince(0); tabs.closed.clear() }
+    val too = if (Shared.visits && Link.computers().isNotEmpty()) "On your computers too" else ""
+    item("History of the last hour", too) { tabs.book.forgetSince(System.currentTimeMillis() - 3_600_000) }
+    item("All history", too) { tabs.book.forgetSince(0); tabs.closed.clear() }
     item("Cookies and site data", "Signs you out") { Engine.runtime.storageController.clearData(Engine.SITE_DATA) }
     item("Stored pictures and files", "Cache") { Engine.runtime.storageController.clearData(org.mozilla.geckoview.StorageController.ClearFlags.ALL_CACHES) }
     cards.open(col)

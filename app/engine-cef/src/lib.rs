@@ -4948,6 +4948,13 @@ pub fn run(
     }
     if !options.profile_dir.as_os_str().is_empty() {
         let _ = std::fs::create_dir_all(&options.profile_dir);
+        // History, chats and what devices told: not for other users of this computer.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mine = std::fs::Permissions::from_mode(0o700);
+            let _ = std::fs::set_permissions(&options.profile_dir, mine);
+        }
     }
     let settings = Settings {
         // Linux: Chromium's own sandbox (user namespaces; it refuses to start without one).

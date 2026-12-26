@@ -1,10 +1,13 @@
 //! Your devices (M-03, `docs/SYNC.md`): what Settings > Devices shows and does. The connection itself is in `app/sync`.
 
-use crate::bridge::{ArrivedTab, AskedDevice, DeviceRow, ToUi};
-use crate::{SessionData, Shell, dirs, on_shell, to_ui};
+use crate::bridge::{ArrivedTab, AskedDevice, DeviceDeletes, DeviceRow, ToUi};
+use crate::{CefEngine, SessionData, Shell, dirs, on_shell, profile_dir, to_ui};
+use history::HistoryStore;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use sync::marks::Marks;
+use sync::parts::{self, Store};
 use sync::tabs::{Page, Tabs};
 use sync::{Device, Handler, Identity, PORT, Sync};
 
@@ -21,19 +24,121 @@ pub struct Devices {
     shared: Arc<Shared>,
 }
 
-/// The open tabs, as the connections see them; those run on threads of their own.
+/// What the connections see; those run on threads of their own.
 #[derive(Default)]
 struct Shared {
     /// None until there is something to share with.
     tabs: Mutex<Option<Tabs>>,
     /// The owner wants tabs shared.
     on: AtomicBool,
+    /// Bookmarks and visits: none until a device is paired.
+    marks: Mutex<Option<Marks>>,
+    marks_on: AtomicBool,
+    visits: Mutex<Option<HistoryStore>>,
+    visits_on: AtomicBool,
+    /// Sites with "Forget on close": their visits are neither told nor taken.
+    forgotten: Mutex<Vec<String>>,
+    /// The clocks were too far apart.
+    clocks: AtomicBool,
+    /// The history is cleared when the browser closes.
+    clears: AtomicBool,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Shared {
     fn tabs(&self) -> MutexGuard<'_, Option<Tabs>> {
-        self.tabs.lock().unwrap_or_else(|e| e.into_inner())
+        lock(&self.tabs)
     }
+}
+
+/// The visits in the form in which they travel.
+struct Visits {
+    store: HistoryStore,
+    forgotten: Vec<String>,
+}
+
+impl Visits {
+    fn page(&self, url: &str, title: &str) -> Option<(String, String)> {
+        let p = Page::new(title, url).filter(|p| p.url.len() <= 4096)?;
+        let host = crate::history_host(url)?;
+        let told = !self.forgotten.iter().any(|s| history::belongs_to(&host, s));
+        told.then_some((p.url, p.title))
+    }
+    fn read(&self, v: &Value) -> Option<history::Shared> {
+        let number = |k: &str| {
+            v[k].as_i64()
+                .filter(|n| (0..=9_000_000_000_000).contains(n))
+        };
+        let id = v["id"].as_str().filter(|s| {
+            (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
+        })?;
+        let gone = v["gone"] == true;
+        Some(history::Shared {
+            id: id.into(),
+            changed: number("changed")?,
+            time: if gone { 0 } else { number("time")? },
+            page: match gone {
+                true => None,
+                false => Some(self.page(v["url"].as_str()?, v["title"].as_str().unwrap_or(""))?),
+            },
+        })
+    }
+}
+
+impl Store for Visits {
+    fn epoch(&self) -> String {
+        self.store.shared_epoch().unwrap_or_default()
+    }
+    fn top(&self) -> u64 {
+        self.store.shared_top().unwrap_or(0)
+    }
+    fn have(&self, peer: &str) -> (String, u64) {
+        self.store.shared_have(peer).unwrap_or_default()
+    }
+    fn since(&self, from: u64, via: &str) -> (Vec<Value>, u64) {
+        let found = self.store.shared_since(from, via, parts::MOST);
+        let (items, upto) = found.unwrap_or_else(|e| {
+            eprintln!("The history could not be read for your devices: {e}");
+            (Vec::new(), from)
+        });
+        let tell = |i: history::Shared| match i.page {
+            None => Some(json!({ "id": i.id, "changed": i.changed, "gone": true })),
+            Some((url, title)) => {
+                let (url, title) = self.page(&url, &title)?;
+                Some(
+                    json!({ "id": i.id, "changed": i.changed, "time": i.time, "url": url, "title": title }),
+                )
+            }
+        };
+        (items.into_iter().filter_map(tell).collect(), upto)
+    }
+    fn take(
+        &mut self,
+        peer: &str,
+        epoch: &str,
+        upto: u64,
+        items: &[Value],
+    ) -> Result<bool, String> {
+        let items: Vec<_> = items.iter().filter_map(|v| self.read(v)).collect();
+        let taken = self.store.shared_take(peer, epoch, upto, &items);
+        taken.map_err(|e| e.to_string())
+    }
+}
+
+fn now_ms() -> i64 {
+    let past = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    past.map_or(0, |d| d.as_millis() as i64)
+}
+
+fn marks_file() -> std::path::PathBuf {
+    dirs::data().join("device-bookmarks.json")
+}
+
+fn before_sync() -> std::path::PathBuf {
+    profile_dir().join("bookmarks-before-sync.json")
 }
 
 /// Without the code: it must not end up in a log.
@@ -104,12 +209,16 @@ impl Handler for Wire {
     fn changed(&self) {
         on_shell(|s| {
             s.drop_removed_devices();
+            s.open_stores();
             s.send_devices();
         });
     }
     fn answer(&self, d: &Device, m: &Value) -> Value {
+        if m["do"] == "sync" {
+            return self.sync(d, m);
+        }
         if m["do"] != "tabs" {
-            return json!({ "no": "later" }); // bookmarks and history: M-03c
+            return json!({ "no": "later" });
         }
         if !self.0.on.load(Ordering::SeqCst) {
             return json!({ "no": "off" });
@@ -126,9 +235,174 @@ impl Handler for Wire {
     }
 }
 
+impl Wire {
+    /// Bookmarks and history (M-03c). What is switched off here, or not open yet, is answered with null.
+    fn sync(&self, d: &Device, m: &Value) -> Value {
+        let now = now_ms();
+        let far = (m["now"].as_i64())
+            .is_none_or(|t| now.saturating_sub(t).saturating_abs() > parts::CLOCKS);
+        if self.0.clocks.swap(far, Ordering::SeqCst) != far {
+            on_shell(|s| s.send_devices());
+        }
+        if far {
+            return json!({ "no": "clock" });
+        }
+        let on = |b: &AtomicBool| b.load(Ordering::SeqCst);
+        let mut marks = Value::Null;
+        if m["marks"].is_object()
+            && on(&self.0.marks_on)
+            && let Some(store) = lock(&self.0.marks).as_mut()
+        {
+            let new;
+            (marks, new) = parts::answer(store, &d.id, &m["marks"]);
+            if new {
+                on_shell(|s| s.take_marks());
+            }
+        }
+        let mut visits = Value::Null;
+        if m["visits"].is_object()
+            && on(&self.0.visits_on)
+            && let Some(store) = lock(&self.0.visits).clone()
+        {
+            let forgotten = lock(&self.0.forgotten).clone();
+            (visits, _) = parts::answer(&mut Visits { store, forgotten }, &d.id, &m["visits"]);
+        }
+        json!({ "ok": true, "now": now, "marks": marks, "visits": visits })
+    }
+}
+
 impl Shell {
+    /// With a paired device, what is needed to sync bookmarks and history is opened; without one it goes.
+    fn open_stores(&mut self) {
+        let Some(link) = &self.devices.link else {
+            return;
+        };
+        let ids: Vec<String> = link.devices().into_iter().map(|d| d.id).collect();
+        let shared = self.devices.shared.clone();
+        if ids.is_empty() {
+            *lock(&shared.marks) = None;
+            let _ = std::fs::remove_file(marks_file());
+            if let Some(h) = lock(&shared.visits).take()
+                && let Err(e) = h.unshare()
+            {
+                eprintln!("{e}");
+            }
+            return;
+        }
+        if lock(&shared.marks).is_none() {
+            let list = profile_dir().join("bookmarks.json");
+            if !marks_file().exists()
+                && let Ok(text) = std::fs::read(&list)
+            {
+                // Before the first time devices change it.
+                let _ = std::fs::write(before_sync(), text);
+            }
+            match Marks::load(&marks_file(), self.bookmarks.lost()) {
+                Ok(m) => *lock(&shared.marks) = Some(m),
+                Err(e) => eprintln!("{e}"),
+            }
+            self.take_marks();
+        }
+        self.open_visits();
+        if let Some(m) = lock(&shared.marks).as_mut() {
+            m.keep_only(&ids);
+        }
+        if let Some(h) = lock(&shared.visits).as_ref() {
+            let _ = h.shared_forget_devices(&ids);
+        }
+        self.share_forgotten();
+    }
+
+    /// Notes what happens to the history while there is a device. Who has it cleared on closing doesn't share it, and
+    /// nothing is noted: devices that hear of it later would clear theirs.
+    fn open_visits(&self) {
+        let shared = &self.devices.shared;
+        let paired = (self.devices.link.as_ref()).is_some_and(|l| !l.devices().is_empty());
+        let mut there = lock(&shared.visits);
+        let Some(h) = self.history.as_ref().filter(|_| paired) else {
+            return;
+        };
+        if shared.clears.load(Ordering::SeqCst) {
+            *there = None;
+            if let Err(e) = h.unshare() {
+                eprintln!("{e}");
+            }
+        } else if there.is_none() {
+            match h.share() {
+                Ok(()) => *there = Some(h.clone()),
+                Err(e) => eprintln!("The history can't be shared: {e}"),
+            }
+        }
+    }
+
+    pub(crate) fn share_forgotten(&mut self) {
+        if !self.is_private && lock(&self.devices.shared.visits).is_some() {
+            let sites = (self.forgotten).get_or_insert_with(|| CefEngine.forgotten_sites());
+            *lock(&self.devices.shared.forgotten) = sites.clone();
+        }
+    }
+
+    /// Something was changed in the bookmarks here.
+    pub(crate) fn share_marks(&mut self) {
+        let shared = self.devices.shared.clone();
+        if let Some(m) = lock(&shared.marks).as_mut()
+            && m.local(&self.bookmarks.for_devices(), now_ms())
+            && let Err(e) = m.save()
+        {
+            eprintln!("{e}");
+        }
+    }
+
+    /// A device changed bookmarks: the list here follows.
+    fn take_marks(&mut self) {
+        let shared = self.devices.shared.clone();
+        if let Some(m) = lock(&shared.marks).as_mut() {
+            m.local(&self.bookmarks.for_devices(), now_ms());
+            let done = self.bookmarks.replace(m.live());
+            if done.is_ok() {
+                m.shown();
+            }
+            if let Err(e) = done.and_then(|()| m.save()) {
+                eprintln!("{e}");
+            }
+        }
+        self.send_bookmarks(None);
+        self.send_devices();
+    }
+
+    /// A device wants to delete many bookmarks: here too, or keep them everywhere.
+    pub(crate) fn decide_deletes(&mut self, delete: bool) {
+        if let Some(m) = lock(&self.devices.shared.marks).as_mut() {
+            m.decide(delete, now_ms());
+            if let Err(e) = m.save() {
+                eprintln!("{e}");
+            }
+        }
+        self.send_devices();
+    }
+
+    /// From the settings.
+    pub(crate) fn share_lists(&mut self, settings: &Value) {
+        let s = &self.devices.shared;
+        s.marks_on
+            .store(settings["syncBookmarks"] != false, Ordering::SeqCst);
+        s.visits_on
+            .store(settings["syncHistory"] != false, Ordering::SeqCst);
+        let clears = settings["clearHistoryOnExit"] == true;
+        if s.clears.swap(clears, Ordering::SeqCst) != clears && !self.is_private {
+            self.open_visits();
+            self.share_forgotten();
+        }
+    }
+
     /// At the start: listens again if there is a device to listen to.
     pub(crate) fn start_sync(&mut self) {
+        // What was deleted since is still in that copy, so it doesn't stay for good.
+        let old = std::fs::metadata(before_sync()).and_then(|m| m.modified());
+        let month = std::time::Duration::from_secs(30 * 86_400);
+        if !self.is_private && old.is_ok_and(|t| t.elapsed().is_ok_and(|e| e > month)) {
+            let _ = std::fs::remove_file(before_sync());
+        }
         if !self.is_private && file().exists() {
             self.open_sync(false);
         }
@@ -146,6 +420,7 @@ impl Shell {
                         s.share_open_tabs(&s.to_session_data());
                         let wire = Box::new(Wire(shared));
                         s.devices.link = Some(Sync::new(me, &file(), &name(), port(), wire));
+                        s.open_stores();
                     }
                     Ok(_) => {}
                     Err(e) => s.devices.error = Some(e),
@@ -205,6 +480,7 @@ impl Shell {
             self.devices.error = Some(e);
         }
         self.drop_removed_devices();
+        self.open_stores();
         self.send_devices();
     }
 
@@ -297,7 +573,18 @@ impl Shell {
                 .saturating_duration_since(std::time::Instant::now())
                 .as_secs()
         });
+        let deletes = lock(&d.shared.marks).as_ref().and_then(|m| {
+            let a = m.asked.as_ref()?;
+            Some(DeviceDeletes {
+                name: list.iter().find(|d| d.id == a.device)?.name.clone(),
+                count: a.count(),
+            })
+        });
+        let clocks = d.shared.clocks.load(Ordering::SeqCst).then(|| {
+            "The clocks of this computer and your phone are more than a day apart. Bookmarks and history sync again when both are right.".to_string()
+        });
         to_ui(ToUi::Devices {
+            deletes,
             items: list
                 .into_iter()
                 .map(|d| {
@@ -322,7 +609,7 @@ impl Shell {
                 .unwrap_or_default(),
             left: left.unwrap_or(0),
             asked: d.asked.clone(),
-            error: d.error.clone(),
+            error: d.error.clone().or(clocks),
             port: port(),
         });
     }

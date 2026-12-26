@@ -3,6 +3,9 @@
 //! Stores visited pages, Trail branches (opener links), and "came back" flags.
 //! Private windows must never record visits here (EDGE_CASES §6).
 
+mod shared;
+pub use shared::Shared;
+
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};

@@ -84,7 +84,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         Engine.film = ::filmed
         extensions = Extensions(this).also { it.start() }
         root.postDelayed({ if (!isDestroyed) Updates.begin(this) }, 1500)
-        Shared.begin(this)
+        Shared.begin(this, tabs.book)
         Shared.watcher = ::arrivals
         root.postDelayed({ if (!isDestroyed && resumed) Updates.look(this, false) }, 20_000)
         if (saved != null || !open(intent)) show(tabs.active)
@@ -466,6 +466,11 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private val offered = HashSet<String>()
     private fun arrivals() {
         if (isDestroyed || !resumed || cards.isOpen || sheets.isOpen || trail.isOpen || full || player.isOpen || keyboard > 0 || helm.mode != Helm.Mode.SHOW) return
+        Shared.asked?.let { (c, n) ->
+            if (!offered.add("deletes $n")) return@let
+            fun decide(delete: Boolean) { offered -= "deletes $n"; Shared.decide(delete) }
+            return cards.question("Delete $n bookmarks?", "They were deleted on “${c.name}”.", buttons = listOf("Keep them everywhere" to { decide(false) }, "Delete them" to { decide(true) }))
+        }
         val s = Shared.arrivals().firstOrNull { it.id !in offered } ?: return
         offered += s.id
         // It never lands among private tabs.

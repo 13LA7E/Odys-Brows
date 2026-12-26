@@ -58,6 +58,8 @@ export const DEFAULT_SETTINGS = {
   lowPower: false,
   updateExtensions: true,
   syncTabs: true,
+  syncBookmarks: true,
+  syncHistory: true,
   batterySaver: 'On battery',
   memoryLimit: 0,
   cpuCores: 0,
@@ -1206,7 +1208,7 @@ export function renderSettings(container, state, onUpdate) {
   } else if (currentSection === 'Devices') {
     renderDevices(content, state, {
       el, makeRow, makeButton, makeSwitch,
-      setTabs: (on) => { settings.syncTabs = on; saveSettings(settings); renderSettings(container, state, onUpdate); },
+      setSync: (key, on) => { settings[key] = on; saveSettings(settings); renderSettings(container, state, onUpdate); },
     }, () => renderSettings(container, state, onUpdate));
   } else if (currentSection === 'Passwords') {
     // Brave-style: switches, Add / Import / Export, the list, and the sites "Never" was chosen for.
@@ -1476,8 +1478,10 @@ export function renderSettings(container, state, onUpdate) {
     const clearRow = el('div');
     clearRow.style.cssText = 'display:flex;align-items:center;gap:14px;margin-top:18px;';
     clearRow.append(clearBtn);
-    if (state.privacyStatus) {
-      const st = el('span', null, state.privacyStatus);
+    // Forgetting travels to paired devices.
+    const everywhere = state.devices?.items?.length && settings.syncHistory !== false && !settings.clearHistoryOnExit;
+    if (state.privacyStatus || everywhere) {
+      const st = el('span', null, state.privacyStatus || 'Also on your paired devices.');
       st.style.cssText = 'font-size:13.5px;color:var(--text-soft);';
       clearRow.append(st);
     }
@@ -1588,7 +1592,7 @@ export function renderSettings(container, state, onUpdate) {
     rows.style.cssText = 'margin-top:28px;';
 
     // The program says which version it is; the number here is only for the fixture pages.
-    const verBadge = el('span', null, state.programVersion ? `${state.programVersion} (Beta)` : '0.1.11 (Beta)');
+    const verBadge = el('span', null, state.programVersion ? `${state.programVersion} (Beta)` : '0.1.12 (Beta)');
     verBadge.style.cssText = 'font-size:13.5px;color:var(--accent);font-weight:500;';
     rows.append(makeRow('Version', 'Constellations desktop browser for Windows & Linux.', verBadge));
 

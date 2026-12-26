@@ -1642,7 +1642,8 @@ impl Shell {
         }
     }
 
-    fn send_bookmarks(&self, sources: Option<Vec<String>>) {
+    fn send_bookmarks(&mut self, sources: Option<Vec<String>>) {
+        self.share_marks();
         CefEngine.send_to_ui(&bridge::to_json(&ToUi::Bookmarks {
             items: self.bookmarks.list().to_vec(),
             sources,
@@ -1662,7 +1663,7 @@ impl Shell {
     }
 
     /// Tells the UI about a change, or why there is none.
-    fn bookmarks_changed(&self, result: Result<(), String>) {
+    fn bookmarks_changed(&mut self, result: Result<(), String>) {
         if let Err(text) = result {
             bookmark_note(text, None, None);
         }
@@ -2310,6 +2311,7 @@ impl Shell {
 
     fn send_permissions(&mut self) {
         self.forgotten = Some(CefEngine.forgotten_sites());
+        self.share_forgotten();
         let items = CefEngine
             .site_permissions()
             .into_iter()
@@ -3704,6 +3706,7 @@ impl Shell {
                     self.open_tab(engine, &url, None, what == "keep");
                 }
             }
+            FromUi::DeviceDeletes { delete } => self.decide_deletes(delete),
             FromUi::ListPermissions => self.send_permissions(),
             FromUi::ForgetOnClose { view, on } => {
                 if self.is_web_tab(view)
@@ -4016,6 +4019,7 @@ impl Shell {
                 self.apply_protection(engine, &settings);
                 self.publish_shortcuts(&settings, engine);
                 apply_downloads(&settings);
+                self.share_lists(&settings);
                 self.share_tabs(settings["syncTabs"] != false);
                 let saving = battery_saver_on(&settings);
                 if saving != self.saving_power {
@@ -4039,6 +4043,7 @@ impl Shell {
                 apply_downloads(&settings);
                 self.apply_protection(engine, &settings);
                 self.publish_shortcuts(&settings, engine);
+                self.share_lists(&settings);
                 self.share_tabs(settings["syncTabs"] != false);
                 self.saving_power = battery_saver_on(&settings);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));

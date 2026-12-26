@@ -13,6 +13,12 @@ fun MainActivity.devicesPage() = sheets.open(DEVICES) {
     words(if (known.isEmpty()) "On your computer, open Settings, then Devices, and scan the code there." else "Connected directly, encrypted between your devices. There is no server in between.")
     Link.begin(context)
     if (known.isNotEmpty()) switch("Open tabs", "See and send tabs both ways. Private tabs are never included.", Prefs.syncTabs) { Prefs.syncTabs = it; Shared.tidy() }
+    if (known.isNotEmpty()) {
+        switch("Bookmarks", "The same list everywhere. Deleting one counts everywhere.", Prefs.syncMarks) { Prefs.syncMarks = it }
+        if (Prefs.clearHistory) row("History", "Not shared, because this phone clears its history when you close the app (Settings, Privacy).")
+        else switch("History", "The last 90 days, then everything new. Forgetting a page counts everywhere.", Prefs.syncVisits) { Prefs.syncVisits = it }
+        if (Shared.clocks) words("The clocks of this phone and a computer are more than a day apart. Bookmarks and history sync again when both are right.", 13f)
+    }
     for (c in known) {
         val r = row(c.name, seen(c), Icon(context, Look.LAPTOP, 20, Look.SOFT), act = { computer(c) })
         // Whether it is there right now.
@@ -24,7 +30,7 @@ fun MainActivity.devicesPage() = sheets.open(DEVICES) {
         }
     }
     button(if (known.isEmpty()) "Scan the code" else "Add another computer", known.isEmpty()) { scan() }
-    if (known.isEmpty()) words("Encrypted between your devices. No server of ours in between.", 13f)
+    if (known.isEmpty()) words("Open tabs, bookmarks and the history of the last 90 days are then shared. Each can be switched off, on the computer before and here afterwards. Encrypted between your devices, with no server of ours in between.", 13f)
 }
 /** What is said while a computer is being asked. */
 private var pairing: String? = null

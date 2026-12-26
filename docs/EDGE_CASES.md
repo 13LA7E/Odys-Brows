@@ -331,3 +331,15 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Switched off on one side only; switched off while the other is away; a device is removed: what was known of it goes.
 - The computer is off: the phone says so after 6 seconds at most, not when every address was tried.
 - A page opened from the trail must lie on top of it: names alone in a test don't show that, a tap does.
+
+### Bookmarks and history between devices (M-03c)
+
+- The connection, the app or the browser ends in the middle; a change is made while the other side is away; two computers that never meet and a phone in between.
+- The same bookmark is changed on two devices, or changed on one and deleted on the other; clocks that differ, one that is put back, clocks more than a day apart.
+- A deleted bookmark or a forgotten visit never comes back from a device that still had it; of what is gone no address stays behind.
+- Many bookmarks are deleted at once, on purpose or by mistake: asked once, both answers, the same number a second time.
+- A damaged or missing list on one side must not look as if everything was deleted.
+- Removed and paired again: nothing twice. The last device is removed: nothing is noted any more, the lists stay.
+- History cleared on closing, on either side, now or later: never clears the other's. Sites to be forgotten, private tabs, addresses with a password: neither told nor taken.
+- Switched off on one side only, one kind without the others.
+- The first time with a long history and hundreds of bookmarks; other kinds of addresses, endless texts, thousands of visits from a device that is not itself any more.

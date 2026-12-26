@@ -1155,7 +1155,7 @@ export function renderShell(root, state) {
   // Permission and certificate questions for the tab being shown (AUDIT-21).
   // The assistant's "allow this?" question shows whatever tab it is working in, and so does
   // "couldn't save your password" (it can arrive after you have moved on).
-  const prompt = (state.prompts || []).find((p) => p.view === state.activeTab || p.kind === 'agent-confirm' || p.kind === 'vault-error' || p.kind === 'arrived');
+  const prompt = (state.prompts || []).find((p) => p.view === state.activeTab || p.kind === 'agent-confirm' || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted');
   if (prompt) {
     add(region('prompt', prompt, () => renderPromptCard(prompt, (answer) => {
       // The same error twice reuses the card on screen, so close every error card.
@@ -1169,6 +1169,7 @@ export function renderShell(root, state) {
           'fill-choice': { type: 'answer-fill', request: prompt.request, id: answer },
           'agent-confirm': { type: 'agent-answer', request: prompt.request, allow: !!answer },
           arrived: { type: 'arrived-tab', id: prompt.id, what: answer },
+          'many-deleted': { type: 'device-deletes', delete: !!answer },
         };
         window.odysseyBridge(JSON.stringify(msgs[prompt.kind]));
       }
@@ -1446,7 +1447,7 @@ export function revealHelm() {
 function syncNotch(root, state) {
   shellRoot = root;
   const want = state.live === true && state.page === 'web' && !state.shieldsOpen
-    && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error' || p.kind === 'arrived');
+    && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted');
   helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen;
   const railWasBusy = railBusy;
   railBusy = !!state.tabMenu; // its menu is open

@@ -1,6 +1,6 @@
 # Sync between your devices (M-03)
 
-The plan, approved by the owner on 26 Dec 2026 with its four libraries. **Built so far: M-03a** (pairing and the connection) **and M-03b** (open tabs); how both work is at the end of this page. Nothing is released yet. The phone's screens are drawn: `design/mobile/png/Devices.png` and `SentTab.png`. The desktop's page (Settings > Devices) was not; its owner OK is open.
+The plan, approved by the owner on 26 Dec 2026 with its four libraries. **Built: M-03a** (pairing and the connection)**, M-03b** (open tabs)**, M-03c** (bookmarks and history) **and the review M-03d;** how it works is at the end of this page. Released with desktop 0.1.12 and phone 0.0.5. The phone's screens are drawn: `design/mobile/png/Devices.png` and `SentTab.png`. The desktop's page (Settings > Devices) was not; its owner OK is open.
 
 ## In short
 
@@ -77,7 +77,7 @@ The computer's half is `app/sync` (tests: `cargo test -p sync`) and `app/shell/s
 - **The code:** `CNST1|<fingerprint>|<secret>|<port>|<address,address>`. Fingerprint: SHA-256 of the certificate, base64url, 43 characters. Secret: 16 random bytes, 22 characters. The phone takes only addresses of home networks and Tailscale (10/8, 172.16/12, 192.168/16, 100.64/10).
 - **The line:** TLS 1.3 only, protocol name `cnst-sync/1`, no resumed sessions. Each side compares the other's fingerprint and asks no authority. A message is its length (4 bytes, big-endian) and JSON.
 - **Hello:** the phone says `{"hello":1,"kind":"phone","name":…}`, with `"secret"` when it pairs. Then `{"wait":true}` while the computer asks its owner, and `{"ok":true,"name","kind","find","at"}` or `{"no":"code"|"refused"|"unknown"|"full"|"error"}`.
-- **After it:** `{"do":"ping"}`, `{"do":"leave"}`, `{"do":"tabs"}` (below). Anything else is answered with `{"no":"later"}`.
+- **After it:** `{"do":"ping"}`, `{"do":"leave"}`, `{"do":"tabs"}` and `{"do":"sync"}` (below). Anything else is answered with `{"no":"later"}`.
 - **Finding it again:** the phone tries the addresses it knows, then asks everyone in its network: time (8 bytes), 16 random bytes and an HMAC-SHA256 over both with the `find` key from pairing. Only the right computer can answer, and to others it stays silent. The key opens nothing. Examples both halves are tested with: `app/sync/tests/ask.txt`, `answer.txt`.
 
 ## How tabs work (M-03b, built)
@@ -91,3 +91,55 @@ The computer's half is `app/sync/src/tabs.rs` (tests beside it) and `app/shell/s
 - **Never told:** private tabs, sites on the list "forget when closed", anything but `http` and `https`, and addresses with a name and password in them. The receiver checks all of it again.
 - **Limits:** 500 tabs, 100 waiting, 10 other computers, 8192 characters for an address, 200 for a title.
 - **Switched off** (Settings > Devices, Your devices > "Open tabs"): what is known of the others is deleted at once, and the others are told to forget this one; a phone that can't reach a computer just then tells it later.
+
+## How bookmarks and history work (M-03c, built)
+
+The computer's half is `app/sync/src/parts.rs` (how changes travel), `app/sync/src/marks.rs` (bookmarks), `app/history/src/shared.rs` (visits) and `app/shell/src/devices.rs`; the phone's is `Merge.kt`, `Visits.kt`, `Book.kt` and `Shared.kt`. Both must change together. `app/sync/tests/marks.txt` has examples that the tests of both halves read.
+
+- **Numbered changes.** Every list numbers its changes and has a random name for that numbering (`epoch`). Each side keeps how far it has read the other, together with what it read, so a break loses nothing and repeats at most one part. A list that was lost begins anew with another name and is told everything again.
+- **The phone says** `{"do":"sync","now":ms,"marks":part,"visits":part}`, and again until neither side has anything new. A part is `{"epoch","have":[epoch,number],"from","upto","items"}`, at most 400 items; the first of a connection has no items, since the phone doesn't know yet how far the computer has read. **The computer answers** `{"ok":true,"now","marks","visits"}` in the same form; `null` for what is switched off there. A part that skips something isn't taken, and what came from the other side isn't sent back to it.
+- **Clocks** more than a day apart: `{"no":"clock"}`, nothing is synced, and both pages say why. "The later change wins" would mean nothing.
+- **A bookmark** is known by its address. The later change wins; at the same time a deletion, then the larger text, so that all devices decide alike. A change is always dated later than what it replaces, even if that came from a clock that is ahead. Of a deleted one only a hash of its address stays (the last 20,000).
+- **More than 20 deletions at once, and more than a quarter of all bookmarks:** the other device asks first, "Delete them" or "Keep them everywhere". Before the first sync the computer puts a copy aside (`bookmarks-before-sync.json`, for 30 days).
+- **A visit** has a random number. The last 90 days are sent, then everything new. Forgetting always wins, and only that number stays, for a year. The same address in the same second is the same visit even with two numbers: this happens when devices are removed and paired again.
+- **Who has the history cleared on closing** doesn't share it, and nothing is noted: clearing it would clear it everywhere. Sites that are forgotten when closed are neither told nor taken.
+- **Without a device** nothing is noted. When the last one is removed, what was noted goes; bookmarks and history stay as they are.
+
+Different from the plan: deletions are remembered by number and time, not for 180 days; a bookmark that was moved to another address counts as deleted and added.
+
+## Security review (M-03d, 26 Dec 2026)
+
+By the agent that built it, reading all of the code above again with these questions: what can a stranger in the same network do, what can a device do that was let in and is not itself any more, what stays behind, and does the owner know what is shared. It is no replacement for a review by someone else.
+
+**Found and fixed**
+
+| | What | Now |
+|---|---|---|
+| 1 | Anyone in the network could hold all 16 connections open and so keep the phone out | At most 6 from one address, 32 in all |
+| 2 | A mistake in the program that ended a connection would have used up its place until a restart | The place is free however a connection ends; tested |
+| 3 | Neither page said before pairing what would be shared | Both say it: open tabs, bookmarks, 90 days of history |
+| 4 | The copy of the bookmarks from before the first sync stayed for good, with what was deleted later | Removed after 30 days |
+| 5 | A device that was let in could send visits without end and fill the disk | At most 200,000 are noted; bookmarks were limited to 20,000 already |
+| 6 | "Clear history now" didn't say that it clears the other devices as well | It says so on both |
+| 7 | A computer that clears its history on closing kept note of that, and would have told it when the setting was switched off later: the phone's history would have been emptied | Nothing is noted while the setting is on |
+| 8 | Devices that were removed and paired again would have had every visit twice | Recognised as the same visit |
+| 9 | On Linux the profile folder (history, chats, what is known of the devices) could be read by other users of the computer, where the home folder allows it. Older than sync | The folder is for this user only |
+| 10 | An answer nested without end left the phone's connection in a bad state | Any error closes it |
+
+**Looked at and found in order**
+
+- A stranger is turned away in the handshake and gets nothing but a certificate that names nothing. An unknown certificate comes one step further only while a code is on the screen, needs its 128-bit secret, has five tries, and then the owner has to say yes. The code works once and for five minutes.
+- Each side checks that the other holds the key of its certificate, on every connection; there are no resumed sessions. A removed device is refused with its next message.
+- The phone's key can't leave Android's Keystore. The computer's is in the system's keyring; without one there is no sync. The files with what is known of the devices can be read by this user only (on Windows through the rights of the user's folder), and the phone's are not part of Android's backup.
+- What arrives is checked again on both sides: only `http` and `https`, no names and passwords in addresses, limited lengths, plain ids. Texts are drawn as text. Database values are passed as values. Nothing that arrives is run or opened by itself.
+- Private windows and private tabs never reach any of this code.
+- A website can't use the port: it has no certificate that is known.
+
+**What remains, and is accepted**
+
+- Someone who sees the code on the screen before the phone does, in the same network, could pair instead. The computer shows the name and asks; the owner's phone then says that the code no longer works. Say no, or remove the device.
+- A device that was let in and is taken over can read everything that is shared, delete history, add rubbish, and delete bookmarks after the question. Removing it ends that, but doesn't bring anything back.
+- Someone in the same network can see that a computer listens on this port, and recognise the same computer again by its certificate.
+- The connection holds for the devices, not for the people: whoever can unlock one sees the history of all.
+
+**For passwords (M-03e)** the same connection would do. They need more besides: the phone's lock before anything is shown or sent, deletions that are always asked about, and no copy on disk outside the keyring's key. The owner decides whether they are synced at all.

@@ -476,8 +476,8 @@ M-01 to M-06 are approved. M-03 starts with a plan the owner agrees to.
   - The plan: [SYNC.md](SYNC.md), approved 26 Dec.
   - [ ] **M-03a** Pairing, the connection, Settings > Devices on both. Done when: a phone pairs, is refused after being removed, a stranger learns nothing, it reconnects after both restart and after the computer's address changes; `devices` passes on the Windows runner; owner OK on both pages; once with the owner's real phone and Wi-Fi. Open: the owner's OK; the rest is done, the real phone too (26 Dec).
   - [ ] **M-03b** Tabs. Both directions, the private tab and the late arrival pass, on the simulated phone and on the owner's (26 Dec). Open: the owner's OK on the look (Q-56).
-  - [ ] **M-03c** Bookmarks and history
-  - [ ] **M-03d** Security review
+  - [x] **M-03c** Bookmarks and history (26 Dec: random changes on three devices, in the tests of both halves and with the simulated phone and two real browsers; the same examples in Rust and Kotlin)
+  - [x] **M-03d** Security review: written down in SYNC.md, ten findings, all fixed (26 Dec)
   - [ ] **M-03e** Passwords (the owner decides after the review)
   - The "Done when" of M-03b to M-03e is in SYNC.md.
 - [ ] **M-04** (approved 26 Dec: "add the rest of the remaining features including the adblocking, virus scans … as close to the desktop version as you can", then publish) The desktop's features on the phone. Done when: each line below works on a simulated phone, `phone.py`, unit tests, lint and `test_match.js` pass, the APK is on GitHub as a pre-release, and the owner has used it on their phone.

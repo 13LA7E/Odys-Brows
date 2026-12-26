@@ -21,6 +21,7 @@ impl Handler for Browser {
     }
     fn changed(&self) {}
     fn answer(&self, d: &Device, m: &Value) -> Value {
+        assert!(m["do"] != "stumble", "on purpose");
         json!({ "ok": true, "to": d.name, "echo": m["text"] })
     }
 }
@@ -273,6 +274,40 @@ fn the_phone_notices_another_computer() {
             .call(port, &other, json!({"hello": 1, "secret": secret}))
             .is_err()
     );
+}
+
+#[test]
+fn nobody_can_keep_the_others_out() {
+    let p = place("crowd");
+    let phone = Phone::new();
+    let (port, _) = pair(&p, &phone);
+    let fp = p.me.fingerprint();
+    let hello = || phone.call(port, &fp, json!({"hello": 1}));
+    // A mistake in the program ends one connection and takes no place from the others.
+    for _ in 0..8 {
+        let (mut line, _) = hello().unwrap();
+        write_frame(&mut line, &json!({"do": "stumble"})).unwrap();
+        assert!(read_frame(&mut line, 1000).is_err());
+    }
+    // From one address only a few at a time, and there is room again once they are gone.
+    let idle: Vec<TcpStream> = (0..12)
+        .map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap())
+        .collect();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(hello().is_err());
+    let mut shut = 0;
+    for t in &idle {
+        t.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+        let mut t = t;
+        shut += match std::io::Read::read(&mut t, &mut [0u8; 9]) {
+            Ok(n) => n == 0,
+            Err(e) => e.kind() == std::io::ErrorKind::ConnectionReset,
+        } as i32;
+    }
+    assert!(shut >= 6, "{shut}");
+    drop(idle);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(hello().is_ok());
 }
 
 #[test]

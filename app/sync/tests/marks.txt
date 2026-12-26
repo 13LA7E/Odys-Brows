@@ -1,0 +1,48 @@
+# Read by app/sync/src/marks.rs and android/…/MergeTest.kt: both must agree on every line. Texts are JSON strings.
+# clean|text|most|result
+clean|  a \n b\t c |300|a b c
+clean|\u202eabc\u200b|300|abc
+clean|a\u00a0b\u2003c\u3000d|300|a b c d
+clean|\u0085x\u001c|300|x
+clean|\ud83d\ude80\ud83d\ude80\ud83d\ude80|2|\ud83d\ude80\ud83d\ude80
+clean|abcdef|3|abc
+clean|abc def|4|abc 
+clean||5|
+clean|\u0000|5|
+clean|\ufeffx|5|\ufeffx
+clean|e\u0301e\u0301|3|e\u0301e
+# id|address|id
+id|https://example.com/|DxFdsGK3wN0DCxaHjJnepQ
+id|http://example.com/a?b=c#d|hGTdQOsUx58sXrqgZU8yPg
+id|https://example.com/ä|V01l1ZycqMk77G_ZwlLf7A
+# address|text|is it shared
+address|https://example.com/|yes
+address|http://192.168.0.2:8080/x|yes
+address|https://ä.example/|yes
+address|ftp://example.com/|no
+address|about:blank|no
+address|HTTPS://example.com/|no
+address|https://u:p@example.com/|no
+address|https://|no
+address|https:///x|no
+address|https://a b/|no
+address|https://a\\b/|no
+address|https://a/\u00a0|no
+address|javascript:alert(1)|no
+address||no
+# stamp|address|title|folder|added|stamp
+stamp|https://example.com/|One||5|R92_2bXittgW3GAhS2aKow
+stamp|https://example.com/a|Zwölf 🚀|Rezepte|1800000000000|wZ495Z5S_ezbiecGxpSBWQ
+# wins|changed|title or gone|added|changed|title or gone|added|does the first replace the second
+wins|2|a|0|1|b|0|yes
+wins|1|a|0|2|b|0|no
+wins|2|a|0|2|a|0|no
+wins|2|b|0|2|a|0|yes
+wins|2|a|0|2|b|0|no
+wins|2|gone|0|2|z|0|yes
+wins|2|z|0|2|gone|0|no
+wins|2|gone|0|2|gone|0|no
+wins|3|a|0|2|gone|0|yes
+wins|2|a|9|2|a|10|yes
+wins|2|\ud83d\ude80|0|2|\uffee|0|yes
+wins|2|\u00e4|0|2|z|0|yes

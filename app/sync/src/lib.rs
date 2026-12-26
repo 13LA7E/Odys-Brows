@@ -1,10 +1,13 @@
 //! Sync between the owner's own devices (M-03, `docs/SYNC.md`). The computer listens, the phone calls. Both know each
 //! other by the SHA-256 of their certificates, exchanged once through a code on this computer's screen.
 //!
-//! The connection doesn't know what is synced: `Handler` answers what a paired device asks. `tabs` has the rules for tabs.
+//! The connection doesn't know what is synced: `Handler` answers what a paired device asks. `tabs` has the rules for tabs, `marks` those
+//! for bookmarks; `parts` is how changes travel.
 
 mod address;
 mod find;
+pub mod marks;
+pub mod parts;
 mod serve;
 pub mod tabs;
 

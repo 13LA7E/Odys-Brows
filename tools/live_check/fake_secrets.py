@@ -10,6 +10,7 @@ STATE_DIR/mode (read at each request) is one of:
     ok                  everything is unlocked
     locked-unlock N     locked; its password "dialog" is answered after N seconds
     locked-dismiss N    locked; the dialog is closed without unlocking after N seconds
+STATE_DIR/computer names whose keyring this is just now (each has its own), for checks with several computers.
 STATE_DIR/calls gets one line per request, so a check can tell whether the keyring was touched.
 """
 import hashlib, hmac, os, secrets, subprocess, sys
@@ -97,8 +98,16 @@ def aes(session, data, iv, decrypt=False):
                           check=True).stdout
 
 
+def computer():
+    try:
+        with open(os.path.join(STATE, 'computer')) as f:
+            return f.read()
+    except FileNotFoundError:
+        return ''
+
+
 def matching(attrs):
-    return [p for p, it in items.items() if all(it['attrs'].get(k) == v for k, v in attrs.items())]
+    return [p for p, it in items.items() if it['computer'] == computer() and all(it['attrs'].get(k) == v for k, v in attrs.items())]
 
 
 def register(connection, path, iface):
@@ -174,13 +183,13 @@ def on_call(connection, sender, path, interface, method, parameters, invocation)
         if locked():
             return invocation.return_dbus_error('org.freedesktop.Secret.Error.IsLocked', 'locked')
         attrs = properties['org.freedesktop.Secret.Item.Attributes']
-        same = [p for p, it in items.items() if it['attrs'] == attrs]
+        same = [p for p, it in items.items() if it['attrs'] == attrs and it['computer'] == computer()]
         if replace and same:
             item = same[0]
         else:
             counter += 1
             item = f'{COLLECTION}/{counter}'
-            items[item] = {'attrs': attrs, 'reg': register(connection, item, 'Item')}
+            items[item] = {'attrs': attrs, 'computer': computer(), 'reg': register(connection, item, 'Item')}
         items[item].update(label=properties['org.freedesktop.Secret.Item.Label'],
                            secret=aes(session, bytes(value), bytes(iv), decrypt=True), type=content_type)
         reply('oo', item, '/')

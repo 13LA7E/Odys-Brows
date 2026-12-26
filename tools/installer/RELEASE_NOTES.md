@@ -1,6 +1,16 @@
-Constellations 0.1.11, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version adds sums, units and currencies in the address bar, smooth corners, and spaces with their own look, and it repairs blank windows and lost pins. It also includes everything from 0.1.10 and earlier, listed below.
+Constellations 0.1.12, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version connects the browser with Constellations on your Android phone: open tabs, bookmarks and history. It also includes everything from 0.1.11 and earlier, listed below.
 
 **You have 0.1.8 or later?** It offers this version in Settings > About. Older versions need to be updated by hand, once (see "Install").
+
+## New in 0.1.12
+
+- **Your phone and this computer belong together** (Settings > Devices). Scan a code with [Constellations for Android](https://github.com/13LA7E/Odys-Brows/releases/tag/android-v0.0.5), version 0.0.5 or later, and say yes on the computer. They connect directly in your own network, encrypted, with no account and no server.
+- **Open tabs:** see what is open on the other device, and send a tab over from its menu. It waits if the other one is off. Private tabs are never shared.
+- **Bookmarks and history are the same on both.** Forgetting a page or deleting a bookmark counts everywhere. When many bookmarks are deleted at once, the other device asks first. Each kind can be switched off.
+- **The tab menu stays inside the window** near its bottom edge.
+- **Linux: your profile folder can be read by you only.** Before, other users of the same computer could read it if your home folder allowed that.
+
+**To know about syncing:** both devices have to be on, with Constellations open, in the same Wi-Fi or connected through Tailscale. Passwords are not synced. A firewall must let port 47815 in from your own network: Windows asks the first time; on Linux with `ufw` it is `sudo ufw allow from 192.168.0.0/16 to any port 47815` (use your own network's addresses).
 
 ## New in 0.1.11
 
@@ -102,12 +112,12 @@ Constellations 0.1.11, a desktop web browser with tabs drawn as a trail of stars
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.11.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.12.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.1.11_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.11_amd64.deb`.
-- `Constellations-0.1.11-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.1.12_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.12_amd64.deb`.
+- `Constellations-0.1.12-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
 **Coming from 0.1.8 or later?** Settings > About offers this version. **Coming from an earlier one? Install this one by hand, once.** Versions 0.1.0 to 0.1.7 cannot update themselves: they stop with "The update address is not allowed." Close the browser and install this version over the old one; your tabs, bookmarks and passwords stay. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` instead. After that, new versions are offered in Settings > About.
@@ -118,6 +128,7 @@ Constellations 0.1.11, a desktop web browser with tabs drawn as a trail of stars
 - PDF to Word was tried on Linux; with LibreOffice on Windows it has not been tried yet. Commercial VPN extensions were tried up to their sign-in, not with a paid connection.
 - Windows: Netflix and other sites that only offer H.264 video do not play yet.
 - Linux: one film on Netflix was watched with this engine. Other streaming services were not tried, and they may limit the picture quality on Linux.
+- Syncing was tried with one real phone (OnePlus, Android 17) and a Linux laptop. With a Windows computer it passed automated checks only.
 - This is an early version. Expect rough edges. The new features passed automated checks; on Windows nobody has looked at them by hand yet.
 - With two pages side by side, the desktop's window preview is still black.
 - Neither the Windows setup program nor the Linux packages are signed.

@@ -272,6 +272,10 @@ pub enum FromUi {
         id: String,
         what: String,
     },
+    /// Many bookmarks were deleted on a device: here too, or keep them everywhere.
+    DeviceDeletes {
+        delete: bool,
+    },
     /// What sites may use (Q-10): the list, and taking one back.
     ListPermissions,
     /// What this tab's site keeps lasts until the browser closes (Q-13).
@@ -764,6 +768,8 @@ pub enum ToUi {
         port: u16,
         /// Tabs they sent, not looked at yet, oldest first.
         arrived: Vec<ArrivedTab>,
+        /// A device wants to delete many bookmarks at once.
+        deletes: Option<DeviceDeletes>,
     },
     /// How saving or restoring a backup went.
     BackupDone {
@@ -1120,6 +1126,13 @@ pub struct DeviceRow {
     pub others: Vec<sync::tabs::Other>,
     /// Tabs on their way to it.
     pub waiting: usize,
+}
+
+/// A device that wants to delete many bookmarks at once.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct DeviceDeletes {
+    pub name: String,
+    pub count: usize,
 }
 
 /// A tab that a device sent.
