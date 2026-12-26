@@ -192,7 +192,8 @@ Copy this template for each session:
 - **Edge cases** (EDGE_CASES.md, "Pairing and the connection"): tested: a code used twice, guessed, or of something else; a no; a removed and the last device; a damaged list; names; a wrong address; camera refused. By eye: the phone held sideways. **Handled but not tested:** five minutes running out, nobody answering, no camera or a busy one, the phone closed while it waits, two computers in one network, a device removed while connected, no keyring.
 - **Not verified:** a real phone and camera (the picture's turning when held sideways can't be judged on the simulator), the owner's Wi-Fi, firewall and WARP, Windows (the runner does it after the push; how Windows lists its own addresses in `address.rs` is unverified, and so is its firewall question).
 - The browser's code also carries WARP's address when that is on; the phone tries it after the others. Harmless, costs up to 2.5 s.
-- Next: read the Windows run; the owner's OK on both pages; the firewall rule and a try with the real phone; then M-03b.
+- **After the push (`3e1eb25`):** CI green on Linux and Windows (run 51982432349). Windows live checks 80 of 81 (run 51982432359): `devices` 12 of 12; `reload_stuck` 10 of 11, the same line as on `4c405d3`. Repeated on the same commit (run 51985646304): `reload_stuck` 11 of 11, `devices` 12 of 12. So it fails now and then on GitHub's machine; the cause is not looked into.
+- Next: the owner's OK on both pages; the firewall rule and a try with the real phone; then M-03b.
 
 ### 2026-12-26: Claude Code / Opus 5.6: M-03 the plan for sync
 - **Did:** `docs/SYNC.md` and D-054 (Proposed), from the code of both apps, the drawn screens and Android's documentation. No code.

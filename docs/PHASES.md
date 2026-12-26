@@ -474,7 +474,7 @@ M-01 to M-06 are approved. M-03 starts with a plan the owner agrees to.
 - [ ] **M-02** (approved 25 Dec) A small trial app: a page, the bar, the trail, ad blocking (`android/`). Done when: unit tests, lint, `test_match.js` and `phone.py` pass on a simulated phone, the APK is on GitHub as a pre-release, and the owner has used it on their phone. The owner tried 0.0.1: it works but feels rough, without transitions. 0.0.2 answers that (26 Dec, "How it moves" in MOBILE.md); open: its APK on GitHub and the owner's OK.
 - [ ] **M-03** (approved 26 Dec: "add support for browser sync between devices") Sync between computer and phone, on both sides. First a written plan: what is shared, how devices are paired, how it is encrypted, whether a server is needed; passwords last, after a security review.
   - The plan: [SYNC.md](SYNC.md), approved 26 Dec.
-  - [ ] **M-03a** Pairing, the connection, Settings > Devices on both. Done when: a phone pairs, is refused after being removed, a stranger learns nothing, it reconnects after both restart and after the computer's address changes; `devices` passes on the Windows runner; owner OK on both pages; once with the owner's real phone and Wi-Fi. All but the last three are done (26 Dec).
+  - [ ] **M-03a** Pairing, the connection, Settings > Devices on both. Done when: a phone pairs, is refused after being removed, a stranger learns nothing, it reconnects after both restart and after the computer's address changes; `devices` passes on the Windows runner; owner OK on both pages; once with the owner's real phone and Wi-Fi. Open: the owner's OK and the real phone; the rest is done (26 Dec).
   - [ ] **M-03b** Tabs
   - [ ] **M-03c** Bookmarks and history
   - [ ] **M-03d** Security review
