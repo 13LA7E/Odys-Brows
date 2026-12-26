@@ -138,12 +138,14 @@ class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLa
                 android.animation.ValueAnimator.ofFloat(share, if (v) 1f else 0f).apply { duration = Motion.CALM; interpolator = Motion.OUT; addUpdateListener { share = it.animatedValue as Float; invalidate() }; start() }
             }
         private val mix = android.animation.ArgbEvaluator()
+        /** White, but dark on an accent that is nearly white itself (Void). */
+        private val KNOB = if (android.graphics.Color.luminance(Look.ACCENT) > .75f) Look.BG else -1
         private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         init { layoutParams = ViewGroup.LayoutParams(dp(42), dp(24)) }
         override fun onDraw(canvas: android.graphics.Canvas) {
             p.color = mix.evaluate(share, 0x24FFFFFF, Look.ACCENT) as Int
             canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(12f), dp(12f), p)
-            p.color = -1
+            p.color = mix.evaluate(share, -1, KNOB) as Int
             canvas.drawCircle(dp(12f) + (width - dp(24f)) * share, height / 2f, dp(9f), p)
         }
     }

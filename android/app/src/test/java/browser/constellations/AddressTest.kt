@@ -26,6 +26,14 @@ class AddressTest {
         assertEquals("/b?c", Address.path("https://a.com/b?c"))
     }
 
+    @Test fun names() {
+        for ((url, name) in listOf("https://www.youtube.com/watch?v=1" to "YouTube", "https://m.youtube.com/" to "YouTube", "https://search.brave.com/" to "Brave", "https://www.example.com" to "Example", "https://news.example.co.uk/a" to "Example", "https://en.wikipedia.org/wiki/Star" to "Wikipedia",
+            // Nothing that could pass for another site.
+            "https://youtube.xyz" to "youtube.xyz", "https://youtube.com.example.net" to "Example", "https://paypal-login.com" to "paypal-login.com", "https://secure-paypal.example" to "secure-paypal.example", "https://google.github.io" to "google.github.io", "https://sites.google.com/x" to "sites.google.com",
+            "https://xn--pypal-4ve.com" to "xn--pypal-4ve.com", "http://youtube.com" to "youtube.com", "https://192.168.1.1" to "192.168.1.1", "https://localhost" to "localhost", "https://[::1]/" to "[::1]", "https://youtube.com@evil.com/" to "Evil", "data:text/html,youtube.com" to ""))
+            assertEquals(url, name, Address.name(url))
+    }
+
     @Test fun files() {
         val pdf = { _: String -> "pdf" }
         fun n(d: String?, u: String = "https://a.com/") = Address.fileName(d, u, "application/pdf", pdf)

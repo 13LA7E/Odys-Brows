@@ -3,3 +3,5 @@ build/
 local.properties
 .kotlin/
 app/src/main/assets/shields/calc.js
+app/src/main/assets/shields/reading.js
+app/src/main/assets/work/

@@ -8,8 +8,11 @@ import org.mozilla.geckoview.GeckoSession
 import java.io.File
 import java.util.concurrent.Executors
 
-/** One star. An empty address is the new tab page. */
-class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: String = "", var state: String? = null) {
+/** One star. An empty address is the new tab page. `space`: 0 to 2, or PRIVATE. */
+class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: String = "", var state: String? = null, var space: Int = 0) {
+    /** The address it was pinned with; closing it only puts it to sleep there. */
+    var pin: String? = null
+    val private get() = space == PRIVATE
     var session: GeckoSession? = null
     var used = System.currentTimeMillis()
     var progress = 100
@@ -17,6 +20,16 @@ class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: Str
     var canBack = false
     var canForward = false
     var playing = false
+    var muted = false
+    var media: org.mozilla.geckoview.MediaSession? = null
+    /** Of the video that fills the screen. */
+    var shape: android.util.Rational? = null
+    var desktop = false
+    /** The page can be shown for reading. */
+    var readable = false
+    /** The language the page is in, when it is another one than the owner reads; and whether it is shown translated. */
+    var foreign: String? = null
+    var translated = false
     var fromOutside = false
     /** Typed without "https://": the first load may offer the plain connection when it fails. */
     var guessed = false
@@ -27,21 +40,30 @@ class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: Str
     /** Until the engine has said how the connection is, the address says it. */
     val safe get() = if (session == null || progress < 100) url.startsWith("https:") else secure
     val isHome get() = url.isEmpty()
-    val name get() = if (isHome) "New tab" else title.ifBlank { Address.site(url).ifEmpty { url } }
+    val name get() = if (isHome) (if (private) "Private tab" else "New tab") else title.ifBlank { Address.site(url).ifEmpty { url } }
 }
 
-class Closed(val title: String, val url: String, val state: String?, val time: Long)
-class Visit(val url: String, var title: String, var count: Int, var time: Long)
+class Closed(val title: String, val url: String, val state: String?, val time: Long, val space: Int = 0)
+const val PRIVATE = 3
 
 /** The open tabs, the closed ones of the last day, and visited pages. Kept in the app's own folder only. */
 class Tabs(c: Context) {
+    /** Those of all spaces; `here` are the ones that are seen. */
     val open = ArrayList<Tab>()
     val closed = ArrayList<Closed>()
-    val visits = LinkedHashMap<String, Visit>()
+    val book = Book(c)
+    private lateinit var now: Tab
     var active: Tab
+        get() = now
+        set(t) { now = t; space = t.space; last[t.space] = t.id; if (t.space != PRIVATE) shown = t.space }
+    var space = 0
+        private set
+    /** The space to go back to from private tabs. */
+    private var shown = 0
+    private val last = IntArray(4)
+    val here get() = open.filter { it.space == space }
     private var next = 1
     private val file = AtomicFile(File(c.filesDir, "tabs.json"))
-    private val visitFile = AtomicFile(File(c.filesDir, "visits.json"))
     private val disk = Executors.newSingleThreadExecutor()
 
     init {
@@ -49,44 +71,60 @@ class Tabs(c: Context) {
         read(file)?.let { o ->
             val list = o.optJSONArray("open") ?: JSONArray()
             for (i in 0 until list.length()) list.optJSONObject(i)?.let { t ->
-                val tab = Tab(t.optInt("id"), t.optInt("parent"), t.optString("url"), t.optString("title"), t.optString("state").ifEmpty { null })
+                val tab = Tab(t.optInt("id"), t.optInt("parent"), t.optString("url"), t.optString("title"), t.optString("state").ifEmpty { null }, t.optInt("space").coerceIn(0, 2))
+                tab.pin = t.optString("pin").ifEmpty { null }
                 tab.used = t.optLong("used")
                 if (tab.id > 0 && open.none { it.id == tab.id }) { open += tab; next = maxOf(next, tab.id + 1) }
             }
             chosen = o.optInt("active")
+            o.optJSONArray("last")?.let { l -> for (i in 0..2) last[i] = l.optInt(i) }
             val gone = o.optJSONArray("closed") ?: JSONArray()
-            for (i in 0 until gone.length()) gone.optJSONObject(i)?.let { closed += Closed(it.optString("title"), it.optString("url"), it.optString("state").ifEmpty { null }, it.optLong("time")) }
+            for (i in 0 until gone.length()) gone.optJSONObject(i)?.let { closed += Closed(it.optString("title"), it.optString("url"), it.optString("state").ifEmpty { null }, it.optLong("time"), it.optInt("space").coerceIn(0, 2)) }
         }
-        read(visitFile)?.optJSONArray("visits")?.let { l -> for (i in 0 until l.length()) l.optJSONObject(i)?.let { v -> visits[v.optString("url")] = Visit(v.optString("url"), v.optString("title"), v.optInt("count", 1), v.optLong("time")) } }
+        // Versions before 0.0.3 kept visited pages in a file.
+        File(c.filesDir, "visits.json").takeIf { it.exists() }?.let { old ->
+            read(AtomicFile(old))?.optJSONArray("visits")?.let { l -> for (i in 0 until l.length()) l.optJSONObject(i)?.let { v -> book.visited(v.optString("url"), v.optString("title"), v.optLong("time"), v.optInt("count", 1).coerceAtLeast(2)) } }
+            old.delete()
+        }
         forgetOld()
-        active = open.find { it.id == chosen } ?: open.lastOrNull() ?: Tab(next++).also { open += it }
+        val fresh = Prefs.startup == "New tab"
+        active = open.find { it.id == chosen && !fresh } ?: open.takeIf { !fresh }?.lastOrNull() ?: open.find { it.isHome && it.space == 0 } ?: Tab(next++).also { open += it }
     }
 
     private fun read(f: AtomicFile) = runCatching { JSONObject(String(f.readFully())) }.getOrNull()
 
     /** A new tab: after its parent's last descendant, or at the end of the trail. */
-    fun add(url: String = "", parent: Tab? = null): Tab {
-        val t = Tab(next++, parent?.id ?: 0, url)
-        val at = parent?.let { p -> tree().let { l -> val i = l.indexOfFirst { it.first === p }; l.drop(i + 1).takeWhile { it.second > l[i].second }.lastOrNull()?.first ?: p } }
+    fun add(url: String = "", parent: Tab? = null, space: Int = parent?.space ?: this.space): Tab {
+        val t = Tab(next++, parent?.id ?: 0, url, space = space)
+        val at = parent?.takeIf { it in open }?.let { p -> tree(p.space).let { l -> val i = l.indexOfFirst { it.first === p }; l.drop(i + 1).takeWhile { it.second > l[i].second }.lastOrNull()?.first ?: p } }
         if (at == null) open += t else open.add(open.indexOf(at) + 1, t)
         return t
     }
 
     /** Takes a tab out; its children move up to its parent. Gives the tab to show next. */
     fun remove(t: Tab): Tab {
-        val i = open.indexOf(t)
-        if (!t.isHome) { closed.add(0, Closed(t.name, t.url, t.state, System.currentTimeMillis())); forgetOld() }
+        val all = here.let { h -> if (t in h) h else open.filter { it.space == t.space } }
+        val i = all.indexOf(t)
+        if (!t.isHome && !t.private) { closed.add(0, Closed(t.name, t.url, t.state, System.currentTimeMillis(), t.space)); forgetOld() }
         open.forEach { if (it.parent == t.id) it.parent = t.parent }
         open.remove(t)
-        if (open.isEmpty()) return add()
-        return open.find { it.id == t.parent } ?: open[i.coerceIn(0, open.size - 1).let { if (it > 0 && i >= open.size) open.size - 1 else it }]
+        val left = all - t
+        if (left.isEmpty()) return if (t.private) seen(shown) else add(space = t.space)
+        return left.find { it.id == t.parent } ?: left[i.coerceIn(0, left.size - 1)]
     }
 
-    fun relight(c: Closed): Tab { closed.remove(c); return add(c.url).also { it.title = c.title; it.state = c.state } }
+    /** From private tabs to where the owner was before. */
+    fun back() = seen(shown)
+
+    /** The tab that was last looked at in a space, or a new one. */
+    fun seen(space: Int) = open.find { it.id == last[space] && it.space == space } ?: open.filter { it.space == space }.maxByOrNull { it.used } ?: add(space = space)
+
+    fun relight(c: Closed): Tab { closed.remove(c); return add(c.url, space = c.space).also { it.title = c.title; it.state = c.state } }
 
     /** In the order of the trail, with how deep each one hangs. */
-    fun tree(): List<Pair<Tab, Int>> {
+    fun tree(space: Int = this.space): List<Pair<Tab, Int>> {
         val out = ArrayList<Pair<Tab, Int>>()
+        val open = this.open.filter { it.space == space }.sortedBy { it.pin == null }
         fun walk(parent: Int, depth: Int) { for (t in open) if (t.parent == parent && t.id != parent && out.none { it.first === t }) { out += t to depth; walk(t.id, depth + 1) } }
         for (t in open) if (t.parent != 0 && open.none { it.id == t.parent }) t.parent = 0
         walk(0, 0)
@@ -95,35 +133,19 @@ class Tabs(c: Context) {
         return out
     }
 
-    fun visited(url: String, title: String) {
-        if (!Address.isWeb(url)) return
-        val v = visits.remove(url)
-        visits[url] = Visit(url, title.ifBlank { v?.title ?: "" }, (v?.count ?: 0) + 1, System.currentTimeMillis())
-        while (visits.size > 800) visits.remove(visits.keys.first())
-    }
-
-    fun titled(url: String, title: String) { visits[url]?.title = title }
-
-    fun suggest(typed: String, most: Int): List<Visit> {
-        val words = typed.lowercase().split(' ').filter { it.isNotEmpty() }
-        if (words.isEmpty()) return emptyList()
-        return visits.values.filter { v -> val hay = "${v.url} ${v.title}".lowercase(); words.all { it in hay } }
-            .sortedByDescending { v -> (if (Address.site(v.url).startsWith(words[0])) 1000 else 0) + (if (Address.path(v.url).isEmpty()) 50 else 0) + v.count * 10 - (System.currentTimeMillis() - v.time) / 86_400_000.0 }
-            .take(most)
-    }
+    fun visited(t: Tab) { if (!t.private && Address.isWeb(t.url)) book.visited(t.url, t.title) }
 
     private fun forgetOld() {
         val day = System.currentTimeMillis() - 86_400_000
         closed.removeAll { it.time < day || it.url.isEmpty() }
-        while (closed.size > 25) closed.removeAt(closed.size - 1)
+        while (closed.size > 60) closed.removeAt(closed.size - 1)
     }
 
     fun save() {
-        val o = JSONObject().put("active", active.id)
-        o.put("open", JSONArray(open.map { JSONObject().put("id", it.id).put("parent", it.parent).put("url", it.url).put("title", it.title).put("state", it.state ?: "").put("used", it.used) }))
-        o.put("closed", JSONArray(closed.map { JSONObject().put("title", it.title).put("url", it.url).put("state", it.state ?: "").put("time", it.time) }))
-        val v = JSONObject().put("visits", JSONArray(visits.values.map { JSONObject().put("url", it.url).put("title", it.title).put("count", it.count).put("time", it.time) }))
-        disk.execute { write(file, o.toString()); write(visitFile, v.toString()) }
+        val o = JSONObject().put("active", if (active.private) last[shown] else active.id).put("last", JSONArray(last.take(3)))
+        o.put("open", JSONArray(open.filter { !it.private }.map { JSONObject().put("space", it.space).put("pin", it.pin ?: "").put("id", it.id).put("parent", it.parent).put("url", it.url).put("title", it.title).put("state", it.state ?: "").put("used", it.used) }))
+        o.put("closed", JSONArray(closed.map { JSONObject().put("title", it.title).put("url", it.url).put("state", it.state ?: "").put("time", it.time).put("space", it.space) }))
+        disk.execute { write(file, o.toString()) }
     }
 
     private fun write(f: AtomicFile, text: String) {

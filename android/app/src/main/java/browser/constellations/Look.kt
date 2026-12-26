@@ -2,6 +2,7 @@ package browser.constellations
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.Path
@@ -19,17 +20,54 @@ import androidx.core.graphics.PathParser
 
 /** Colours, type, icons and small building blocks. The numbers are those of docs/DESIGN.md and docs/MOBILE.md. */
 object Look {
-    const val BG = 0xFF000000.toInt()
-    const val SURFACE = 0xFF13161A.toInt()
-    const val TEXT = 0xFFE8ECEF.toInt()
-    const val STRONG = 0xFFF2F5F7.toInt()
-    const val SOFT = 0xFFAEB7BF.toInt()
-    const val MUTED = 0xFF7D868F.toInt()
-    const val NODE = 0xFF5B656F.toInt()
-    const val CLOSED = 0xFF6B757E.toInt()
-    const val ACCENT = 0xFF5AD0F0.toInt()
-    const val ON_ACCENT = 0xFF00131B.toInt()
+    class Theme(val bg: Int, val surface: Int, val text: Int, val accent: Int, val star: Int)
+    /** The desktop's themes (`ui/themes.js`). */
+    val THEMES = linkedMapOf(
+        "Void" to Theme(0xFF000000.toInt(), 0xFF141414.toInt(), 0xFFE8E8E8.toInt(), -1, -1),
+        "Nebula" to Theme(0xFF03000A.toInt(), 0xFF170F3A.toInt(), 0xFFECE8FF.toInt(), 0xFF7AA2FF.toInt(), 0xFFD9D2FF.toInt()),
+        "Aurora" to Theme(0xFF000204.toInt(), 0xFF0B1B18.toInt(), 0xFFE4F5EE.toInt(), 0xFF3FE0A0.toInt(), 0xFFF2FFFA.toInt()),
+        "Lagoon" to Theme(0xFF000000.toInt(), 0xFF0A2226.toInt(), 0xFFE0F5F1.toInt(), 0xFF2EE6C8.toInt(), 0xFFEAFFFB.toInt()),
+        "Ember" to Theme(0xFF050200.toInt(), 0xFF20110A.toInt(), 0xFFF6E9E0.toInt(), 0xFFFF8A3D.toInt(), 0xFFFFF1E6.toInt()),
+        "Graphite" to Theme(0xFF0B0C0E.toInt(), 0xFF1C1F24.toInt(), 0xFFE6E8EB.toInt(), 0xFF9BB0C6.toInt(), 0xFFDFE6EE.toInt()))
+
+    var BG = 0; private set
+    var SURFACE = 0; private set
+    var TEXT = 0; private set
+    var STRONG = 0; private set
+    var SOFT = 0; private set
+    var MUTED = 0; private set
+    var NODE = 0; private set
+    var CLOSED = 0; private set
+    var ACCENT = 0; private set
+    var ON_ACCENT = 0; private set
+    var STAR_LIGHT = -1; private set
+    var private = false; private set
     const val WARN = 0xFFF0B45A.toInt()
+    const val DANGER = 0xFFFF8FA3.toInt()
+
+    init { wear("Default", "", false) }
+
+    private fun mix(a: Int, b: Int, share: Float) = android.graphics.Color.rgb(
+        (Color.red(a) + (Color.red(b) - Color.red(a)) * share).toInt(), (Color.green(a) + (Color.green(b) - Color.green(a)) * share).toInt(), (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * share).toInt())
+
+    /** Puts a look on. False when it was on already. `accent`: a colour that goes before the theme's own. */
+    fun wear(theme: String, accent: String, hidden: Boolean): Boolean {
+        val before = listOf(BG, SURFACE, TEXT, ACCENT, private)
+        val t = if (hidden) null else THEMES[theme]
+        private = hidden
+        if (t == null) {
+            BG = if (hidden) 0xFF02040A.toInt() else 0xFF000000.toInt(); SURFACE = 0xFF13161A.toInt(); TEXT = 0xFFE8ECEF.toInt(); STRONG = 0xFFF2F5F7.toInt(); SOFT = 0xFFAEB7BF.toInt(); MUTED = 0xFF7D868F.toInt(); NODE = 0xFF5B656F.toInt(); CLOSED = 0xFF6B757E.toInt(); STAR_LIGHT = -1
+        } else {
+            BG = t.bg; SURFACE = t.surface; TEXT = t.text; STRONG = mix(t.text, -1, .5f); SOFT = mix(t.text, t.bg, .25f); MUTED = mix(t.text, t.bg, .5f); NODE = mix(t.text, t.bg, .62f); CLOSED = mix(t.text, t.bg, .55f); STAR_LIGHT = t.star
+        }
+        ACCENT = if (hidden) 0xFFB6A8FF.toInt() else Prefs.ACCENTS[accent] ?: t?.accent ?: Prefs.ACCENTS.values.first()
+        ON_ACCENT = if (t == null && !hidden && ACCENT == 0xFF5AD0F0.toInt()) 0xFF00131B.toInt() else if (Color.luminance(ACCENT) > .18f) 0xFF000000.toInt() else -1
+        return before != listOf(BG, SURFACE, TEXT, ACCENT, private)
+    }
+
+    /** The accent, partly see-through. */
+    fun accent(alpha: Int) = ACCENT and 0xFFFFFF or (alpha shl 24)
+
     const val HAIR = 0x0FFFFFFF
 
     const val STAR = "M12 2C12.8 8.5 15.5 11.2 22 12C15.5 12.8 12.8 15.5 12 22C11.2 15.5 8.5 12.8 2 12C8.5 11.2 11.2 8.5 12 2Z"
@@ -50,6 +88,25 @@ object Look {
     const val MORE = "M6 12h.01M12 12h.01M18 12h.01"
     const val INFO = "M12 11v5M12 8h.01M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0"
     const val CLOCK = "M12 8v4l3 2M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0"
+
+    const val MOON = "M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"
+    const val TUNE = "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
+    const val BOOK = "M7 4h10v16l-5-4-5 4z"
+    const val PAGE = "M7 3h7l4 4v14H7zM10 11h5M10 14.5h5M10 18h3"
+    const val KEY = "M14.5 9.5a4 4 0 1 0-3.4 3.95L13 15.4h2v2h2v2h3v-3l-5.9-5.9c.3-.3.4-.7.4-1zM9.5 9.5h.01"
+    const val EYE = "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"
+    const val SOUND = "M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"
+    const val MUTE = "M4 10v4h3l5 4V6L7 10zM16 10l4 4M20 10l-4 4"
+    const val GLOBE = "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M4 12h16M12 4c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8s1-5.5 3.5-8"
+    const val PICTURE = "M5 5h14v14H5zM5 16l4-4 3 3 3-3 4 4M9 9h.01"
+    const val PIN = "M9 4h6l-1 6 3 3H7l3-3zM12 13v7"
+    const val WINDOW = "M4 6h16v12H4zM12 12h6v4h-6z"
+    const val SCREEN = "M4 5h16v11H4zM9 20h6M12 16v4"
+    const val PUZZLE = "M9 5a2 2 0 1 1 4 0h5v5a2 2 0 1 1 0 4v5h-5a2 2 0 1 0-4 0H4v-5a2 2 0 1 0 0-4V5z"
+    const val TRASH = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"
+    const val HAND = "M12 21c-4 0-6-3-7-7l-1-3 2-.5 2 3V5.500a1.300 1.300 0 0 1 2.600 0V11M10.600 11V4.500a1.300 1.300 0 0 1 2.600 0V11M13.200 11V5.500a1.300 1.300 0 0 1 2.600 0V12M15.800 12V8a1.300 1.300 0 0 1 2.600 0v6c0 4-2.400 7-6.400 7"
+    const val FINGER = "M7 19c1-2 1.500-4 1.500-7a3.500 3.500 0 0 1 7 0c0 3-.3 5.500-1.200 8M12 12c0 4-.6 6.500-2 9M5 16.500c.4-1.300.5-2.800.5-4.500a6.500 6.500 0 0 1 11-4.700M18.400 10c.2.700.2 1.300.2 2 0 2.500-.2 4.500-.7 6.500M7 5.300A9 9 0 0 1 17 5"
+    const val PRINT = "M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"
 
     private val fonts = HashMap<Int, Typeface>()
     fun font(c: Context, weight: Int): Typeface = fonts.getOrPut(weight) {

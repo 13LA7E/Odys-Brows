@@ -5,6 +5,7 @@ import android.app.TimePickerDialog
 import android.widget.EditText
 import android.widget.LinearLayout
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.Autocomplete
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
@@ -105,6 +106,47 @@ class Prompts(private val tab: Tab, private val ui: MainActivity) : PromptDelega
             DateTimePrompt.Type.DATETIME_LOCAL -> date { y, m, d -> time(String.format(Locale.ROOT, "%04d-%02d-%02dT", y, m, d), old.getOrNull(3), old.getOrNull(4)) }
             else -> { val f = cards.field("2026-W52", p.defaultValue ?: ""); cards.question("Which week?", "Year and week, such as 2026-W52", listOf(f), listOf("Cancel" to no, "OK" to { answer(p.confirm(f.text.toString())) }), no) }
         }
+    }
+
+    /** A new password was used. The question stays when the page goes on, so the engine gets its answer at once. */
+    override fun onLoginSave(s: GeckoSession, r: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSaveOption>): GeckoResult<PromptResponse> {
+        val e = r.options.firstOrNull()?.value
+        val origin = e?.let { Vault.origin(it.origin) }
+        if (e != null && origin != null && !tab.private && Prefs.savePasswords && e.password.isNotEmpty() && e.password != Offers.LOCKED && ui.vault.possible(ui) && Address.site(origin) !in Prefs.neverSave)
+            Net.aside({ ui.vault.knows(origin, e.username, e.password) to ui.vault.has(origin, e.username) }) { a ->
+                val (known, change) = a.getOrNull() ?: return@aside
+                if (known || ui.isDestroyed) return@aside
+                cards.question(if (change) "Change the saved password?" else "Keep this password?", listOf(Address.site(origin), e.username).filter { it.isNotEmpty() }.joinToString("\n") + "\nLocked on this phone, behind your fingerprint or screen lock.",
+                    buttons = listOf("Never here" to { Prefs.neverSave += Address.site(origin) }, "Not now" to {}, "Save" to { Net.aside({ ui.vault.save(origin, e.username, e.password) }) { ui.say(if (it.isSuccess) "Saved" else "It could not be saved") } }))
+            }
+        return GeckoResult.fromValue(r.dismiss())
+    }
+
+    /** A sign-in form is touched and there is a password for it. */
+    override fun onLoginSelect(s: GeckoSession, r: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>) = ask(r) { answer, no ->
+        val all = r.options.mapNotNull { o -> o.value.guid?.let { id -> ui.vault.all().find { "${it.id}" == id } } }
+        if (all.isEmpty()) { no(); return@ask }
+        fun fill(l: Login) = ui.vault.unlock(ui, "Sign in to ${l.site}") { ok ->
+            val word = if (ok) ui.vault.open(l) else null
+            if (word == null) { if (ok) ui.say("This password can’t be opened any more"); no() }
+            else answer(r.confirm(Autocomplete.LoginSelectOption(Autocomplete.LoginEntry.Builder().guid("${l.id}").origin(l.origin).formActionOrigin("").username(l.name).password(word).build())))
+        }
+        fun card(l: Login) {
+            val col = cards.column().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(6)) }
+            val head = LinearLayout(ui).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+            head.addView(android.widget.ImageView(ui).apply { setImageDrawable(Icon(ui, Look.FINGER, 28, Look.ACCENT)) }, LinearLayout.LayoutParams(ui.dp(28), ui.dp(28)).apply { marginEnd = ui.dp(16) })
+            head.addView(LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL; addView(ui.text("Sign in to ${l.site}", 15f, Look.TEXT, 500)); addView(ui.text(l.name.ifEmpty { "No name" }, 13f, Look.MUTED).apply { setPadding(0, ui.dp(4), 0, 0) }) }, LinearLayout.LayoutParams(0, -2, 1f))
+            col.addView(head)
+            fun button(name: String, main: Boolean, act: () -> Unit) = ui.text(name, 14f, if (main) Look.ON_ACCENT else Look.SOFT, if (main) 600 else 400).apply { gravity = android.view.Gravity.CENTER; background = ui.press(if (main) round(Look.ACCENT, ui.dp(24f)) else null, ui.dp(24f)); setPadding(ui.dp(10), 0, ui.dp(10), 0); setOnClickListener { act() } }
+            col.addView(button("Fill with fingerprint", true) { cards.close(true); fill(l) }, LinearLayout.LayoutParams(-1, ui.dp(48)).apply { topMargin = ui.dp(16) })
+            val foot = LinearLayout(ui)
+            if (all.size > 1) foot.addView(button("Another login", false) { cards.close(true); val list = cards.column().apply { setPadding(0, ui.dp(6), 0, ui.dp(6)) }; for (o in all) list.addView(cards.item(Icon(ui, Look.KEY, 20, Look.SOFT), o.name.ifEmpty { "No name" }, o.site) { cards.close(true); fill(o) }); cards.open(list, closed = no) }, -2, ui.dp(48))
+            foot.addView(android.view.View(ui), LinearLayout.LayoutParams(0, 1, 1f))
+            foot.addView(button("Not now", false) { cards.close() }, -2, ui.dp(48))
+            col.addView(foot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) })
+            cards.open(col, closed = no)
+        }
+        card(all.first())
     }
 
     override fun onFilePrompt(s: GeckoSession, p: PromptDelegate.FilePrompt): GeckoResult<PromptResponse> = ask(p) { answer, no ->

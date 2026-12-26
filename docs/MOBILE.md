@@ -2,12 +2,16 @@
 
 The design (M-01), approved by the owner on 25 Dec 2026 ("looks good, we can polish it later"), and what the trial app in `android/` has of it (M-02).
 
-## In the trial 0.0.1
+## What the app has (0.0.3, M-04)
 
-- **There:** new tab page, bar and pill, trail with branches and Relight, page menu (without "send", reading view and bookmarks), typing with the calculator, questions from pages, link card, find in page, downloads, Shields with a switch for each site.
-- **Different from the drawings:** the bar's right button opens the page menu, because there is no AI yet. The trail has no spaces row, and the new tab page has no settings button. The bar says "Search", not "Ask".
-- **New, not drawn before, owner OK open:** the link card, the download question and its message, the error page, find in page, About.
-- **Not there:** sync, AI, passwords, spaces, private tabs, settings, currencies in the calculator, updates by itself, more filter lists than EasyList and EasyPrivacy. Sites get no camera, microphone, place or notifications.
+The desktop's features, in its words, on whole-screen pages with one column. Everything drawn in M-01 is there except sync, pairing and sent tabs.
+
+- **Different from the drawings:** the bar's right button stays the page menu. The AI is asked from the suggestions while typing ("…, Ask") and from the page menu. The trail has the private look and settings at the right of its spaces.
+- **New, not drawn before, owner OK open:** the link card, the download question, the error page, find in page, pulling to reload; and all pages opened from Settings: history, bookmarks, downloads, passwords, AI, extensions, backup, pictures, PDF, About.
+- **Pictures and PDF** are the desktop's own pages (`ui/pictures.js`, `ui/pdfpage.js`) in one column with buttons of 48 points. They have no entry of their own (owner, 26 Dec): tapping a picture or a PDF in Downloads opens it there.
+- **Closing tabs** (owner, 26 Dec): "Close all tabs" under the trail's tabs, with Undo; pinned ones stay. Closed tabs can be forgotten one by one or with "Clear".
+- **The check for harmful files** looks up the file's fingerprint (SHA-256) in Team Cymru's Malware Hash Registry over encrypted DNS, and notices programs that pretend to be documents. It knows known files only. Android gives apps no virus scanner; Google Play Protect checks apps when they are installed. The registry is free for non-commercial use; terms for apps were not found (**unverified**).
+- **Not there:** sync, an AI that clicks and types in pages, passkeys, Word files, chats kept after closing, media keys.
 
 ## How it moves (0.0.2, after the owner's first try: "rough, no transitions")
 
@@ -30,7 +34,8 @@ Pictures of pages are kept in memory only, at half size, for ten tabs at most.
 ## What the owner chose
 
 - The open tabs (the trail) are pulled up from the bar at the bottom.
-- The bar shrinks to a small pill while scrolling down, and comes back on scrolling up or a tap.
+- The bar shrinks to a small pill on any scrolling, and by itself after 4 seconds over a loaded page; only a tap brings it back (owner, 26 Dec; before, scrolling up did too). It stays while a screen reader is on.
+- The pill shows the site's name ("YouTube"), the bar its address (owner, 26 Dec). The name comes from the address, never from the page; look-alikes, shared hosts and unencrypted sites are written out (`Address.name`).
 - Matters most: sync with the computer, asking the AI, passwords, spaces and private tabs.
 - The phone: OnePlus Nord 5, 1272 x 2800 pixels.
 
@@ -58,7 +63,7 @@ Pictures of pages are kept in memory only, at half size, for ten tabs at most.
 | Hold | Page menu |
 | Tap the address | Typing |
 
-Android's own Back gesture at the screen's edges stays Android's. Every gesture that opens something needs a button too: the trail has the round number; **the page menu has the bar's right button in the trial, and needs a place once the AI comes** (open).
+Android's own Back gesture at the screen's edges stays Android's. Every gesture that opens something needs a button too: the trail has the round number; **the page menu has the bar's right button**, also with an AI set up (owner OK open).
 
 ## Numbers
 
@@ -80,6 +85,6 @@ python design/mobile/check_page.py          # uses the tappable version with tou
 
 1. **A small trial:** built, see above.
 2. **Sync:** the desktop has none, so it has to be built there too. Proposed: devices pair with a code and talk to each other directly, encrypted end to end. Passwords last, after a security review.
-3. AI answers, passwords, spaces and private tabs, downloads.
+3. **AI answers, passwords, spaces and private tabs, downloads and the rest:** built (M-04).
 
 Open: whether AGENTS.md ("Windows and Linux only") names Android; the Play Store (the owner will get the account later).

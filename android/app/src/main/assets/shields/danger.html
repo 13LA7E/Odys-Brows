@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Warning</title>
+<style>
+  /* Colours of ui/tokens.css; the page is that of the app's own error pages. */
+  html { background: #0a0c0f; color: #e8ecef; font: 16px/1.6 system-ui, sans-serif; }
+  body { margin: 0; padding: 96px 28px; }
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -.4px; margin: 0 0 14px; }
+  p { margin: 0 0 12px; color: #aeb7bf; }
+  b { color: #e8ecef; font-weight: 600; overflow-wrap: anywhere; }
+  button { font: inherit; height: 48px; padding: 0 24px; margin: 20px 8px 0 0; border: 0; border-radius: 24px; background: #5ad0f0; color: #00131b; font-weight: 600; }
+  #on { background: none; color: #aeb7bf; font-weight: 400; padding: 0 8px; }
+</style>
+<h1>This site is on a danger list</h1>
+<p><b id="host"></b> <span id="what"></span></p>
+<p>Nothing from it has been loaded. Lists can be wrong, and they never know every dangerous site.</p>
+<button id="back">Go back</button><button id="on">Continue anyway</button>
+<script src="danger.js"></script>
+</html>

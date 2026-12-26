@@ -1,0 +1,146 @@
+package browser.constellations
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.drawable.Drawable
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** Whole-screen pages of the app itself: settings, history, bookmarks, passwords. One lies on the other; Back goes one down. */
+@SuppressLint("ViewConstructor")
+class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Unit) : FrameLayout(ui) {
+    private class Leaf(val name: String, val fill: Sheet.() -> Unit, val gone: () -> Unit) { var view: View? = null; var at = 0 }
+    private val pile = ArrayList<Leaf>()
+    private val pad = android.graphics.Rect()
+    val isOpen get() = pile.isNotEmpty()
+    val top get() = pile.lastOrNull()?.name
+
+    init { setBackgroundColor(Look.BG); isClickable = true; visibility = INVISIBLE; alpha = 0f; tag = false; addView(Sky(ui, 60, 5), LayoutParams(-1, -1)); accessibilityPaneTitle = "Page" }
+
+    fun open(name: String, gone: () -> Unit = {}, fill: Sheet.() -> Unit) {
+        pile.lastOrNull()?.let { l -> l.at = (l.view as ScrollView).scrollY; l.view?.visibility = GONE }
+        val l = Leaf(name, fill, gone)
+        pile += l
+        put(l, true)
+        if (pile.size == 1) { appear(true, dp(24f)); changed(true) }
+    }
+
+    private fun put(l: Leaf, coming: Boolean) {
+        val col = Sheet(ui, this).apply { orientation = LinearLayout.VERTICAL }
+        l.view?.let(::removeView)
+        val s = ScrollView(context).apply { isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(pad.left, pad.top, pad.right, pad.bottom); isFillViewport = true }
+        s.addView(col, ViewGroup.LayoutParams(-1, -2))
+        l.view = s
+        addView(s, LayoutParams(-1, -1))
+        accessibilityPaneTitle = l.name
+        col.head(l.name)
+        l.fill(col)
+        s.post { s.scrollTo(0, l.at) }
+        if (coming && Motion.on && pile.size > 1) { s.alpha = 0f; s.translationX = dp(24f); s.animate().alpha(1f).translationX(0f).setDuration(Motion.CALM).setInterpolator(Motion.OUT).start() }
+    }
+
+    /** Draws the page on top anew, where it was scrolled to. */
+    fun refresh() { pile.lastOrNull()?.let { l -> l.at = l.view?.scrollY ?: 0; put(l, false) } }
+
+    fun back() {
+        val l = pile.removeLastOrNull() ?: return
+        ui.hideKeyboard()
+        if (pile.isEmpty()) { appear(false, dp(24f)); val v = l.view; postDelayed({ removeView(v) }, Motion.QUICK + 20); changed(false) } else { removeView(l.view); refresh(); pile.last().view?.visibility = VISIBLE }
+        l.gone()
+    }
+
+    fun closeAll() { while (isOpen) back() }
+
+    fun room(l: Int, t: Int, r: Int, b: Int) { pad.set(l, t, r, b); for (x in pile) x.view?.setPadding(l, t, r, b) }
+}
+
+/** What stands on such a page, from top to bottom. */
+@SuppressLint("ViewConstructor")
+class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui) {
+    fun head(name: String) {
+        addView(ui.button("Back", Icon(ui, Look.BACK, 20, Look.SOFT)) { sheets.back() }, LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8); topMargin = dp(8) })
+        addView(ui.text(name, 28f, Look.STRONG, 600).apply { letterSpacing = -.015f; setPadding(dp(24), dp(8), dp(24), dp(8)); isAccessibilityHeading = true })
+    }
+
+    fun words(text: CharSequence, size: Float = 14f, color: Int = Look.MUTED) = ui.text(text, size, color, oneLine = false).also { it.setPadding(dp(24), dp(4), dp(24), dp(10)); addView(it) }
+
+    fun group(name: String) = addView(ui.text(name, 14.5f, Look.STRONG, 600).apply { setPadding(dp(24), dp(22), dp(24), dp(4)); isAccessibilityHeading = true })
+
+    /** A line with a name, words below it, and something at its right. */
+    fun row(name: String, note: String = "", icon: Drawable? = null, right: View? = null, act: (() -> Unit)? = null, hold: (() -> Unit)? = null): LinearLayout {
+        val r = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); setPadding(dp(24), dp(10), dp(24), dp(10)) }
+        if (icon != null) r.addView(android.widget.ImageView(context).apply { setImageDrawable(icon) }, LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(16) })
+        val col = LinearLayout(context).apply { orientation = VERTICAL }
+        col.addView(ui.text(name, 15f, Look.TEXT, oneLine = false).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END })
+        if (note.isNotEmpty()) col.addView(ui.text(note, 13f, Look.MUTED, oneLine = false).apply { setPadding(0, dp(4), 0, 0) })
+        r.addView(col, LayoutParams(0, -2, 1f))
+        if (right != null) r.addView(right, LayoutParams(right.layoutParams?.width ?: -2, right.layoutParams?.height ?: -2).apply { marginStart = dp(16) })
+        if (act != null) { r.background = ui.press(null, 0f); r.setOnClickListener { act() }; r.contentDescription = listOf(name, (right as? TextView)?.text ?: "", note).filter { it.isNotEmpty() }.joinToString(", ") }
+        if (hold != null) r.setOnLongClickListener { hold(); true }
+        addView(r)
+        return r
+    }
+
+    fun switch(name: String, note: String, on: Boolean, set: (Boolean) -> Unit) {
+        val s = Cards.Switch(context, on)
+        lateinit var r: View
+        fun said() { r.contentDescription = "$name, ${if (s.on) "on" else "off"}, $note" }
+        r = row(name, note, right = s, act = { s.on = !s.on; said(); set(s.on) })
+        said()
+    }
+
+    /** One of several. Tapped, the choices come up in a card. */
+    fun choice(name: String, note: String, options: List<Pair<String, String>>, now: String, set: (String) -> Unit) {
+        row(name, note, right = ui.text(options.find { it.first == now }?.second ?: now, 14f, Look.ACCENT).apply { maxWidth = dp(150) }, act = { ui.choose(name, options, now) { set(it); sheets.refresh() } })
+    }
+    fun choice(name: String, note: String, options: Collection<String>, now: String, set: (String) -> Unit) = choice(name, note, options.map { it to it }, now, set)
+
+    fun link(name: String, note: String = "", icon: String? = null, act: () -> Unit) = row(name, note, icon?.let { Icon(context, it, 20, Look.SOFT) }, ui.text("", 14f).apply { setCompoundDrawablesWithIntrinsicBounds(null, null, Icon(context, Look.FORWARD, 16, Look.MUTED), null) }, act)
+
+    fun button(name: String, main: Boolean = false, act: () -> Unit) = ui.text(name, 14f, if (main) Look.ON_ACCENT else Look.ACCENT, 500).also { b ->
+        b.gravity = Gravity.CENTER
+        b.setPadding(dp(20), 0, dp(20), 0)
+        b.background = ui.press(round(if (main) Look.ACCENT else 0x12FFFFFF, dp(24f)), dp(24f))
+        b.setOnClickListener { act() }
+        addView(b, LayoutParams(-2, dp(48)).apply { marginStart = dp(24); topMargin = dp(8); bottomMargin = dp(8) })
+    }
+
+    fun field(name: String, hint: String, value: String, secret: Boolean = false, lines: Int = 1, set: (String) -> Unit): EditText {
+        if (name.isNotEmpty()) addView(ui.text(name, 13f, Look.MUTED).apply { setPadding(dp(24), dp(10), dp(24), dp(6)) })
+        val f = ui.cards.field(hint, value, secret)
+        f.contentDescription = name.ifEmpty { hint }
+        if (lines > 1) { f.isSingleLine = false; f.minLines = lines; f.gravity = Gravity.TOP; f.setPadding(dp(14), dp(12), dp(14), dp(12)); f.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
+        f.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) = Unit
+            override fun afterTextChanged(s: Editable) = set(s.toString())
+        })
+        addView(f, LayoutParams(-1, if (lines > 1) -2 else dp(48)).apply { marginStart = dp(24); marginEnd = dp(24); bottomMargin = dp(8) })
+        return f
+    }
+
+    /** A part that can be filled anew by itself, such as what a search finds. */
+    fun part(): Sheet = Sheet(ui, sheets).also { it.orientation = VERTICAL; addView(it, LayoutParams(-1, -2)) }
+
+    fun colours(name: String, note: String, options: Map<String, Int>, now: String, set: (String) -> Unit) {
+        row(name, note)
+        val line = LinearLayout(context).apply { setPadding(dp(12), 0, dp(12), dp(8)) }
+        for ((n, c) in options) line.addView(object : View(context) {
+            private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                p.color = c; p.style = android.graphics.Paint.Style.FILL
+                canvas.drawCircle(width / 2f, height / 2f, dp(11f), p)
+                if (n == now) { p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = dp(2f); canvas.drawCircle(width / 2f, height / 2f, dp(15f), p) }
+            }
+        }.apply { contentDescription = if (n == now) "$n, chosen" else n; background = ui.press(null, dp(24f)); setOnClickListener { set(n) } }, dp(48), dp(48))
+        addView(line)
+    }
+}

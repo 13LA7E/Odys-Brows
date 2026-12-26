@@ -12,6 +12,7 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.MediaSession
+import org.mozilla.geckoview.TranslationsController
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 
@@ -24,38 +25,58 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         fun opened(tab: Tab, from: Tab)
         fun wantsToClose(tab: Tab)
         fun lost(tab: Tab)
-        fun showBar(tab: Tab)
         /** The page is on the screen: `whole` with its content, else whatever it has. */
         fun painted(tab: Tab, whole: Boolean)
         fun pressed(tab: Tab, element: GeckoSession.ContentDelegate.ContextElement)
         fun download(tab: Tab, response: WebResponse)
         fun otherApp(tab: Tab, intent: Intent, fallback: String?)
-        fun protectedVideo(tab: Tab, answer: (Boolean) -> Unit)
+        /** Asks the owner whether this site may do something. The site's wish is a half sentence. */
+        fun mayIt(tab: Tab, wish: String, note: String, answer: (Boolean) -> Unit)
+        /** What Android itself has to allow the app first. */
+        fun androidLets(rights: List<String>): Boolean
+        fun askAndroid(rights: List<String>, answer: (Boolean) -> Unit)
         fun isShown(tab: Tab): Boolean
     }
 
-    private fun settings() = GeckoSessionSettings.Builder().usePrivateMode(false).build()
+    private fun settings(tab: Tab) = GeckoSessionSettings.Builder().usePrivateMode(tab.private)
+        .userAgentMode(if (tab.desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+        .viewportMode(if (tab.desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE).build()
 
     /** Opens the tab's page when it is not in memory, and puts others to sleep. */
     fun wake(tab: Tab): GeckoSession {
         tab.used = System.currentTimeMillis()
         tab.session?.takeIf { it.isOpen }?.let { return it }
-        val s = GeckoSession(settings())
+        tab.desktop = Address.site(tab.url) in Prefs.desktopSites
+        val s = GeckoSession(settings(tab))
         tie(tab, s)
         s.open(Engine.runtime)
         tab.progress = 5 // it has everything still before it
         val state = tab.state?.let { runCatching { GeckoSession.SessionState.fromString(it) }.getOrNull() }
-        if (state != null && state.size > 0) s.restoreState(state) else if (Address.isWeb(tab.url)) s.loadUri(tab.url)
+        // What is forgotten when the app closes is gone before the first page asks for it.
+        Engine.whenClean { if (s.isOpen) { if (state != null && state.size > 0) s.restoreState(state) else if (Address.isWeb(tab.url)) s.loadUri(tab.url) } }
         tabs.open.filter { it.session != null && it !== tab && !it.playing }.sortedByDescending { it.used }.drop(AWAKE - 1).forEach(::sleep)
         return s
     }
 
-    fun sleep(tab: Tab) { tab.session?.let { tab.session = null; tab.progress = 100; tab.playing = false; tab.painted = false; it.close() } }
+    fun sleep(tab: Tab) { tab.session?.let { tab.session = null; tab.progress = 100; tab.playing = false; tab.media = null; tab.painted = false; tab.readable = false; tab.translated = false; it.close() } }
 
     fun load(tab: Tab, url: String) {
         tab.url = url; tab.title = ""; tab.state = null; tab.progress = 5; tab.secure = false; tab.picture = null
         val s = tab.session?.takeIf { it.isOpen }
+        look(tab)
         if (s != null) s.loadUri(url) else wake(tab)
+    }
+
+    /** As a computer or as a phone, whichever this site is set to. True when that is a change. */
+    fun look(tab: Tab): Boolean {
+        val want = Address.site(tab.url) in Prefs.desktopSites
+        if (want == tab.desktop) return false
+        tab.desktop = want
+        tab.session?.settings?.run {
+            userAgentMode = if (want) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+            viewportMode = if (want) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        }
+        return true
     }
 
     private fun tie(tab: Tab, s: GeckoSession) {
@@ -67,14 +88,27 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         s.promptDelegate = Prompts(tab, ui as MainActivity)
         s.scrollDelegate = object : GeckoSession.ScrollDelegate { override fun onScrollChanged(session: GeckoSession, x: Int, y: Int) = ui.scrolled(tab, y) }
         s.mediaSessionDelegate = object : MediaSession.Delegate {
-            override fun onPlay(session: GeckoSession, m: MediaSession) { tab.playing = true }
-            override fun onPause(session: GeckoSession, m: MediaSession) { tab.playing = false }
-            override fun onStop(session: GeckoSession, m: MediaSession) { tab.playing = false }
+            override fun onPlay(session: GeckoSession, m: MediaSession) { tab.playing = true; tab.media = m; if (tab.muted) m.muteAudio(true); ui.changed(tab) }
+            override fun onPause(session: GeckoSession, m: MediaSession) { tab.playing = false; ui.changed(tab) }
+            override fun onStop(session: GeckoSession, m: MediaSession) { tab.playing = false; ui.changed(tab) }
+            override fun onFullscreen(session: GeckoSession, m: MediaSession, on: Boolean, meta: MediaSession.ElementMetadata?) { tab.shape = meta?.takeIf { on && it.width > 0 && it.height > 0 }?.let { android.util.Rational(it.width.toInt(), it.height.toInt()) } }
+            override fun onDeactivated(session: GeckoSession, m: MediaSession) { tab.playing = false; tab.media = null; ui.changed(tab) }
         }
+        s.setTranslationsSessionDelegate(object : TranslationsController.SessionTranslation.Delegate {
+            override fun onTranslationStateChange(session: GeckoSession, state: TranslationsController.SessionTranslation.TranslationState?) {
+                val d = state?.detectedLanguages
+                tab.foreign = d?.docLangTag?.takeIf { d.isDocLangTagSupported && it.substringBefore('-') != Prefs.translateTo }
+                tab.translated = state?.requestedTranslationPair != null
+                ui.changed(tab)
+            }
+        })
     }
 
+    /** A tab whose page something else opens: an extension. */
+    fun extra(url: String): Pair<Tab, GeckoSession> { val t = tabs.add(url, tabs.active.takeIf { !it.isHome }); val s = GeckoSession(settings(t)); tie(t, s); t.progress = 5; return t to s }
+
     private inner class Content(val tab: Tab) : GeckoSession.ContentDelegate {
-        override fun onTitleChange(session: GeckoSession, title: String?) { tab.title = (title ?: "").take(300); tabs.titled(tab.url, tab.title); ui.changed(tab) }
+        override fun onTitleChange(session: GeckoSession, title: String?) { tab.title = (title ?: "").take(300); if (!tab.private && Address.isWeb(tab.url)) tabs.book.titled(tab.url, tab.title); ui.changed(tab) }
         override fun onCloseRequest(session: GeckoSession) = ui.wantsToClose(tab)
         override fun onFullScreen(session: GeckoSession, on: Boolean) = ui.fullscreen(tab, on)
         override fun onContextMenu(session: GeckoSession, x: Int, y: Int, element: GeckoSession.ContentDelegate.ContextElement) = ui.pressed(tab, element)
@@ -82,7 +116,6 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         override fun onFirstComposite(session: GeckoSession) = ui.painted(tab, tab.painted)
         override fun onFirstContentfulPaint(session: GeckoSession) { tab.painted = true; ui.painted(tab, true) }
         override fun onPaintStatusReset(session: GeckoSession) { tab.painted = false }
-        override fun onShowDynamicToolbar(geckoSession: GeckoSession) = ui.showBar(tab)
         // The page's own process has ended: Android wanted the memory back, or it fell over.
         override fun onKill(session: GeckoSession) = gone(session)
         override fun onCrash(session: GeckoSession) = gone(session)
@@ -92,8 +125,11 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
     private inner class Navigation(val tab: Tab) : GeckoSession.NavigationDelegate {
         override fun onLocationChange(session: GeckoSession, url: String?, perms: MutableList<ContentPermission>, hasUserGesture: Boolean) {
             if (url == null || url == "about:blank" || url.startsWith("data:")) return
-            if (url != tab.url) { tab.url = url; tab.title = "" }
-            tabs.visited(url, tab.title)
+            // Our own warning stands in for the page that it is about.
+            val warning = Engine.base.isNotEmpty() && url.startsWith(Engine.base)
+            val at = if (warning) Uri.parse(url).getQueryParameter("u")?.takeIf(Address::isWeb) ?: return else url
+            if (at != tab.url) { tab.url = at; tab.title = ""; tab.foreign = null; tab.translated = false }
+            if (!warning) tabs.visited(tab)
             ui.changed(tab)
         }
 
@@ -101,19 +137,22 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         override fun onCanGoForward(session: GeckoSession, can: Boolean) { tab.canForward = can }
 
         override fun onLoadRequest(session: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+            // A new tab that is filled afterwards: window.open('') in a page, or the engine showing a PDF that a site sends as a download.
+            if (r.uri.isEmpty() && r.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) return GeckoResult.allow()
             return when (Address.schemeOf(r.uri)) {
                 "http", "https", "blob", "data" -> GeckoResult.allow()
                 "about" -> if (r.uri == "about:blank" || r.uri == "about:srcdoc") GeckoResult.allow() else GeckoResult.deny()
-                "javascript", "file", "content", "resource", "chrome", "moz-extension", "android-app", "" -> GeckoResult.deny()
+                "javascript", "file", "content", "resource", "chrome", "android-app", "" -> GeckoResult.deny()
+                "moz-extension" -> if (Engine.base.isNotEmpty() && r.uri.startsWith("${Engine.base}danger.html?")) GeckoResult.allow() else GeckoResult.deny()
                 else -> { if (r.hasUserGesture && ui.isShown(tab)) outside(tab, r.uri); GeckoResult.deny() }
             }
         }
 
         override fun onNewSession(session: GeckoSession, url: String): GeckoResult<GeckoSession>? {
-            if (!Address.isWeb(url) && url != "about:blank" && !url.startsWith("blob:")) return null
-            val child = tabs.add(url, tab)
+            if (!Address.isWeb(url) && url != "about:blank" && url.isNotEmpty() && !url.startsWith("blob:")) return null
+            val child = tabs.add(url.ifEmpty { "about:blank" }, tab)
             // The engine opens and loads it by itself.
-            val s = GeckoSession(settings())
+            val s = GeckoSession(settings(child))
             tie(child, s)
             child.progress = 5
             ui.opened(child, tab)
@@ -126,26 +165,63 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         }
     }
 
+    @androidx.annotation.OptIn(org.mozilla.geckoview.ExperimentalGeckoViewApi::class)
+    private fun readable(tab: Tab, session: GeckoSession) = session.sessionPageExtractor.pageMetadata.accept({ m -> if (tab.session === session) tab.readable = m?.isReaderable == true }, { })
+
     private inner class Progress(val tab: Tab) : GeckoSession.ProgressDelegate {
         /** A new view begins with an empty page of its own, which must not count as this one. */
         private var begun = false
-        override fun onPageStart(session: GeckoSession, url: String) { begun = begun || url != "about:blank"; tab.progress = 5; tab.secure = false; tab.picture = null; ui.changed(tab) }
+        override fun onPageStart(session: GeckoSession, url: String) { tab.readable = false; begun = begun || url != "about:blank"; tab.progress = 5; tab.secure = false; tab.picture = null; ui.changed(tab) }
         override fun onProgressChange(session: GeckoSession, p: Int) { if (!begun) return; tab.progress = p.coerceIn(5, 100); ui.changed(tab) }
-        override fun onPageStop(session: GeckoSession, success: Boolean) { if (!begun) return; tab.progress = 100; if (success) tab.guessed = false; ui.changed(tab) }
+        override fun onPageStop(session: GeckoSession, success: Boolean) {
+            if (!begun) return
+            tab.progress = 100
+            if (success) { tab.guessed = false; readable(tab, session) }
+            ui.changed(tab)
+        }
         override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) { tab.secure = info.isSecure && !info.isException; ui.changed(tab) }
         override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) { tab.state = state.toString() }
     }
 
-    /** This version has no page for permissions yet, so the answer is no, except where that would break reading. */
+    /** What a site wants beyond showing itself. It is asked once; the answers are in Settings > Sites. */
     private inner class Permissions(val tab: Tab) : PermissionDelegate {
-        override fun onContentPermissionRequest(session: GeckoSession, perm: ContentPermission): GeckoResult<Int>? = when (perm.permission) {
-            PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> GeckoResult.fromValue(ContentPermission.VALUE_ALLOW)
-            PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> GeckoResult<Int>().also { r -> ui.protectedVideo(tab) { yes -> r.complete(if (yes) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY) } }
-            else -> GeckoResult.fromValue(ContentPermission.VALUE_DENY)
+        override fun onContentPermissionRequest(session: GeckoSession, perm: ContentPermission): GeckoResult<Int>? {
+            val (wish, note) = when (perm.permission) {
+                PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> return GeckoResult.fromValue(ContentPermission.VALUE_ALLOW)
+                PermissionDelegate.PERMISSION_GEOLOCATION -> "know where you are" to ""
+                PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> "play protected video" to "For this Android gives the site a number that stands for your phone. Films and series need it."
+                PermissionDelegate.PERMISSION_STORAGE_ACCESS -> "know you on ${Address.site(tab.url)}" to "${Address.site(perm.thirdPartyOrigin ?: "")} is a part of this page. With this it can use its own cookies here, which some sign-ins need, and see that it is you."
+                PermissionDelegate.PERMISSION_LOCAL_NETWORK_ACCESS, PermissionDelegate.PERMISSION_LOCAL_DEVICE_ACCESS -> "reach other devices in your network" to "Such as a printer or a router. Few sites need this."
+                else -> return GeckoResult.fromValue(ContentPermission.VALUE_DENY)
+            }
+            return GeckoResult<Int>().also { r -> ui.mayIt(tab, wish, note) { yes -> r.complete(if (yes) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY) } }
         }
 
-        override fun onAndroidPermissionsRequest(session: GeckoSession, permissions: Array<out String>?, callback: PermissionDelegate.Callback) = callback.reject()
-        override fun onMediaPermissionRequest(session: GeckoSession, uri: String, video: Array<out PermissionDelegate.MediaSource>?, audio: Array<out PermissionDelegate.MediaSource>?, callback: PermissionDelegate.MediaCallback) = callback.reject()
+        /** What the owner just said about the camera or the microphone, so that they are not asked twice. */
+        private var said = Triple("", false, 0L)
+        private fun devices(camera: Boolean, voice: Boolean) = listOfNotNull("camera".takeIf { camera }, "microphone".takeIf { voice }).joinToString(" and ")
+
+        override fun onAndroidPermissionsRequest(session: GeckoSession, permissions: Array<out String>?, callback: PermissionDelegate.Callback) {
+            val rights = permissions?.toList() ?: emptyList()
+            val what = devices(android.Manifest.permission.CAMERA in rights, android.Manifest.permission.RECORD_AUDIO in rights)
+            fun android() = ui.askAndroid(rights) { yes -> if (yes) callback.grant() else callback.reject() }
+            // Android's own question does not say which site it is, so ours comes first. For the place it already did.
+            if (what.isEmpty() || ui.androidLets(rights)) android() else ui.mayIt(tab, "use your $what", "Until you leave the page.") { yes -> said = Triple(what, yes, System.currentTimeMillis()); if (yes) android() else callback.reject() }
+        }
+
+        override fun onMediaPermissionRequest(session: GeckoSession, uri: String, video: Array<out PermissionDelegate.MediaSource>?, audio: Array<out PermissionDelegate.MediaSource>?, callback: PermissionDelegate.MediaCallback) {
+            // The front camera first, as for a call.
+            val camera = video?.filter { it.source == PermissionDelegate.MediaSource.SOURCE_CAMERA }?.let { l -> l.find { "front" in (it.name ?: "").lowercase() } ?: l.firstOrNull() }
+            val voice = audio?.firstOrNull { it.source == PermissionDelegate.MediaSource.SOURCE_MICROPHONE }
+            if (camera == null && voice == null) { callback.reject(); return }
+            val what = devices(camera != null, voice != null)
+            val known = said
+            said = Triple("", false, 0L)
+            if (known.first == what && System.currentTimeMillis() - known.third < 30_000) { if (known.second) callback.grant(camera, voice) else callback.reject(); return }
+            ui.mayIt(tab, "use your $what", "Until you leave the page.") { yes ->
+                if (!yes) callback.reject() else ui.askAndroid(listOfNotNull(camera?.let { android.Manifest.permission.CAMERA }, voice?.let { android.Manifest.permission.RECORD_AUDIO })) { ok -> if (ok) callback.grant(camera, voice) else callback.reject() }
+            }
+        }
     }
 
     /** A link that another app opens (mail, telephone, a shop). The page gets no say in which part of that app. */

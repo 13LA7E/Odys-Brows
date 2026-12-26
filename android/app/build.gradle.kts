@@ -16,8 +16,8 @@ android {
         applicationId = "browser.constellations.android"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.0.2"
+        versionCode = 3
+        versionName = "0.0.3"
     }
     // Phones are arm64. x64 is only for the simulated phone on a computer.
     flavorDimensions += "cpu"
@@ -41,7 +41,8 @@ android {
     }
     buildFeatures { buildConfig = true; resValues = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    lint { warningsAsErrors = true; abortOnError = true; disable += setOf("OldTargetApi", "GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "UseKtx", "ChromeOsAbiSupport") }
+    // SetTextI18n: the app is in English only, as the desktop.
+    lint { warningsAsErrors = true; abortOnError = true; disable += setOf("OldTargetApi", "GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "UseKtx", "ChromeOsAbiSupport", "SetTextI18n") }
     packaging { jniLibs { useLegacyPackaging = true } } // a smaller file to download
 }
 
@@ -54,4 +55,20 @@ dependencies {
 
 // The calculator of the address bar is the desktop's own file.
 val calculator = tasks.register<Copy>("calculator") { from("../../ui/calc.js"); into("src/main/assets/shields") }
-tasks.named("preBuild") { dependsOn(calculator) }
+// So is the reading view, with what it is called with here.
+val reading = tasks.register("reading") {
+    val from = layout.projectDirectory.file("../../app/shell/src/reading.js"); val to = layout.projectDirectory.file("src/main/assets/shields/reading.js")
+    inputs.file(from); outputs.file(to)
+    doLast { to.asFile.writeText(from.asFile.readText().trimEnd() + """(
+  window.__constellationsLook || { size: 1, light: false },
+  (look) => document.dispatchEvent(new CustomEvent('constellations-look', { detail: JSON.stringify(look) })),
+  'There is no voice on this phone yet. Android has them under Settings > Text-to-speech.');
+""") }
+}
+// And the pages that work on pictures and PDF files, with `src/work` in the place of the desktop's window.
+val work = tasks.register<Sync>("work") {
+    from("../../ui") { include("pictures.js", "picturefile.js", "pdfpage.js", "pdfengine.js", "pdfmarks.js", "workparts.js", "interface.js", "tokens.css", "pdfjs/**", "fonts/familjen-grotesk-latin-*") }
+    from("src/work")
+    into("src/main/assets/work")
+}
+tasks.named("preBuild") { dependsOn(calculator, reading, work) }

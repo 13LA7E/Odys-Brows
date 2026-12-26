@@ -468,9 +468,17 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 
 ## Phase M: a phone version (owner request, 25 Dec 2026)
 
-M-01 and M-02 are approved. The others wait for the owner's yes, one by one.
+M-01 to M-05 are approved. M-03 starts with a plan the owner agrees to.
 
 - [x] **M-01** Designs of how it works on a phone. Done when: the screens in `docs/MOBILE.md` are drawn in the desktop's language, hold at 360 to 424 points, the gestures can be tried on a phone, and the owner has said yes to them. Drawn and tried with touch in a browser; owner OK: yes, to be polished later (25 Dec).
 - [ ] **M-02** (approved 25 Dec) A small trial app: a page, the bar, the trail, ad blocking (`android/`). Done when: unit tests, lint, `test_match.js` and `phone.py` pass on a simulated phone, the APK is on GitHub as a pre-release, and the owner has used it on their phone. The owner tried 0.0.1: it works but feels rough, without transitions. 0.0.2 answers that (26 Dec, "How it moves" in MOBILE.md); open: its APK on GitHub and the owner's OK.
-- [ ] **M-03** (not approved) Sync between computer and phone, on both sides.
-- [ ] **M-04** (not approved) AI answers, passwords, spaces and private tabs, downloads.
+- [ ] **M-03** (approved 26 Dec: "add support for browser sync between devices") Sync between computer and phone, on both sides. First a written plan: what is shared, how devices are paired, how it is encrypted, whether a server is needed; passwords last, after a security review.
+- [ ] **M-04** (approved 26 Dec: "add the rest of the remaining features including the adblocking, virus scans … as close to the desktop version as you can", then publish) The desktop's features on the phone. Done when: each line below works on a simulated phone, `phone.py`, unit tests, lint and `test_match.js` pass, the APK is on GitHub as a pre-release, and the owner has used it on their phone.
+  - Shields as on the desktop: the same lists, hiding, script replacements, disguised trackers, dangerous sites, link cleaning, cookie banners, a switch per site
+  - Spaces, private tabs, pinned tabs, history, bookmarks, settings, themes
+  - Downloads over several connections, pause and resume, limits, folders, WebP to JPG, the check for harmful files
+  - Passwords behind the screen lock, weak and leaked ones, import and export, encrypted backup in the desktop's format
+  - AI (own model, key, Odysseus) with web search, translation on the phone, reading view, page as PDF or picture
+  - Extensions from Mozilla's store, currencies, the picture and PDF pages, videos in a small window, word of new versions
+  - Not in it: sync (M-03), an AI that clicks and types in pages, passkeys, Word files, chats kept after closing, media keys
+- [ ] **M-05** (approved 26 Dec: "a downloads page something like that in Aloha browser and also an in-app player") Done when: Downloads shows files by kind (videos, music, pictures, documents) with previews and search; a video or a sound plays in our own player, both from Downloads and from a website, with seeking, speed, sound and brightness by swiping, the small window and going on in the background; tested on a real phone; owner OK on the look.

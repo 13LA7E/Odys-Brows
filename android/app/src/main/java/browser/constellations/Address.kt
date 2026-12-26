@@ -1,15 +1,10 @@
 package browser.constellations
 
-import java.net.URLEncoder
-
 /** What is typed, and how an address is shown. No Android in here, so that it can be tested by itself. */
 object Address {
-    const val SEARCH = "https://duckduckgo.com/?q="
     private val scheme = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):(.*)$", RegexOption.DOT_MATCHES_ALL)
     private val name = Regex("^([\\p{L}\\p{N}_]([\\p{L}\\p{N}_-]*[\\p{L}\\p{N}_])?\\.)+(\\p{L}{2,}|xn--[a-zA-Z0-9-]+)\\.?$")
     private val number = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
-
-    fun search(words: String) = SEARCH + URLEncoder.encode(words.trim(), "UTF-8")
 
     /** The address meant by what is typed, or null when it is something to search for. */
     fun of(typed: String): String? {
@@ -40,6 +35,30 @@ object Address {
 
     /** The site as shown: without "www.". */
     fun site(url: String) = host(url).removePrefix("www.")
+
+    /**
+     * A site's name for the small bar: "YouTube" for youtube.com, "Example" for example.com. It comes from the address alone,
+     * as a page could give itself any name. Where a name could mislead, the site is written out as `site` does.
+     */
+    fun name(url: String): String {
+        val site = site(url)
+        val parts = site.split('.')
+        if (parts.size < 2 || !url.startsWith("https:") || parts.any { it.startsWith("xn--") } || site.any { it.code > 127 } || parts.last().all { it.isDigit() } || SHARED.any { site == it || site.endsWith(".$it") }) return site
+        val two = parts.size > 2 && parts.last().length == 2 && parts[parts.size - 2] in SECOND // example.co.uk
+        val own = parts.takeLast(if (two) 3 else 2)
+        val label = own[0]
+        NAMES[own.joinToString(".")]?.let { return it }
+        // Another address with a known name in it is not that site.
+        return if (label.length < 2 || NAMES.keys.any { it.substringBefore('.') in label.split('-') }) site else label.replaceFirstChar { it.uppercaseChar() }
+    }
+    private val SECOND = setOf("co", "com", "org", "net", "gov", "ac", "edu", "or", "ne", "go", "gob", "gouv", "gv", "nom", "ltd", "plc", "sch", "mil", "id", "web")
+    /** Under these anyone can have a page of their own. */
+    private val SHARED = setOf("github.io", "gitlab.io", "pages.dev", "workers.dev", "vercel.app", "netlify.app", "web.app", "firebaseapp.com", "herokuapp.com", "onrender.com", "fly.dev", "glitch.me", "repl.co", "replit.app", "blogspot.com", "wordpress.com", "wixsite.com", "weebly.com", "tumblr.com",
+        "sites.google.com", "forms.gle", "azurewebsites.net", "amazonaws.com", "cloudfront.net", "trycloudflare.com", "ngrok.io", "ngrok-free.app", "duckdns.org", "myshopify.com", "webflow.io", "framer.app", "carrd.co", "neocities.org", "surge.sh", "r2.dev", "notion.site", "altervista.org", "000webhostapp.com")
+    private val NAMES = mapOf("youtube.com" to "YouTube", "youtu.be" to "YouTube", "google.com" to "Google", "google.de" to "Google", "google.co.uk" to "Google", "github.com" to "GitHub", "gitlab.com" to "GitLab", "linkedin.com" to "LinkedIn", "paypal.com" to "PayPal", "whatsapp.com" to "WhatsApp", "tiktok.com" to "TikTok",
+        "facebook.com" to "Facebook", "instagram.com" to "Instagram", "netflix.com" to "Netflix", "amazon.com" to "Amazon", "amazon.de" to "Amazon", "amazon.co.uk" to "Amazon", "apple.com" to "Apple", "microsoft.com" to "Microsoft", "live.com" to "Microsoft", "office.com" to "Microsoft", "twitter.com" to "Twitter", "x.com" to "X", "t.me" to "Telegram", "telegram.org" to "Telegram",
+        "duckduckgo.com" to "DuckDuckGo", "stackoverflow.com" to "Stack Overflow", "ebay.com" to "eBay", "ebay.de" to "eBay", "imdb.com" to "IMDb", "bbc.com" to "BBC", "bbc.co.uk" to "BBC", "cnn.com" to "CNN", "nytimes.com" to "NY Times", "theguardian.com" to "The Guardian", "openai.com" to "OpenAI", "chatgpt.com" to "ChatGPT", "soundcloud.com" to "SoundCloud",
+        "primevideo.com" to "Prime Video", "disneyplus.com" to "Disney+", "aliexpress.com" to "AliExpress", "steampowered.com" to "Steam", "wikipedia.org" to "Wikipedia", "reddit.com" to "Reddit", "spotify.com" to "Spotify", "discord.com" to "Discord", "twitch.tv" to "Twitch", "pinterest.com" to "Pinterest", "claude.ai" to "Claude", "booking.com" to "Booking.com", "dw.com" to "DW", "web.de" to "WEB.DE", "gmx.net" to "GMX", "dhl.com" to "DHL", "dhl.de" to "DHL")
 
     fun path(url: String): String {
         if (!isWeb(url)) return ""

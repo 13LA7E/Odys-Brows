@@ -274,3 +274,17 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Windows, the browser is still closing (or a private window is open) when the setup starts: the setup waits, then replaces every file or none, never some (Q-42; `tools/installer/test_installer.ps1`). The version shown in About comes from the program, not from the interface's files.
 - An update interrupted halfway; no network when checking for updates; a failed update must leave the old version working.
 - AppImage on a system without FUSE: document the workaround.
+
+## The phone app (M-04)
+
+- A message above the bar must not lie on a card's buttons: it goes when a card opens and waits while one is open.
+- A page opens a new tab with an empty address (`window.open('')`, a PDF sent as a download): allowed as a new tab, shown once the engine has opened it.
+- A second web view over the first needs the texture backend, or it stays black.
+- A value the blocker leaves out arrives as JSON null: ask with `isNull`, not `has`.
+- The app is ended while a download runs, Wi-Fi goes, the server knows no ranges or has a new file: it goes on, waits, starts anew.
+- A file with a harmless name is a program; the list of harmful files can't be reached: both are said, the second never as "safe".
+- The screen lock is missing, changed or not answered: nothing is filled in, and passwords are never kept without a lock.
+- A page of ours in a view of its own (pictures, PDF, an extension's window) draws nothing while it stands still. Count frames on a real phone: a simulated one hid it.
+- What such a page saves is really in Downloads, also a PDF, and also while other downloads wait.
+- The screen lock was turned off and set again: Android has ended the key, so the old passwords are lost. The same sign-in is offered to be kept again, a backup or a CSV file brings the lost ones back, and an export leaves them out instead of failing.
+- An address handed to the AI's tools points into the home network, also through a name that resolves there: refused.

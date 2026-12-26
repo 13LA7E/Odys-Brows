@@ -30,9 +30,12 @@ import kotlin.math.max
 import kotlin.math.min
 
 class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
-    private lateinit var tabs: Tabs
-    private lateinit var pages: Pages
-    private lateinit var root: FrameLayout
+    lateinit var tabs: Tabs
+        private set
+    lateinit var pages: Pages
+        private set
+    lateinit var root: FrameLayout
+        private set
     private lateinit var home: Home
     private lateinit var behind: View
     private lateinit var wish: android.widget.ImageView
@@ -42,10 +45,16 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private lateinit var corners: View
     private lateinit var dim: View
     private lateinit var trail: Trail
+    lateinit var sheets: Sheets
+        private set
     lateinit var cards: Cards
         private set
-    private lateinit var helm: Helm
+    lateinit var helm: Helm
+        private set
     private lateinit var pill: Pill
+    lateinit var extensions: Extensions
+        private set
+    val vault get() = Engine.vault
     private lateinit var notice: LinearLayout
     private var top = 0
     private var bottom = 0
@@ -67,18 +76,23 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         // A page kept from an earlier window of the app still talks to that one; it is opened anew from its state.
         tabs.open.forEach(pages::sleep)
         if (downloads == null) downloads = Downloads(this)
+        downloads!!.watcher = ::downloaded
+        dress()
         build()
+        extensions = Extensions(this).also { it.start() }
+        root.postDelayed({ if (!isDestroyed && resumed) Updates.look(this, false) }, 20_000)
         if (saved != null || !open(intent)) show(tabs.active)
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); open(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Keep.DOWNLOADS) { closeAll(); if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else open(intent) }
 
     /** An address from another app. False when there is none. */
     private fun open(i: Intent?): Boolean {
         val url = i?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return false
         if (!Address.isWeb(url) || Address.host(url).isEmpty() || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
         closeAll()
-        val t = if (tabs.active.isHome) tabs.active else tabs.add()
+        // A link from another app never opens among private tabs.
+        val t = if (tabs.active.isHome && !tabs.active.private) tabs.active else tabs.add(space = if (tabs.active.private) 0 else tabs.space)
         t.fromOutside = true
         t.guessed = false
         pages.load(t, url)
@@ -86,14 +100,48 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         return true
     }
 
+    // --- Look ---
+
+    /** Puts on the look of the space that is open. True when that changes something. */
+    private fun dress(): Boolean {
+        val hidden = tabs.space == PRIVATE
+        val own = Prefs.spaces.getOrNull(tabs.space)
+        val theme = own?.theme?.ifEmpty { null } ?: Prefs.theme
+        val new = Look.wear(theme, own?.accent?.ifEmpty { null } ?: if (theme == "Default") Prefs.accent else "", hidden)
+        // Private tabs are not in Android's pictures of open apps, nor in screenshots.
+        val secret = hidden || Prefs.hideInRecents
+        window.setFlags(if (secret) android.view.WindowManager.LayoutParams.FLAG_SECURE else 0, android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        return new
+    }
+
+    /** While something secret is on the screen. */
+    fun secret(on: Boolean) { if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else dress() }
+
+    /** Draws everything anew in the present look; the page stays as it is. */
+    private fun rebuild() {
+        val open = trail.isOpen
+        web.session?.let { web.releaseSession() }
+        covered = null; kept = -1; pilled = false; small = false; full = false
+        build()
+        root.requestApplyInsets()
+        show(tabs.active, Way.PLAIN)
+        if (open) { trail.fill(tabs); trail.settle(true); shade(true) }
+    }
+
+    /** After a change in the settings. */
+    fun restyle() { if (dress()) { val at = sheets.top; val y = at != null; if (!y) rebuild() else repaint = true } }
+    private var repaint = false
+    /** Once the app's own pages are closed, everything is drawn anew. */
+    fun again() { if (sheets.isOpen) repaint = true else rebuild() }
+
     // --- Layout ---
 
     private fun build() {
         window.setDecorFitsSystemWindows(false)
         window.isNavigationBarContrastEnforced = false
         root = FrameLayout(this).apply { setBackgroundColor(Look.BG); clipChildren = false }
-        behind = Sky(this, 40, 14)
-        home = Home(this) { show(it) }.apply { visibility = View.INVISIBLE }
+        behind = Sky(this, 40, 14, hollow = Look.private)
+        home = Home(this, ::settings) { show(it) }.apply { visibility = View.INVISIBLE }
         wish = android.widget.ImageView(this).apply { setImageDrawable(star(22, Look.SOFT)); alpha = 0f; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         stage = Stage(this)
         dock = FrameLayout(this).apply { clipChildren = false; elevation = dp(16f) }
@@ -111,7 +159,11 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         }
         dim = View(this).apply { setBackgroundColor(0x80000000.toInt()); alpha = 0f; visibility = View.INVISIBLE; setOnClickListener { closeAll() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         trail = Trail(this, this)
-        cards = Cards(this) { open, dark -> shade(open && dark || trail.isOpen); if (!open && helm.mode == Helm.Mode.EDIT) endTyping() }
+        cards = Cards(this) { open, dark -> quiet(open); shade(open && dark || trail.isOpen); if (!open && helm.mode == Helm.Mode.EDIT) endTyping() }
+        sheets = Sheets(this) { open ->
+            // What lies behind is not read out either.
+            for (v in listOf(web, home, helm)) v.importantForAccessibility = if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            if (!open && repaint) { repaint = false; root.post { rebuild() } }; if (!open && tabs.active.isHome) home.fill(tabs); bars(); place() }
         helm = Helm(this, this)
         pill = Pill(this, helm) { shrink(false) }
         pill.visibility = View.INVISIBLE
@@ -124,6 +176,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         root.addView(stage, -1, -1)
         root.addView(dim, -1, -1)
         root.addView(trail, FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM))
+        root.addView(sheets, -1, -1)
         root.addView(dock, -1, -1)
         dock.addView(cards, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         dock.addView(notice, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
@@ -177,8 +230,10 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         home.setPadding(left, max(0, top - dp(40)), right, 0)
         for (v in listOf(helm, cards, notice)) v.put { leftMargin = left + side; rightMargin = right + side }
         helm.put { bottomMargin = under }
-        cards.put { bottomMargin = under + dp(68); topMargin = top + dp(16) }
-        notice.put { bottomMargin = under + dp(68) }
+        val over = under + if (sheets.isOpen) 0 else dp(68)
+        cards.put { bottomMargin = over; topMargin = top + dp(16) }
+        notice.put { bottomMargin = over }
+        sheets.room(left, top, right, max(keyboard, bottom) + dp(32))
         pill.put { bottomMargin = max(dp(18), bottom - dp(2)) }
         trail.put { height = minOf(dp(716) + bottom, max(dp(280), root.height - top - dp(16))); leftMargin = left + if (side > dp(12)) side - dp(12) else 0; rightMargin = right + if (side > dp(12)) side - dp(12) else 0 }
         trail.room(under + dp(68))
@@ -188,13 +243,14 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     /** What is seen of bar and pill, and how much room the page keeps free for them. */
     private fun bars() {
         val typingInPage = keyboard > 0 && helm.mode == Helm.Mode.SHOW && !cards.isOpen && !trail.isOpen
-        val hidden = full || typingInPage
+        val hidden = full || typingInPage || sheets.isOpen
         val pillNow = small && !tabs.active.isHome && !trail.isOpen && !cards.isOpen && helm.mode == Helm.Mode.SHOW
         hiddenNow = hidden
         helm.appear(!hidden, dp(16f))
         val room = if (hidden) 0 else max(dp(28), bottom + dp(8)) + dp(68)
         if (room != kept) { kept = room; web.setDynamicToolbarMaxHeight(room) }
         freed = if (hidden) 0 else (room - max(dp(18), bottom - dp(2)) - dp(44)).coerceAtLeast(0)
+        rest()
         if (pillNow != pilled) { pilled = pillNow; morph.run(if (pillNow) 1000f else 0f) } else if (!morph.isRunning) morph.put(morph.at)
     }
 
@@ -219,12 +275,22 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     private fun shrink(on: Boolean) { if (small != on) { small = on; moved = 0; bars() } }
 
+    /** Left alone over a page that is there, the bar draws together by itself. Only a tap on the pill brings it back. */
+    private fun rest() { root.removeCallbacks(calm); if (!small && !tabs.active.isHome) root.postDelayed(calm, 4000) }
+    private val calm: Runnable = Runnable {
+        if (isDestroyed || small || tabs.active.isHome || hiddenNow || sliding || trail.isOpen || cards.isOpen || helm.mode != Helm.Mode.SHOW) return@Runnable // `bars` begins anew
+        // It would slip away from someone who hears the screen instead of seeing it.
+        if (getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled) return@Runnable
+        if (tabs.active.progress in 1..99) rest() else shrink(true)
+    }
+
     // --- Tabs ---
 
     private enum class Way { FADE, HELD, PLAIN }
 
     /** `how`: HELD when the stage already shows the page. `old`: the tab whose page was there. */
     private fun show(t: Tab, how: Way = Way.FADE, old: Tab = tabs.active) {
+        if (sheets.isOpen) sheets.closeAll()
         val before = tabs.active
         val fromHome = home.visibility == View.VISIBLE
         val there = web.session != null && web.session === t.session && web.visibility == View.VISIBLE && !t.isHome
@@ -237,6 +303,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         tabs.active = t
         t.used = System.currentTimeMillis()
         small = false; lastY = 0; moved = 0
+        if (dress()) { rebuild(); return }
         web.used = false
         if (t.isHome) {
             web.visibility = View.INVISIBLE; corners.visibility = View.INVISIBLE; home.visibility = View.VISIBLE; home.fill(tabs)
@@ -294,7 +361,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         }, { })
     }
     private val pictureSoon = Runnable { picture() }
-    override fun touched() = picture()
+    override fun touched() { picture(); rest() }
 
     @Deprecated("Deprecated in Java")
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_BACKGROUND) tabs.open.forEach { it.picture = null } }
@@ -303,7 +370,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     override fun changed(tab: Tab) {
         if (isShown(tab)) {
-            helm.state(tab, tabs.open.size)
+            mayFloat()
+            helm.state(tab, tabs.here.size)
             if (!tab.isHome) pill.state(tab)
             if (tab.progress == 100) { root.removeCallbacks(pictureSoon); root.postDelayed(pictureSoon, 700); if (tab === covered && !tab.isHome && !ready) soon() }
         }
@@ -313,14 +381,16 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     }
 
     override fun opened(tab: Tab, from: Tab) {
-        // Shown once the engine has opened it, which is after this call.
-        root.post { if (tab in tabs.open) { if (isShown(from) && tab.session?.isOpen == true) show(tab) else changed(tabs.active) } }
+        // Shown once the engine has opened it, which is after this call, and for a PDF a little later still.
+        var left = 40
+        root.post(object : Runnable { override fun run() { when { tab !in tabs.open -> {}; isShown(from) && tab.session?.isOpen == true -> show(tab); isShown(from) && left-- > 0 -> root.postDelayed(this, 50); else -> changed(tabs.active) } } })
     }
 
     override fun wantsToClose(tab: Tab) { if (tab in tabs.open) shut(tab) }
     override fun lost(tab: Tab) { if (isShown(tab) && resumed) show(tab) }
 
     override fun shut(tab: Tab) {
+        if (tab.pin != null) { rest(tab); return }
         val was = tab === tabs.active
         val keep = trail.isOpen
         val next = tabs.remove(tab)
@@ -329,14 +399,78 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             tabs.active = next
         }
         pages.sleep(tab)
+        Engine.left(tab.url)
         if (was) { show(next, old = tab); if (keep) { trail.fill(tabs); trail.settle(true); shade(true) } }
         changed(tabs.active)
         if (tabs.active.isHome) home.fill(tabs)
     }
 
+    /** A pinned tab stays in the trail when it is closed, asleep at the address it was pinned with. */
+    private fun rest(tab: Tab) {
+        val was = tab === tabs.active
+        if (was && web.session === tab.session && tab.session != null) web.releaseSession()
+        pages.sleep(tab)
+        tab.state = null; tab.picture = null; tab.url = tab.pin!!; tab.canBack = false
+        if (was) show(tabs.here.filter { it !== tab }.maxByOrNull { if (it.pin != null && it.session == null) 0 else it.used } ?: tabs.add()) else changed(tabs.active)
+    }
+
     override fun pick(tab: Tab) = show(tab)
-    override fun fresh() { show(tabs.open.find { it.isHome } ?: tabs.add()); if (tabs.active.isHome) edit() }
+    override fun fresh() { show(tabs.here.find { it.isHome } ?: tabs.add()); if (tabs.active.isHome) edit() }
+    /** Another space, private tabs, or (-1) back from them. */
+    override fun space(space: Int) {
+        if (space == tabs.space) return
+        val keep = trail.isOpen
+        show(if (space < 0) tabs.back() else tabs.seen(space))
+        if (keep) { trail.fill(tabs); trail.toActive(tabs); trail.settle(true); shade(true) }
+    }
+    override fun mute(tab: Tab) { tab.muted = !tab.muted; tab.media?.muteAudio(tab.muted); changed(tab) }
+
+    override fun held(tab: Tab) {
+        val col = cards.column().apply { setPadding(0, dp(6), 0, dp(6)) }
+        fun item(icon: String, name: String, act: () -> Unit) = col.addView(cards.item(Icon(this, icon, 20, Look.SOFT), name) { cards.close(true); act() })
+        if (!tab.isHome) {
+            if (!tab.private) item(Look.PIN, if (tab.pin == null) "Pin" else "Unpin") { tab.pin = if (tab.pin == null) tab.url else null; changed(tab) }
+            item(Look.PLUS, "Duplicate") { val t = tabs.add(tab.url, tab); t.title = tab.title; t.state = tab.state; show(t) }
+            if (tab.playing || tab.muted) item(if (tab.muted) Look.SOUND else Look.MUTE, if (tab.muted) "Sound on" else "Mute") { mute(tab) }
+            item(Look.COPY, "Copy the address") { copy(tab.url) }
+            if (!tab.private) for ((i, s) in Prefs.spaces.withIndex()) if (i != tab.space) item(Look.FORWARD, "Move to ${s.name}") { move(tab, i) }
+        }
+        val others = tabs.here.filter { it !== tab && it.pin == null }
+        if (others.isNotEmpty()) item(Look.CLOSE, if (others.size == 1) "Close the other tab" else "Close the other ${others.size} tabs") { show(tab); others.forEach(::shut) }
+        if (others.isNotEmpty() && tab.pin == null && !tab.isHome) item(Look.TRASH, "Close all ${others.size + 1} tabs") { shutAll() }
+        if (tab.pin != null) item(Look.TRASH, "Unpin and close") { tab.pin = null; shut(tab) }
+        if (col.childCount > 0) cards.open(col)
+    }
+
+    private fun move(tab: Tab, space: Int) {
+        val was = tab === tabs.active
+        for (t in tabs.open) if (t.parent == tab.id) t.parent = tab.parent
+        tab.parent = 0
+        val next = if (was) tabs.here.filter { it !== tab }.maxByOrNull { it.used } ?: tabs.add() else null
+        tab.space = space
+        if (next != null) show(next)
+        changed(tabs.active)
+        say("In ${Prefs.spaces[space].name} now", "Go there") { show(tab) }
+    }
     override fun relight(closed: Closed) = show(tabs.relight(closed))
+    override fun forget(closed: List<Closed>) { tabs.closed.removeAll(closed.toSet()); changed(tabs.active); trail.fill(tabs) }
+
+    /** All tabs of this space but the pinned ones. They can be brought back, except private ones. */
+    override fun shutAll() {
+        val gone = tabs.here.filter { it.pin == null }
+        val was = tabs.active.url
+        val had = tabs.closed.toSet()
+        val private = tabs.space == PRIVATE
+        val rest = if (private) tabs.back() else gone.find { it.isHome } ?: tabs.add()
+        show(rest)
+        gone.filter { it !== rest }.forEach(::shut)
+        val shut = tabs.closed.filter { it !in had }
+        val n = gone.count { !it.isHome }
+        say("$n tabs closed", if (private) null else "Undo") {
+            val back = shut.filter { it in tabs.closed }.reversed().map { c -> c.url to tabs.relight(c) }
+            (back.find { it.first == was } ?: back.lastOrNull())?.let { show(it.second) }
+        }
+    }
 
     // --- The bar ---
 
@@ -348,10 +482,11 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         if (t.isHome) return false
         val from = tabs.open.find { it.id == t.parent }
         when {
+            t.pin != null && !t.canBack -> { rest(t); return true }
             t.canBack && t.session != null -> t.session?.goBack()
             from != null -> shut(t)
             t.fromOutside -> { shut(t); return false }
-            else -> { web.releaseSession(); pages.sleep(t); tabs.closed.add(0, Closed(t.name, t.url, t.state, System.currentTimeMillis())); t.url = ""; t.title = ""; t.state = null; t.canBack = false; show(t) }
+            else -> { web.releaseSession(); pages.sleep(t); if (!t.private) tabs.closed.add(0, Closed(t.name, t.url, t.state, System.currentTimeMillis(), t.space)); val gone = t.url; t.pin = null; t.url = ""; t.title = ""; t.state = null; t.canBack = false; Engine.left(gone); show(t) }
         }
         return true
     }
@@ -361,6 +496,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         when {
             helm.mode != Helm.Mode.SHOW -> cancel()
             cards.isOpen -> cards.close()
+            sheets.isOpen -> sheets.back()
             trail.isOpen -> trail.settle(false)
             full -> tabs.active.session?.exitFullScreen()
             else -> back()
@@ -401,7 +537,15 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         t.guessed = url != null && !Address.isWeb(text.trim())
         endTyping()
         cards.close()
-        pages.load(t, url ?: Address.search(text))
+        pages.load(t, url ?: Prefs.search(text))
+        show(t)
+    }
+
+    /** Opens an address from one of the app's own pages. */
+    fun visit(url: String, beside: Boolean = true) {
+        val t = if (!beside || tabs.active.isHome) tabs.active else tabs.add()
+        t.guessed = false
+        pages.load(t, url)
         show(t)
     }
 
@@ -411,22 +555,27 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val mine = ++asked
         if (text.isBlank() || text == tabs.active.url) { cards.close(true); return }
         suggest(text, null)
-        Engine.ask("calc", "text" to text) { a -> if (mine == asked && helm.mode == Helm.Mode.EDIT && a.has("text")) suggest(text, a.optString("text") to a.optString("copy")) }
+        Engine.ask("calc", "text" to text) { a -> if (mine == asked && helm.mode == Helm.Mode.EDIT && !a.isNull("text")) suggest(text, a.optString("text") to a.optString("copy"))
+            else if (mine == asked && a.optString("needs") == "rates") Rates.latest { r -> if (mine == asked) Engine.ask("calc", "text" to text, "rates" to r) { b -> if (mine == asked && helm.mode == Helm.Mode.EDIT && !b.isNull("text")) suggest(text, b.optString("text") to b.optString("copy"), b.optString("detail")) } }
+        }
     }
 
     /** Lowest is nearest to the thumb: the search. */
-    private fun suggest(text: String, answer: Pair<String, String>?) {
+    private fun suggest(text: String, answer: Pair<String, String>?, from: String = "") {
         val col = cards.column()
         val typed = Address.of(text)
-        val open = tabs.open.filter { !it.isHome && it !== tabs.active && text.lowercase().trim() in "${it.name} ${it.url}".lowercase() }.take(2)
-        for (v in tabs.suggest(text, 3).filter { v -> open.none { it.url == v.url } }.reversed()) col.addView(cards.item(Icon(this, Look.CLOCK, 20, Look.MUTED), v.title.ifBlank { Address.site(v.url) }, Address.site(v.url)) { go(v.url) })
+        val open = tabs.here.filter { !it.isHome && it !== tabs.active && text.lowercase().trim() in "${it.name} ${it.url}".lowercase() }.take(2)
+        for (m in tabs.book.marks(text).take(1)) if (open.none { it.url == m.url }) col.addView(cards.item(Icon(this, Look.BOOK, 20, Look.MUTED), m.title, Address.site(m.url)) { go(m.url) })
+        for (v in tabs.book.suggest(text, 3).filter { v -> open.none { it.url == v.url } }.reversed()) col.addView(cards.item(Icon(this, Look.CLOCK, 20, Look.MUTED), v.title.ifBlank { Address.site(v.url) }, Address.site(v.url)) { go(v.url) })
         for (t in open) col.addView(cards.item(star(16, Look.SOFT), t.name, "Open tab") { endTyping(); cards.close(true); show(t) })
         if (answer != null) {
             val row = cards.item(null, "= ${answer.first}", "Copy", spoken = "Answer: ${answer.first}") { copy(answer.second); cancel() }
             (row.getChildAt(0) as android.widget.TextView).apply { textSize = 22f; setTextColor(Look.STRONG) }
             row.minimumHeight = dp(68)
             col.addView(row, 0)
+            if (from.isNotEmpty()) col.addView(text(from, 12.5f, Look.MUTED).apply { setPadding(dp(18), 0, dp(18), dp(10)) }, 1)
         }
+        if (Ai.on && typed == null) col.addView(cards.item(star(18), text.trim(), "Ask") { endTyping(); cards.close(true); ask(text.trim()) })
         if (typed != null) col.addView(cards.item(Icon(this, Look.UP, 20, Look.SOFT), text.trim(), "Open") { go(text) })
         else col.addView(cards.item(Icon(this, Look.FIND, 20, Look.SOFT), text.trim(), "Search") { go(text) })
         cards.open(col, dim = !tabs.active.isHome, update = true) { if (helm.mode == Helm.Mode.EDIT) endTyping() }
@@ -465,8 +614,10 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             aim(if (dx < 0) 1 else -1)
             slide.put(if (fresh || next != null) dx else dx * .2f)
         } else if (sliding) {
+            // On a busy phone the last way of the finger arrives together with its lifting; `dx` is 0 when Android took the touch away.
+            if (dx != 0f && dx * -side > 0) slide.put(if (fresh || next != null) dx else dx * .2f)
             val go = (fresh || next != null) && (slide.at + speed * .15f) * -side > root.width * .35f
-            if (go) { helm.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); helm.state(next ?: Tab(0), tabs.open.size + if (fresh) 1 else 0) }
+            if (go) { helm.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); helm.state(next ?: Tab(0), tabs.here.size + if (fresh) 1 else 0) }
             slide.run(if (go) -side * stride else 0f, speed) { arrive(go) }
         }
     }
@@ -530,10 +681,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         if (d > 0 != moved > 0) moved = 0
         moved += d
         root.removeCallbacks(pictureSoon); root.postDelayed(pictureSoon, 700)
-        if (y <= dp(8)) shrink(false) else if (moved > dp(24)) shrink(true) else if (moved < -dp(24)) shrink(false)
+        if (kotlin.math.abs(moved) > dp(24)) shrink(true)
     }
-
-    override fun showBar(tab: Tab) { if (isShown(tab)) shrink(false) }
 
     // --- Page menu ---
 
@@ -574,19 +723,37 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
                 note.text = if (sw.on) "${a.optInt("count")} blocked" else "Off for this site"
                 shields.contentDescription = "Shields ${if (sw.on) "on" else "off"}, ${note.text}"
             }
-            col.addView(cards.item(Icon(this, Look.FIND, 20, Look.SOFT), "Find in page") { cards.close(true); shrink(false); helm.begin(Helm.Mode.FIND, "", "Find in page") })
+            fun item(icon: String, name: String, note: String = "", act: () -> Unit) = col.addView(cards.item(Icon(this, icon, 20, Look.SOFT), name, note) { cards.close(true); act() })
+            t.foreign?.let { lang -> if (t.translated) item(Look.GLOBE, "Show the original") { t.session?.sessionTranslation?.restoreOriginalPage() } else item(Look.GLOBE, "Translate", java.util.Locale.forLanguageTag(lang).getDisplayLanguage(java.util.Locale.ENGLISH)) { translate(t) } }
+            item(Look.FIND, "Find in page") { shrink(false); helm.begin(Helm.Mode.FIND, "", "Find in page") }
+            if (t.readable) item(Look.PAGE, "Reading view") { read(t) }
+            val mark = tabs.book.marked(t.url)
+            item(Look.BOOK, if (mark == null) "Add to bookmarks" else "Edit the bookmark") { if (mark == null) { tabs.book.mark(t.url, t.title); say("In your bookmarks", "Change") { tabs.book.marked(t.url)?.let(::editMark) } } else editMark(mark) }
+            if (Ai.on) item(Look.STAR, "Ask about this page") { askAboutPage() }
+            item(Look.MORE, "More for this page") { tools(t) }
+            col.addView(cards.line())
         } else col.setPadding(0, dp(6), 0, dp(6))
-        val busy = downloads!!.jobs.count { it.running }
-        col.addView(cards.item(Icon(this, Look.SAVE, 20, Look.SOFT), "Downloads", if (busy > 0) "$busy running" else "") { cards.close(true); showDownloads() })
-        if (t.isHome) col.addView(cards.item(Icon(this, Look.INFO, 20, Look.SOFT), "About Constellations", BuildConfig.VERSION_NAME) { about() })
+        val busy = downloads!!.jobs.filter { it.running }
+        val share = busy.filter { it.size > 0 }.let { l -> if (l.isEmpty()) null else (l.sumOf { it.done } * 100 / l.sumOf { it.size }).coerceAtMost(100) }
+        fun open(icon: String, name: String, note: String = "", act: () -> Unit) = col.addView(cards.item(Icon(this, icon, 20, Look.SOFT), name, note) { cards.close(true); act() })
+        open(Look.SAVE, "Downloads", if (busy.isEmpty()) "" else share?.let { "$it%" } ?: "${busy.size} running") { downloadsPage() }
+        if (Ai.on && t.isHome) open(Look.STAR, "Ask") { askPage() }
+        open(Look.CLOCK, "History") { historyPage() }
+        open(Look.BOOK, "Bookmarks") { marksPage() }
+        open(Look.TUNE, "Settings") { settings() }
         cards.open(col)
         bars()
     }
 
-    private fun about() = cards.question("Constellations ${BuildConfig.VERSION_NAME}, a first trial",
-        "This version keeps tabs, blocks ads and trackers, and downloads files. It has no sync, AI, passwords, spaces or private tabs yet, and does not update itself.\n\n" +
-            "The engine is Mozilla’s GeckoView, under the Mozilla Public License 2.0; its source is at archive.mozilla.org/pub/firefox/releases/162.0/source. Letters: Familjen Grotesk, SIL Open Font License. Lists of ads: EasyList and EasyPrivacy.",
-        buttons = listOf("Close" to {}, "Look for a new version" to { val t = tabs.add(); pages.load(t, "https://github.com/13LA7E/Odys-Brows/releases"); show(t) }))
+    override fun settings() = settingsPage()
+
+    /** One of several, in a card. */
+    fun choose(title: String, options: List<Pair<String, String>>, now: String, set: (String) -> Unit) {
+        val col = cards.column()
+        col.addView(text(title, 15f, Look.TEXT, 500).apply { setPadding(dp(18), dp(18), dp(18), dp(8)) })
+        for ((key, name) in options) col.addView(cards.item(null, name, right = android.widget.ImageView(this).apply { setImageDrawable(star(14)); visibility = if (key == now) View.VISIBLE else View.INVISIBLE }, spoken = if (key == now) "$name, chosen" else name) { cards.close(true); if (key != now) set(key) })
+        cards.open(col)
+    }
 
     override fun find(text: String, back: Boolean) {
         val f = tabs.active.session?.finder ?: return
@@ -609,6 +776,9 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             col.addView(cards.item(star(18, Look.SOFT), "Open and go there") { cards.close(true); beside(link, true) })
         }
         if (image != null) col.addView(cards.item(Icon(this, Look.PLUS, 20, Look.SOFT), "Open the picture") { cards.close(true); beside(image, true) })
+        if (image != null) col.addView(cards.item(Icon(this, Look.SAVE, 20, Look.SOFT), "Save the picture") { cards.close(true); fetchFile(image, tab.url, false) })
+        if (link != null) col.addView(cards.item(Icon(this, Look.SAVE, 20, Look.SOFT), "Download the link") { cards.close(true); fetchFile(link, tab.url) })
+        if (link != null && !tab.private) col.addView(cards.item(Icon(this, Look.MOON, 20, Look.SOFT), "Open in a private tab") { cards.close(true); val t = tabs.add(link, space = PRIVATE); show(t) })
         col.addView(cards.item(Icon(this, Look.COPY, 20, Look.SOFT), "Copy the address") { cards.close(true); copy(main) })
         col.addView(cards.item(Icon(this, Look.SHARE, 20, Look.SOFT), "Share") { cards.close(true); share(main, null) })
         cards.open(col)
@@ -617,57 +787,61 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     // --- Downloads and other apps ---
 
     override fun download(tab: Tab, response: WebResponse) {
-        val d = downloads!!
-        val job = d.describe(response)
         // A tab that was only opened for the file has nothing to show, and goes again.
         val empty = tab.parent != 0 && tab.state == null && tab.title.isEmpty()
         if (!isShown(tab) && !(empty && tab.parent == tabs.active.id)) { runCatching { response.body?.close() }; return }
         if (empty) root.post { if (tab in tabs.open) { tab.url = ""; shut(tab) } }
-        val from = Address.site(response.uri).ifEmpty { Address.site(tab.url) }
-        val no = { runCatching { response.body?.close() }; Unit }
-        val size = if (job.size > 0) Formatter.formatShortFileSize(this, job.size) + " from " else "From "
-        cards.question("Download ${job.name}?", size + from + if (job.name.endsWith(".apk", true)) "\n\nThis is an app. Only keep it if you trust the site." else "",
-            buttons = listOf("Cancel" to no, "Download" to {
-                say("Downloading ${job.name}")
-                d.start(response, job) { j -> if (!isDestroyed) { if (j.failed) say(if (j.stopped) "Download stopped" else "${j.name} could not be downloaded") else say("${j.name} is in Downloads", "Open") { openFile(j) } } }
-            }), closed = no)
+        offer(response, if (empty) tabs.active.url else tab.url, tab.private)
         bars()
     }
 
-    private fun showDownloads() {
-        val list = downloads!!.jobs
-        val col = cards.column().apply { setPadding(0, dp(6), 0, dp(6)) }
-        for (j in list.take(6)) col.addView(cards.item(Icon(this, Look.SAVE, 20, Look.SOFT), j.name, when {
-            j.running && j.size > 0 -> "${(j.done * 100 / j.size).coerceAtMost(100)}%, stop"
-            j.running -> Formatter.formatShortFileSize(this, j.done) + ", stop"
-            j.failed -> "Not finished"
-            else -> "Open"
-        }) { cards.close(true); if (j.running) j.stopped = true else if (!j.failed) openFile(j) })
-        if (list.isEmpty()) col.addView(cards.item(null, "Nothing downloaded since the app was opened") { cards.close(true) })
-        col.addView(cards.item(Icon(this, Look.SHARE, 20, Look.SOFT), "Show all in Android’s Downloads") { cards.close(true); start(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) })
-        cards.open(col)
-    }
+    fun openFile(j: Downloads.Job) { j.file?.let { start(Intent(Intent.ACTION_VIEW).setDataAndType(it, j.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }
 
-    private fun openFile(j: Downloads.Job) { j.file?.let { start(Intent(Intent.ACTION_VIEW).setDataAndType(it, j.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }
-
-    private fun start(i: Intent): Boolean = try { startActivity(i); true } catch (_: android.content.ActivityNotFoundException) { say("No app here can open this"); false } catch (_: SecurityException) { say("Android did not allow this"); false }
+    fun start(i: Intent): Boolean = try { startActivity(i); true } catch (_: android.content.ActivityNotFoundException) { say("No app here can open this"); false } catch (_: SecurityException) { say("Android did not allow this"); false }
 
     override fun otherApp(tab: Tab, intent: Intent, fallback: String?) = cards.question("Open another app?", "${Address.site(tab.url)} wants to open ${intent.dataString?.take(200)}",
         buttons = listOf("Stay here" to { fallback?.let { pages.load(tab, it) } ?: Unit }, "Open" to { if (!start(intent)) fallback?.let { pages.load(tab, it) } }))
 
-    override fun protectedVideo(tab: Tab, answer: (Boolean) -> Unit) {
-        if (!isShown(tab)) { answer(false); return }
-        cards.question("${Address.site(tab.url)} wants to play protected video", "For this Android gives the site a number that stands for your phone. Films and series need it.", buttons = listOf("No" to { answer(false) }, "Allow" to { answer(true) })) { answer(false) }
+    private class Wish(val tab: Tab, val site: String, val wish: String, val note: String, val answer: (Boolean) -> Unit)
+    private val wishes = ArrayDeque<Wish>()
+    private var wishing = false
+
+    /** A page that wants several things is asked about them one after the other. */
+    override fun mayIt(tab: Tab, wish: String, note: String, answer: (Boolean) -> Unit) { if (wishes.size > 5) answer(false) else { wishes += Wish(tab, Address.site(tab.url), wish, note, answer); if (!wishing) nextWish() } }
+    private fun nextWish() {
+        val w = wishes.removeFirstOrNull() ?: run { wishing = false; return }
+        wishing = true
+        fun said(yes: Boolean) { w.answer(yes); root.post(::nextWish) }
+        // It may have waited until another page was there.
+        if (!isShown(w.tab) || Address.site(w.tab.url) != w.site) said(false)
+        else cards.question("${w.site} wants to ${w.wish}", w.note, buttons = listOf("No" to { said(false) }, "Allow" to { said(true) })) { said(false) }
+    }
+
+    private var androidSays: ((Boolean) -> Unit)? = null
+    override fun androidLets(rights: List<String>) = rights.all { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+    override fun askAndroid(rights: List<String>, answer: (Boolean) -> Unit) {
+        val missing = rights.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        // The exact place is a wish; the rough one is enough.
+        if (missing.isEmpty() || missing == listOf(android.Manifest.permission.ACCESS_FINE_LOCATION) && android.Manifest.permission.ACCESS_COARSE_LOCATION in rights) { answer(true); return }
+        androidSays?.invoke(false)
+        androidSays = answer
+        requestPermissions(missing.toTypedArray(), 2)
+    }
+    override fun onRequestPermissionsResult(code: Int, asked: Array<out String>, given: IntArray) {
+        val say = androidSays ?: return
+        androidSays = null
+        say(given.isNotEmpty() && asked.indices.all { given[it] == android.content.pm.PackageManager.PERMISSION_GRANTED || asked[it] == android.Manifest.permission.ACCESS_FINE_LOCATION && android.Manifest.permission.ACCESS_COARSE_LOCATION in asked })
     }
 
     fun share(words: String, title: String?) { start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words).putExtra(Intent.EXTRA_SUBJECT, title), null)) }
 
-    private fun copy(words: String) {
+    fun copy(words: String, secret: Boolean = false) {
         val clip = ClipData.newPlainText("", words)
-        clip.description.extras = PersistableBundle().apply { putBoolean(if (android.os.Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", false) }
+        clip.description.extras = PersistableBundle().apply { putBoolean(if (android.os.Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", secret) }
         getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         if (android.os.Build.VERSION.SDK_INT < 33) say("Copied") // newer Android says so by itself
     }
+    fun hideKeyboard() { currentFocus?.let { getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0); it.clearFocus() } }
 
     @Suppress("DEPRECATION")
     fun pickFiles(types: Array<String>, many: Boolean, done: (List<Uri>) -> Unit) {
@@ -688,8 +862,13 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     private val hush = Runnable { notice.appear(false, dp(12f)) }
 
+    /** A message would lie on a card's buttons: it goes when a card comes, and one that comes meanwhile waits for the card. */
+    private fun quiet(card: Boolean) { if (card) { if (notice.tag == true) { root.removeCallbacks(hush); hush.run() } } else waiting?.let { waiting = null; root.post(it) } }
+    private var waiting: Runnable? = null
+
     /** A line above the bar that goes away by itself. */
     fun say(words: String, action: String? = null, does: () -> Unit = {}) {
+        if (cards.isOpen) { waiting = Runnable { say(words, action, does) }; return }
         notice.removeAllViews()
         notice.addView(text(words, 14f), LinearLayout.LayoutParams(0, dp(56), 1f))
         if (action != null) notice.addView(text(action, 14f, Look.ACCENT, 500).apply { gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0); background = press(null, dp(24f)); setOnClickListener { hush.run(); does() } }, -2, dp(48))
@@ -708,6 +887,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         full = on
         corners.visibility = if (on) View.INVISIBLE else View.VISIBLE
         systemBars(!on)
+        mayFloat()
         root.requestApplyInsets()
         bars()
     }
@@ -719,13 +899,25 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         }
     }
 
+    /** Leaving the app while a video fills the screen: it goes on in a small window. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (android.os.Build.VERSION.SDK_INT < 31 && full && tabs.active.playing) runCatching { enterPictureInPictureMode(small()) }
+    }
+    private fun small() = android.app.PictureInPictureParams.Builder().setAspectRatio((tabs.active.shape ?: android.util.Rational(16, 9)).let { r -> if (r.toFloat() > 2.39f) android.util.Rational(239, 100) else if (r.toFloat() < .42f) android.util.Rational(42, 100) else r }).apply {
+        if (android.os.Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(full && tabs.active.playing); setSourceRectHint(android.graphics.Rect().also(web::getGlobalVisibleRect)) }
+    }.build()
+    /** Newer Android does it by itself when it knows beforehand. */
+    private var floats = false
+    private fun mayFloat() { val now = full && tabs.active.playing; if (android.os.Build.VERSION.SDK_INT >= 31 && now != floats) { floats = now; runCatching { setPictureInPictureParams(small()) } } }
+
     private var resumed = false
     override fun onResume() { super.onResume(); resumed = true; if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
     override fun onPause() { super.onPause(); resumed = false; root.removeCallbacks(save); tabs.save() }
-    override fun onDestroy() { tabs.active.session?.let { if (web.session === it) web.releaseSession() }; super.onDestroy() }
+    override fun onDestroy() { if (isFinishing) { if (Prefs.clearHistory) tabs.book.forgetSince(0); if (Prefs.clearSites) Engine.runtime.storageController.clearData(Engine.SITE_DATA) }; tabs.active.session?.let { if (web.session === it) web.releaseSession() }; super.onDestroy() }
 
     companion object {
         @SuppressLint("StaticFieldLeak") // holds the application's own helper only
-        private var downloads: Downloads? = null
+        var downloads: Downloads? = null
     }
 }

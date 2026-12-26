@@ -28,7 +28,21 @@ import android.widget.TextView
 import kotlin.math.abs
 
 /** The desktop says "Ask"; there is no AI in this version. */
-const val HINT = "Search or enter an address"
+val HINT get() = if (Ai.on) "Ask or enter an address" else "Search or enter an address"
+
+/** The number of tabs in its ring. Centred by the shapes of the digits: a line of text leaves room below them and beside a "1". */
+private class Count(c: Context) : View(c) {
+    var text = "1"; set(v) { if (field != v) { field = v; invalidate() } }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.SOFT; typeface = Look.font(c, 600); textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics).coerceAtMost(dp(15f)) }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.SOFT; style = Paint.Style.STROKE; strokeWidth = dp(1.5f) }
+    private val box = android.graphics.Rect()
+    override fun onDraw(canvas: Canvas) {
+        val x = width / 2f; val y = height / 2f
+        canvas.drawCircle(x, y, minOf(x, y) - ring.strokeWidth / 2, ring)
+        ink.getTextBounds(text, 0, text.length, box)
+        canvas.drawText(text, x - box.exactCenterX(), y - box.exactCenterY(), ink)
+    }
+}
 
 /** The bar at the bottom. Swipe up or tap the number: trail. Sideways: next tab. Hold: page menu. */
 @SuppressLint("ViewConstructor")
@@ -59,7 +73,7 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
     private val back = c.button("Back", Icon(c, Look.BACK, 20, Look.SOFT)) { on.back() }
     private val lock = View(c)
     private val address = c.text("", 15f)
-    private val count = c.text("1", 12f, Look.SOFT, 600)
+    private val count = Count(c)
     private val trail = FrameLayout(c)
     private val field = EditText(c)
     private val found = c.text("", 13f, Look.MUTED)
@@ -89,8 +103,6 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         middle.background = c.press(null, dp(24f))
         middle.setOnClickListener { on.edit() }
         show.addView(middle, LinearLayout.LayoutParams(0, size, 1f))
-        count.gravity = Gravity.CENTER
-        count.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(12f); setStroke(dp(1.5f).toInt(), Look.SOFT) }
         trail.addView(count, LayoutParams(dp(24), dp(24), Gravity.CENTER))
         trail.background = c.press(null, dp(24f))
         trail.setOnClickListener { on.trail() }
@@ -375,7 +387,7 @@ class Pill(c: Context, private val helm: Helm, tap: () -> Unit) : FrameLayout(c)
 
     fun state(tab: Tab) {
         val fine = tab.safe
-        name.text = Address.site(tab.url).ifEmpty { tab.name }
+        name.text = Address.name(tab.url).ifEmpty { tab.name }
         name.setCompoundDrawablesWithIntrinsicBounds(Icon(context, if (fine) Look.LOCK else Look.UNLOCKED, 12, if (fine) Look.MUTED else Look.WARN), null, null, null)
         share = tab.progress / 100f
         body.invalidate()

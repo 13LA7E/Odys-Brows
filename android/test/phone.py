@@ -2,7 +2,7 @@
     python android/test/phone.py [name ...]     (adb in the PATH, the app installed, one phone connected)
 The phone reaches this computer at 127.0.0.1:<port> through `adb reverse`. Pages report by asking for /said?...
 """
-import os, re, subprocess, sys, threading, time, urllib.parse
+import base64, hashlib, json, os, re, subprocess, sys, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP = os.environ.get("APP", "browser.constellations.android")
@@ -34,7 +34,32 @@ PAGES = {
     "/type": "<input id=i style='position:absolute;top:70vh;font-size:30px;width:90%'><script>i.onfocus=()=>{const t=Date.now(),h=innerHeight,k=setInterval(()=>{const r=i.getBoundingClientRect(),v=visualViewport,s=v.height<h-100&&r.bottom<=v.height+v.offsetTop;if(s||Date.now()-t>4000){clearInterval(k);say('field '+(s?'seen':'covered')+' after '+(Date.now()-t))}},50)};i.oninput=()=>say('typed='+i.value)</script>",
     "/hold": "<body style='margin:0'><a href=/two style='display:block;font-size:40px;padding:120px 20px'>held link</a>",
 }
-HEAD = "<!doctype html><meta name=viewport content='width=device-width'><title>%s</title><script>const say=x=>fetch('/said?'+encodeURIComponent(x),{keepalive:true})</script>"
+TEXT = "Die Sterne standen klar über dem Meer, und die Seeleute lasen ihren Weg am Himmel ab. Jeder kannte die Sterne seiner Heimat. "
+PAGES["/article"] = "<main><article><h1>Der Himmel als Karte</h1>" + ("<p>%s</p>" % (TEXT * 3)) * 6 + "</article></main>"
+PAGES["/login"] = "<form method=post action=/in style='font-size:40px'><input id=n name=name autocomplete=username style='font-size:30px;display:block;margin:40px 20px;width:80%'><input id=p type=password name=word autocomplete=current-password style='font-size:30px;display:block;margin:40px 20px;width:80%'><button style='font-size:40px;margin:20px'>Enter</button></form><script>p.oninput=()=>say('word='+p.value+' name='+n.value)</script>"
+PAGES["/files"] = "".join("<a href=%s style='font-size:36px;display:block;padding:26px 20px'>%s</a>" % (u, n) for u, n in (("/big.bin", "large file"), ("/slow.bin", "slow file"), ("/bad.docx", "bad file"), ("/p.webp", "a picture"), ("/chart.pdf", "a chart"))) 
+PAGES["/video"] = "<video id=v loop playsinline src=/video.webm style='width:100%'></video><h1>video</h1><script>onclick=()=>{v.play();v.requestFullscreen().then(()=>say('playing'))};setInterval(()=>say('at='+v.currentTime.toFixed(1)+' '+innerWidth),500)</script>"
+BIG = bytes(range(256)) * 80000  # 20 MB
+FILES = {"/big.bin": (BIG, "application/octet-stream"), "/slow.bin": (BIG[:9_000_000], "application/octet-stream"),
+         # A Windows program that calls itself a document.
+         "/bad.docx": (b"MZ" + bytes(5000), "application/octet-stream"),
+         "/p.webp": (base64.b64decode("UklGRjoAAABXRUJQVlA4IC4AAAAQAgCdASoIAAgAAUAmJaACdLoB+AH4AAPIAP7l+j/6yq+So/cl/+t/9QQH5cgA"), "image/webp")}
+def one_page():
+    """A small, real PDF with one line on it."""
+    text = b"BT /F1 40 Tf 60 700 Td (Orion chart) Tj ET"
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+             b"<</Length %d>>stream\n%s\nendstream" % (len(text), text), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    out, at = b"%PDF-1.4\n", []
+    for i, x in enumerate(parts, 1):
+        at.append(len(out)); out += b"%d 0 obj%s endobj\n" % (i, x)
+    start = len(out)
+    return out + b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % a for a in at) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % start
+
+
+FILES["/video.webm"] = (open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "video.webm"), "rb").read(), "video/webm")
+FILES["/chart.pdf"] = (one_page(), "application/pdf")
+parts, asked = [], []
+HEAD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>%s</title><script>const say=x=>fetch('/said?'+encodeURIComponent(x),{keepalive:true})</script>"
 
 
 class Site(BaseHTTPRequestHandler):
@@ -50,6 +75,21 @@ class Site(BaseHTTPRequestHandler):
             body, more = (HEAD % ("Page " + path.strip("/") or "start") + PAGES[path]).encode(), {"Content-Type": "text/html"}
         elif path == "/get":
             body, more = b"x" * 300000, {"Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="../test-file.bin"'}
+        elif path in FILES:
+            data, kind = FILES[path]
+            more = {"Content-Type": kind, "Accept-Ranges": "bytes", "ETag": '"one"', "Content-Disposition": "inline" if kind == "video/webm" else "attachment"}
+            r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
+            if r:
+                a, b = int(r[1]), int(r[2] or len(data) - 1)
+                parts.append((a, b))
+                body, code = data[a:b + 1], 206
+                more["Content-Range"] = "bytes %d-%d/%d" % (a, b, len(data))
+            else:
+                body = data
+            if path.endswith("slow.bin"):
+                return self.drip(code, more, body)
+        elif path == "/api/tags":
+            body = b'{"models":[{"name":"little"},{"name":"other"}]}'
         elif path != "/said":
             code = 404
         self.send_response(code)
@@ -58,6 +98,35 @@ class Site(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def drip(self, code, more, body):
+        self.send_response(code)
+        for k, v in more.items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            for i in range(0, len(body), 60000):
+                self.wfile.write(body[i:i + 60000]); time.sleep(1)
+        except OSError:
+            pass  # stopped by the app
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        hits.append(self.path)
+        if self.path != "/v1/chat/completions":
+            said.append("sent " + body)
+            out = (HEAD % "Inside" + "<h1>inside</h1>").encode()
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+            return
+        q = json.loads(body)
+        asked.append(q)
+        last = q["messages"][-1]["content"]
+        words = '{"tool":"read_page","url":"http://192.168.1.1/"}' if "router" in last and "Tool result" not in last else "**Orion** is a constellation." if "Tool result" not in last else "It said: " + last.splitlines()[1]
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers()
+        for w in re.findall(r"\S+\s*", words):
+            self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": {"content": w}}]}).encode() + b"\n\n"); self.wfile.flush(); time.sleep(.03)
+        self.wfile.write(b"data: [DONE]\n\n")
 
     def log_message(self, *a):
         pass
@@ -68,14 +137,28 @@ def adb(*a, out=False):
     return r.stdout if out else r.returncode
 
 
+REAL = True  # a phone somebody uses; set at the start
+
+
+class InUse(BaseException):
+    """The phone shows something else: whoever holds it goes first."""
+
+
 def sh(cmd):
+    if REAL:
+        # Nobody's files, and no touch on anything but the app that is tested.
+        assert "/sdcard" not in cmd and "locksettings" not in cmd and "settings put" not in cmd, "only on a simulated phone: " + cmd
+        if cmd.startswith("input ") and APP not in adb("shell", "dumpsys window | grep mCurrentFocus", out=True):
+            raise InUse(cmd)
     return adb("shell", cmd, out=True)
 
 
 def names():
     """[(name, x, y)] of what is on the screen."""
-    found = []
-    for n in re.findall(r"<node [^>]*>", adb("exec-out", "uiautomator dump /dev/tty", out=True)):
+    found, nodes = [], []
+    for _ in range(4):  # it gives nothing while something on the screen still moves
+        nodes = nodes or re.findall(r"<node [^>]*>", adb("exec-out", "uiautomator dump /dev/tty", out=True))
+    for n in nodes:
         g = lambda k: (re.search(k + r'="([^"]*)"', n) or [0, ""])[1]
         b = [int(v) for v in re.findall(r"\d+", g("bounds"))]
         for t in {g("content-desc"), g("text")} - {""}:
@@ -86,15 +169,34 @@ def names():
 def see(start, wait=4):
     end = time.time() + wait
     while True:
-        for n in names():
+        now = names()
+        for n in now:
             if n[0].startswith(start):
                 return n
+        # Left alone, the bar is a pill: a tap brings it back.
+        p = [n for n in now if n[0] == "Show the bar"] if start.startswith(("Page menu", "Address", "Open the trail", "Not secure")) else []
+        if p:
+            sh("input tap %d %d" % p[0][1:]); time.sleep(.5)
+            continue
         if time.time() > end:
             return None
 
 
+def wake():
+    """The bar with its whole time before it: it draws together after four seconds, and looking takes some of them."""
+    n = see("Show the bar", 7)
+    if n:
+        sh("input tap %d %d" % n[1:]); time.sleep(.5)
+    return bool(n)
+
+
 def tap(start, wait=4):
     n = see(start, wait)
+    # On a page the bar may be about to go: it is tapped when it has just come.
+    if n and start.startswith(("Page menu", "Address", "Open the trail", "Not secure")):
+        now = {x[0] for x in names()}
+        if "Show the bar" in now or {"Back", "Page menu"} <= now:
+            wake()
     if n:
         sh("input tap %d %d" % n[1:])
     return bool(n)
@@ -144,8 +246,13 @@ def t_scroll():
     said.clear()
     sh("input tap %d %d" % (40 * D, H - 78 * D))  # below where it stood before
     check("... and the fixed part comes down with it", heard("foot", 2))
+    sh("input swipe %d %d %d %d 250" % (W / 2, H * .3, W / 2, H * .5)); time.sleep(.8)
+    check("scrolling up: it stays small", any(t[0] == "Show the bar" for t in names()))
     tap("Show the bar")
-    check("a tap brings the bar back", see("Page menu"))
+    check("a tap brings the bar back", any(t[0] == "Page menu" for t in names()))
+    time.sleep(4.5)
+    check("left alone, it draws together again", any(t[0] == "Show the bar" for t in names()))
+    go("/type"); time.sleep(5); check("... on a page that doesn't scroll too", any(t[0] == "Show the bar" for t in names()))
 
 
 def t_ask():
@@ -168,7 +275,8 @@ def t_pick():
 
 
 def t_ads():
-    go("/ads")
+    # By another name: EasyList hides nothing on 127.0.0.1 itself.
+    go("http://stars.localhost:%d/ads" % PORT); time.sleep(1)
     check("Google Analytics is stopped", heard("ga=") == "ga=stopped", said)
     check("DoubleClick is stopped", heard("dc=") == "dc=stopped")
     check("an ad's empty place is hidden", heard("box=") == "box=none", heard("box="))
@@ -234,6 +342,13 @@ def t_apps():
 
 def t_powers():
     go("/powers")
+    # Asked one after the other, and only the owner says yes.
+    asked = []
+    for _ in range(2):
+        n = see("127.0.0.1 wants to", 6)
+        asked += [n[0]] if n else []
+        tap_exact("No"); time.sleep(1)
+    check("place and microphone are asked for, one after the other", len(set(asked)) == 2, asked)
     check("no place", heard("place=") == "place=refused")
     check("no notifications", heard("notes=") in ("notes=denied", "notes=default"), heard("notes="))
     check("no microphone", heard("mic=") == "mic=refused")
@@ -267,7 +382,7 @@ def t_tabs():
     sh("input swipe %d %d %d %d 800" % (W / 4, 190 * D, W / 4, 190 * D))
     check("holding a link opens its card", see("Open in a new tab"))
     tap("Open in a new tab"); time.sleep(1.5)
-    sh("input swipe %d %d %d %d 250" % (W * .4, bar(), W * .4, H * .5)); time.sleep(.6)
+    wake(); sh("input swipe %d %d %d %d 250" % (W * .4, bar(), W * .4, H * .5)); time.sleep(.6)
     n = names()
     held = [t for t in n if t[0] in ("held link", "Page two")]
     check("swiping up on the bar opens the trail", any(t[0] == "Trail" for t in n) and any(t[0] == "New tab" for t in n))
@@ -275,11 +390,11 @@ def t_tabs():
     back()
     time.sleep(.6)
     check("Back closes the trail", not any(t[0] == "Trail" for t in names()))
-    sh("input swipe %d %d %d %d 120" % (W * .7, bar(), W * .2, bar()))
+    wake(); sh("input swipe %d %d %d %d 120" % (W * .7, bar(), W * .2, bar()))
     check("swiping sideways: the next tab", see("Two", 6))
     back(); time.sleep(.8)
     check("Back from a first page: its parent", see("held link", 6))
-    sh("input swipe %d %d %d %d 700" % (W * .4, bar(), W * .4, bar()))
+    wake(); sh("input swipe %d %d %d %d 700" % (W * .4, bar(), W * .4, bar()))
     check("holding the bar: page menu", see("Find in page"))
     tap("Find in page"); time.sleep(1); sh("input text held")
     check("finding in the page", see("1 of 1"))
@@ -289,11 +404,11 @@ def t_tabs():
 
 def t_move():
     go("/two"); go("/hold"); go("/tall")
-    side = lambda a, b, ms: sh("input swipe %d %d %d %d %d" % (W * a, bar(), W * b, bar(), ms))
+    side = lambda a, b, ms: wake() and sh("input swipe %d %d %d %d %d" % (W * a, bar(), W * b, bar(), ms))
     side(.5, .62, 400); time.sleep(.8)
     check("a short push sideways stays on the page", see("foot", 1))
     hits.clear()
-    sh("input swipe %d %d %d %d 300; input swipe %d %d %d %d 300" % ((W * .3, bar(), W * .8, bar()) * 2)); time.sleep(1)
+    wake(); sh("input swipe %d %d %d %d 300; input swipe %d %d %d %d 300" % ((W * .3, bar(), W * .8, bar()) * 2)); time.sleep(1)
     check("two quick swipes: two tabs back", see("Two", 6), [n[0] for n in names()][:4])
     side(.8, .3, 160); time.sleep(1)
     check("... and one forward", see("held link", 6))
@@ -318,6 +433,308 @@ def t_move():
     after = count(names())
     check("a tab closed there leaves the trail", x and after == count(n) - 1, (count(n), after))
     back(); time.sleep(.5)
+
+
+def t_closed():
+    """Closing all tabs, bringing them back, and forgetting closed ones."""
+    listed = lambda: sum(t[0].startswith("Forget ") for t in names())
+    many = lambda: int((re.findall(r"\d+", (see("Open the trail, ") or ["0"])[0]) or [0])[0])
+    go("/two"); trail_open(); scroll_to("Close all "); tap("Close all ", 1); time.sleep(5)
+    trail_open(); tap("Clear the closed tabs", 2); time.sleep(.6); check("closed tabs are forgotten together", listed() == 0); back(); time.sleep(.5)
+    for p in ("/two", "/tall", "/hold"): go(p)
+    trail_open(); tap("Close all "); u = tap("Undo"); time.sleep(1.2); check("closing all tabs can be undone", u and many() >= 3, many())
+    trail_open(); tap("Close all "); time.sleep(5); check("all tabs are closed at once", many() == 1, many())
+    trail_open(); k = listed(); tap("Forget "); time.sleep(1)
+    check("one closed tab can be forgotten", k >= 3 and listed() == k - 1, (k, listed()))
+    back(); time.sleep(.5)
+
+
+def scroll_to(name, most=6):
+    for _ in range(most):
+        n = see(name, 0)
+        if n and n[2] < H - 90 * D:
+            return n
+        sh("input swipe %d %d %d %d 300" % (W / 2, H * .75, W / 2, H * .4)); time.sleep(.5)
+    return see(name, 0)
+
+
+def open_page(*way):
+    """Settings > … from wherever the app is."""
+    go("/two"); tap("Page menu"); see("Settings"); tap("Settings"); time.sleep(.5)
+    for w in way:
+        scroll_to(w); tap(w); time.sleep(.6)
+
+
+def leave():
+    for _ in range(4):
+        n = names()
+        if any(t[0] in ("Page menu", "Show the bar") for t in n):
+            return
+        back(); time.sleep(.6)
+
+
+def trail_open():
+    wake(); sh("input swipe %d %d %d %d 250" % (W * .4, bar(), W * .4, H * .5)); time.sleep(.7)
+
+
+def t_pages():
+    go("/two"); tap("Page menu"); tap("Settings"); see("Appearance")
+    for page, sign in (("General", "Search engine"), ("Appearance", "Accent"), ("Shields", "Filter lists"), ("Privacy", "Only encrypted"), ("Sites", "Sites have to ask"), ("Passwords", "Passwords"),
+                       ("Downloads", "Check for known"), ("AI and Odysseus", "Who answers"), ("Extensions", "From Mozilla"), ("Backup", "Save a backup"), ("About", "Look for a new")):
+        scroll_to(page); tap(page); check("Settings > %s" % page, see(sign, 5)); back(); time.sleep(.4)
+    leave()
+
+
+def t_spaces():
+    go("/two"); trail_open()
+    tap("Space Work"); time.sleep(1)
+    n = names()
+    check("another space has tabs of its own", any(t[0].startswith("New tab") for t in n) and not any(t[0].startswith("Two") or t[0].startswith("Page two") for t in n), [t[0] for t in n][:12])
+    tap("Space Home"); time.sleep(1)
+    check("... and back", see("Page two"))
+    tap("Private tabs"); time.sleep(1.2); back(); time.sleep(.6)
+    check("private tabs look different", see("Private voyage"))
+    go("/hold"); time.sleep(.5)
+    trail_open()
+    check("a link from outside never opens among them", see("Private tabs") and not see("Private tabs, open now", 0) and see("Page hold", 1))
+    back(); time.sleep(.5)
+    open_page(); back(); time.sleep(.5)
+    tap("Page menu"); tap("History"); time.sleep(.8)
+    check("pages that were visited are in the history", see("Page two"))
+    leave()
+
+
+def t_pin():
+    go("/two"); trail_open()
+    n = next((t for t in names() if t[0].startswith("Page two")), None)
+    sh("input swipe %d %d %d %d 800" % (n[1], n[2], n[1], n[2])); time.sleep(.6)
+    tap("Pin"); time.sleep(.6)
+    n = names()
+    x = next((t for t in n if t[0].startswith("Close Page two")), None)
+    if x:
+        sh("input tap %d %d" % x[1:]); time.sleep(1)
+    check("a pinned tab stays when it is closed", see("Page two"), [t[0] for t in names()][:8])
+    n = next((t for t in names() if t[0].startswith("Page two")), None)
+    sh("input swipe %d %d %d %d 800" % (n[1], n[2], n[1], n[2])); time.sleep(.6)
+    tap("Unpin and close"); time.sleep(.8)
+    back(); time.sleep(.5)
+
+
+def t_marks():
+    go("/two"); tap("Page menu"); tap("Add to bookmarks"); time.sleep(.8)
+    tap("Page menu"); tap("Bookmarks"); time.sleep(.8)
+    n = see("Page two")
+    check("a bookmark is kept", n)
+    sh("input swipe %d %d %d %d 800" % (n[1], n[2], n[1], n[2])); time.sleep(.5)
+    tap("Delete"); time.sleep(.6)
+    check("... and deleted, with a way back", see("Undo") and not see("Page two, 127", 0))
+    leave()
+
+
+def t_down():
+    sh("rm -f /sdcard/Download/big* /sdcard/Download/slow* /sdcard/Download/bad* /sdcard/Download/p.*")
+    go("/files")
+    parts.clear()
+    tap("large file"); tap_exact("Download") if see("Download big.bin?") else None
+    check("a large file is saved", see("big.bin is in Downloads", 15))
+    check("... over several connections", len(parts) >= 3, parts)
+    check("... and is the same", sh("sha256sum /sdcard/Download/big.bin").split(" ")[0] == hashlib.sha256(BIG).hexdigest())
+    tap("bad file"); tap_exact("Download") if see("Download bad.docx?") else None
+    n = see("This is a Windows program", 12)
+    check("a program in disguise is called one", n, n and n[0])
+    tap("Delete"); time.sleep(1.5)
+    check("... and can be deleted", "bad.docx" not in sh("ls /sdcard/Download"))
+    tap("a picture"); tap_exact("Download") if see("Download p.webp?") else None
+    check("a WebP picture is saved as JPG", see("p.jpg is in Downloads", 10) and sh("head -c 3 /sdcard/Download/p.jpg | od -An -tx1").split() == ["ff", "d8", "ff"], sh("ls /sdcard/Download"))
+    leave()
+
+
+def t_pause():
+    sh("rm -f /sdcard/Download/slow*")
+    go("/files"); tap("a chart"); time.sleep(3)
+    check("a PDF sent as a download opens in the viewer", see("Not secure  127.0.0.1/chart.pdf") and see("Orion chart", 6), [n[0] for n in names()][-4:])
+    go("/files"); parts.clear()
+    tap("slow file"); tap_exact("Download") if see("Download slow.bin?") else None
+    time.sleep(1); tap("Page menu"); tap("Downloads"); time.sleep(.5)
+    tap("Pause slow.bin"); time.sleep(1.5)
+    n = see("slow.bin, Paused at")
+    check("a download can be paused", n, n and n[0])
+    before = len(parts)
+    tap("Go on with slow.bin")
+    done = see("slow.bin", 1) and not see("slow.bin, Paused at", 0)
+    want = hashlib.sha256(FILES["/slow.bin"][0]).hexdigest()
+    end = time.time() + 45
+    while time.time() < end and sh("sha256sum /sdcard/Download/slow.bin").split(" ")[0] != want:
+        time.sleep(1)
+    check("... and goes on where it was", done and len(parts) > before and parts[before][0] > 0, parts[before:])
+    check("... to the same file", sh("sha256sum /sdcard/Download/slow.bin").split(" ")[0] == want)
+    leave()
+    sh("rm -f /sdcard/Download/big* /sdcard/Download/slow* /sdcard/Download/bad* /sdcard/Download/p.*")
+
+
+def edit(link, name):
+    """Downloads a file of the test site and opens it from the list with Edit."""
+    go("/files"); tap(link); tap_exact("Download") if see("Download " + name) else None
+    see(name + " is in Downloads", 6); time.sleep(1.5)
+    tap("Page menu"); tap("Downloads")
+    return tap(name)
+
+
+def t_work():
+    sh("rm -f /sdcard/Download/*")
+    check("a picture from Downloads opens to be changed", edit("a picture", "p.") and see("p.jpg · 8 × 8", 10), [t[0] for t in names()][:12])
+    tap("Turn right"); time.sleep(.6); tap_exact("Save"); time.sleep(3)
+    made = [f for f in sh("ls /sdcard/Download").splitlines() if f and f != "p.jpg"]
+    check("... and is saved as a new file", made and all(f.startswith("p") for f in made), made)
+    leave()
+    # A PDF from the web opens in the viewer, which has the button for keeping it.
+    go("/files"); tap("a chart"); see("Orion chart", 8); tap_exact("Download"); see("Download chart.pdf?", 6); tap_exact("Download"); time.sleep(3)
+    tap("Page menu"); tap("Downloads"); tap("chart.pdf")
+    check("a PDF from Downloads opens to be changed", see("chart.pdf · 1 page", 12)); time.sleep(3)
+    tap_exact("Save"); time.sleep(4)
+    check("... and is saved as a new file", "chart (1).pdf" in sh("ls /sdcard/Download"), sh("ls /sdcard/Download"))
+    leave(); sh("rm -f /sdcard/Download/*")
+
+
+def t_lock():
+    """Only on a simulated phone: it sets a screen lock of its own."""
+    if "emulator" not in os.environ.get("ANDROID_SERIAL", "") + adb("get-serialno", out=True):
+        return
+    sh("locksettings set-pin 1111")
+    go("/login")
+    n = names()
+    f = [t for t in n if t[0] == "Enter"][0]
+    sh("input tap %d %d" % (W * .4, f[2] - 180 * D)); time.sleep(1); sh("input text captain")
+    sh("input keyevent TAB"); time.sleep(.4); sh("input text s3cret-Star"); time.sleep(.4)
+    check("typed", heard("word=s3cret-Star name=captain"), said[-1:])
+    sh("input keyevent ENTER")
+    check("after signing in it offers to keep the password", see("Keep this password?", 8))
+    tap("Save"); check("... and keeps it", see("Saved", 12))
+    time.sleep(3)
+    go("/login"); time.sleep(1)
+    check("nothing is filled in by itself", not heard("word=", 1), said)
+    f = see("Enter")
+    sh("input tap %d %d" % (W * .4, f[2] - 180 * D))
+    check("the form offers it", see("Fill with fingerprint", 8))
+    tap("Fill with fingerprint"); time.sleep(2)
+    sh("input text 1111"); sh("input keyevent ENTER")
+    check("... and gets it after the screen lock", heard("word=s3cret-Star name=captain", 10), said[-2:])
+    time.sleep(1); back(); time.sleep(.5)
+    open_page("Passwords")
+    check("it is in the list, without the password", see("127.0.0.1") and not see("s3cret", 0))
+    leave()
+    # Turning the screen lock off ends the key: the same password is offered to be kept again, and then opens.
+    sh("locksettings clear --old 1111"); sh("locksettings set-pin 1111")
+    go("/login"); f = see("Enter")
+    sh("input tap %d %d" % (W * .4, f[2] - 180 * D)); time.sleep(1.5); back() if see("Fill with fingerprint", 1) else None
+    sh("input tap %d %d" % (W * .4, f[2] - 180 * D)); time.sleep(1); sh("input text captain")
+    sh("input keyevent TAB"); time.sleep(.4); sh("input text s3cret-Star"); time.sleep(.4); sh("input keyevent ENTER")
+    check("after the screen lock was off, it offers to keep it again", see("Keep this password?", 8), [t[0] for t in names()][:6])
+    tap("Save"); check("... and does", see("Saved", 12)); time.sleep(3)
+    go("/login"); time.sleep(1); f = see("Enter")
+    sh("input tap %d %d" % (W * .4, f[2] - 180 * D)); tap("Fill with fingerprint", 8); time.sleep(2)
+    sh("input text 1111"); sh("input keyevent ENTER")
+    check("... and it opens", heard("word=s3cret-Star name=captain", 10), said[-2:])
+    time.sleep(1); back(); sh("locksettings clear --old 1111"); leave()
+
+
+def t_read():
+    go("/article"); time.sleep(2)
+    tap("Page menu")
+    check("an article can be read", see("Reading view"))
+    tap("Reading view"); time.sleep(1.5)
+    check("... on a layer of its own", see("Read aloud"), [t[0] for t in names()][:8])
+    tap("Larger text"); time.sleep(.3); tap("Close"); time.sleep(.6)
+    check("... that closes", not see("Read aloud", 0))
+    sh("rm -f /sdcard/Download/Page*")
+    tap("Page menu"); tap("More for this page"); tap("Save as a picture")
+    check("the whole page as a picture", see("Page article.jpg is in Downloads", 20), sh("ls /sdcard/Download"))
+    tap("Page menu"); tap("More for this page"); tap("Save as PDF")
+    check("the page as a PDF", see("Page article.pdf is in Downloads", 20) and sh("head -c 4 '/sdcard/Download/Page article.pdf'") == "%PDF", sh("ls -l /sdcard/Download"))
+    tap("Page menu"); tap("More for this page"); said.clear(); hits.clear(); tap("Desktop site"); time.sleep(2)
+    check("the desktop site is asked for", "/article" in hits)
+    tap("Page menu"); tap("More for this page"); tap("Desktop site"); time.sleep(1)
+
+
+def t_translate():
+    go("/article"); time.sleep(4)
+    tap("Page menu"); n = see("Translate")
+    check("a page in another language offers it", n, n and n[0])
+    tap("Translate")
+    end = time.time() + 45
+    while time.time() < end and not any("star" in t[0].lower() and "sea" in t[0].lower() for t in names()):
+        time.sleep(1)
+    check("... and is translated on the phone", time.time() < end, [t[0][:80] for t in names()][:6])
+
+
+def t_brain():
+    open_page("AI and Odysseus", "Who answers"); tap("Your own model"); time.sleep(.6)
+    f = see("Address of Ollama") ; f = next(t for t in names() if t[0].startswith("Address of Ollama") and t[2] > f[2]) if sum(t[0].startswith("Address of Ollama") for t in names()) > 1 else f
+    sh("input tap %d %d" % (W / 2, f[2])); time.sleep(.8)
+    sh("input keycombination 113 29"); sh("input keyevent 67")  # what an earlier run left there
+    sh("input text '%s'" % BASE); time.sleep(.3)
+    hide(); scroll_to("Test the connection"); hits.clear(); tap("Test the connection")
+    check("the models of your own server are found", any("/api/tags" in hits or time.sleep(.2) for _ in range(40)) and see("little", 8)); tap("little"); time.sleep(.6)
+    leave()
+    asked.clear()
+    tap("Address"); time.sleep(.8)
+    sh("input text 'what%sis%sorion'"); time.sleep(1)
+    check("words can be asked instead of searched", see("what is orion, Ask"))
+    tap("what is orion, Ask")
+    check("the answer comes up above the bar", see("Orion is a constellation.", 8), [t[0] for t in names()][:6])
+    check("... without the page", asked and "Page two" not in json.dumps(asked[0]))
+    tap("Continue"); time.sleep(.8)
+    f = see("Ask on"); sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input text 'ask%sthe%srouter'"); hide()
+    f = [t for t in names() if t[0] == "Ask"][-1]; sh("input tap %d %d" % f[1:])
+    check("the assistant can't reach into your network", see("It said: Local and private addresses are not used.", 8), [t[0] for t in names()][:9])
+    leave()
+    open_page("AI and Odysseus", "Who answers"); tap("Nobody"); time.sleep(.4); leave()
+
+
+def hide():
+    if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown"):
+        back(); time.sleep(.6)
+
+
+def t_money():
+    go("/two"); tap("Address"); time.sleep(.8)
+    sh("input text '100%susd%sto%seur'")
+    n = see("Answer: ", 15)
+    check("currencies are converted", n and "€" in n[0] or n and "EUR" in n[0], n)
+    leave()
+
+
+def t_addon():
+    open_page("Extensions")
+    if see("Dark Reader", 1):
+        tap("Dark Reader"); tap("Remove"); time.sleep(2)
+    f = see("Search the store"); sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input text 'dark%sreader'"); time.sleep(2.5); hide()
+    n = see("Dark Reader", 10); check("the store is searched", n, n and n[0][:60]); scroll_to("Dark Reader"); tap("Dark Reader")
+    check("it says what an extension may do", see("Add Dark Reader?", 25) and see("• Read and change everything", 1))
+    tap_exact("Add")
+    # Its welcome page may come at once, and its name then stands in the bar or the pill.
+    end, added = time.time() + 25, False
+    while not added and time.time() < end:
+        added = any(t[0].startswith("Dark Reader is added") or t[0].lower().startswith("darkreader") for t in names())
+    check("it is added", added)
+    time.sleep(1); leave(); time.sleep(1)
+    tap("Page menu"); tap("More for this page")
+    check("its button is with the page", see("Dark Reader"))
+    tap("Dark Reader"); time.sleep(4)
+    check("... and opens its window", any(t[0] in ("On", "Off", "Filter", "More", "Brightness") for t in names()), [t[0] for t in names()][:10])
+    leave()
+    open_page("Extensions"); tap("Dark Reader"); tap("Remove"); time.sleep(2)
+    check("it is removed", not any(t[0].startswith("Dark Reader, 4") for t in names()))
+    leave()
+
+
+def t_float():
+    go("/video"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5))
+    check("a video fills the screen", heard("playing", 10)); time.sleep(1.5)
+    sh("input keyevent HOME"); time.sleep(2)
+    said.clear(); a = heard("at=", 3); time.sleep(1.2); said.clear(); b = heard("at=", 3)
+    check("leaving the app, it goes on in a small window", a and b and a != b and int(b.split()[-1]) < W / D * .8, (a, b))
+    sh("am start -n %s/browser.constellations.MainActivity" % APP); time.sleep(1.5); back(); time.sleep(.8)
 
 
 def t_error():
@@ -355,11 +772,14 @@ if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Site)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT)
+    REAL = "1" not in (sh("getprop ro.kernel.qemu").strip(), sh("getprop ro.boot.qemu").strip())
     W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
     D = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
     adb("logcat", "-c")
-    if sh("getprop ro.kernel.qemu").strip() == "1" or sh("getprop ro.boot.qemu").strip() == "1":  # a real phone's settings are left alone
+    if not REAL:  # a real phone's settings are left alone
         sh("settings put secure immersive_mode_confirmations confirmed")  # Android's own hint would lie on top
+        sh("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)  # its question would lie on top as well
+        sh("rm -f /sdcard/Download/*.part")
     sh("am force-stop %s; run-as %s rm -f files/tabs.json" % (APP, APP))  # an empty trail; only a debug build allows it
     go("/two")
     check("the app starts with a page", see("Two", 15))
@@ -371,7 +791,7 @@ if __name__ == "__main__":
         except Exception as e:  # one broken test must not hide the others
             check(name + " ran", False, repr(e))
         print("   %.0f s" % (time.time() - start))
-    bad = [l for l in adb("logcat", "-d", out=True).splitlines() if "FATAL EXCEPTION" in l or "ANR in " + APP in l]
+    bad = [l for l in adb("logcat", "-d", out=True).splitlines() if "Process: " + APP in l and "AndroidRuntime" in l or "ANR in " + APP in l]
     check("the app never fell over", not bad, bad[:3] if bad else "")
     print("SUMMARY %d / %d" % (sum(results), len(results)))
     sys.exit(results.count(False) > 0)

@@ -1,0 +1,22 @@
+/* The desktop's Pictures and PDF pages on a narrow screen: one column, and nothing smaller than a finger (48 points). */
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Familjen Grotesk', sans-serif; -webkit-text-size-adjust: none; }
+/* The room beside belongs to #app: the pages fit their pictures into their own width. */
+#app { position: relative; min-height: 100vh; user-select: none; padding: 0 24px; }
+.pictures-page, .pdf-page { position: static !important; box-sizing: border-box; width: auto !important; min-height: 0 !important; padding: 0 0 40px !important; }
+/* The app writes the name of the page itself. */
+.pictures-title, .pdf-title { display: none; }
+.pdf-head, .pictures-page > div:first-child { flex-wrap: wrap; align-items: center !important; gap: 0 22px !important; margin-bottom: 8px !important; }
+.work-action { min-height: 48px; font-size: 15px !important; }
+.work-row > div:first-child { width: 100% !important; margin: 6px 0 -2px; }
+.work-row { gap: 6px 18px !important; padding: 6px 0; }
+.work-segments { flex-wrap: wrap; }
+.work-segments button { height: 42px !important; min-width: 48px; font-size: 14.5px !important; }
+input:not([type=file]), textarea, select { font-size: 16px !important; min-height: 44px; box-sizing: border-box; }
+.pictures-drop, .pdf-drop { font-size: 16px !important; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Shown until the file that was handed over is there. */
+#given { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--bg); border: 0; color: var(--accent); font: inherit; font-size: 16px; z-index: 9; }
+/* The dots to pull at: as small to see as on the desktop, but wide enough for a finger. */
+[data-grip]::before, .pdf-grip::before { content: ''; position: absolute; inset: -14px; }
+/* A finger on something that is chosen moves it, not the page. */
+.pdf-page-box:has(.pdf-held) { touch-action: none !important; }

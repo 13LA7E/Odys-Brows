@@ -2,72 +2,297 @@ package browser.constellations
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.AtomicFile
 import android.webkit.MimeTypeMap
+import org.json.JSONArray
+import org.json.JSONObject
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.WebResponse
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
-/** Saves files into Android's Downloads folder. */
+/** Saves files into Android's Downloads folder: over several connections, with pauses, and looked at when they are done. */
 class Downloads(c: Context) {
-    class Job(val name: String, val size: Long, val type: String) {
-        @Volatile var done = 0L
-        @Volatile var stopped = false
+    enum class State { WAITING, RUNNING, PAUSED, FAILED, DONE }
+    /** A piece of the file, from its first byte to the one after its last; `at`: the next one to fetch. */
+    class Part(val from: Long, @Volatile var to: Long, @Volatile var at: Long = from)
+
+    class Job(val id: Int, var url: String, var name: String, var size: Long, var type: String, val page: String = "", val private: Boolean = false, val time: Long = System.currentTimeMillis()) {
+        @Volatile var state = State.WAITING
+        /** What the server calls this version of the file; without it a stopped download starts over. */
+        var mark = ""
+        var ranges = false
+        var parts = emptyList<Part>()
         var file: Uri? = null
-        var running = true
-        var failed = false
+        var hash = ""
+        /** What the look at the finished file found, and whether it is bad. */
+        var verdict = ""
+        var harmful = false
+        var why = ""
+        /** Which start of this job is running; an older one stops when it sees another number. */
+        @Volatile var run = 0
+        @Volatile var speed = 0L
+        val done get() = parts.sumOf { it.at - it.from }
+        val running get() = state == State.RUNNING || state == State.WAITING
+        val failed get() = state == State.FAILED
     }
 
     val jobs = ArrayList<Job>()
-    private val files = c.applicationContext.contentResolver
-    private val work = Executors.newFixedThreadPool(3)
+    /** Told on the main thread when something about a job changes. */
+    var watcher: (Job) -> Unit = {}
+    private val app = c.applicationContext
+    private val files = app.contentResolver
+    private val work = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
+    private val book = AtomicFile(File(app.filesDir, "downloads.json"))
+    private val web by lazy { GeckoWebExecutor(Engine.runtime) }
+    private var next = 1
 
-    fun describe(r: WebResponse): Job {
-        fun head(n: String) = r.headers.entries.find { it.key.equals(n, true) }?.value
-        val told = head("content-type")?.substringBefore(';')?.trim()?.lowercase()
-        val types = MimeTypeMap.getSingleton()
-        val name = Address.fileName(head("content-disposition"), r.uri, told, types::getExtensionFromMimeType)
-        // The ending decides what Android does with the file, so the type has to agree with it.
-        val type = types.getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
-        return Job(name, head("content-length")?.toLongOrNull() ?: -1, type)
+    init {
+        runCatching { JSONObject(String(book.readFully())) }.getOrNull()?.optJSONArray("jobs")?.let { l -> for (i in 0 until l.length()) l.optJSONObject(i)?.let { o ->
+            jobs += Job(o.optInt("id"), o.optString("url"), o.optString("name"), o.optLong("size", -1), o.optString("type"), o.optString("page"), false, o.optLong("time")).apply {
+                state = runCatching { State.valueOf(o.optString("state")) }.getOrDefault(State.FAILED).let { if (it == State.RUNNING || it == State.WAITING) State.PAUSED else it }
+                mark = o.optString("mark"); ranges = o.optBoolean("ranges"); hash = o.optString("hash"); verdict = o.optString("verdict"); harmful = o.optBoolean("harmful"); why = o.optString("why")
+                file = o.optString("file").ifEmpty { null }?.let(Uri::parse)
+                parts = o.optJSONArray("parts")?.let { p -> (0 until p.length()).mapNotNull { p.optJSONArray(it) }.map { Part(it.getLong(0), it.getLong(1), it.getLong(2)) } } ?: emptyList()
+            }
+        } }
+        next = (jobs.maxOfOrNull { it.id } ?: 0) + 1
     }
 
-    fun start(r: WebResponse, job: Job, finished: (Job) -> Unit) {
-        val body = r.body ?: run { job.running = false; job.failed = true; finished(job); return }
-        jobs.add(0, job)
-        r.setReadTimeoutMillis(60_000)
+    fun save() {
+        val o = JSONObject().put("jobs", JSONArray(jobs.filter { !it.private }.take(300).map { j -> JSONObject().put("id", j.id).put("url", j.url).put("name", j.name).put("size", j.size).put("type", j.type).put("page", j.page).put("time", j.time).put("state", j.state.name)
+            .put("mark", j.mark).put("ranges", j.ranges).put("hash", j.hash).put("verdict", j.verdict).put("harmful", j.harmful).put("why", j.why).put("file", j.file?.toString() ?: "").put("parts", JSONArray(j.parts.map { JSONArray(listOf(it.from, it.to, it.at)) })) }))
+        work.execute { synchronized(book) { val s = runCatching { book.startWrite() }.getOrNull() ?: return@execute; try { s.write(o.toString().toByteArray()); book.finishWrite(s) } catch (_: IOException) { book.failWrite(s) } } }
+    }
+
+    private fun WebResponse.head(n: String) = headers.entries.find { it.key.equals(n, true) }?.value
+
+    /** What a server's answer is about, as a job that has not begun. */
+    /** `end`: an ending our own pages add to a name and that does not belong to it. */
+    fun describe(r: WebResponse, page: String, private: Boolean, end: String = ""): Job {
+        val told = r.head("content-type")?.substringBefore(';')?.trim()?.lowercase()
+        val types = MimeTypeMap.getSingleton()
+        val name = Address.fileName(r.head("content-disposition"), r.uri, told, types::getExtensionFromMimeType).removeSuffix(end)
+        return Job(next++, r.uri, name, -1, typeOf(name), page, private).also { learn(it, r) }
+    }
+    /** The ending decides what Android does with the file, so the type has to agree with it. */
+    private fun typeOf(name: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+
+    private fun learn(j: Job, r: WebResponse) {
+        // A packed answer has another length than the file.
+        val packed = r.head("content-encoding")?.let { it != "identity" } == true
+        j.size = if (packed) -1 else r.head("content-length")?.toLongOrNull() ?: -1
+        j.mark = r.head("etag")?.takeIf { !it.startsWith("W/") } ?: r.head("last-modified") ?: ""
+        j.ranges = !packed && j.size > 0 && r.head("accept-ranges").equals("bytes", true) && j.mark.isNotEmpty() && Address.isWeb(j.url)
+    }
+
+    // --- Starting and stopping ---
+
+    fun start(r: WebResponse, j: Job) { jobs.add(0, j); if (full() && Address.isWeb(j.url)) { runCatching { r.body?.close() }; report(j) } else run(j, r) }
+    private fun full() = Prefs.atOnce > 0 && jobs.count { it.state == State.RUNNING } >= Prefs.atOnce || Prefs.wifiOnly && metered()
+    private fun metered() = app.getSystemService(ConnectivityManager::class.java).let { m -> m.getNetworkCapabilities(m.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true }
+    /** Lets those begin that wait for their turn or for Wi-Fi. */
+    fun turn() { for (j in jobs.reversed()) if (j.state == State.WAITING && !full()) run(j, null) }
+
+    fun pause(j: Job) { if (j.running) { j.run++; j.state = State.PAUSED; report(j); turn() } }
+    fun resume(j: Job) { if (!j.running && j.state != State.DONE) { j.why = ""; if (full()) { j.state = State.WAITING; report(j) } else run(j, null) } }
+    /** Out of the list; what is not whole is deleted with it, and the file too when asked. */
+    fun drop(j: Job, withFile: Boolean) { j.run++; if (withFile || j.state != State.DONE) j.file?.let { f -> work.execute { runCatching { files.delete(f, null, null) } } }; jobs.remove(j); save(); turn() }
+
+    private fun report(j: Job) { save(); Keep.look(app); watcher(j) }
+
+    private fun fetch(url: String, j: Job?, vararg heads: Pair<String, String>): WebResponse {
+        val q = WebRequest.Builder(url).apply { for ((k, v) in heads) header(k, v); j?.page?.takeIf(Address::isWeb)?.let { referrer(it) } }.build()
+        return web.fetch(q, (if (j?.private == true) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE)).poll(60_000) ?: throw IOException("no answer")
+    }
+    /** Asks for an address; `then` gets the answer, or null, on the main thread. */
+    fun ask(url: String, page: String, private: Boolean, then: (WebResponse?) -> Unit) = work.execute { val r = runCatching { fetch(url, Job(0, url, "", 0, "", page, private)) }.getOrNull(); main.post { then(r?.takeIf { it.statusCode in 200..299 && it.body != null }) } }
+
+    private fun run(j: Job, first: WebResponse?) {
+        val mine = ++j.run
+        j.state = State.RUNNING
+        report(j)
         work.execute {
-            var uri: Uri? = null
-            try {
-                body.use { from ->
-                    uri = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, job.name)
-                        put(MediaStore.MediaColumns.MIME_TYPE, job.type)
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
-                    }) ?: throw java.io.IOException("no place to save")
-                    (files.openOutputStream(uri!!) ?: throw java.io.IOException("cannot write")).use { to ->
-                        val part = ByteArray(1 shl 16)
-                        while (true) {
-                            if (job.stopped) throw java.io.IOException("stopped")
-                            val n = from.read(part)
-                            if (n < 0) break
-                            to.write(part, 0, n)
-                            job.done += n
-                        }
-                    }
-                }
-                files.update(uri!!, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-                job.file = uri
-            } catch (_: Exception) {
-                job.failed = true
-                uri?.let { runCatching { files.delete(it, null, null) } }
+            val failed = runCatching { whole(j, mine, first) }.exceptionOrNull()
+            main.post {
+                if (j.run != mine) return@post
+                if (failed != null) { android.util.Log.i("Constellations", "download: $failed"); j.state = State.FAILED; j.why = (failed as? Told)?.message ?: "The connection broke off"; if (!j.ranges) { j.file?.let { f -> work.execute { runCatching { files.delete(f, null, null) } } }; j.file = null; j.parts = emptyList() } } else j.state = State.DONE
+                report(j)
+                turn()
             }
-            main.post { job.running = false; finished(job) }
         }
     }
+    private class Told(words: String) : IOException(words)
+    private class Stopped : IOException("stopped")
+
+    private fun folder(j: Job): String {
+        if (!Prefs.sortDownloads) return Environment.DIRECTORY_DOWNLOADS
+        val e = j.name.substringAfterLast('.', "").lowercase()
+        val kind = when { j.type.startsWith("image/") -> "Pictures"; j.type.startsWith("video/") -> "Videos"; j.type.startsWith("audio/") -> "Music"; e in setOf("zip", "rar", "7z", "gz", "tar", "xz", "bz2") -> "Archives"; e in Files.RUNS -> "Programs"; e in setOf("pdf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "txt", "epub", "csv", "rtf") -> "Documents"; else -> return Environment.DIRECTORY_DOWNLOADS }
+        return "${Environment.DIRECTORY_DOWNLOADS}/$kind"
+    }
+    private fun place(name: String, type: String, folder: String) = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, type); put(MediaStore.MediaColumns.RELATIVE_PATH, folder); put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }) ?: throw Told("There is no place to save it")
+    /**
+     * Makes the file visible to others and returns the name it got. Android's index can still hold a file of that name that
+     * was deleted long ago, and then loses the new one, so it is told to look there again first.
+     */
+    private fun finish(file: Uri, name: String): String {
+        val path = files.query(file, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        val looked = java.util.concurrent.CountDownLatch(1)
+        @Suppress("DEPRECATION") // only for the name of the place, nothing is opened there
+        android.media.MediaScannerConnection.scanFile(app, arrayOf("${Environment.getExternalStorageDirectory()}/$path$name"), null) { _, _ -> looked.countDown() }
+        looked.await(3, java.util.concurrent.TimeUnit.SECONDS)
+        files.update(file, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        return files.query(file, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
+    }
+
+    private fun whole(j: Job, mine: Int, given: WebResponse?) {
+        var first = given
+        // Going on where it stopped only works for the same file on a server that can do that.
+        val goOn = first == null && j.ranges && j.parts.isNotEmpty() && j.file?.let { f -> runCatching { files.openFileDescriptor(f, "rw")?.close() != null }.getOrDefault(false) } == true
+        if (!goOn) {
+            j.file?.let { runCatching { files.delete(it, null, null) } }
+            if (first == null) { first = fetch(j.url, j); if (first.statusCode !in 200..299) throw Told("The site answered ${first.statusCode}"); learn(j, first) }
+            j.file = place(j.name, j.type, folder(j))
+            val n = if (!j.ranges || j.size < BIG) 1 else if (Prefs.connections > 0) Prefs.connections else 4
+            val step = j.size / n
+            j.parts = if (n == 1) listOf(Part(0, if (j.size > 0) j.size else Long.MAX_VALUE)) else List(n) { Part(it * step, if (it == n - 1) j.size else (it + 1) * step) }
+        }
+        val fd = files.openFileDescriptor(j.file!!, "rw") ?: throw Told("The file can’t be written")
+        fd.use {
+            val out = FileOutputStream(fd.fileDescriptor).channel
+            if (!goOn && j.size > 0 && runCatching { app.getSystemService(android.os.storage.StorageManager::class.java).getAllocatableBytes(android.os.storage.StorageManager.UUID_DEFAULT) < j.size }.getOrDefault(false)) throw Told("There is not enough room on the phone")
+            var broken: Throwable? = null
+            val rest = j.parts.filter { it.at < it.to }
+            val runners = rest.mapIndexed { i, p -> java.util.concurrent.FutureTask<Unit> {
+                try { part(j, mine, p, out, if (!goOn && i == 0) first else null) } catch (e: Throwable) { if (broken == null) broken = e; throw e }
+            } }
+            runners.drop(1).forEach(work::execute)
+            runners.firstOrNull()?.run()
+            var last = j.done
+            for (r in runners) while (!r.isDone) { Thread.sleep(200); j.speed = ((j.done - last) * 5 + j.speed * 4) / 5; last = j.done; if (broken is Stopped) break }
+            broken?.let { throw it }
+        }
+        if (j.run != mine) throw Stopped()
+        if (j.size > 0 && j.done != j.size) throw Told("The file is not whole")
+        j.size = j.done
+        j.name = finish(j.file!!, j.name)
+        look(j)
+    }
+
+    /** One connection. When it breaks off it is tried again from where it was. */
+    private fun part(j: Job, mine: Int, p: Part, out: java.nio.channels.FileChannel, given: WebResponse?) {
+        var tries = 0
+        var now = given
+        while (p.at < p.to) {
+            val before = p.at
+            try {
+                val r = now ?: if (!j.ranges) throw Told("The connection broke off") else fetch(j.url, j, "Range" to "bytes=${p.at}-${p.to - 1}", "If-Range" to j.mark).also { r ->
+                    if (r.statusCode != 206 || r.head("content-range")?.startsWith("bytes ${p.at}-") != true) { runCatching { r.body?.close() }; throw Told("The file on the site has changed") }
+                }
+                now = null
+                r.setReadTimeoutMillis(60_000)
+                read(j, mine, p, out, r.body ?: throw IOException("nothing in the answer"))
+                if (p.to == Long.MAX_VALUE) p.to = p.at // its end was not known before
+            } catch (e: IOException) {
+                now = null
+                if (e is Told || e is Stopped || !j.ranges) throw e
+                tries = if (p.at > before) 1 else tries + 1
+                if (tries > 4) throw e
+                Thread.sleep(1000L * tries)
+            }
+            if (j.run != mine) throw Stopped()
+        }
+    }
+
+    private fun read(j: Job, mine: Int, p: Part, out: java.nio.channels.FileChannel, body: InputStream) = body.use {
+        val b = ByteArray(1 shl 16)
+        while (p.at < p.to) {
+            if (j.run != mine) throw Stopped()
+            val n = body.read(b, 0, minOf(b.size.toLong(), p.to - p.at).toInt())
+            if (n < 0) break
+            wait(n)
+            var from = 0
+            while (from < n) from += out.write(ByteBuffer.wrap(b, from, n - from), p.at + from)
+            p.at += n
+        }
+    }
+
+    private var free = 0L // when the next piece may come, for the speed limit
+    private fun wait(n: Int) {
+        val limit = Prefs.speedLimit * 1024L
+        if (limit <= 0) return
+        val until = synchronized(this) { free = maxOf(free, System.nanoTime()) + n * 1_000_000_000L / limit; free }
+        val left = (until - System.nanoTime()) / 1_000_000
+        if (left > 5) Thread.sleep(left.coerceAtMost(2000))
+    }
+
+    // --- When it is done ---
+
+    private fun look(j: Job) {
+        if (Prefs.webpToJpg) runCatching { ordinary(j) }
+        val f = j.file ?: return
+        val found = files.openInputStream(f)?.use { Files.read(it) } ?: return
+        j.hash = found.sha256
+        val kind = Files.kind(found.start, j.name)
+        var words = ""
+        if (kind != null) { words = kind; j.harmful = true }
+        if (Prefs.checkFiles && j.size > 0) {
+            val known = runCatching { Files.known(found.sha256) { url -> web.fetch(WebRequest.Builder(url).header("Accept", "application/dns-json").build(), GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS).poll(15_000)?.takeIf { it.statusCode == 200 }?.body?.use { String(it.readNBytesUpTo(20_000)) } } }.getOrNull()
+            when {
+                known == null -> if (words.isEmpty()) words = "The list of harmful files can’t be reached, so it was not checked."
+                known > 0 || Files.isTest(found.start) -> { j.harmful = true; words = "A known harmful file: $known% of the virus scanners asked recognise it. Don’t open it." }
+                words.isEmpty() -> words = "Not on the list of known harmful files."
+            }
+        }
+        if (!j.harmful && j.name.substringAfterLast('.', "").lowercase() in Files.RUNS) words = "$words It can run programs: open it only if you trust where it came from.".trim()
+        j.verdict = words
+    }
+
+    /** WebP and AVIF pictures become a JPG that opens everywhere, or a PNG when they are see-through. Moving ones stay. */
+    private fun ordinary(j: Job) {
+        if (j.type !in setOf("image/webp", "image/avif") || j.size > 40_000_000) return
+        var moving = false
+        val b = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(files, j.file!!)) { d, i, _ -> moving = i.isAnimated; d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE }
+        if (moving) return
+        val clear = b.hasAlpha()
+        var name = j.name.substringBeforeLast('.') + if (clear) ".png" else ".jpg"
+        val to = place(name, if (clear) "image/png" else "image/jpeg", folder(j))
+        try { files.openOutputStream(to)!!.use { b.compress(if (clear) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }; name = finish(to, name) } catch (e: Exception) { files.delete(to, null, null); return }
+        files.delete(j.file!!, null, null)
+        j.file = to; j.name = name; j.type = typeOf(name)
+        j.size = files.openAssetFileDescriptor(to, "r")?.use { it.length } ?: j.size
+        j.parts = listOf(Part(0, j.size, j.size))
+    }
+
+    /** Saves something the app made itself. */
+    fun keep(name: String, type: String, write: (java.io.OutputStream) -> Unit, then: (Job?) -> Unit) = work.execute {
+        val j = Job(next++, "", name, 0, type)
+        val ok = runCatching {
+            val to = place(name, type, folder(j))
+            j.file = to
+            try { files.openOutputStream(to)!!.use(write) } catch (e: Throwable) { files.delete(to, null, null); throw e }
+            j.name = finish(to, name)
+            j.size = files.openAssetFileDescriptor(to, "r")?.use { it.length } ?: 0
+            j.parts = listOf(Part(0, j.size, j.size)); j.state = State.DONE
+        }.onFailure { android.util.Log.w("Constellations", "could not save", it) }.isSuccess
+        main.post { if (ok) { jobs.add(0, j); save() }; then(if (ok) j else null) }
+    }
+
+    companion object { const val BIG = 8L * 1024 * 1024 }
 }

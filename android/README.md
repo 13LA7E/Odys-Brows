@@ -1,15 +1,25 @@
-# Constellations for Android (trial, M-02)
+# Constellations for Android (M-02, M-04)
 
 Kotlin and plain Android views on Mozilla's GeckoView (D-053). The design is `docs/MOBILE.md`. Android 11 or newer, 64-bit ARM.
 
 | File | Holds |
 |---|---|
-| `MainActivity.kt` | The screen: what lies where, gestures' results, page menu, downloads, other apps |
-| `Helm.kt`, `Trail.kt`, `Home.kt`, `Cards.kt`, `Look.kt` | Bar and pill, trail, new tab page, cards, colours and icons |
+| `MainActivity.kt` | The screen: what lies where, gestures' results, page menu, other apps, small window for videos |
+| `Helm.kt`, `Trail.kt`, `Home.kt`, `Cards.kt`, `Look.kt` | Bar and pill, trail with spaces, new tab page, cards, themes and icons |
 | `Motion.kt`, `Stage.kt`, `Web.kt` | Times, curves and the spring; what stands where a page will be; the page view with pull to reload |
-| `Pages.kt`, `Prompts.kt`, `Downloads.kt`, `Engine.kt` | The engine's side: what pages may do, their questions, files, start |
-| `Tabs.kt`, `Address.kt` | Tabs and history on disk; what a typed text means |
-| `assets/shields/` | The ad blocker: a built-in extension. `match.js` reads EasyList and EasyPrivacy, `background.js` decides, `page.js` hides empty places. `calc.js` is copied from `ui/` when building |
+| `Sheet.kt`, `Settings.kt`, `Library.kt` | Whole-screen pages of the app; the settings; history and bookmarks |
+| `Pages.kt`, `Prompts.kt`, `Engine.kt` | The engine's side: what pages may do, their questions, start, the wire to the blocker |
+| `Tabs.kt`, `Book.kt`, `Prefs.kt`, `Address.kt` | Tabs and spaces, history and bookmarks, settings on disk; what a typed text means |
+| `Downloads.kt`, `DownloadsPage.kt`, `Files.kt`, `Keep.kt` | Downloads over several connections, their page, the check for harmful files, going on in the background |
+| `Vault.kt`, `Passwords.kt`, `Checks.kt`, `Backup.kt` | Passwords behind the screen lock, their page, weak and leaked ones, the encrypted backup (the desktop's format) |
+| `Ai.kt`, `Ask.kt`, `Net.kt` | Your AI: own model, key or Odysseus; the answer card and page; requests of the app itself |
+| `Extensions.kt`, `Updates.kt`, `Tools.kt`, `Work.kt` | Add-ons from Mozilla's store; new versions; translate, reading view, page as PDF or picture, currencies; the picture and PDF pages |
+| `assets/shields/` | The blocker: a built-in extension. `match.js` reads filter lists, `lists.js` fetches them, `background.js` decides, `page.js` hides and `scriptlets.js` replaces scripts, `links.js` cleans addresses, `danger.*` warns |
+| `src/work/` | What the desktop's picture and PDF pages need around them here |
+
+Copied from the desktop when building, so change them there: `ui/calc.js`, `app/shell/src/reading.js`, `ui/pictures.js`, `ui/pdfpage.js` and what those two use.
+
+**Rules that keep it safe:** pages never get a way into the app (`"port=undefined"` in `phone.py`). The picture and PDF pages run as plain local pages without rights. A password leaves the vault only after the screen lock, and the engine is handed a placeholder until then. AI tools can't open addresses in the home network. Keys and passwords are never in the settings file.
 
 ## Building
 
@@ -21,6 +31,10 @@ gradle :app:assembleX64Debug                                                    
 node test/test_match.js [list.txt ...]     # the ad blocker's rules; with lists, also its speed
 python test/phone.py [name ...]            # uses the installed app over adb; needs the internet
 ```
+
+`phone.py` takes long: name a few groups at a time, or use a second simulated phone (`ANDROID_SERIAL` and another `PORT`). `lock` sets and `again` needs things only a simulated phone allows. Reading the screen waits until nothing moves, so nothing in the app may change more often than once a second while it stands still.
+
+A backup of the desktop is opened by a unit test. The other way round is tried by hand: the test leaves `app/build/phone.backup` (password "a long password"), which `unlock` in `app/shell/src/backup.rs` has to open.
 
 `phone.py` starts from an empty trail, so don't run it on the app in daily use. For a real phone there is a second copy with its own tabs, "Constellations test":
 
