@@ -24,7 +24,7 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
     fun has(name: String) = pile.any { it.name == name }
     val top get() = pile.lastOrNull()?.name
 
-    init { setBackgroundColor(Look.BG); isClickable = true; visibility = INVISIBLE; alpha = 0f; tag = false; addView(Sky(ui, 60, 5), LayoutParams(-1, -1)); accessibilityPaneTitle = "Page" }
+    init { setBackgroundColor(Look.BG); isClickable = true; visibility = INVISIBLE; alpha = 0f; tag = false; elevation = ui.dp(9f) /* over the trail, which has 8 */; addView(Sky(ui, 60, 5), LayoutParams(-1, -1)); accessibilityPaneTitle = "Page" }
 
     fun open(name: String, gone: () -> Unit = {}, fill: Sheet.() -> Unit) {
         pile.lastOrNull()?.let { l -> l.at = (l.view as ScrollView).scrollY; l.view?.visibility = GONE }

@@ -495,6 +495,9 @@ def t_pages():
                        ("Downloads", "Check for known"), ("AI and Odysseus", "Who answers"), ("Extensions", "From Mozilla"), ("Backup", "Save a backup"), ("About", "Look for a new")):
         scroll_to(page); tap(page); check("Settings > %s" % page, see(sign, 5)); back(); time.sleep(.4)
     leave()
+    # From the trail the page has to lie on top of it, or a tap would go to the trail.
+    trail_open(); tap("Settings"); time.sleep(.6); tap("Appearance"); check("Settings opened from the trail can be used", see("Accent", 5)); back(); time.sleep(.4); back(); time.sleep(.4)
+    check("and Back leads to the trail", see("New tab", 3) and see("Private tabs", 1)); back(); time.sleep(.5); leave()
 
 
 def t_spaces():

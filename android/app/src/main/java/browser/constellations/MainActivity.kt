@@ -166,7 +166,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         cards = Cards(this) { open, dark -> quiet(open); shade(open && dark || trail.isOpen); if (!open && helm.mode == Helm.Mode.EDIT) endTyping() }
         sheets = Sheets(this) { open ->
             // What lies behind is not read out either.
-            for (v in listOf(web, home, helm)) v.importantForAccessibility = if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            for (v in listOf(web, home, helm, trail)) v.importantForAccessibility = if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             if (!open && repaint) { repaint = false; root.post { rebuild() } }; if (!open && tabs.active.isHome) home.fill(tabs); bars(); place() }
         player = Player(this).apply { elevation = dp(15f) }
         helm = Helm(this, this)
@@ -736,7 +736,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             if (t.media != null) item(Look.PLAY, "Play in the player") { Engine.ask("player", "to" to "take") { } }
             if (t.media != null) item(Look.SAVE, "Download the video") { Engine.ask("player", "to" to "source") { } }
             t.foreign?.let { lang -> if (t.translated) item(Look.GLOBE, "Show the original") { t.session?.sessionTranslation?.restoreOriginalPage() } else item(Look.GLOBE, "Translate", java.util.Locale.forLanguageTag(lang).getDisplayLanguage(java.util.Locale.ENGLISH)) { translate(t) } }
-            item(Look.FIND, "Find in page") { shrink(false); helm.begin(Helm.Mode.FIND, "", "Find in page") }
+            item(Look.FIND, "Find in page") { searching = null; wanted = null; shrink(false); helm.begin(Helm.Mode.FIND, "", "Find in page") }
             if (t.readable) item(Look.PAGE, "Reading view") { read(t) }
             val mark = tabs.book.marked(t.url)
             item(Look.BOOK, if (mark == null) "Add to bookmarks" else "Edit the bookmark") { if (mark == null) { tabs.book.mark(t.url, t.title); say("In your bookmarks", "Change") { tabs.book.marked(t.url)?.let(::editMark) } } else editMark(mark) }
@@ -766,11 +766,23 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         cards.open(col)
     }
 
+    /** One search at a time: a new one while the page is still being counted gives "0 of 0". The latest wish comes next. */
+    private var searching: Any? = null
+    private var wanted: Pair<String, Boolean>? = null
     override fun find(text: String, back: Boolean) {
         val f = tabs.active.session?.finder ?: return
-        if (text.isEmpty()) { f.clear(); helm.matches(""); return }
+        if (text.isEmpty()) { searching = null; wanted = null; f.clear(); helm.matches(""); return }
+        if (searching != null) { wanted = text to back; return }
+        val me = Any(); searching = me
         f.setDisplayFlags(GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL)
-        f.find(text, if (back) GeckoSession.FINDER_FIND_BACKWARDS else GeckoSession.FINDER_FIND_FORWARD).accept { r -> if (helm.mode == Helm.Mode.FIND && r != null) helm.matches(if (r.found) "${r.current} of ${if (r.total < 0) "many" else r.total}" else "None") }
+        fun done(r: GeckoSession.FinderResult?) {
+            if (searching !== me) return
+            searching = null
+            if (helm.mode != Helm.Mode.FIND) { wanted = null; return }
+            wanted?.let { (t, b) -> wanted = null; find(t, b); return }
+            if (r != null) helm.matches(if (r.found) "${r.current} of ${if (r.total < 0) "many" else r.total}" else "None")
+        }
+        f.find(text, if (back) GeckoSession.FINDER_FIND_BACKWARDS else GeckoSession.FINDER_FIND_FORWARD).accept({ done(it) }, { done(null) })
     }
 
     override fun pressed(tab: Tab, element: GeckoSession.ContentDelegate.ContextElement) {
