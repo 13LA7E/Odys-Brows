@@ -90,7 +90,7 @@ python design/mobile/check_page.py          # uses the tappable version with tou
 ## If it is built (each step needs the owner's yes)
 
 1. **A small trial:** built, see above.
-2. **Sync:** the desktop has none, so it has to be built there too. Proposed: devices pair with a code and talk to each other directly, encrypted end to end. Passwords last, after a security review.
+2. **Sync:** the plan is [SYNC.md](SYNC.md), waiting for the owner's yes.
 3. **AI answers, passwords, spaces and private tabs, downloads and the rest:** built (M-04).
 
 Open: whether AGENTS.md ("Windows and Linux only") names Android; the Play Store (the owner will get the account later).

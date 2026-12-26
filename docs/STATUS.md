@@ -182,6 +182,11 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-26: Claude Code / Opus 5.6: M-03 the plan for sync
+- **Did:** `docs/SYNC.md` and D-054 (Proposed), from the code of both apps, the drawn screens and Android's documentation. No code.
+- **Not verified:** whether the owner's network, firewall and WARP let the phone reach the laptop; that is the first thing M-03a finds out.
+- Next: the owner's yes or changes, then M-03a. Commit of the plan only.
+
 ### 2026-12-26: Claude Code / Opus 5.6: M-06 the phone app renews itself (for 0.0.4)
 - The owner asked for 0.0.4 on their phone and for updates by itself.
 - **Did:** `Updates.kt` (the look, the file, the installation, a daily job), `Net.file`, two switches in Settings > General > New versions, two permissions. What it does and when it waits: MOBILE.md. How to try it and what a release now means: `android/README.md`. No new dependency. Version set to 0.0.4 (`versionCode` 4).
