@@ -84,6 +84,12 @@ class ChecksTest {
         assertTrue(Updates.newer("0.0.10", "0.0.9")); assertFalse(Updates.newer("0.0.3", "0.0.3")); assertFalse(Updates.newer("0.0.3", "0.1")); assertTrue(Updates.newer("1", "0.9.9"))
     }
 
+    @Test fun whereUpdatesComeFrom() {
+        for (u in listOf("https://github.com/13LA7E/Odys-Brows/releases/download/android-v0.0.4/a.apk", "https://release-assets.githubusercontent.com/x?y=1")) assertTrue(u, Updates.trusted(u, false))
+        for (u in listOf("http://github.com/13LA7E/Odys-Brows/releases/download/android-v0.0.4/a.apk", "https://github.com/someone/else/releases/download/android-v9/a.apk", "https://github.com/13LA7E/Odys-Brows/releases/download/v9/a.apk",
+            "http://release-assets.githubusercontent.com/x", "https://githubusercontent.com.example.org/x", "https://evilgithubusercontent.com/x", "https://example.org/.githubusercontent.com", "https://x.githubusercontent.com@example.org/a")) assertFalse(u, Updates.trusted(u, false))
+    }
+
     @Test fun whatTheAssistantMayRead() {
         for (u in listOf("http://localhost/", "https://192.168.1.1/", "https://printer/", "http://router.lan", "https://me@example.com/", "ftp://example.com", "http://2130706433/", "http://[::1]/", "https://a.example/ b")) assertFalse(u, Ai.safe(u))
     }

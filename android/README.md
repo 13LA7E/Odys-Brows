@@ -1,4 +1,4 @@
-# Constellations for Android (M-02, M-04, M-05)
+# Constellations for Android (M-02, M-04, M-05, M-06)
 
 Kotlin and plain Android views on Mozilla's GeckoView (D-053). The design is `docs/MOBILE.md`. Android 11 or newer, 64-bit ARM.
 
@@ -45,10 +45,14 @@ APP=browser.constellations.android.beside python test/phone.py move scroll type
 python test/smooth.py                      # frames drawn and frames late for each gesture
 ```
 
+To try an update: `up/old.apk` is built with `-Preleases=http://127.0.0.1:8765/releases`, `up/new.apk` with `-Pas=0.0.9` as well, and `up/foreign.apk` is `new.apk` signed with any other key (all `assembleX64Debug`; both switches work in debug builds only). Then `UP=<folder> python test/phone.py renew`.
+
 ## Signing
 
-The owner's key is in `~/constellations-android-key` (or the folder in `CONSTELLATIONS_ANDROID_KEY`), never in this repository. Without it a release build is unsigned. An update installs only over an app signed with the same key: certificate SHA-256 `8bc7db9aa7eb2796e7e2d8e6987bce2079a73d329760837fe19a9217323773e0`. Raise `versionCode` for every published version.
+The owner's key is in `~/constellations-android-key` (or the folder in `CONSTELLATIONS_ANDROID_KEY`), never in this repository. Without it a release build is unsigned. An update installs only over an app signed with the same key: certificate SHA-256 `8bc7db9aa7eb2796e7e2d8e6987bce2079a73d329760837fe19a9217323773e0`. Raise `versionCode` for every published version, or installed copies refuse the update.
 
 ## Publishing
+
+**Installed copies (from 0.0.4 on) fetch the newest `android-v…` release by themselves and install it without asking.** So a release reaches phones within about a day: test it first, and never put a trial build there.
 
 As a pre-release with a tag `android-v...`, never as "latest": installed desktop copies look for their update in the latest release, and `v*` tags start the desktop release.

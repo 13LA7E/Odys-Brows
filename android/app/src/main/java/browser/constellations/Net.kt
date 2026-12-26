@@ -44,6 +44,26 @@ object Net {
         }
         throw IOException("sent on too often")
     }
+    /** Keeps what is at an address in a file. `go` turns false when it has to stop. */
+    fun file(url: String, to: java.io.File, most: Long, ok: (String) -> Boolean, go: () -> Boolean) {
+        var at = url
+        repeat(6) {
+            if (!ok(at)) throw IOException("not asked: $at")
+            val c = open(at, wait = 30_000)
+            try {
+                val code = c.responseCode
+                if (code in 300..399) { at = URL(URL(at), c.getHeaderField("Location") ?: throw IOException("status $code")).toString(); return@repeat }
+                if (code !in 200..299) throw Refused(code, "")
+                var sum = 0L
+                c.inputStream.use { i -> to.outputStream().use { o ->
+                    val b = ByteArray(1 shl 16)
+                    while (true) { if (!go()) throw IOException("stopped"); val n = i.read(b); if (n < 0) break; sum += n; if (sum > most) throw IOException("too large"); o.write(b, 0, n) }
+                } }
+                return
+            } finally { c.disconnect() }
+        }
+        throw IOException("sent on too often")
+    }
     class Refused(val code: Int, val words: String) : IOException("status $code")
 
     /** What a server says about an error, shortened. */

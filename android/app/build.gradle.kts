@@ -16,8 +16,9 @@ android {
         applicationId = "browser.constellations.android"
         minSdk = 30
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.0.3"
+        versionCode = 4
+        versionName = "0.0.4"
+        buildConfigField("String", "RELEASES", "\"https://api.github.com/repos/13LA7E/Odys-Brows/releases?per_page=60\"")
     }
     // Phones are arm64. x64 is only for the simulated phone on a computer.
     flavorDimensions += "cpu"
@@ -35,6 +36,8 @@ android {
     }
     buildTypes {
         configureEach { if (name != "beside") resValue("string", "app_name", "Constellations") }
+        // To try an update on a simulated phone: -Preleases=<address of a list like GitHub's>.
+        debug { (findProperty("releases") as String?)?.let { buildConfigField("String", "RELEASES", "\"$it\"") } }
         release { isMinifyEnabled = false; signingConfig = signingConfigs.findByName("owner") }
         // The released app under another name, to measure on a phone without touching the owner's own tabs.
         create("beside") { initWith(getByName("release")); applicationIdSuffix = ".beside"; matchingFallbacks += "release"; resValue("string", "app_name", "Constellations test") }
@@ -45,6 +48,9 @@ android {
     lint { warningsAsErrors = true; abortOnError = true; disable += setOf("OldTargetApi", "GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "UseKtx", "ChromeOsAbiSupport", "SetTextI18n") }
     packaging { jniLibs { useLegacyPackaging = true } } // a smaller file to download
 }
+
+// Also for trying an update: -Pas=0.0.9 builds the test version under that number.
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { v -> (findProperty("as") as String?)?.let { n -> v.outputs.forEach { it.versionName.set(n); it.versionCode.set(n.split('.').last().toInt()) } } }
 
 dependencies {
     "arm64Implementation"("org.mozilla.geckoview:geckoview-arm64-v8a:$gecko")

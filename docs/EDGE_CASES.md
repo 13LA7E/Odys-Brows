@@ -301,3 +301,11 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - No file to download: the site sends pieces, or the film is protected. The button is not there, and the menu says why.
 - The private folder: no screen lock on the phone; the phone switched off while a file is moved (the old one goes only when the new one is whole and noted); a damaged list (the files are found again); the folder in the list of open apps, in screenshots, on the lock screen, in "Clear the list" and in search; the app removed (said on the page: its files are gone).
 - A harmful file gets no preview.
+
+### The app renews itself (M-06)
+
+- A damaged file, one with another key, one that is not newer or is another app: refused before Android sees it, and deleted.
+- Mobile data, no network, GitHub not reachable, the phone picked up half way: nothing is shown, tried again the next day.
+- Android has not allowed it yet, or takes it back: a card says so once a version is there, and Settings has a link.
+- The app is in front, plays, downloads, or has a private tab: it waits. A version the owner said "Not now" to is not installed by itself.
+- The app closes while it is replaced: tabs are saved before, and it says at its next start that it was updated.

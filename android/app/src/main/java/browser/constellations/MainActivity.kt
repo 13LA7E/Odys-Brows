@@ -83,6 +83,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         build()
         Engine.film = ::filmed
         extensions = Extensions(this).also { it.start() }
+        root.postDelayed({ if (!isDestroyed) Updates.begin(this) }, 1500)
         root.postDelayed({ if (!isDestroyed && resumed) Updates.look(this, false) }, 20_000)
         if (saved != null || !open(intent)) show(tabs.active)
     }
@@ -962,8 +963,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     }
 
     private var resumed = false
-    override fun onResume() { super.onResume(); resumed = true; if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
-    override fun onPause() { super.onPause(); resumed = false; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save() }
+    override fun onResume() { super.onResume(); resumed = true; Updates.front = this; if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
+    override fun onPause() { super.onPause(); resumed = false; if (Updates.front === this) Updates.front = null; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save() }
     override fun onDestroy() { if (player.isOpen) Now.watcher = {}; if (isFinishing) { if (Prefs.clearHistory) tabs.book.forgetSince(0); if (Prefs.clearSites) Engine.runtime.storageController.clearData(Engine.SITE_DATA) }; tabs.active.session?.let { if (web.session === it) web.releaseSession() }; super.onDestroy() }
 
     companion object {

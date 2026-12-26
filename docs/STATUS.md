@@ -182,6 +182,17 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-26: Claude Code / Opus 5.6: M-06 the phone app renews itself (for 0.0.4)
+- The owner asked for 0.0.4 on their phone and for updates by itself.
+- **Did:** `Updates.kt` (the look, the file, the installation, a daily job), `Net.file`, two switches in Settings > General > New versions, two permissions. What it does and when it waits: MOBILE.md. How to try it and what a release now means: `android/README.md`. No new dependency. Version set to 0.0.4 (`versionCode` 4).
+- **Checked in Android's reference** (`PackageInstaller.SessionParams.setRequireUserAction`): an app that updates itself needs no question when it declares `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, may install apps, and its new version targets at least API 35 on Android 17. That bar rises: keep `targetSdk` up.
+- **Checked on the simulated phone (Android 17):** `renew` 14 of 14: installed by a button and by the daily job without a question, tabs kept; a damaged file and one with another key refused; nothing while the app is in front or a private tab is open. `pages tabs down` 27 of 27. Unit tests 18 of 18, lint passes.
+- **On the owner's phone:** their own app is no longer installed, only the "Constellations test" copy. That one was updated in place from 0.0.3 to 0.0.4 (`adb install -r`, data kept). It was not opened or tested there. This copy can't renew itself.
+- **Not checked:** the daily job with a really unused phone (it was started by hand), OxygenOS, which may hold such jobs back, and a real update from GitHub: that needs a release after 0.0.4.
+- **Coming up:** Google wants every developer of apps outside the Play Store verified, worldwide in 2027 (in Brazil, Indonesia, Singapore and Thailand since 30 Sep 2026). Whether updates of installed apps are held up too is not clear from its pages.
+- The owner saw the pictures of the downloads page, the player and the subtitles, and said yes to publishing 0.0.4 with them. The real app (0.0.4) is installed on their phone beside the test copy; not opened there by an agent.
+- Next: the owner uses 0.0.4 (M-04 and M-05 stay open for that, M-06 until a real update has arrived). Then M-03: a written plan for sync first.
+
 ### 2026-12-26: Claude Code / Opus 5.6: M-05 downloads page, player, subtitles, private folder (for 0.0.4)
 - 0.0.3 (M-04) is published: pre-release `android-v0.0.3` on `0e495c5`, CI run 51953697383 green, `releases/latest` still `v0.1.11`. M-04 stays open until the owner has used it on their phone.
 - The owner then asked for the downloads page and the player, and added three wishes: a private folder behind the screen lock, the MP4 of a site's video as a download, a site's subtitles in our player.
@@ -190,8 +201,8 @@ Copy this template for each session:
 - **By eye:** a YouTube talk plays in our player with YouTube's own subtitles, language chosen from its list. It has no download button, since YouTube sends pieces.
 - **Edge cases:** EDGE_CASES.md, "Downloads page, player, subtitles, private folder (M-05)".
 - **Not checked:** a real phone (the owner asked to stay off theirs until they say so), Netflix, other video sites, live and muted videos by hand, battery and heat, updating from an older version, a screen reader.
-- **Owner OK wanted:** the look of the downloads page, the player and the private folder.
-- Next: the owner's OK, then the real phone when they allow it, then version 0.0.4 (`versionCode` 4) with their yes. After that M-03: a written plan for sync first.
+- **Owner OK** on the look from pictures: yes (26 Dec). The private folder could not be pictured, since it blocks screenshots.
+- Next: see M-06 above.
 
 ### 2026-12-26: Claude Code / Opus 5.6: M-04 the desktop's features on the phone (0.0.3)
 - The owner did not want 0.0.2 published but the remaining desktop features added first, "as close to the desktop version as you can", and the APK published after that. 0.0.2 was never published.

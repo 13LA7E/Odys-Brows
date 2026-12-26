@@ -920,6 +920,59 @@ def t_again():
     check("... and the page", see("Two", 10))
 
 
+def t_renew():
+    """The app replaces itself by a newer version. UP is a folder with old.apk, new.apk (0.0.9) and foreign.apk (0.0.9 with
+    another key), built with -Preleases=http://127.0.0.1:<port>/releases (README). Leaves the version it began with."""
+    up = os.environ.get("UP")
+    if REAL or not up:
+        return print("     left out: it needs a simulated phone and UP")
+    version = lambda: re.search(r"versionName=(\S+)", sh("dumpsys package " + APP))[1]
+    start = lambda: sh("am start -W -n %s/browser.constellations.MainActivity" % APP)
+    read = lambda n: open(os.path.join(up, n), "rb").read()
+    new, foreign = read("new.apk"), read("foreign.apk")
+
+    def release(data, sha=None):
+        FILES["/new.apk"] = (data, "application/vnd.android.package-archive")
+        FILES["/releases"] = (json.dumps([{"tag_name": "android-v0.0.9", "draft": False, "assets": [{"browser_download_url": BASE + "/new.apk", "size": len(data), "digest": "sha256:" + (sha or hashlib.sha256(data).hexdigest())}]}]).encode(), "application/json")
+
+    def begin(allowed=True):
+        adb("install", "-r", "-d", os.path.join(up, "old.apk")); sh("appops set %s REQUEST_INSTALL_PACKAGES %s" % (APP, "allow" if allowed else "deny"))
+        start(); time.sleep(3)
+
+    def by_hand():
+        open_page("About"); tap("Look for a new version"); return see("Version 0.0.9 is there", 10)
+
+    def night():
+        """The daily job, as if the phone had been left alone."""
+        hits.clear(); sh("cmd jobscheduler run -f %s 7" % APP)
+
+    release(new); begin(False); was = version()
+    job = sh("dumpsys jobscheduler " + APP)
+    check("the daily look is planned for an unused phone on Wi-Fi", "Updates$Renew" in job and "IDLE" in job and re.search("NOT_METERED|UNMETERED", job))
+    check("without Android's leave the app says so", by_hand() and see("Go there"))
+    tap("Go there"); time.sleep(1.5); check("... and leads there", "ManageExternalSources" in sh("dumpsys window | grep mCurrentFocus") or see("Allow from this source", 4) or see("Install unknown apps", 2)); back(); time.sleep(1); leave()
+    release(new, "0" * 64); begin(); by_hand(); tap("Install"); check("a damaged file is refused", see("The file is not right", 40) and version() == was)
+    leave(); release(foreign); by_hand(); tap("Install"); check("a file with another key is refused", see("The file is not right", 40) and version() == was)
+    leave(); release(new); go("/tall"); by_hand(); tap("Install")
+    end = time.time() + 50
+    while version() == was and time.time() < end:
+        time.sleep(1)
+    check("the new version is installed without a question", version() == "0.0.9", version())
+    time.sleep(1.5); start(); check("it says so at its next start", see("Updated to version 0.0.9", 12)); check("... with the tabs that were open", wake() and see("Open the trail"))
+    check("... and the fetched file is gone", "apk" not in sh("run-as %s ls cache/update" % APP))
+    # By itself.
+    begin(); night(); time.sleep(12); check("nothing is installed while the app is in front", version() == was and "/new.apk" in hits, hits)
+    sh("input keyevent HOME"); time.sleep(1.5); night()
+    end = time.time() + 30
+    while version() == was and time.time() < end:
+        time.sleep(1)
+    check("left alone, it renews itself", version() == "0.0.9" and "/new.apk" not in hits, (version(), hits))
+    start(); time.sleep(2)
+    begin(); go("/two"); trail_open(); tap("Private tabs"); time.sleep(1.2); back(); time.sleep(1); sh("input keyevent HOME"); time.sleep(1); night(); time.sleep(12)
+    check("not while a private tab is open", version() == was and "/new.apk" in hits, (version(), hits))
+    adb("install", "-r", "-d", os.path.join(up, "old.apk")); [FILES.pop(k, None) for k in ("/releases", "/new.apk")]
+
+
 TESTS = {k[2:]: v for k, v in list(globals().items()) if k.startswith("t_")}
 
 if __name__ == "__main__":

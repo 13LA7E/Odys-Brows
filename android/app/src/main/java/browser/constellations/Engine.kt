@@ -32,6 +32,7 @@ object Engine {
     /** Where our own extension's pages are: the warning before a dangerous site. */
     var base = ""
         private set
+    val started get() = ::runtime.isInitialized
     private const val SHIELDS = "shields@constellations"
 
     fun start(c: Context) {

@@ -468,7 +468,7 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 
 ## Phase M: a phone version (owner request, 25 Dec 2026)
 
-M-01 to M-05 are approved. M-03 starts with a plan the owner agrees to.
+M-01 to M-06 are approved. M-03 starts with a plan the owner agrees to.
 
 - [x] **M-01** Designs of how it works on a phone. Done when: the screens in `docs/MOBILE.md` are drawn in the desktop's language, hold at 360 to 424 points, the gestures can be tried on a phone, and the owner has said yes to them. Drawn and tried with touch in a browser; owner OK: yes, to be polished later (25 Dec).
 - [ ] **M-02** (approved 25 Dec) A small trial app: a page, the bar, the trail, ad blocking (`android/`). Done when: unit tests, lint, `test_match.js` and `phone.py` pass on a simulated phone, the APK is on GitHub as a pre-release, and the owner has used it on their phone. The owner tried 0.0.1: it works but feels rough, without transitions. 0.0.2 answers that (26 Dec, "How it moves" in MOBILE.md); open: its APK on GitHub and the owner's OK.
@@ -483,3 +483,4 @@ M-01 to M-05 are approved. M-03 starts with a plan the owner agrees to.
   - Not in it: sync (M-03), an AI that clicks and types in pages, passkeys, Word files, chats kept after closing, media keys
 - [ ] **M-05** (approved 26 Dec: "a downloads page something like that in Aloha browser and also an in-app player") Done when: Downloads shows files by kind (videos, music, pictures, documents) with previews and search; a video or a sound plays in our own player, both from Downloads and from a website, with seeking, speed, sound and brightness by swiping, the small window and going on in the background; tested on a real phone; owner OK on the look.
   - Added 26 Dec (owner): a private folder in Downloads behind the screen lock; the video's own file (MP4) downloaded wherever a site has one; the subtitles of a site's player shown in ours. Also done when these three work.
+- [ ] **M-06** (approved 26 Dec: "add an auto update feature to it as well") The phone app renews itself from this project's releases. Done when: `phone.py renew` passes (installed by itself while left alone, a damaged and a wrongly signed file refused, not while a private tab is open), and one real update from GitHub has arrived on the owner's phone.

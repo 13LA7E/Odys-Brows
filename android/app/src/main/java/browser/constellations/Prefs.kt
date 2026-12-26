@@ -35,6 +35,7 @@ object Prefs {
     var textSize by Kept("textSize", 100)
     var desktopSites by Kept("desktopSites", setOf<String>())
     var updateCheck by Kept("autoUpdateCheck", true)
+    var updateSelf by Kept("updateBySelf", true)
     // Appearance
     var accent by Kept("accent", "Sea", ACCENTS.keys.toList())
     var theme by Kept("theme", "Default", listOf("Default") + Look.THEMES.keys)

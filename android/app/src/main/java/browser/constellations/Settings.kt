@@ -34,7 +34,10 @@ private fun MainActivity.general() = sheets.open("General") {
     switch("Our own player", "When a video fills the screen it gets the same buttons on every site: speed, ten seconds back and on, light and sound by swiping. Sites whose player doesn’t allow it, such as Netflix, keep their own.", Prefs.player) { Prefs.player = it; Engine.tell() }
     switch("Go on when you leave the app", "Sound from a page plays on, with buttons on the lock screen.", Prefs.playOn) { Prefs.playOn = it }
     group("More")
-    switch("Look for new versions", "Asks GitHub once a day. Nothing is installed without you.", Prefs.updateCheck) { Prefs.updateCheck = it }
+    group("New versions")
+    switch("Look for new versions", "Asks GitHub once a day.", Prefs.updateCheck) { Prefs.updateCheck = it; Updates.plan(context); sheets.refresh() }
+    if (Prefs.updateCheck) switch("Install them by itself", "Fetched on Wi-Fi and installed while the phone lies unused. It waits while something plays or downloads, or private tabs are open.", Prefs.updateSelf) { Prefs.updateSelf = it; Updates.plan(context); sheets.refresh() }
+    if (Prefs.updateCheck && Prefs.updateSelf && !Updates.allowed(context)) link("Allow it in Android", "Android has to allow Constellations once to install its new versions.") { Updates.askAndroid(this@general) }
     link("Make it your browser", "Android opens links with the app you choose there.") { start(android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
 }
 
