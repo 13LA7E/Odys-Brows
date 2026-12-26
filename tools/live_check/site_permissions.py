@@ -29,7 +29,8 @@ def settings():
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     wait(lambda: page_ws('b.html'), 20)
-    web = V('window.__uiState.activeTab')
+    # The page can be there before our interface knows which tab is in front.
+    web = wait(lambda: V('window.__uiState.activeTab||null'), 15, 0.2)
     settings()
     check('nothing at first, said in words', rows() == [] and 'No site may use' in ui("document.querySelector('.settings-content').innerText"), rows())
     bridge({'type': 'show', 'view': web}); time.sleep(0.6)
