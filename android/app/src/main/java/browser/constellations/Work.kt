@@ -17,7 +17,7 @@ import org.mozilla.geckoview.WebResponse
  * The desktop's Pictures and PDF pages (`ui/pictures.js`, `ui/pdfpage.js`), as they are. They run in a view of their own as
  * a plain page without any way into the app: a file comes in through the chooser and what they make goes out as a download.
  */
-fun MainActivity.workPage(kind: String, given: Pair<String, Uri>? = null) {
+fun MainActivity.workPage(kind: String, given: Pair<String, Uri>? = null, safe: Boolean = false) {
     val name = if (kind == "pdf") "PDF" else "Pictures"
     val s = GeckoSession()
     val home = "resource://android/assets/work/index.html"
@@ -37,7 +37,7 @@ fun MainActivity.workPage(kind: String, given: Pair<String, Uri>? = null) {
     }
     s.contentDelegate = object : GeckoSession.ContentDelegate {
         override fun onFirstContentfulPaint(session: GeckoSession) { view?.placed() }
-        override fun onExternalResponse(session: GeckoSession, response: WebResponse) = offer(response, "", private = false, ask = false, end = ".keep")
+        override fun onExternalResponse(session: GeckoSession, response: WebResponse) = offer(response, "", private = false, ask = false, end = ".keep", safe = safe)
         override fun onTitleChange(session: GeckoSession, title: String?) {
             // A page may only open the chooser when it was touched, so the app touches it.
             val v = view?.takeIf { title == "ready" && !touched } ?: return

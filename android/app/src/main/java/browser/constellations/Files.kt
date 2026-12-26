@@ -8,6 +8,20 @@ object Files {
     /** Endings of files that can run programs, on whatever computer. */
     val RUNS = setOf("apk", "apks", "xapk", "aab", "exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "js", "jse", "wsf", "hta", "jar", "lnk", "reg", "dll", "sh", "run", "deb", "rpm", "appimage", "dmg", "pkg", "app", "iso", "img", "docm", "xlsm", "pptm", "url", "desktop")
 
+    /** Which of the folders in Downloads a file belongs in; "" for none. */
+    fun group(name: String, type: String): String {
+        val end = name.substringAfterLast('.', "").lowercase()
+        return when {
+            type.startsWith("image/") -> "Pictures"
+            type.startsWith("video/") -> "Videos"
+            type.startsWith("audio/") || type == "application/ogg" -> "Music"
+            end in setOf("zip", "rar", "7z", "gz", "tar", "xz", "bz2") -> "Archives"
+            end in RUNS -> "Programs"
+            end in setOf("pdf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "txt", "epub", "csv", "rtf", "md") -> "Documents"
+            else -> ""
+        }
+    }
+
     class Found(val sha256: String, val start: ByteArray)
 
     fun read(from: InputStream): Found {

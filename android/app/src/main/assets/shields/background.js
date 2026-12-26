@@ -16,7 +16,7 @@ let scriptlets = new Scriptlets();
 let links = new Links();
 let disguised = new Disguised();
 let off = new Set(); // sites where the owner has switched the blocker off
-let settings = { shields: true, cookies: true, clean: true, warn: true, languages: ['en'], own: '' };
+let settings = { shields: true, cookies: true, clean: true, warn: true, languages: ['en'], own: '', player: true };
 let newest = 0, total = 0;
 const pages = new Map(); // tab -> { url, count, free, names }
 const risky = new Set(); // dangerous hosts the owner went on to, until the app is closed
@@ -158,7 +158,7 @@ function decide(d) {
   return d.type === 'sub_frame' ? scriptsFor(d.url) : {};
 }
 browser.webRequest.onBeforeRequest.addListener((d) => (waiting ? start.then(() => decide(d)) : decide(d)), { urls: ['<all_urls>'] }, ['blocking']);
-browser.tabs.onRemoved.addListener((id) => pages.delete(id));
+browser.tabs.onRemoved.addListener((id) => { pages.delete(id); films.delete(id); });
 
 browser.webRequest.onHeadersReceived.addListener((d) => {
   const page = pageOf(d.tabId);
@@ -215,6 +215,7 @@ function withoutVideoAds(d) {
 browser.runtime.onMessage.addListener(async (m, sender) => {
   if (m.proceed) { if (sender.url?.startsWith(browser.runtime.getURL('danger.html')) && sender.frameId === 0) risky.add(hostOf(m.proceed)); return; }
   const tab = sender.tab?.id;
+  if (m.video) return film(m.video, tab, sender.frameId);
   if (m.look) { if (reading.has(tab) && sender.frameId === 0) try { const l = JSON.parse(m.look); app.postMessage({ look: { size: +l.size || 0, light: l.light === true } }); } catch { /* nothing of ours */ } return; }
   if (tab === undefined || !sender.url) return;
   if (waiting) await start;
@@ -224,6 +225,26 @@ browser.runtime.onMessage.addListener(async (m, sender) => {
   if (css.length) await browser.tabs.insertCSS(tab, { code: css.join('\n'), frameId: sender.frameId, cssOrigin: 'user', runAt: 'document_start', matchAboutBlank: true });
   return { work };
 });
+
+// --- The app's own player: what `video.js` in a page says, and what the app wants of it ---
+
+const OVER_ALL = `[data-constellations-film] { ${Object.entries({
+  position: 'fixed', inset: '0', width: '100%', height: '100%', 'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none',
+  margin: '0', padding: '0', border: '0', 'border-radius': '0', transform: 'none', translate: 'none', scale: 'none', rotate: 'none',
+  'object-fit': 'contain', 'object-position': 'center', background: '#000', display: 'block', visibility: 'visible', opacity: '1',
+  filter: 'none', 'clip-path': 'none', transition: 'none', animation: 'none',
+}).map(([k, v]) => `${k}: ${v} !important`).join('; ')} } [data-constellations-film]::backdrop { background: #000 !important }`;
+const films = new Map(); // tab -> the frame with the video
+async function film(v, tab, frame) {
+  if (tab === undefined) return;
+  if (v.may) return settings.player;
+  if (v.style) { await browser.tabs.insertCSS(tab, { code: OVER_ALL, frameId: frame, cssOrigin: 'user', runAt: 'document_start', matchAboutBlank: true }); return true; }
+  if (v.here || v.on) films.set(tab, frame);
+  // The part of the page that the video is in has to fill the page as well.
+  if (v.raise) browser.tabs.sendMessage(tab, { player: 'raise', value: frame }).catch(() => {});
+  if (v.on === false) browser.tabs.sendMessage(tab, { player: 'lower' }).catch(() => {});
+  if (['on', 'text', 'subs', 'source'].some((k) => k in v) && tab === await front()) app.postMessage({ video: v });
+}
 
 // --- The app ---
 
@@ -268,6 +289,13 @@ const asks = {
     const [{ result: [w, h, dpr] }] = await browser.scripting.executeScript({ target: { tabId }, func: () => [document.documentElement.clientWidth, Math.max(document.documentElement.scrollHeight, innerHeight), devicePixelRatio] });
     const scale = Math.min(dpr, 2, Math.max(1, 16000 / h)), height = Math.min(h, 16000 / scale);
     return { picture: await browser.tabs.captureTab(tabId, { format: 'jpeg', quality: 90, rect: { x: 0, y: 0, width: w, height }, scale }), cut: height < h };
+  },
+  async player(m) {
+    const tab = await front();
+    if (tab === undefined) return {};
+    if (m.to === 'leave') browser.tabs.sendMessage(tab, { player: 'lower' }).catch(() => {});
+    browser.tabs.sendMessage(tab, { player: m.to, value: m.value }, { frameId: films.get(tab) ?? 0 }).catch(() => { if (m.to === 'take') app.postMessage({ video: { on: false, none: true } }); });
+    return {};
   },
   off: () => ({ sites: [...off].sort() }),
   /** What a danger list says about an address, for files that are fetched without a page. */

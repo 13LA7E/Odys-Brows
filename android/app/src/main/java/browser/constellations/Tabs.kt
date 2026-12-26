@@ -22,6 +22,10 @@ class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: Str
     var playing = false
     var muted = false
     var media: org.mozilla.geckoview.MediaSession? = null
+    /** What the page says about what it plays: its name, its picture, and which buttons it has (`MediaSession.Feature`). */
+    var track = ""
+    var cover: android.graphics.Bitmap? = null
+    var offers = 0L
     /** Of the video that fills the screen. */
     var shape: android.util.Rational? = null
     var desktop = false

@@ -7,7 +7,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.mozilla.geckoview.WebResponse
@@ -38,42 +41,184 @@ fun MainActivity.downloadsPage() {
         var typed = ""
         fun fill() {
             list.removeAllViews(); rows.clear()
-            val all = d.jobs.filter { typed.lowercase() in "${it.name} ${it.page}".lowercase() }
-            for (j in all) {
-                val kind = when { j.harmful -> Icon(context, Look.SHIELD, 20, Look.DANGER); j.type.startsWith("image/") -> Icon(context, Look.PICTURE, 20, Look.SOFT); else -> Icon(context, Look.SAVE, 20, Look.SOFT) }
-                val go = when (j.state) {
-                    Downloads.State.RUNNING, Downloads.State.WAITING -> button("Pause ${j.name}", Icon(context, "M9 6v12M15 6v12", 20, Look.SOFT)) { d.pause(j) }
-                    Downloads.State.PAUSED, Downloads.State.FAILED -> button("Go on with ${j.name}", Icon(context, Look.RELOAD, 20, Look.ACCENT)) { d.resume(j) }
-                    else -> null
-                }?.apply { layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)) }
-                val r = list.row(j.name, note(j), kind, go, act = { if (j.state == Downloads.State.DONE) openDone(j) else held(j) }, hold = { held(j) })
-                val col = r.getChildAt(1) as LinearLayout
-                val note = col.getChildAt(1) as TextView
-                if (j.harmful) note.setTextColor(Look.DANGER)
-                if (j.state == Downloads.State.RUNNING || j.state == Downloads.State.PAUSED) { val l = Line(context); col.addView(l, LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(2) }); if (j.size > 0) l.share = j.done / j.size.toFloat(); rows[j] = note to l }
+            val seen = d.jobs.filter { it.state == Downloads.State.DONE && !it.locked }
+            if (typed.isNotBlank()) {
+                val found = d.jobs.filter { !it.locked && typed.trim().lowercase() in "${it.name} ${it.page}".lowercase() }
+                for (j in found) if (j.state == Downloads.State.DONE) list.file(j, seen) else unfinished(list, j, rows)
+                if (found.isEmpty()) list.words("Nothing found.")
+                return
             }
-            if (all.isEmpty()) list.words(if (typed.isEmpty()) "Files you download are listed here." else "Nothing found.")
+            for (j in d.jobs) if (j.state != Downloads.State.DONE && !j.locked) unfinished(list, j, rows)
+            list.tiles(GROUPS.mapNotNull { g -> val l = seen.filter { group(it) == g }; if (l.isEmpty()) null else Tile(g, l.size, l.sumOf { it.size.coerceAtLeast(0) }) }) { filesPage(it) }
+            if (seen.isNotEmpty()) { list.group("Latest"); seen.take(8).forEach { list.file(it, seen) }; if (seen.size > 8) list.link("All ${seen.size} files") { filesPage("") } }
+            if (d.jobs.none { !it.locked }) list.words("Files you download are listed here.")
         }
         if (d.jobs.size > 5) field("", "Search downloads", "") { typed = it; fill() }
         list = part()
         fill()
         d.watcher = { fill() }
+        d.tidy { if (list.isAttachedToWindow) fill() }
         post(object : Runnable { override fun run() { if (!isAttachedToWindow) return; for ((j, v) in rows) { v.first.text = note(j); if (j.size > 0) v.second.share = j.done / j.size.toFloat() }; postDelayed(this, 1000) } })
         group("More")
+        link("Private folder", "Opens with your fingerprint or screen lock.", Look.LOCK) { safePage() }
         link("From an address", "Type or paste where the file is.", Look.PLUS) {
             val f = cards.field("https://", ""); f.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             cards.question("Download from an address", "", listOf(f), listOf("Cancel" to {}, "Download" to { val u = f.text.toString().trim().let { if (Address.isWeb(it)) it else "https://$it" }; if (Address.host(u).isEmpty()) say("That is not an address") else fetchFile(u, "") }))
         }
         link("Android’s Downloads folder", "", Look.SHARE) { start(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }
         link("Settings for downloads", "", Look.TUNE) { downloadSettings() }
-        if (d.jobs.any { !it.running }) link("Clear the list", "The files stay.", Look.TRASH) { d.jobs.filter { it.state == Downloads.State.DONE || it.state == Downloads.State.FAILED }.forEach { d.drop(it, false) }; sheets.refresh() }
+        if (d.jobs.any { !it.running && !it.locked }) link("Clear the list", "The files stay.", Look.TRASH) { d.jobs.filter { !it.locked }.filter { it.state == Downloads.State.DONE || it.state == Downloads.State.FAILED }.forEach { d.drop(it, false) }; sheets.refresh() }
+    }
+}
+
+/** A file that is still coming in, or that stopped on its way. */
+private fun MainActivity.unfinished(list: Sheet, j: Downloads.Job, rows: HashMap<Downloads.Job, Pair<TextView, Line>>) {
+    val d = MainActivity.downloads!!
+    val go = when (j.state) {
+        Downloads.State.RUNNING, Downloads.State.WAITING -> button("Pause ${j.name}", Icon(this, Look.PAUSE, 20, Look.SOFT)) { d.pause(j) }
+        else -> button("Go on with ${j.name}", Icon(this, Look.RELOAD, 20, Look.ACCENT)) { d.resume(j) }
+    }.apply { layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)) }
+    val r = list.row(j.name, note(j), Icon(this, sign(group(j)), 20, Look.SOFT), go, act = { held(j) }, hold = { held(j) })
+    val col = r.getChildAt(1) as LinearLayout
+    val note = col.getChildAt(1) as TextView
+    if (j.state == Downloads.State.RUNNING || j.state == Downloads.State.PAUSED) { val l = Line(this); col.addView(l, LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(2) }); if (j.size > 0) l.share = j.done / j.size.toFloat(); rows[j] = note to l }
+}
+
+// --- By kind ---
+
+private val GROUPS = listOf("Videos", "Music", "Pictures", "Documents", "Other")
+private fun group(j: Downloads.Job) = Files.group(j.name, j.type).takeIf { it in GROUPS } ?: "Other"
+private fun sign(group: String) = when (group) { "Videos" -> Look.VIDEO; "Music" -> Look.MUSIC; "Pictures" -> Look.PICTURE; "Documents" -> Look.PAGE; else -> Look.SAVE }
+private class Tile(val name: String, val files: Int, val size: Long)
+
+/** The kinds, two beside each other. */
+private fun Sheet.tiles(all: List<Tile>, open: (String) -> Unit) {
+    for (two in all.chunked(2)) {
+        val line = LinearLayout(context).apply { setPadding(dp(18), dp(6), dp(18), dp(6)) }
+        for (t in two) line.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = context.press(round(Look.SURFACE, dp(20f)), dp(20f))
+            val note = "${t.files} ${if (t.files == 1) "file" else "files"}, ${Formatter.formatShortFileSize(context, t.size)}"
+            addView(ImageView(context).apply { setImageDrawable(Icon(context, sign(t.name), 22, Look.ACCENT)) }, dp(22), dp(22))
+            addView(context.text(t.name, 15f, Look.STRONG, 500).apply { setPadding(0, dp(14), 0, dp(4)) })
+            addView(context.text(note, 12.5f, Look.MUTED))
+            contentDescription = "${t.name}, $note"
+            setOnClickListener { open(t.name) }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6); marginEnd = dp(6) })
+        if (two.size == 1) line.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(6); marginEnd = dp(6) })
+        addView(line)
+    }
+}
+
+/** All files of one kind ("" for all of them). */
+private fun MainActivity.filesPage(kind: String) {
+    val d = MainActivity.downloads!!
+    sheets.open(kind.ifEmpty { "All files" }) {
+        lateinit var list: Sheet
+        var typed = ""
+        fun fill() {
+            list.removeAllViews()
+            val all = d.jobs.filter { it.state == Downloads.State.DONE && !it.locked && (kind.isEmpty() || group(it) == kind) && typed.trim().lowercase() in "${it.name} ${it.page}".lowercase() }.let { l ->
+                when (Prefs.sortFiles) { "Name" -> l.sortedBy { it.name.lowercase() }; "Size" -> l.sortedByDescending { it.size }; else -> l }
+            }
+            if (kind == "Pictures") list.pictures(all) else all.forEach { list.file(it, all) }
+            if (all.isEmpty()) list.words(if (typed.isBlank()) "Nothing here any more." else "Nothing found.")
+        }
+        if (d.jobs.count { !it.locked && (kind.isEmpty() || group(it) == kind) } > 5) field("", "Search", "") { typed = it; fill() }
+        choice("Sorted by", "", listOf("Newest", "Name", "Size"), Prefs.sortFiles) { Prefs.sortFiles = it }
+        list = part()
+        fill()
+    }
+}
+
+/** Asks for the fingerprint or the screen lock, then shows what is in the private folder. It closes when the app is left. */
+private fun MainActivity.safePage() = vault.unlock(this, "Open the private folder") { yes -> if (yes) {
+    val d = MainActivity.downloads!!
+    secret(true)
+    sheets.open(SAFE, { secret(false); d.watcher = ::downloaded }) {
+        lateinit var list: Sheet
+        val rows = HashMap<Downloads.Job, Pair<TextView, Line>>()
+        fun fill() {
+            list.removeAllViews(); rows.clear()
+            val all = d.jobs.filter { it.locked && it.state == Downloads.State.DONE }
+            for (j in d.jobs) if (j.locked && j.state != Downloads.State.DONE) unfinished(list, j, rows)
+            all.filter { group(it) == "Pictures" }.let { if (it.isNotEmpty()) { list.pictures(it); list.addView(View(context), LinearLayout.LayoutParams(1, dp(10))) } }
+            for (j in all) if (group(j) != "Pictures") list.file(j, all)
+            if (rows.isEmpty() && all.isEmpty()) list.words("Nothing here yet. Hold a file in Downloads and choose “Move to the private folder”, or choose “Privately” when you download something.")
+        }
+        list = part(); fill()
+        d.watcher = { fill() }
+        post(object : Runnable { override fun run() { if (!isAttachedToWindow) return; for ((j, v) in rows) { v.first.text = note(j); if (j.size > 0) v.second.share = j.done / j.size.toFloat() }; postDelayed(this, 1000) } })
+        words("These files are kept inside the app: not in the gallery, not in the file manager, and not open to other apps. They are not in the app’s backup. If you remove the app, or delete its data in Android, they are gone.", 13f)
+    }
+} }
+const val SAFE = "Private folder"
+
+/** A file that is there: its picture, its name and what is known about it. `all`: what stands around it, to play one after the other. */
+private fun Sheet.file(j: Downloads.Job, all: List<Downloads.Job>) {
+    val ui = context as MainActivity
+    val g = group(j)
+    val film = g == "Videos"
+    val r = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(64); setPadding(dp(24), dp(8), dp(8), dp(8)); background = context.press(null, 0f) }
+    val box = FrameLayout(context).apply { background = round(Look.SURFACE, dp(10f)); clipToOutline = true }
+    val picture = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER; setImageDrawable(if (j.harmful) Icon(context, Look.SHIELD, 20, Look.DANGER) else Icon(context, sign(g), 20, Look.SOFT)) }
+    box.addView(picture, FrameLayout.LayoutParams(-1, -1))
+    val long = context.text("", 11.5f, Look.STRONG, 500).apply { background = round(0xB3000000.toInt(), dp(6f)); setPadding(dp(5), dp(3), dp(5), dp(3)); visibility = View.GONE; fontFeatureSettings = "tnum" }
+    if (film) {
+        box.addView(long, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(5), dp(5)) })
+        if (j.seen > 0 && j.length > 0) box.addView(View(context).apply { setBackgroundColor(Look.ACCENT) }, FrameLayout.LayoutParams((dp(112) * j.seen / j.length).toInt(), dp(2), Gravity.BOTTOM))
+    }
+    r.addView(box, LinearLayout.LayoutParams(dp(if (film) 112 else 48), dp(if (film) 64 else 48)).apply { marginEnd = dp(14) })
+    val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    col.addView(context.text(j.name, 15f, Look.TEXT, oneLine = false).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+    val words = if (j.harmful) ui.note(j) else ui.note(j).substringBefore('\n')
+    col.addView(context.text(words, 12.5f, if (j.harmful) Look.DANGER else Look.MUTED, oneLine = false).apply { setPadding(0, dp(4), 0, 0) })
+    r.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+    r.addView(context.button("More about ${j.name}", Icon(context, Look.MORE, 20, Look.MUTED)) { ui.held(j) }, dp(48), dp(48))
+    r.contentDescription = "${j.name}, $words"
+    r.setOnClickListener { ui.openDone(j, all) }
+    r.setOnLongClickListener { ui.held(j); true }
+    addView(r)
+    Thumbs.put(picture, j) { if (film && j.length > 0) { long.text = clock(j.length); long.visibility = View.VISIBLE } }
+}
+
+/** Pictures side by side. */
+private fun Sheet.pictures(all: List<Downloads.Job>) {
+    val ui = context as MainActivity
+    val across = if (resources.configuration.screenWidthDp > 600) 5 else 3
+    for (some in all.chunked(across)) {
+        val line = LinearLayout(context).apply { setPadding(dp(22), 0, dp(22), 0) }
+        for (i in 0 until across) {
+            val j = some.getOrNull(i)
+            val v = object : ImageView(context) { override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, w) }
+            line.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            if (j == null) continue
+            v.background = round(Look.SURFACE, dp(10f)); v.clipToOutline = true; v.scaleType = ImageView.ScaleType.CENTER
+            v.setImageDrawable(if (j.harmful) Icon(context, Look.SHIELD, 20, Look.DANGER) else Icon(context, Look.PICTURE, 20, Look.SOFT))
+            v.foreground = context.press(null, dp(10f))
+            v.contentDescription = j.name
+            v.setOnClickListener { ui.openDone(j, all) }
+            v.setOnLongClickListener { ui.held(j); true }
+            Thumbs.put(v, j)
+        }
+        addView(line)
     }
 }
 
 /** Which of our own pages shows a file: "pdf", "pictures" or none. */
 private fun page(j: Downloads.Job) = when (j.type) { "application/pdf" -> "pdf"; "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif" -> "pictures"; else -> "" }
-private fun MainActivity.openHere(j: Downloads.Job) { val f = j.file; if (f != null && page(j).isNotEmpty()) workPage(page(j), j.name to f) else openFile(j) }
-private fun MainActivity.openDone(j: Downloads.Job) { if (j.harmful) cards.question("Open ${j.name}?", j.verdict, buttons = listOf("Open anyway" to { openHere(j) }, "Delete" to { MainActivity.downloads!!.drop(j, true); sheets.refresh() }, "Cancel" to {})) else openHere(j) }
+private fun plays(j: Downloads.Job) = group(j).let { it == "Videos" || it == "Music" }
+private fun MainActivity.openHere(j: Downloads.Job, all: List<Downloads.Job> = listOf(j)) {
+    val f = j.file
+    when {
+        f == null -> openFile(j)
+        plays(j) -> { val list = all.filter { it === j || group(it) == group(j) && it.file != null && it.locked == j.locked && !it.harmful && it.state == Downloads.State.DONE }; player.open(FilePlay(this, list, list.indexOf(j))); if (!j.locked) Sound.begin(this) }
+        page(j).isNotEmpty() -> workPage(page(j), j.name to f, j.locked)
+        j.locked -> say("To open it with another app, move it back to Downloads first")
+        else -> openFile(j)
+    }
+}
+private fun MainActivity.openDone(j: Downloads.Job, all: List<Downloads.Job> = listOf(j)) { if (j.harmful) cards.question("Open ${j.name}?", j.verdict, buttons = listOf("Open anyway" to { openHere(j) }, "Delete" to { MainActivity.downloads!!.drop(j, true); sheets.refresh() }, "Cancel" to {})) else openHere(j, all) }
 
 private fun MainActivity.held(j: Downloads.Job) {
     val d = MainActivity.downloads!!
@@ -81,16 +226,20 @@ private fun MainActivity.held(j: Downloads.Job) {
     col.addView(text(j.name, 15f, Look.TEXT, 500, oneLine = false).apply { setPadding(dp(18), dp(18), dp(18), dp(6)) })
     fun item(icon: String, name: String, act: () -> Unit) = col.addView(cards.item(Icon(this, icon, 20, Look.SOFT), name) { cards.close(true); act() })
     if (j.state == Downloads.State.DONE) {
-        item(Look.UP, "Open") { openDone(j) }
-        if (page(j).isNotEmpty() && !j.harmful) item(Look.SHARE, "Open with another app") { openFile(j) }
-        j.file?.let { f -> item(Look.SHARE, "Share") { start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(j.type).putExtra(Intent.EXTRA_STREAM, f).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) } }
+        item(if (plays(j)) Look.PLAY else Look.UP, if (plays(j)) "Play" else "Open") { openDone(j) }
+        if ((page(j).isNotEmpty() || plays(j)) && !j.harmful && !j.locked) item(Look.SHARE, "Open with another app") { openFile(j) }
+        if (!j.locked) j.file?.let { f -> item(Look.SHARE, "Share") { start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(j.type).putExtra(Intent.EXTRA_STREAM, f).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) } }
         if (j.hash.isNotEmpty()) item(Look.SHIELD, "Compare its SHA-256") {
             val f = cards.field("The one the site gives", "")
             cards.question("SHA-256", j.hash.chunked(8).joinToString(" "), listOf(f), listOf("Copy" to { copy(j.hash) }, "Compare" to { val a = f.text.filter { it.isLetterOrDigit() }.toString().lowercase(); if (a.isNotEmpty()) cards.question(if (a == j.hash) "They are the same" else "They are different", if (a == j.hash) "This is the file the site means." else "This is not the file that the site means, or it was damaged on its way.", buttons = listOf("OK" to {})) }))
         }
     } else if (j.running) item(Look.CLOSE, "Pause") { d.pause(j) } else item(Look.RELOAD, "Go on") { d.resume(j) }
     if (j.url.isNotEmpty()) item(Look.COPY, "Copy the address") { copy(j.url) }
-    if (j.state == Downloads.State.DONE) item(Look.CLOSE, "Take off the list") { d.drop(j, false); if (sheets.isOpen) sheets.refresh() }
+    if (j.state == Downloads.State.DONE) item(Look.LOCK, if (j.locked) "Move back to Downloads" else "Move to the private folder") {
+        fun go() = d.move(j, !j.locked) { ok -> say(if (!ok) "It could not be moved" else if (j.locked) "In the private folder" else "Back in Downloads"); if (sheets.isOpen) sheets.refresh() }
+        if (!j.locked && !vault.possible(this)) say("Set a screen lock in Android first") else go()
+    }
+    if (j.state == Downloads.State.DONE && !j.locked) item(Look.CLOSE, "Take off the list") { d.drop(j, false); if (sheets.isOpen) sheets.refresh() }
     item(Look.TRASH, if (j.state == Downloads.State.DONE) "Delete the file" else "Cancel the download") { d.drop(j, true); if (sheets.isOpen) sheets.refresh() }
     cards.open(col)
 }
@@ -102,13 +251,13 @@ fun MainActivity.fetchFile(url: String, page: String, ask: Boolean = true) {
 }
 
 /** The question before a download, after its address was looked up in the danger lists. */
-fun MainActivity.offer(r: WebResponse, page: String, private: Boolean, ask: Boolean = true, end: String = "") {
+fun MainActivity.offer(r: WebResponse, page: String, private: Boolean, ask: Boolean = true, end: String = "", safe: Boolean = false) {
     val d = MainActivity.downloads!!
-    val j = d.describe(r, page, private, end)
+    val j = d.describe(r, page, private, end).also { it.locked = safe }
     val no = { runCatching { r.body?.close() }; Unit }
     val from = Address.site(r.uri).ifEmpty { Address.site(page) }
     fun go() {
-        say("Downloading ${j.name}", "Show") { downloadsPage() }
+        say("Downloading ${if (j.locked) "privately" else j.name}", "Show") { downloadsPage() }
         d.start(r, j)
         if (android.os.Build.VERSION.SDK_INT >= 33 && Prefs.note("notify").isEmpty()) { Prefs.note("notify", "asked"); askAndroid(listOf(android.Manifest.permission.POST_NOTIFICATIONS)) { } }
     }
@@ -124,7 +273,7 @@ fun MainActivity.offer(r: WebResponse, page: String, private: Boolean, ask: Bool
             kind in Files.RUNS -> "\n\nThis file can run programs on a computer. Only keep it if you trust the site."
             else -> ""
         }
-        cards.question("Download ${j.name}?", about, buttons = if (danger.isEmpty()) listOf("Cancel" to no, "Download" to ::go) else listOf("Download anyway" to ::go, "Cancel" to no), closed = no)
+        cards.question("Download ${j.name}?", about, buttons = if (danger.isEmpty()) listOfNotNull("Cancel" to no, if (vault.possible(this)) "Privately" to { j.locked = true; go() } else null, "Download" to ::go) else listOf("Download anyway" to ::go, "Cancel" to no), closed = no)
     }
     Engine.ask("danger", "url" to r.uri) { a -> question(a.optString("what")) }
     root.postDelayed({ question("") }, 1500) // the lists may still be on their way
@@ -134,6 +283,8 @@ fun MainActivity.offer(r: WebResponse, page: String, private: Boolean, ask: Bool
 fun MainActivity.downloaded(j: Downloads.Job) {
     if (isDestroyed) return
     when {
+        // What is in the private folder is not named outside of it.
+        j.locked -> if (!j.running && j.state != Downloads.State.PAUSED && sheets.top != SAFE) say(if (j.state == Downloads.State.DONE) "Saved in the private folder" else "A private download did not finish")
         j.state == Downloads.State.DONE && j.harmful -> cards.question("Careful with ${j.name}", j.verdict, buttons = listOf("Keep" to {}, "Delete" to { MainActivity.downloads!!.drop(j, true) }))
         j.state == Downloads.State.DONE -> say("${j.name} is in Downloads", "Open") { openDone(j) }
         j.state == Downloads.State.FAILED -> say("${j.name}: ${j.why.replaceFirstChar { it.lowercase() }}", "Show") { downloadsPage() }

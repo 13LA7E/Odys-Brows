@@ -41,10 +41,15 @@ class Downloads(c: Context) {
         var verdict = ""
         var harmful = false
         var why = ""
+        /** How long a film or a sound is, and how far the owner was in it; in milliseconds. */
+        @Volatile var length = 0L
+        var seen = 0L
         /** Which start of this job is running; an older one stops when it sees another number. */
         @Volatile var run = 0
         @Volatile var speed = 0L
         val done get() = parts.sumOf { it.at - it.from }
+        /** In the private folder: a file of the app's own, which no other app can open. */
+        @Volatile var locked = false
         val running get() = state == State.RUNNING || state == State.WAITING
         val failed get() = state == State.FAILED
     }
@@ -59,24 +64,30 @@ class Downloads(c: Context) {
     private val book = AtomicFile(File(app.filesDir, "downloads.json"))
     private val web by lazy { GeckoWebExecutor(Engine.runtime) }
     private var next = 1
+    private val safe get() = File(app.filesDir, "safe").apply { mkdirs() }
 
     init {
         runCatching { JSONObject(String(book.readFully())) }.getOrNull()?.optJSONArray("jobs")?.let { l -> for (i in 0 until l.length()) l.optJSONObject(i)?.let { o ->
             jobs += Job(o.optInt("id"), o.optString("url"), o.optString("name"), o.optLong("size", -1), o.optString("type"), o.optString("page"), false, o.optLong("time")).apply {
                 state = runCatching { State.valueOf(o.optString("state")) }.getOrDefault(State.FAILED).let { if (it == State.RUNNING || it == State.WAITING) State.PAUSED else it }
-                mark = o.optString("mark"); ranges = o.optBoolean("ranges"); hash = o.optString("hash"); verdict = o.optString("verdict"); harmful = o.optBoolean("harmful"); why = o.optString("why")
+                mark = o.optString("mark"); ranges = o.optBoolean("ranges"); hash = o.optString("hash"); verdict = o.optString("verdict"); harmful = o.optBoolean("harmful"); why = o.optString("why"); length = o.optLong("length"); seen = o.optLong("seen"); locked = o.optBoolean("locked")
                 file = o.optString("file").ifEmpty { null }?.let(Uri::parse)
                 parts = o.optJSONArray("parts")?.let { p -> (0 until p.length()).mapNotNull { p.optJSONArray(it) }.map { Part(it.getLong(0), it.getLong(1), it.getLong(2)) } } ?: emptyList()
             }
         } }
+        // A file in the private folder that the list no longer knows is not lost.
+        val known = jobs.mapNotNull { it.file?.takeIf { f -> f.scheme == "file" }?.lastPathSegment }.toSet()
+        for (f in safe.listFiles().orEmpty()) if (f.name !in known) { if (f.name.endsWith(PART)) f.delete() else jobs += Job((jobs.maxOfOrNull { it.id } ?: 0) + 1, "", f.name.substringAfter('-'), f.length(), typeOf(f.name), "", false, f.lastModified()).apply { state = State.DONE; locked = true; file = Uri.fromFile(f); parts = listOf(Part(0, size, size)) } }
         next = (jobs.maxOfOrNull { it.id } ?: 0) + 1
     }
 
-    fun save() {
-        val o = JSONObject().put("jobs", JSONArray(jobs.filter { !it.private }.take(300).map { j -> JSONObject().put("id", j.id).put("url", j.url).put("name", j.name).put("size", j.size).put("type", j.type).put("page", j.page).put("time", j.time).put("state", j.state.name)
-            .put("mark", j.mark).put("ranges", j.ranges).put("hash", j.hash).put("verdict", j.verdict).put("harmful", j.harmful).put("why", j.why).put("file", j.file?.toString() ?: "").put("parts", JSONArray(j.parts.map { JSONArray(listOf(it.from, it.to, it.at)) })) }))
-        work.execute { synchronized(book) { val s = runCatching { book.startWrite() }.getOrNull() ?: return@execute; try { s.write(o.toString().toByteArray()); book.finishWrite(s) } catch (_: IOException) { book.failWrite(s) } } }
+    private fun text(): String {
+        var room = 300 // the private folder is never cut short
+        return JSONObject().put("jobs", JSONArray(jobs.filter { it.locked || !it.private && room-- > 0 }.map { j -> JSONObject().put("id", j.id).put("url", j.url).put("name", j.name).put("size", j.size).put("type", j.type).put("page", j.page).put("time", j.time).put("state", j.state.name)
+            .put("mark", j.mark).put("ranges", j.ranges).put("hash", j.hash).put("verdict", j.verdict).put("harmful", j.harmful).put("why", j.why).put("length", j.length).put("seen", j.seen).put("locked", j.locked).put("file", j.file?.toString() ?: "").put("parts", JSONArray(j.parts.map { JSONArray(listOf(it.from, it.to, it.at)) })) })).toString()
     }
+    private fun write(t: String) = synchronized(book) { val s = book.startWrite(); try { s.write(t.toByteArray()); book.finishWrite(s) } catch (e: IOException) { book.failWrite(s); throw e } }
+    fun save() { val t = text(); work.execute { runCatching { write(t) } } }
 
     private fun WebResponse.head(n: String) = headers.entries.find { it.key.equals(n, true) }?.value
 
@@ -110,7 +121,7 @@ class Downloads(c: Context) {
     fun pause(j: Job) { if (j.running) { j.run++; j.state = State.PAUSED; report(j); turn() } }
     fun resume(j: Job) { if (!j.running && j.state != State.DONE) { j.why = ""; if (full()) { j.state = State.WAITING; report(j) } else run(j, null) } }
     /** Out of the list; what is not whole is deleted with it, and the file too when asked. */
-    fun drop(j: Job, withFile: Boolean) { j.run++; if (withFile || j.state != State.DONE) j.file?.let { f -> work.execute { runCatching { files.delete(f, null, null) } } }; jobs.remove(j); save(); turn() }
+    fun drop(j: Job, withFile: Boolean) { j.run++; if (withFile || j.locked || j.state != State.DONE) j.file?.let { f -> work.execute { remove(f) } }; jobs.remove(j); save(); turn() }
 
     private fun report(j: Job) { save(); Keep.look(app); watcher(j) }
 
@@ -129,7 +140,7 @@ class Downloads(c: Context) {
             val failed = runCatching { whole(j, mine, first) }.exceptionOrNull()
             main.post {
                 if (j.run != mine) return@post
-                if (failed != null) { android.util.Log.i("Constellations", "download: $failed"); j.state = State.FAILED; j.why = (failed as? Told)?.message ?: "The connection broke off"; if (!j.ranges) { j.file?.let { f -> work.execute { runCatching { files.delete(f, null, null) } } }; j.file = null; j.parts = emptyList() } } else j.state = State.DONE
+                if (failed != null) { android.util.Log.i("Constellations", "download: $failed"); j.state = State.FAILED; j.why = (failed as? Told)?.message ?: "The connection broke off"; if (!j.ranges) { j.file?.let { f -> work.execute { remove(f) } }; j.file = null; j.parts = emptyList() } } else j.state = State.DONE
                 report(j)
                 turn()
             }
@@ -140,10 +151,12 @@ class Downloads(c: Context) {
 
     private fun folder(j: Job): String {
         if (!Prefs.sortDownloads) return Environment.DIRECTORY_DOWNLOADS
-        val e = j.name.substringAfterLast('.', "").lowercase()
-        val kind = when { j.type.startsWith("image/") -> "Pictures"; j.type.startsWith("video/") -> "Videos"; j.type.startsWith("audio/") -> "Music"; e in setOf("zip", "rar", "7z", "gz", "tar", "xz", "bz2") -> "Archives"; e in Files.RUNS -> "Programs"; e in setOf("pdf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "txt", "epub", "csv", "rtf") -> "Documents"; else -> return Environment.DIRECTORY_DOWNLOADS }
-        return "${Environment.DIRECTORY_DOWNLOADS}/$kind"
+        val kind = Files.group(j.name, j.type)
+        return if (kind.isEmpty()) Environment.DIRECTORY_DOWNLOADS else "${Environment.DIRECTORY_DOWNLOADS}/$kind"
     }
+    private fun remove(f: Uri) { runCatching { if (f.scheme == "file") File(f.path!!).delete() else files.delete(f, null, null) } }
+    /** A new, empty file for this job, where files of its kind belong. */
+    private fun place(j: Job, name: String = j.name, type: String = j.type): Uri = if (j.locked) Uri.fromFile(File(safe, "${j.id}-${name.replace('/', '_').takeLast(120)}").also { if (!it.createNewFile()) throw Told("There is no place to save it") }) else place(name, type, folder(j))
     private fun place(name: String, type: String, folder: String) = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, type); put(MediaStore.MediaColumns.RELATIVE_PATH, folder); put(MediaStore.MediaColumns.IS_PENDING, 1)
     }) ?: throw Told("There is no place to save it")
@@ -152,6 +165,7 @@ class Downloads(c: Context) {
      * was deleted long ago, and then loses the new one, so it is told to look there again first.
      */
     private fun finish(file: Uri, name: String): String {
+        if (file.scheme == "file") return name
         val path = files.query(file, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         val looked = java.util.concurrent.CountDownLatch(1)
         @Suppress("DEPRECATION") // only for the name of the place, nothing is opened there
@@ -166,9 +180,9 @@ class Downloads(c: Context) {
         // Going on where it stopped only works for the same file on a server that can do that.
         val goOn = first == null && j.ranges && j.parts.isNotEmpty() && j.file?.let { f -> runCatching { files.openFileDescriptor(f, "rw")?.close() != null }.getOrDefault(false) } == true
         if (!goOn) {
-            j.file?.let { runCatching { files.delete(it, null, null) } }
+            j.file?.let(::remove)
             if (first == null) { first = fetch(j.url, j); if (first.statusCode !in 200..299) throw Told("The site answered ${first.statusCode}"); learn(j, first) }
-            j.file = place(j.name, j.type, folder(j))
+            j.file = place(j)
             val n = if (!j.ranges || j.size < BIG) 1 else if (Prefs.connections > 0) Prefs.connections else 4
             val step = j.size / n
             j.parts = if (n == 1) listOf(Part(0, if (j.size > 0) j.size else Long.MAX_VALUE)) else List(n) { Part(it * step, if (it == n - 1) j.size else (it + 1) * step) }
@@ -272,9 +286,9 @@ class Downloads(c: Context) {
         if (moving) return
         val clear = b.hasAlpha()
         var name = j.name.substringBeforeLast('.') + if (clear) ".png" else ".jpg"
-        val to = place(name, if (clear) "image/png" else "image/jpeg", folder(j))
-        try { files.openOutputStream(to)!!.use { b.compress(if (clear) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }; name = finish(to, name) } catch (e: Exception) { files.delete(to, null, null); return }
-        files.delete(j.file!!, null, null)
+        val to = place(j, name, if (clear) "image/png" else "image/jpeg")
+        try { files.openOutputStream(to)!!.use { b.compress(if (clear) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }; name = finish(to, name) } catch (e: Exception) { remove(to); return }
+        remove(j.file!!)
         j.file = to; j.name = name; j.type = typeOf(name)
         j.size = files.openAssetFileDescriptor(to, "r")?.use { it.length } ?: j.size
         j.parts = listOf(Part(0, j.size, j.size))
@@ -294,5 +308,49 @@ class Downloads(c: Context) {
         main.post { if (ok) { jobs.add(0, j); save() }; then(if (ok) j else null) }
     }
 
-    companion object { const val BIG = 8L * 1024 * 1024 }
+    /** Takes files off the list that were deleted elsewhere. `then` only when there were any. */
+    fun tidy(then: () -> Unit) {
+        val there = jobs.filter { it.state == State.DONE && it.file != null }
+        work.execute {
+            val gone = there.filter { j -> try { files.openFileDescriptor(j.file!!, "r")?.close(); false } catch (_: java.io.FileNotFoundException) { true } catch (_: Exception) { false } }
+            if (gone.isNotEmpty()) main.post { jobs.removeAll(gone.toSet()); save(); then() }
+        }
+    }
+
+    // --- The private folder ---
+
+    /**
+     * Into the private folder, or out of it. The old file goes only once the new one is whole and the list on the disk
+     * knows it, so that nothing is lost when the phone is switched off on the way. `then` gets whether it worked.
+     */
+    fun move(j: Job, inside: Boolean, then: (Boolean) -> Unit) {
+        val from = j.file
+        if (from == null || j.state != State.DONE || j.locked == inside) { then(false); return }
+        val name = j.name
+        work.execute {
+            var to: Uri? = null
+            val got = runCatching {
+                val size = files.openAssetFileDescriptor(from, "r")!!.use { it.length }
+                if (inside) {
+                    val end = File(safe, "${j.id}-${name.replace('/', '_').takeLast(120)}"); val part = File(end.path + PART)
+                    try { files.openInputStream(from)!!.use { i -> FileOutputStream(part).use { o -> i.copyTo(o, 1 shl 16); o.fd.sync() } }; if (part.length() != size || !part.renameTo(end)) throw IOException("not whole") } catch (e: Throwable) { part.delete(); throw e }
+                    to = Uri.fromFile(end); name
+                } else {
+                    val end = place(name, j.type, folder(j)).also { to = it }
+                    val n = files.openFileDescriptor(end, "rw")!!.use { d -> val o = FileOutputStream(d.fileDescriptor); files.openInputStream(from)!!.use { it.copyTo(o, 1 shl 16) }.also { d.fileDescriptor.sync() } }
+                    if (n != size) throw IOException("not whole")
+                    finish(end, name)
+                }
+            }.onFailure { android.util.Log.w("Constellations", "could not move", it) }.getOrNull()
+            main.post {
+                if (got == null || j !in jobs) { to?.let { t -> work.execute { remove(t) } }; then(false); return@post }
+                j.file = to; j.name = got; j.locked = inside
+                val t = text()
+                work.execute { if (runCatching { write(t) }.isSuccess) remove(from) }
+                then(true)
+            }
+        }
+    }
+
+    companion object { private const val PART = ".part"; const val BIG = 8L * 1024 * 1024 }
 }

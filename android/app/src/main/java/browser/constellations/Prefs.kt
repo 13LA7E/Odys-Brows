@@ -63,7 +63,12 @@ object Prefs {
     var clearSites by Kept("clearSiteDataOnExit", false)
     var forgetSites by Kept("forgetSites", setOf<String>())
     var hideInRecents by Kept("hideInRecents", false)
+    // Playing
+    /** Videos of pages that fill the screen get our buttons. */
+    var player by Kept("ownPlayer", true)
+    var playOn by Kept("playInBackground", true)
     // Downloads
+    var sortFiles by Kept("sortFiles", "Newest", listOf("Newest", "Name", "Size"))
     var checkFiles by Kept("checkFiles", true)
     var sortDownloads by Kept("sortDownloads", false)
     var webpToJpg by Kept("webpToJpg", true)

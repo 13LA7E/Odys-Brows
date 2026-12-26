@@ -27,6 +27,8 @@ object Engine {
     private val waiting = HashMap<Int, (JSONObject) -> Unit>()
     private var number = 0
     private val main = Handler(Looper.getMainLooper())
+    /** Told how far a page's video is while our player is open on it. */
+    var film: (JSONObject) -> Unit = {}
     /** Where our own extension's pages are: the warning before a dangerous site. */
     var base = ""
         private set
@@ -67,7 +69,7 @@ object Engine {
                     p.setDelegate(object : WebExtension.PortDelegate {
                         override fun onPortMessage(message: Any, from: WebExtension.Port) {
                             val m = message as? JSONObject ?: return
-                            if (m.optBoolean("hello")) { base = m.optString("base"); tell() } else if (m.has("look")) m.getJSONObject("look").let { Prefs.readingSize = it.optInt("size", 1).coerceIn(0, 5); Prefs.readingLight = it.optBoolean("light") } else waiting.remove(m.optInt("id"))?.invoke(m)
+                            if (m.optBoolean("hello")) { base = m.optString("base"); tell() } else if (m.has("video")) film(m.getJSONObject("video")) else if (m.has("look")) m.getJSONObject("look").let { Prefs.readingSize = it.optInt("size", 1).coerceIn(0, 5); Prefs.readingLight = it.optBoolean("light") } else waiting.remove(m.optInt("id"))?.invoke(m)
                         }
                         override fun onDisconnect(gone: WebExtension.Port) { if (port === gone) port = null }
                     })
@@ -130,7 +132,7 @@ object Engine {
     private fun own(name: String, on: Boolean) = GeckoPreferenceController.setGeckoPref(name, on, GeckoPreferenceController.PREF_BRANCH_USER).accept({ }, { e -> Log.w("Constellations", "$name was not set", e) })
 
     /** Hands Shields its settings. */
-    fun tell(done: () -> Unit = {}) = ask("set", "settings" to JSONObject().put("shields", Prefs.shields).put("cookies", Prefs.hideCookieNotices).put("clean", Prefs.cleanLinks).put("warn", Prefs.warnDanger).put("own", Prefs.ownRules).put("languages", JSONArray(languages()))) { done() }
+    fun tell(done: () -> Unit = {}) = ask("set", "settings" to JSONObject().put("shields", Prefs.shields).put("cookies", Prefs.hideCookieNotices).put("clean", Prefs.cleanLinks).put("warn", Prefs.warnDanger).put("own", Prefs.ownRules).put("player", Prefs.player).put("languages", JSONArray(languages()))) { done() }
 
     /** What the phone is set to, as two letters each. */
     fun languages(): List<String> = android.os.LocaleList.getDefault().let { l -> (0 until l.size()).map { l[it].language } }.distinct()

@@ -11,7 +11,12 @@ The desktop's features, in its words, on whole-screen pages with one column. Eve
 - **Pictures and PDF** are the desktop's own pages (`ui/pictures.js`, `ui/pdfpage.js`) in one column with buttons of 48 points. They have no entry of their own (owner, 26 Dec): tapping a picture or a PDF in Downloads opens it there.
 - **Closing tabs** (owner, 26 Dec): "Close all tabs" under the trail's tabs, with Undo; pinned ones stay. Closed tabs can be forgotten one by one or with "Clear".
 - **The check for harmful files** looks up the file's fingerprint (SHA-256) in Team Cymru's Malware Hash Registry over encrypted DNS, and notices programs that pretend to be documents. It knows known files only. Android gives apps no virus scanner; Google Play Protect checks apps when they are installed. The registry is free for non-commercial use; terms for apps were not found (**unverified**).
-- **Not there:** sync, an AI that clicks and types in pages, passkeys, Word files, chats kept after closing, media keys.
+- **Downloads (M-05, not published yet):** tiles by kind (videos, music, pictures, documents, other), the latest files with a preview, search. Harmful files and PDFs get no preview.
+- **The private folder (M-05):** files moved, or downloaded with "Privately", into the app's own storage, where other apps can't see them. It opens with the fingerprint or the screen lock and closes when the app is left; it can't be captured in a screenshot. Without a screen lock on the phone it is not offered. The files are not encrypted by the app a second time: a key tied to the screen lock is destroyed when the lock is removed, and the files with it. They are in no backup and are gone when the app is removed.
+- **The player (M-05):** plays videos and music from Downloads, and the video of a website when it is started there. Tap for the buttons, tap twice at a side for 10 s, swipe sideways to seek, on the left for brightness, on the right for sound; speed, lock, turning, small window, going on as sound only, and the lock screen's buttons. "The site's own buttons" (the globe) leads back. Two switches in Settings > Videos. Netflix keeps its own player.
+- **Subtitles (M-05):** the video's own, YouTube's, or the text a site writes over its player, shown in ours with a choice of language.
+- **The video's own file (M-05):** "Download the video" where a site has one whole file. YouTube and most large sites send pieces or protected video; there is no button then.
+- **Not there:** sync, an AI that clicks and types in pages, passkeys, Word files, chats kept after closing, subtitles for downloaded files, videos that sites send in pieces as a download.
 
 ## How it moves (0.0.2, after the owner's first try: "rough, no transitions")
 

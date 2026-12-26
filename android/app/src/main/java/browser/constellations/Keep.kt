@@ -46,7 +46,7 @@ class Keep : Service() {
         val stop = PendingIntent.getService(this, 1, Intent(this, Keep::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "downloads").setSmallIcon(R.drawable.sign)
             // A private download's name is nobody's business on the lock screen.
-            .setContentTitle(now.singleOrNull()?.let { if (it.private) "A private download" else it.name } ?: "${now.size} downloads")
+            .setContentTitle(now.singleOrNull()?.let { if (it.private || it.locked) "A private download" else it.name } ?: "${now.size} downloads")
             .setContentText(now.sumOf { it.speed }.takeIf { it > 0 }?.let { "${android.text.format.Formatter.formatShortFileSize(this, it)} a second" } ?: "")
             .setProgress(100, if (known) (now.sumOf { it.done } * 100 / size).toInt() else 0, !known)
             .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)

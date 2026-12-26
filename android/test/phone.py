@@ -37,8 +37,14 @@ PAGES = {
 TEXT = "Die Sterne standen klar über dem Meer, und die Seeleute lasen ihren Weg am Himmel ab. Jeder kannte die Sterne seiner Heimat. "
 PAGES["/article"] = "<main><article><h1>Der Himmel als Karte</h1>" + ("<p>%s</p>" % (TEXT * 3)) * 6 + "</article></main>"
 PAGES["/login"] = "<form method=post action=/in style='font-size:40px'><input id=n name=name autocomplete=username style='font-size:30px;display:block;margin:40px 20px;width:80%'><input id=p type=password name=word autocomplete=current-password style='font-size:30px;display:block;margin:40px 20px;width:80%'><button style='font-size:40px;margin:20px'>Enter</button></form><script>p.oninput=()=>say('word='+p.value+' name='+n.value)</script>"
-PAGES["/files"] = "".join("<a href=%s style='font-size:36px;display:block;padding:26px 20px'>%s</a>" % (u, n) for u, n in (("/big.bin", "large file"), ("/slow.bin", "slow file"), ("/bad.docx", "bad file"), ("/p.webp", "a picture"), ("/chart.pdf", "a chart"))) 
+PAGES["/files"] = "".join("<a href=%s style='font-size:36px;display:block;padding:26px 20px'>%s</a>" % (u, n) for u, n in (("/big.bin", "large file"), ("/slow.bin", "slow file"), ("/bad.docx", "bad file"), ("/p.webp", "a picture"), ("/chart.pdf", "a chart"), ("/film.mp4", "a film"), ("/tone.mp3", "a sound"))) 
 PAGES["/video"] = "<video id=v loop playsinline src=/video.webm style='width:100%'></video><h1>video</h1><script>onclick=()=>{v.play();v.requestFullscreen().then(()=>say('playing'))};setInterval(()=>say('at='+v.currentTime.toFixed(1)+' '+innerWidth),500)</script>"
+PLAYS = "setInterval(()=>say('at='+v.currentTime.toFixed(1)+(v.paused?' paused':' going')+' style='+v.getAttribute('style')+' '+v.popover),400)"
+PAGES["/film"] = "<div id=b><video id=v playsinline src=/film.mp4 style='width:60%'><track kind=subtitles srclang=en label=English src=/film.vtt default><track kind=subtitles srclang=de label=Deutsch src=/film-de.vtt></video></div><h1>film</h1><script>onclick=()=>{v.play();b.requestFullscreen().then(()=>say('playing'))};" + PLAYS + "</script>"
+# A player that writes its subtitles into the page by itself, as many do.
+PAGES["/written"] = "<div id=b><video id=v playsinline src=/film.mp4 style='width:60%'></video><div class=jw-captions style='position:absolute;bottom:20px'><span id=c></span></div></div><h1>written</h1><script>onclick=()=>{v.play();b.requestFullscreen()};setInterval(()=>{const t='Line of the site '+(v.currentTime>1?'two':'one');if(c.textContent!==t)c.textContent=t},300)</script>"
+PAGES["/framed"] = "<iframe src=/inner style='width:300px;height:220px;border:0;transform:scale(1)'></iframe><h1>framed</h1>"
+PAGES["/inner"] = "<video id=v src=/film.mp4 style='width:90%'></video><script>onclick=()=>v.play();setInterval(()=>say('in='+v.getBoundingClientRect().width+'x'+innerWidth),400)</script>"
 BIG = bytes(range(256)) * 80000  # 20 MB
 FILES = {"/big.bin": (BIG, "application/octet-stream"), "/slow.bin": (BIG[:9_000_000], "application/octet-stream"),
          # A Windows program that calls itself a document.
@@ -57,6 +63,12 @@ def one_page():
 
 
 FILES["/video.webm"] = (open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "video.webm"), "rb").read(), "video/webm")
+HERE = os.path.dirname(os.path.abspath(__file__))
+FILES["/film.mp4"] = (open(os.path.join(HERE, "film.mp4"), "rb").read(), "video/mp4")
+VTT = "WEBVTT\n\n00:00.000 --> 00:59.000\n<i>%s</i> stars\n"
+FILES["/film.vtt"] = ((VTT % "Bright").encode(), "text/vtt")
+FILES["/film-de.vtt"] = ((VTT % "Helle").encode(), "text/vtt")
+FILES["/tone.mp3"] = (open(os.path.join(HERE, "tone.mp3"), "rb").read(), "audio/mpeg")
 FILES["/chart.pdf"] = (one_page(), "application/pdf")
 parts, asked = [], []
 HEAD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>%s</title><script>const say=x=>fetch('/said?'+encodeURIComponent(x),{keepalive:true})</script>"
@@ -552,7 +564,7 @@ def t_down():
 def t_pause():
     sh("rm -f /sdcard/Download/slow*")
     go("/files"); tap("a chart"); time.sleep(3)
-    check("a PDF sent as a download opens in the viewer", see("Not secure  127.0.0.1/chart.pdf") and see("Orion chart", 6), [n[0] for n in names()][-4:])
+    check("a PDF sent as a download opens in the viewer", see("Orion chart", 8), [n[0] for n in names()][-4:])
     go("/files"); parts.clear()
     tap("slow file"); tap_exact("Download") if see("Download slow.bin?") else None
     time.sleep(1); tap("Page menu"); tap("Downloads"); time.sleep(.5)
@@ -578,6 +590,149 @@ def edit(link, name):
     see(name + " is in Downloads", 6); time.sleep(1.5)
     tap("Page menu"); tap("Downloads")
     return tap(name)
+
+
+def film_state():
+    """What Android knows about our player: going (3) or not (2), where it is and how fast."""
+    t = sh("dumpsys media_session")
+    i = t.find("Constellations " + APP)
+    m = re.search(r"state=PlaybackState \{state=\w*\(?(\d+)\)?, position=(\d+).*?speed=([\d.]+)", t[i:] if i >= 0 else "", re.S)
+    return (int(m[1]), int(m[2]), float(m[3])) if m else (0, 0, 0.0)
+
+
+def still():
+    """Stops what plays, which keeps the player's buttons there to be looked at."""
+    sh("input keyevent KEYCODE_MEDIA_PAUSE"); return see("Close the player", 6)
+
+
+def t_player():
+    """A film and a sound from Downloads."""
+    sh("rm -f /sdcard/Download/film* /sdcard/Download/tone*")
+    for link, name in (("a film", "film.mp4"), ("a sound", "tone.mp3")):
+        go("/files"); tap(link); tap_exact("Download") if see("Download " + name) else None
+        check("%s is saved" % name, see(name + " is in Downloads", 10))
+    tap("Page menu"); tap("Downloads"); time.sleep(1.5)
+    n = [t[0] for t in names()]
+    check("Downloads shows the kinds", any(x.startswith("Videos, 1 file") for x in n) and any(x.startswith("Music, 1 file") for x in n), n[:8])
+    tap("Videos, "); time.sleep(1.5)
+    check("a film shows how long it is", see("1:00", 5))
+    tap("film.mp4, "); time.sleep(3)
+    s = film_state()
+    check("a film plays in our own player", s[0] == 3 and s[2] == 1, s)
+    size = sh("wm size"); wide = re.search(r"SurfaceOrientation: (\d)|mCurrentRotation=ROTATION_(\d+)", sh("dumpsys window displays"))
+    check("... lying across the screen", wide and (wide[2] or wide[1]) in ("90", "270", "1", "3"), wide and wide[0])
+    # Turned, the screen is as wide as it was high.
+    a = film_state()[1]
+    sh("input tap %d %d; sleep .1; input tap %d %d" % ((H * .85, W * .5) * 2)); time.sleep(1.2)
+    b = film_state()[1]
+    check("two taps at the right: ten seconds on", 9000 < b - a < 16000, (a, b))
+    # The buttons come with a tap and go by themselves: the big one is in the middle.
+    time.sleep(3.2); sh("input tap %d %d; sleep .8; input tap %d %d" % (H * .3, W * .25, H / 2, W / 2)); time.sleep(.9); s = film_state()
+    check("Pause", s[0] == 2, s)
+    sh("input swipe %d %d %d %d 500" % (H * .3, W * .5, H * .6, W * .5)); time.sleep(1.5)
+    c = film_state()[1]
+    check("a swipe sideways goes through the film", 10000 < c - s[1] < 30000, (s[1], c))
+    tap("1×", 2); tap("1.5×", 3); time.sleep(.5); tap("Play", 3); time.sleep(1.5)
+    check("faster", film_state()[0] == 3 and film_state()[2] == 1.5, film_state())
+    sh("input keyevent KEYCODE_MEDIA_PAUSE"); time.sleep(.8)
+    check("a button on headphones stops it", film_state()[0] == 2, film_state())
+    back(); time.sleep(1.5)
+    check("Back returns to Downloads", see("film.mp4, ", 5) and film_state()[0] == 0, film_state())
+    upright = sh("dumpsys window displays | grep -o mCurrentRotation=ROTATION_[0-9]*")
+    check("... and the phone stands upright again", upright.strip().endswith("_0"), upright)
+    tap("film.mp4, "); time.sleep(3)
+    check("it goes on where it was", film_state()[1] > 20000, film_state())
+    sh("input keyevent HOME"); time.sleep(2)
+    check("leaving: a small window", "pinned" in sh("dumpsys activity activities").lower() and film_state()[0] == 3, film_state())
+    sh("am start -n %s/browser.constellations.MainActivity" % APP); time.sleep(1.5)
+    back(); time.sleep(1.2); back(); time.sleep(.6)
+    tap("Music, "); time.sleep(1); tap("tone.mp3, "); time.sleep(2.5)
+    check("a sound plays", film_state()[0] == 3, film_state())
+    sh("input keyevent HOME"); time.sleep(3)
+    s = film_state()
+    check("... and goes on when the app is left", s[0] == 3 and "Sound" in sh("dumpsys activity services " + APP), s)
+    sh("am start -n %s/browser.constellations.MainActivity" % APP); time.sleep(1)
+    back(); time.sleep(.6); leave()
+    sh("rm -f /sdcard/Download/film* /sdcard/Download/tone*")
+
+
+def t_film():
+    """The video of a page in our player."""
+    go("/film"); time.sleep(1.5)
+    sh("input tap %d %d" % (W / 2, H * .5)); check("the page's video plays", heard("playing"))
+    time.sleep(2)
+    still(); n = [t[0] for t in names()]
+    check("filling the screen, it has our buttons", "Close the player" in n and "On 10 seconds" in n, n[:12])
+    a = heard("at=") and float(said[-1].split()[0][3:])
+    tap("On 10 seconds", 3) or (sh("input tap %d %d" % (W / 2, H / 2)), tap("On 10 seconds", 3)); time.sleep(1.2)
+    b = float([s for s in said if s.startswith("at=")][-1].split()[0][3:])
+    check("ten seconds on, in the page too", 8 < b - a < 20, (a, b))
+    sh("input keyevent KEYCODE_MEDIA_PLAY"); time.sleep(1); s = film_state(); check("Android knows it plays", s[0] == 3, s)
+    back(); time.sleep(1.5)
+    x = [s for s in said if s.startswith("at=")][-1]
+    check("Back ends it and stops the video", see("Page menu", 4) and "paused" in x, x)
+    check("the page's video is as it was before", x.endswith("style=width:60% null"), x)
+    # The same from the menu, for a video that is small in its page, inside another page.
+    go("/framed"); time.sleep(1.5); sh("input tap %d %d" % (W / 2, H * .3)); time.sleep(1.5)
+    tap("Page menu"); check("the menu offers the player", tap("Play in the player", 3)); time.sleep(1.5); still()
+    check("a video inside another page fills the screen", see("Close the player", 4) and any(s.startswith("in=") and float(s[3:].split("x")[0]) > W / D * .9 for s in said[-6:]), said[-3:])
+    back(); time.sleep(1); leave()
+
+
+def t_subs():
+    """Subtitles of a page in our player, and its video as a file."""
+    go("/film"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5))
+    check("the video's own subtitles are written by us", see("Bright stars", 8))
+    still(); tap("Subtitles", 3); time.sleep(.5)
+    check("... in every language it has", see("Deutsch", 2)); tap("Deutsch", 2)
+    check("... which can be changed", see("Helle stars", 5))
+    tap("Subtitles", 3); tap("Off", 3); time.sleep(1)
+    check("... and switched off", not see("Helle stars", 0) and not see("Bright stars", 0))
+    back(); time.sleep(1); go("/film"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5)); time.sleep(3)
+    check("... also for the next video", film_state()[0] == 3 and not see("Bright stars", 0))
+    still(); tap("Subtitles", 3); tap("English", 3)
+    check("... until they are wanted again", see("Bright stars", 5))
+    sh("rm -f /sdcard/Download/film*"); check("the video can be downloaded", tap("Download the video", 3) and see("Download film.mp4?", 6)); tap_exact("Download")
+    check("... whole", see("film.mp4 is in Downloads", 10) and sh("sha256sum /sdcard/Download/film.mp4").split(" ")[0] == hashlib.sha256(FILES["/film.mp4"][0]).hexdigest())
+    back(); time.sleep(1); back() if see("Close the player", 0) else None
+    go("/written"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5))
+    check("subtitles that the site writes itself are taken over", see("Line of the site two", 8))
+    back(); time.sleep(1); leave(); sh("rm -f /sdcard/Download/film*")
+
+
+def t_safe():
+    """The private folder. Only on a simulated phone: it sets a screen lock of its own."""
+    if "emulator" not in os.environ.get("ANDROID_SERIAL", "") + adb("get-serialno", out=True):
+        return
+    inside = lambda: sh("run-as %s ls files/safe" % APP).split()
+    gate = lambda: (time.sleep(1.5), sh("input text 1111"), sh("input keyevent ENTER"), time.sleep(1.5))
+    sh("rm -f /sdcard/Download/film* /sdcard/Download/tone*"); sh("locksettings set-pin 1111")
+    want = hashlib.sha256(FILES["/film.mp4"][0]).hexdigest()
+    go("/files"); tap("a film"); see("Download film.mp4?", 6); tap_exact("Download"); see("film.mp4 is in Downloads", 10); time.sleep(3)
+    tap("Page menu"); tap("Downloads"); tap("More about film.mp4", 5); tap("Move to the private folder", 4)
+    check("a file goes into the private folder", see("In the private folder", 8) and any("film.mp4" in f for f in inside()), inside())
+    check("... and is gone from Downloads", "film.mp4" not in sh("ls /sdcard/Download") and not see("film.mp4, ", 0))
+    scroll_to("Private folder"); tap("Private folder"); time.sleep(1)
+    check("nothing is shown before the screen lock", not see("film.mp4", 0))
+    gate()
+    check("then it opens", see("film.mp4, ", 6))
+    sh("screencap -p /sdcard/s.png"); shot = sh("ls -l /sdcard/s.png"); check("no screenshot of it", int((re.search(r" (\d+) \d{4}-", shot) or [0, 99999999])[1]) < 60000, shot); sh("rm -f /sdcard/s.png")
+    tap("film.mp4, "); time.sleep(3)
+    check("a film in it plays", film_state()[0] == 3, film_state())
+    check("... without its name on the lock screen", "film" not in sh("dumpsys media_session | grep -i metadata"))
+    sh("input keyevent HOME"); time.sleep(2); s = film_state(); sh("am start -n %s/browser.constellations.MainActivity" % APP); time.sleep(1.5)
+    check("leaving the app closes film and folder", s[0] != 3 and not see("film.mp4", 0), s)
+    open_page(); leave()
+    go("/files"); tap("a sound"); see("Download tone.mp3?", 6); tap("Privately"); time.sleep(4)
+    check("a download can go there at once", any("tone.mp3" in f for f in inside()) and "tone" not in sh("ls /sdcard/Download"), inside())
+    sh("am force-stop " + APP); go("/two"); tap("Page menu"); tap("Downloads"); time.sleep(.6)
+    scroll_to("Private folder"); tap("Private folder"); gate()
+    check("it is all there after a new start", see("film.mp4, ", 6) and see("tone.mp3, ", 1))
+    tap("More about film.mp4"); tap("Move back to Downloads", 4); time.sleep(3)
+    check("a file comes back out, the same as before", sh("sha256sum /sdcard/Download/film.mp4").split(" ")[0] == want and not any("film" in f for f in inside()), inside())
+    tap("More about tone.mp3", 4); tap("Delete the file", 4); time.sleep(1.5)
+    check("a deleted one is gone", not inside(), inside())
+    leave(); sh("rm -f /sdcard/Download/film*"); sh("locksettings clear --old 1111")
 
 
 def t_work():

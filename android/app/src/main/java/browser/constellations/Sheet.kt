@@ -21,6 +21,7 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
     private val pile = ArrayList<Leaf>()
     private val pad = android.graphics.Rect()
     val isOpen get() = pile.isNotEmpty()
+    fun has(name: String) = pile.any { it.name == name }
     val top get() = pile.lastOrNull()?.name
 
     init { setBackgroundColor(Look.BG); isClickable = true; visibility = INVISIBLE; alpha = 0f; tag = false; addView(Sky(ui, 60, 5), LayoutParams(-1, -1)); accessibilityPaneTitle = "Page" }

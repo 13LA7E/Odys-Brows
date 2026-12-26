@@ -288,3 +288,16 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - What such a page saves is really in Downloads, also a PDF, and also while other downloads wait.
 - The screen lock was turned off and set again: Android has ended the key, so the old passwords are lost. The same sign-in is offered to be kept again, a backup or a CSV file brings the lost ones back, and an export leaves them out instead of failing.
 - An address handed to the AI's tools points into the home network, also through a name that resolves there: refused.
+
+### Downloads page, player, subtitles, private folder (M-05)
+
+- A film ends, is closed or left half way: it goes on there next time, but not in the last five seconds. Headphones pulled out, a call, another app's sound: it pauses, and goes on only after a short interruption.
+- After a film that lay across the screen the phone stands upright again, also when Android's sensor says nothing.
+- The app is left: a film goes into the small window or stops, music goes on, a film from the private folder closes with its folder.
+- A page's video: put back exactly as it was (style, attributes, subtitles); replaced by the site while it plays; inside another page; muted; live without an end; a page that is left while the player is open.
+- Sites whose player breaks when something else moves the video (Netflix) keep their own player.
+- What a page says about its video is data: numbers are bounded, texts are cut, only web addresses are fetched, and a page can't open the player by itself.
+- Subtitles: the video's own in any language, those a site writes into the page, none, switched off; a page that rewrites them all the time.
+- No file to download: the site sends pieces, or the film is protected. The button is not there, and the menu says why.
+- The private folder: no screen lock on the phone; the phone switched off while a file is moved (the old one goes only when the new one is whole and noted); a damaged list (the files are found again); the folder in the list of open apps, in screenshots, on the lock screen, in "Clear the list" and in search; the app removed (said on the page: its files are gone).
+- A harmful file gets no preview.

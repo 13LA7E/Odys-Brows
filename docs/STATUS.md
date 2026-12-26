@@ -182,6 +182,17 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-26: Claude Code / Opus 5.6: M-05 downloads page, player, subtitles, private folder (for 0.0.4)
+- 0.0.3 (M-04) is published: pre-release `android-v0.0.3` on `0e495c5`, CI run 51953697383 green, `releases/latest` still `v0.1.11`. M-04 stays open until the owner has used it on their phone.
+- The owner then asked for the downloads page and the player, and added three wishes: a private folder behind the screen lock, the MP4 of a site's video as a download, a site's subtitles in our player.
+- **Did:** the M-05 lines in `MOBILE.md`; new files `Play.kt`, `Player.kt`, `Thumbs.kt`, `video.js` (`android/README.md`). No new dependency. Nothing outside `android/` and `docs/` changed, so nothing new needs testing on Windows.
+- **Checked on a simulated phone** (Android 17, the Nord 5's screen size, 144 Hz, camera hole, gesture navigation): all groups of `phone.py` in one run, 180 of 182, no crash. One miss was the keyboard check (passed in 5 later runs, about 0.4 s), the other a test that looked for a path the narrower bar has no room for. After those and one lint fix, `pause type` 10 of 10 and `player film subs safe` 47 of 48; that miss was the test looking for a button after it had hidden, mended, then `film` 10 of 10 twice. The whole was not run in one go again. Unit tests 17 of 17, `test_match.js` and lint with warnings as errors pass.
+- **By eye:** a YouTube talk plays in our player with YouTube's own subtitles, language chosen from its list. It has no download button, since YouTube sends pieces.
+- **Edge cases:** EDGE_CASES.md, "Downloads page, player, subtitles, private folder (M-05)".
+- **Not checked:** a real phone (the owner asked to stay off theirs until they say so), Netflix, other video sites, live and muted videos by hand, battery and heat, updating from an older version, a screen reader.
+- **Owner OK wanted:** the look of the downloads page, the player and the private folder.
+- Next: the owner's OK, then the real phone when they allow it, then version 0.0.4 (`versionCode` 4) with their yes. After that M-03: a written plan for sync first.
+
 ### 2026-12-26: Claude Code / Opus 5.6: M-04 the desktop's features on the phone (0.0.3)
 - The owner did not want 0.0.2 published but the remaining desktop features added first, "as close to the desktop version as you can", and the APK published after that. 0.0.2 was never published.
 - **Did:** the list under M-04 in PHASES; what each part does is in MOBILE.md, which file does what in `android/README.md`. The blocker's lists, script replacements, link cleaning, calculator, reading view and the picture and PDF pages are the desktop's own files or ports of them; Gradle copies `ui/` files at build time. No new dependency. Nothing outside `android/` and `docs/` changed, so nothing new needs testing on Windows.

@@ -27,7 +27,8 @@
         "https://*/*"
       ],
       "js": [
-        "page.js"
+        "page.js",
+        "video.js"
       ],
       "run_at": "document_start",
       "all_frames": true,

@@ -25,6 +25,8 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         fun opened(tab: Tab, from: Tab)
         fun wantsToClose(tab: Tab)
         fun lost(tab: Tab)
+        /** The page began to play something, or stopped. */
+        fun heard(tab: Tab, on: Boolean)
         /** The page is on the screen: `whole` with its content, else whatever it has. */
         fun painted(tab: Tab, whole: Boolean)
         fun pressed(tab: Tab, element: GeckoSession.ContentDelegate.ContextElement)
@@ -58,7 +60,7 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         return s
     }
 
-    fun sleep(tab: Tab) { tab.session?.let { tab.session = null; tab.progress = 100; tab.playing = false; tab.media = null; tab.painted = false; tab.readable = false; tab.translated = false; it.close() } }
+    fun sleep(tab: Tab) { tab.session?.let { played(tab)?.let(Now::end); tab.session = null; tab.progress = 100; tab.playing = false; tab.media = null; tab.painted = false; tab.readable = false; tab.translated = false; it.close() } }
 
     fun load(tab: Tab, url: String) {
         tab.url = url; tab.title = ""; tab.state = null; tab.progress = 5; tab.secure = false; tab.picture = null
@@ -79,6 +81,8 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         return true
     }
 
+    private fun played(tab: Tab) = (Now.playing as? PagePlay)?.takeIf { it.tab === tab }
+
     private fun tie(tab: Tab, s: GeckoSession) {
         tab.session = s
         s.contentDelegate = Content(tab)
@@ -88,11 +92,18 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         s.promptDelegate = Prompts(tab, ui as MainActivity)
         s.scrollDelegate = object : GeckoSession.ScrollDelegate { override fun onScrollChanged(session: GeckoSession, x: Int, y: Int) = ui.scrolled(tab, y) }
         s.mediaSessionDelegate = object : MediaSession.Delegate {
-            override fun onPlay(session: GeckoSession, m: MediaSession) { tab.playing = true; tab.media = m; if (tab.muted) m.muteAudio(true); ui.changed(tab) }
-            override fun onPause(session: GeckoSession, m: MediaSession) { tab.playing = false; ui.changed(tab) }
-            override fun onStop(session: GeckoSession, m: MediaSession) { tab.playing = false; ui.changed(tab) }
+            override fun onPlay(session: GeckoSession, m: MediaSession) { tab.playing = true; tab.media = m; if (tab.muted) m.muteAudio(true); ui.heard(tab, true); ui.changed(tab) }
+            override fun onPause(session: GeckoSession, m: MediaSession) { tab.playing = false; ui.heard(tab, false); ui.changed(tab) }
+            override fun onStop(session: GeckoSession, m: MediaSession) { tab.playing = false; ui.heard(tab, false); ui.changed(tab) }
+            override fun onMetadata(session: GeckoSession, m: MediaSession, meta: MediaSession.Metadata) {
+                tab.track = (meta.title ?: "").take(200); tab.cover = null
+                meta.artwork?.getBitmap(512)?.accept({ b -> if (tab.media === m) { tab.cover = b; played(tab)?.let(Now::changed) } }, { })
+                played(tab)?.let(Now::changed)
+            }
+            override fun onFeatures(session: GeckoSession, m: MediaSession, features: Long) { tab.offers = features; played(tab)?.let(Now::changed) }
+            override fun onPositionState(session: GeckoSession, m: MediaSession, state: MediaSession.PositionState) { played(tab)?.place(state.duration, state.position) }
             override fun onFullscreen(session: GeckoSession, m: MediaSession, on: Boolean, meta: MediaSession.ElementMetadata?) { tab.shape = meta?.takeIf { on && it.width > 0 && it.height > 0 }?.let { android.util.Rational(it.width.toInt(), it.height.toInt()) } }
-            override fun onDeactivated(session: GeckoSession, m: MediaSession) { tab.playing = false; tab.media = null; ui.changed(tab) }
+            override fun onDeactivated(session: GeckoSession, m: MediaSession) { tab.playing = false; tab.media = null; tab.track = ""; tab.cover = null; tab.offers = 0; played(tab)?.let { if (it.taken) it.state(false) else Now.end(it) }; ui.changed(tab) }
         }
         s.setTranslationsSessionDelegate(object : TranslationsController.SessionTranslation.Delegate {
             override fun onTranslationStateChange(session: GeckoSession, state: TranslationsController.SessionTranslation.TranslationState?) {
@@ -119,7 +130,7 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         // The page's own process has ended: Android wanted the memory back, or it fell over.
         override fun onKill(session: GeckoSession) = gone(session)
         override fun onCrash(session: GeckoSession) = gone(session)
-        private fun gone(session: GeckoSession) { if (tab.session === session) { tab.session = null; tab.progress = 100; tab.playing = false; tab.painted = false; ui.lost(tab) } }
+        private fun gone(session: GeckoSession) { if (tab.session === session) { played(tab)?.let(Now::end); tab.session = null; tab.progress = 100; tab.playing = false; tab.painted = false; ui.lost(tab) } }
     }
 
     private inner class Navigation(val tab: Tab) : GeckoSession.NavigationDelegate {

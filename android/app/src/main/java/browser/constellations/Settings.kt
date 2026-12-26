@@ -30,6 +30,10 @@ private fun MainActivity.general() = sheets.open("General") {
     choice("On startup", "Pick up where you left off, or start fresh.", listOf("Restore tabs", "New tab"), Prefs.startup) { Prefs.startup = it }
     choice("Translate pages to", "It happens on this phone; the page’s text is not sent anywhere. A language is downloaded once, from Mozilla.", LANGUAGES, Prefs.translateTo) { Prefs.translateTo = it }
     choice("Text size of pages", "As the phone, or a size of your own.", listOf("100" to "As the phone", "85" to "85%", "110" to "110%", "125" to "125%", "150" to "150%", "175" to "175%", "200" to "200%"), Prefs.textSize.toString()) { Prefs.textSize = it.toInt(); Engine.apply(); tabs.active.session?.reload() }
+    group("Videos")
+    switch("Our own player", "When a video fills the screen it gets the same buttons on every site: speed, ten seconds back and on, light and sound by swiping. Sites whose player doesn’t allow it, such as Netflix, keep their own.", Prefs.player) { Prefs.player = it; Engine.tell() }
+    switch("Go on when you leave the app", "Sound from a page plays on, with buttons on the lock screen.", Prefs.playOn) { Prefs.playOn = it }
+    group("More")
     switch("Look for new versions", "Asks GitHub once a day. Nothing is installed without you.", Prefs.updateCheck) { Prefs.updateCheck = it }
     link("Make it your browser", "Android opens links with the app you choose there.") { start(android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
 }

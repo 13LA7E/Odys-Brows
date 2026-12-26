@@ -47,6 +47,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private lateinit var trail: Trail
     lateinit var sheets: Sheets
         private set
+    lateinit var player: Player
+        private set
     lateinit var cards: Cards
         private set
     lateinit var helm: Helm
@@ -79,12 +81,13 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         downloads!!.watcher = ::downloaded
         dress()
         build()
+        Engine.film = ::filmed
         extensions = Extensions(this).also { it.start() }
         root.postDelayed({ if (!isDestroyed && resumed) Updates.look(this, false) }, 20_000)
         if (saved != null || !open(intent)) show(tabs.active)
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Keep.DOWNLOADS) { closeAll(); if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else open(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Sound.PLAYER) Now.playing?.let { p -> if (p is PagePlay && p.tab in tabs.open) show(p.tab) else if (p is FilePlay) player.open(p) } else if (intent.action == Keep.DOWNLOADS) { closeAll(); if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else open(intent) }
 
     /** An address from another app. False when there is none. */
     private fun open(i: Intent?): Boolean {
@@ -164,6 +167,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             // What lies behind is not read out either.
             for (v in listOf(web, home, helm)) v.importantForAccessibility = if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             if (!open && repaint) { repaint = false; root.post { rebuild() } }; if (!open && tabs.active.isHome) home.fill(tabs); bars(); place() }
+        player = Player(this).apply { elevation = dp(15f) }
         helm = Helm(this, this)
         pill = Pill(this, helm) { shrink(false) }
         pill.visibility = View.INVISIBLE
@@ -177,6 +181,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         root.addView(dim, -1, -1)
         root.addView(trail, FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM))
         root.addView(sheets, -1, -1)
+        root.addView(player, -1, -1)
         root.addView(dock, -1, -1)
         dock.addView(cards, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         dock.addView(notice, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
@@ -233,6 +238,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val over = under + if (sheets.isOpen) 0 else dp(68)
         cards.put { bottomMargin = over; topMargin = top + dp(16) }
         notice.put { bottomMargin = over }
+        player.room(left, top, right, bottom)
         sheets.room(left, top, right, max(keyboard, bottom) + dp(32))
         pill.put { bottomMargin = max(dp(18), bottom - dp(2)) }
         trail.put { height = minOf(dp(716) + bottom, max(dp(280), root.height - top - dp(16))); leftMargin = left + if (side > dp(12)) side - dp(12) else 0; rightMargin = right + if (side > dp(12)) side - dp(12) else 0 }
@@ -243,7 +249,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     /** What is seen of bar and pill, and how much room the page keeps free for them. */
     private fun bars() {
         val typingInPage = keyboard > 0 && helm.mode == Helm.Mode.SHOW && !cards.isOpen && !trail.isOpen
-        val hidden = full || typingInPage || sheets.isOpen
+        val hidden = full || typingInPage || sheets.isOpen || player.isOpen
         val pillNow = small && !tabs.active.isHome && !trail.isOpen && !cards.isOpen && helm.mode == Helm.Mode.SHOW
         hiddenNow = hidden
         helm.appear(!hidden, dp(16f))
@@ -290,6 +296,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     /** `how`: HELD when the stage already shows the page. `old`: the tab whose page was there. */
     private fun show(t: Tab, how: Way = Way.FADE, old: Tab = tabs.active) {
+        if (player.isOpen && t !== tabs.active) player.close()
         if (sheets.isOpen) sheets.closeAll()
         val before = tabs.active
         val fromHome = home.visibility == View.VISIBLE
@@ -496,6 +503,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         when {
             helm.mode != Helm.Mode.SHOW -> cancel()
             cards.isOpen -> cards.close()
+            player.isOpen -> player.back()
             sheets.isOpen -> sheets.back()
             trail.isOpen -> trail.settle(false)
             full -> tabs.active.session?.exitFullScreen()
@@ -724,6 +732,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
                 shields.contentDescription = "Shields ${if (sw.on) "on" else "off"}, ${note.text}"
             }
             fun item(icon: String, name: String, note: String = "", act: () -> Unit) = col.addView(cards.item(Icon(this, icon, 20, Look.SOFT), name, note) { cards.close(true); act() })
+            if (t.media != null) item(Look.PLAY, "Play in the player") { Engine.ask("player", "to" to "take") { } }
+            if (t.media != null) item(Look.SAVE, "Download the video") { Engine.ask("player", "to" to "source") { } }
             t.foreign?.let { lang -> if (t.translated) item(Look.GLOBE, "Show the original") { t.session?.sessionTranslation?.restoreOriginalPage() } else item(Look.GLOBE, "Translate", java.util.Locale.forLanguageTag(lang).getDisplayLanguage(java.util.Locale.ENGLISH)) { translate(t) } }
             item(Look.FIND, "Find in page") { shrink(false); helm.begin(Helm.Mode.FIND, "", "Find in page") }
             if (t.readable) item(Look.PAGE, "Reading view") { read(t) }
@@ -902,19 +912,59 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     /** Leaving the app while a video fills the screen: it goes on in a small window. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (android.os.Build.VERSION.SDK_INT < 31 && full && tabs.active.playing) runCatching { enterPictureInPictureMode(small()) }
+        if (android.os.Build.VERSION.SDK_INT < 31 && mayFloatNow) float()
     }
-    private fun small() = android.app.PictureInPictureParams.Builder().setAspectRatio((tabs.active.shape ?: android.util.Rational(16, 9)).let { r -> if (r.toFloat() > 2.39f) android.util.Rational(239, 100) else if (r.toFloat() < .42f) android.util.Rational(42, 100) else r }).apply {
-        if (android.os.Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(full && tabs.active.playing); setSourceRectHint(android.graphics.Rect().also(web::getGlobalVisibleRect)) }
+    private fun small() = android.app.PictureInPictureParams.Builder().setAspectRatio((player.shape ?: tabs.active.shape ?: android.util.Rational(16, 9)).let { r -> if (r.toFloat() > 2.39f) android.util.Rational(239, 100) else if (r.toFloat() < .42f) android.util.Rational(42, 100) else r }).apply {
+        if (android.os.Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(mayFloatNow); setSourceRectHint(android.graphics.Rect().also((if (player.isOpen) player else web)::getGlobalVisibleRect)) }
     }.build()
     /** Newer Android does it by itself when it knows beforehand. */
     private var floats = false
-    private fun mayFloat() { val now = full && tabs.active.playing; if (android.os.Build.VERSION.SDK_INT >= 31 && now != floats) { floats = now; runCatching { setPictureInPictureParams(small()) } } }
+    fun mayFloat() { val now = mayFloatNow; if (android.os.Build.VERSION.SDK_INT >= 31 && now != floats) { floats = now; runCatching { setPictureInPictureParams(small()) } } }
+
+    private val mayFloatNow get() = if (player.isOpen) player.floats else full && tabs.active.playing
+    fun float() { runCatching { enterPictureInPictureMode(small()) }.onFailure { say("Android allows no small window here") } }
+    override fun onPictureInPictureModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onPictureInPictureModeChanged(on, c); player.small(on) }
+
+    // --- What plays ---
+
+    val isFull get() = full
+    /** Our player lies over everything, or no longer does. */
+    fun played(on: Boolean) {
+        for (v in listOf(sheets, trail, home, web, helm)) v.importantForAccessibility = if (on) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        // Two pictures of their own, the page's and the film's, would lie in each other's way.
+        if (!tabs.active.isHome) web.visibility = if (on && !full) View.INVISIBLE else View.VISIBLE
+        if (!full) systemBars(!on)
+        mayFloat()
+        bars()
+    }
+    fun unfull(tab: Tab, whole: Boolean) { if (whole) tab.session?.exitFullScreen() else fullscreen(tab, false) }
+    /** What the page's side of the player says. */
+    private fun filmed(o: org.json.JSONObject) {
+        if (isDestroyed) return
+        val t = tabs.active
+        val p = (Now.playing as? PagePlay)?.takeIf { it.tab === t }
+        when {
+            o.optBoolean("first") -> { val whole = full; if (!whole) fullscreen(t, true); val now = p ?: PagePlay(t); now.taken = true; player.open(now, whole); now.state(o) }
+            o.has("subs") || o.has("text") -> if (p?.taken == true) p.words(o)
+            o.has("source") -> o.optString("source").let { if (Address.isWeb(it)) fetchFile(it, t.url) else say("This site sends its video in pieces, not as a file") }
+            o.optBoolean("on") -> if (p?.taken == true) p.state(o)
+            o.optBoolean("none") -> say("There is no video here that can be played")
+            else -> player.lost()
+        }
+    }
+    override fun heard(tab: Tab, on: Boolean) {
+        val p = (Now.playing as? PagePlay)?.takeIf { it.tab === tab }
+        if (p != null) { if (!p.taken) p.state(on) } else if (on) PagePlay(tab).let { Now.begin(this, it); it.state(true) }
+    }
+    override fun onStop() {
+        super.onStop()
+        if (!isInPictureInPictureMode) { if (player.secret) player.close(); if (sheets.has(SAFE)) { cards.close(); sheets.closeAll() }; player.unseen(); if (!Prefs.playOn) (Now.playing as? PagePlay)?.pause() }
+    }
 
     private var resumed = false
     override fun onResume() { super.onResume(); resumed = true; if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
-    override fun onPause() { super.onPause(); resumed = false; root.removeCallbacks(save); tabs.save() }
-    override fun onDestroy() { if (isFinishing) { if (Prefs.clearHistory) tabs.book.forgetSince(0); if (Prefs.clearSites) Engine.runtime.storageController.clearData(Engine.SITE_DATA) }; tabs.active.session?.let { if (web.session === it) web.releaseSession() }; super.onDestroy() }
+    override fun onPause() { super.onPause(); resumed = false; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save() }
+    override fun onDestroy() { if (player.isOpen) Now.watcher = {}; if (isFinishing) { if (Prefs.clearHistory) tabs.book.forgetSince(0); if (Prefs.clearSites) Engine.runtime.storageController.clearData(Engine.SITE_DATA) }; tabs.active.session?.let { if (web.session === it) web.releaseSession() }; super.onDestroy() }
 
     companion object {
         @SuppressLint("StaticFieldLeak") // holds the application's own helper only

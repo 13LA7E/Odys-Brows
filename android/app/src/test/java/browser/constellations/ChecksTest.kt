@@ -10,6 +10,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChecksTest {
+    @Test fun kindsOfFiles() {
+        val kinds = listOf(Triple("a.mp4", "video/mp4", "Videos"), Triple("a.mp3", "audio/mpeg", "Music"), Triple("a.jpg", "image/jpeg", "Pictures"), Triple("a.PDF", "application/pdf", "Documents"),
+            Triple("a.zip", "application/zip", "Archives"), Triple("a.apk", "application/vnd.android.package-archive", "Programs"), Triple("a", "application/octet-stream", ""), Triple("a.mp4.exe", "application/octet-stream", "Programs"))
+        for ((name, type, group) in kinds) assertEquals(name, group, Files.group(name, type))
+    }
+
+    @Test fun lengthsAreReadable() { assertEquals("0:07", clock(7_400)); assertEquals("12:00", clock(720_000)); assertEquals("1:02:40", clock(3_760_000)); assertEquals("0:00", clock(-5)) }
+
     @Test fun passwordFilesOfOtherBrowsers() {
         val chrome = "\uFEFFname,url,username,password,note\r\nx,https://x.example/login,me,\"a,\"\"b\"\"\nc\",\r\n,,,,\r\n"
         val l = Checks.logins(chrome)!!
