@@ -471,6 +471,6 @@ One task at a time, in this order. Each needs: works on Windows and Linux (or sa
 M-01 and M-02 are approved. The others wait for the owner's yes, one by one.
 
 - [x] **M-01** Designs of how it works on a phone. Done when: the screens in `docs/MOBILE.md` are drawn in the desktop's language, hold at 360 to 424 points, the gestures can be tried on a phone, and the owner has said yes to them. Drawn and tried with touch in a browser; owner OK: yes, to be polished later (25 Dec).
-- [ ] **M-02** (approved 25 Dec) A small trial app: a page, the bar, the trail, ad blocking (`android/`). Done when: unit tests, lint, `test_match.js` and `phone.py` pass on a simulated phone, the APK is on GitHub as a pre-release, and the owner has used it on their phone. All but the last done (26 Dec).
+- [ ] **M-02** (approved 25 Dec) A small trial app: a page, the bar, the trail, ad blocking (`android/`). Done when: unit tests, lint, `test_match.js` and `phone.py` pass on a simulated phone, the APK is on GitHub as a pre-release, and the owner has used it on their phone. The owner tried 0.0.1: it works but feels rough, without transitions. 0.0.2 answers that (26 Dec, "How it moves" in MOBILE.md); open: its APK on GitHub and the owner's OK.
 - [ ] **M-03** (not approved) Sync between computer and phone, on both sides.
 - [ ] **M-04** (not approved) AI answers, passwords, spaces and private tabs, downloads.

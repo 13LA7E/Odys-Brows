@@ -21,6 +21,7 @@ class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLa
     private var gone: (() -> Unit)? = null
     var isOpen = false
         private set
+    private var size: android.animation.ValueAnimator? = null
 
     init {
         background = round(Look.SURFACE, dp(20f))
@@ -40,12 +41,32 @@ class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLa
         val before = if (update) null else gone
         gone = closed
         before?.invoke()
+        val was = if (isOpen && isLaidOut) height else 0
         scroll.removeAllViews()
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
         scroll.scrollTo(0, 0)
         isOpen = true
-        appear(true)
+        grow(was)
+        appear(true, dp(16f))
         shown(true, dim)
+    }
+
+    /** From the size it had to the size of what is in it now. */
+    private fun grow(was: Int) {
+        size?.cancel(); size = null
+        fun tall(h: Int) { layoutParams = layoutParams.apply { height = h } }
+        tall(-2)
+        if (was == 0 || !Motion.on) return
+        val p = layoutParams as MarginLayoutParams
+        measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((parent as View).height - p.topMargin - p.bottomMargin, MeasureSpec.AT_MOST))
+        val to = measuredHeight
+        if (to == was) return
+        tall(was)
+        size = android.animation.ValueAnimator.ofInt(was, to).apply {
+            duration = Motion.CALM; interpolator = Motion.OUT
+            addUpdateListener { tall(if (it.animatedFraction >= 1f) -2 else it.animatedValue as Int) }
+            start()
+        }
     }
 
     /** Away with it. `answered`: a button did it, so nobody has to be told. */
@@ -109,15 +130,21 @@ class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLa
 
     /** On or off, drawn as on the desktop. */
     class Switch(c: Context, on: Boolean) : View(c) {
+        private var share = if (on) 1f else 0f
         var on = on
-            set(v) { field = v; invalidate() }
+            set(v) {
+                if (field == v) return
+                field = v
+                android.animation.ValueAnimator.ofFloat(share, if (v) 1f else 0f).apply { duration = Motion.CALM; interpolator = Motion.OUT; addUpdateListener { share = it.animatedValue as Float; invalidate() }; start() }
+            }
+        private val mix = android.animation.ArgbEvaluator()
         private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         init { layoutParams = ViewGroup.LayoutParams(dp(42), dp(24)) }
         override fun onDraw(canvas: android.graphics.Canvas) {
-            p.color = if (on) Look.ACCENT else 0x24FFFFFF
+            p.color = mix.evaluate(share, 0x24FFFFFF, Look.ACCENT) as Int
             canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(12f), dp(12f), p)
             p.color = -1
-            canvas.drawCircle(if (on) width - dp(12f) else dp(12f), height / 2f, dp(9f), p)
+            canvas.drawCircle(dp(12f) + (width - dp(24f)) * share, height / 2f, dp(9f), p)
         }
     }
 }

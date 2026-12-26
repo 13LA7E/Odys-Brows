@@ -6,6 +6,7 @@ Kotlin and plain Android views on Mozilla's GeckoView (D-053). The design is `do
 |---|---|
 | `MainActivity.kt` | The screen: what lies where, gestures' results, page menu, downloads, other apps |
 | `Helm.kt`, `Trail.kt`, `Home.kt`, `Cards.kt`, `Look.kt` | Bar and pill, trail, new tab page, cards, colours and icons |
+| `Motion.kt`, `Stage.kt`, `Web.kt` | Times, curves and the spring; what stands where a page will be; the page view with pull to reload |
 | `Pages.kt`, `Prompts.kt`, `Downloads.kt`, `Engine.kt` | The engine's side: what pages may do, their questions, files, start |
 | `Tabs.kt`, `Address.kt` | Tabs and history on disk; what a typed text means |
 | `assets/shields/` | The ad blocker: a built-in extension. `match.js` reads EasyList and EasyPrivacy, `background.js` decides, `page.js` hides empty places. `calc.js` is copied from `ui/` when building |
@@ -21,7 +22,13 @@ node test/test_match.js [list.txt ...]     # the ad blocker's rules; with lists,
 python test/phone.py [name ...]            # uses the installed app over adb; needs the internet
 ```
 
-`phone.py` starts from an empty trail, so don't run it on a phone in daily use.
+`phone.py` starts from an empty trail, so don't run it on the app in daily use. For a real phone there is a second copy with its own tabs, "Constellations test":
+
+```
+gradle :app:assembleArm64Beside            # app id browser.constellations.android.beside
+APP=browser.constellations.android.beside python test/phone.py move scroll type
+python test/smooth.py                      # frames drawn and frames late for each gesture
+```
 
 ## Signing
 

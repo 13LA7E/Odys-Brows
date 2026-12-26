@@ -9,6 +9,24 @@ The design (M-01), approved by the owner on 25 Dec 2026 ("looks good, we can pol
 - **New, not drawn before, owner OK open:** the link card, the download question and its message, the error page, find in page, About.
 - **Not there:** sync, AI, passwords, spaces, private tabs, settings, currencies in the calculator, updates by itself, more filter lists than EasyList and EasyPrivacy. Sites get no camera, microphone, place or notifications.
 
+## How it moves (0.0.2, after the owner's first try: "rough, no transitions")
+
+All times and curves are in `android/.../Motion.kt` and match `ui/tokens.css` (120 and 200 ms). What a finger lets go of runs on at the finger's speed and stops without swinging. "Remove animations" in Android's settings is respected.
+
+| What | How |
+|---|---|
+| Swiping sideways on the bar | The page goes with the finger, the next one comes behind it: its last picture, or its star and name. Past the last tab lies a new one |
+| Another tab, a new page | The old page fades into the new one. Until a page has drawn something, its star and name stand there |
+| Trail | Its edge is where the finger is; a flick is enough. A closed tab's row folds away |
+| Bar and pill | One shape that draws together. The pill takes the same swipes as the bar |
+| Keyboard | The bar and its cards ride on it |
+| Cards | Rise 16 points; grow and shrink with their content |
+| Pulling a page down at its top | A star lights up behind it, blue when far enough: the page loads again. **New, not drawn before, owner OK open** |
+
+Pictures of pages are kept in memory only, at half size, for ten tabs at most.
+
+**The owner's phone is 363 points wide** (560 dpi, Android 17), not the assumed 424. The bar shows the part after the site's name only when all of it fits. Android keeps 30 points at each side for its Back gesture; at the height of the bar the app asks for them.
+
 ## What the owner chose
 
 - The open tabs (the trail) are pulled up from the bar at the bottom.
@@ -56,7 +74,6 @@ python design/mobile/check_page.py          # uses the tappable version with tou
 
 ## Not checked
 
-- On a real phone. The Nord 5's scale (points per screen) and the place of its camera hole are assumed.
 - Landscape, tablets, large text, a screen reader, a right-handed or left-handed variant.
 
 ## If it is built (each step needs the owner's yes)

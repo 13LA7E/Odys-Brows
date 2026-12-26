@@ -182,6 +182,15 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-26: Claude Code / Opus 5.6: M-02 the Android app moves properly (0.0.2)
+- The owner tried 0.0.1 on their phone: "working but rough, buggy, no transitions or animations". Paired with the phone over Wi-Fi with their OK, and filmed each gesture.
+- **What it was:** not speed (0 to 3% of frames late in 0.0.1). Tabs switched through a black screen; sideways only the bar's text moved, and near the edge Android took the swipe for Back; the bar jumped to the keyboard; the trail ran ahead of the finger and was rebuilt at every step of a loading page, which could swallow taps; cards changed size at once; a sleeping tab said "Not secure"; no pull to reload.
+- **Did:** `Motion.kt`, `Stage.kt`, `Web.kt`, and changes in the others; the table is in MOBILE.md. A second copy of the app for tests on a real phone (`beside`), and `test/smooth.py`.
+- **Checked on the owner's phone (Nord 5, Android 17):** films of every movement looked at frame by frame; `phone.py move` 9 of 9, `scroll type pick` pass; 2 to 5% of frames late, nothing drawn at rest, cold start 0.34 to 0.36 s. **On the simulated phone:** all parts of `phone.py` pass; the keyboard check failed once there in the first run (over 4 s) and passed when repeated, and takes 0.2 to 0.5 s on the real phone. Unit tests, lint, `test_match.js` pass.
+- **Not checked:** a swipe from the very edge with a real finger, 120 Hz (the phone chose 90), battery over a day, landscape since the change, screen readers.
+- `reload_stuck` (Windows) repeated alone on `1750d6e`: 11 of 11. Most likely timing on GitHub's machine.
+- Next: the owner tries 0.0.2 ("Constellations test" on their phone is this version) and says whether to publish it.
+
 ### 2026-12-26: Claude Code / Opus 5.6: M-02 a trial app for Android
 - The owner said yes to the designs (M-01 ticked), and asked for the app and for its APK on GitHub.
 - **Did:** `android/` (see its README): new tab page, bar, pill, trail, page menu, typing with calculator, downloads, questions from pages, and an ad blocker of our own as an extension in the engine. Signed with a new key that only the owner has. Tools in `~/android-build` on the laptop, nothing else installed.

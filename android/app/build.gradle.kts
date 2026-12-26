@@ -16,8 +16,8 @@ android {
         applicationId = "browser.constellations.android"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = 2
+        versionName = "0.0.2"
     }
     // Phones are arm64. x64 is only for the simulated phone on a computer.
     flavorDimensions += "cpu"
@@ -34,9 +34,12 @@ android {
         }
     }
     buildTypes {
+        configureEach { if (name != "beside") resValue("string", "app_name", "Constellations") }
         release { isMinifyEnabled = false; signingConfig = signingConfigs.findByName("owner") }
+        // The released app under another name, to measure on a phone without touching the owner's own tabs.
+        create("beside") { initWith(getByName("release")); applicationIdSuffix = ".beside"; matchingFallbacks += "release"; resValue("string", "app_name", "Constellations test") }
     }
-    buildFeatures { buildConfig = true }
+    buildFeatures { buildConfig = true; resValues = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     lint { warningsAsErrors = true; abortOnError = true; disable += setOf("OldTargetApi", "GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "UseKtx", "ChromeOsAbiSupport") }
     packaging { jniLibs { useLegacyPackaging = true } } // a smaller file to download

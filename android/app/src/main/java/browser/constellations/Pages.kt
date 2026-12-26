@@ -25,6 +25,8 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         fun wantsToClose(tab: Tab)
         fun lost(tab: Tab)
         fun showBar(tab: Tab)
+        /** The page is on the screen: `whole` with its content, else whatever it has. */
+        fun painted(tab: Tab, whole: Boolean)
         fun pressed(tab: Tab, element: GeckoSession.ContentDelegate.ContextElement)
         fun download(tab: Tab, response: WebResponse)
         fun otherApp(tab: Tab, intent: Intent, fallback: String?)
@@ -41,16 +43,17 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         val s = GeckoSession(settings())
         tie(tab, s)
         s.open(Engine.runtime)
+        tab.progress = 5 // it has everything still before it
         val state = tab.state?.let { runCatching { GeckoSession.SessionState.fromString(it) }.getOrNull() }
         if (state != null && state.size > 0) s.restoreState(state) else if (Address.isWeb(tab.url)) s.loadUri(tab.url)
         tabs.open.filter { it.session != null && it !== tab && !it.playing }.sortedByDescending { it.used }.drop(AWAKE - 1).forEach(::sleep)
         return s
     }
 
-    fun sleep(tab: Tab) { tab.session?.let { tab.session = null; tab.progress = 100; tab.playing = false; it.close() } }
+    fun sleep(tab: Tab) { tab.session?.let { tab.session = null; tab.progress = 100; tab.playing = false; tab.painted = false; it.close() } }
 
     fun load(tab: Tab, url: String) {
-        tab.url = url; tab.title = ""; tab.state = null; tab.progress = 5; tab.secure = false
+        tab.url = url; tab.title = ""; tab.state = null; tab.progress = 5; tab.secure = false; tab.picture = null
         val s = tab.session?.takeIf { it.isOpen }
         if (s != null) s.loadUri(url) else wake(tab)
     }
@@ -76,11 +79,14 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         override fun onFullScreen(session: GeckoSession, on: Boolean) = ui.fullscreen(tab, on)
         override fun onContextMenu(session: GeckoSession, x: Int, y: Int, element: GeckoSession.ContentDelegate.ContextElement) = ui.pressed(tab, element)
         override fun onExternalResponse(session: GeckoSession, response: WebResponse) = ui.download(tab, response)
+        override fun onFirstComposite(session: GeckoSession) = ui.painted(tab, tab.painted)
+        override fun onFirstContentfulPaint(session: GeckoSession) { tab.painted = true; ui.painted(tab, true) }
+        override fun onPaintStatusReset(session: GeckoSession) { tab.painted = false }
         override fun onShowDynamicToolbar(geckoSession: GeckoSession) = ui.showBar(tab)
         // The page's own process has ended: Android wanted the memory back, or it fell over.
         override fun onKill(session: GeckoSession) = gone(session)
         override fun onCrash(session: GeckoSession) = gone(session)
-        private fun gone(session: GeckoSession) { if (tab.session === session) { tab.session = null; tab.progress = 100; tab.playing = false; ui.lost(tab) } }
+        private fun gone(session: GeckoSession) { if (tab.session === session) { tab.session = null; tab.progress = 100; tab.playing = false; tab.painted = false; ui.lost(tab) } }
     }
 
     private inner class Navigation(val tab: Tab) : GeckoSession.NavigationDelegate {
@@ -121,9 +127,11 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
     }
 
     private inner class Progress(val tab: Tab) : GeckoSession.ProgressDelegate {
-        override fun onPageStart(session: GeckoSession, url: String) { tab.progress = 5; tab.secure = false; ui.changed(tab) }
-        override fun onProgressChange(session: GeckoSession, p: Int) { tab.progress = p.coerceIn(5, 100); ui.changed(tab) }
-        override fun onPageStop(session: GeckoSession, success: Boolean) { tab.progress = 100; if (success) tab.guessed = false; ui.changed(tab) }
+        /** A new view begins with an empty page of its own, which must not count as this one. */
+        private var begun = false
+        override fun onPageStart(session: GeckoSession, url: String) { begun = begun || url != "about:blank"; tab.progress = 5; tab.secure = false; tab.picture = null; ui.changed(tab) }
+        override fun onProgressChange(session: GeckoSession, p: Int) { if (!begun) return; tab.progress = p.coerceIn(5, 100); ui.changed(tab) }
+        override fun onPageStop(session: GeckoSession, success: Boolean) { if (!begun) return; tab.progress = 100; if (success) tab.guessed = false; ui.changed(tab) }
         override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) { tab.secure = info.isSecure && !info.isException; ui.changed(tab) }
         override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) { tab.state = state.toString() }
     }

@@ -43,7 +43,10 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
     var isOpen = false
         private set
-    private var share = 0f
+    private val spring = Spring { y -> translationY = y; on.opened(1 - y / height.coerceAtLeast(1)) }
+    private var shown = emptyList<Any>()
+    private var touched = false
+    private var later: (() -> Unit)? = null
 
     init {
         background = android.graphics.drawable.GradientDrawable().apply { setColor(Look.BG); cornerRadii = floatArrayOf(dp(20f), dp(20f), dp(20f), dp(20f), 0f, 0f, 0f, 0f) }
@@ -60,9 +63,14 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
 
     fun room(below: Int) = scroll.setPadding(0, 0, 0, below)
 
+    /** Draws the rows anew, but only when something is different, and never under a finger. */
     fun fill(tabs: Tabs) {
-        list.removeAllViews()
         val tree = tabs.tree().map { it.first to it.second.coerceAtMost(3) }
+        val now = tree.map { (t, level) -> listOf(t.id, t.name, level, t === tabs.active) } + tabs.closed.take(12).map { it.time to it.title }
+        if (now == shown) return
+        if (touched) { later = { fill(tabs) }; return }
+        shown = now
+        list.removeAllViews()
         tree.forEachIndexed { i, (tab, level) ->
             val on = tab === tabs.active
             val rest = tree.subList(i + 1, tree.size)
@@ -70,7 +78,7 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
             val through = BooleanArray(level) { k -> k == 0 || rest.takeWhile { it.second > k }.any { it.second == k + 1 } }
             val row = Row(level, i == 0, through, level == 0 || rest.firstOrNull()?.second == level + 1, on)
             row.add(context.text(tab.name, 15f, if (on) Look.TEXT else Look.SOFT), tab.name) { this.on.pick(tab) }
-            val x = context.button("Close ${tab.name}", Icon(context, Look.CLOSE, 18, if (on) Look.SOFT else Look.NODE)) { this.on.shut(tab) }
+            val x = context.button("Close ${tab.name}", Icon(context, Look.CLOSE, 18, if (on) Look.SOFT else Look.NODE)) { goes(row) { this.on.shut(tab) } }
             row.addView(x, dp(48), dp(48))
             list.addView(row, -1, dp(48))
         }
@@ -84,6 +92,28 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
                 list.addView(r, -1, dp(48))
             }
         }
+    }
+
+    /** A closed tab's row fades and folds, then it is taken out. */
+    private fun goes(row: View, then: () -> Unit) {
+        if (row.tag == true) return
+        row.tag = true
+        if (!Motion.on) { then(); return }
+        val h = row.height
+        android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = Motion.CALM; interpolator = Motion.IN_OUT
+            addUpdateListener { row.alpha = (it.animatedValue as Float * 2 - 1).coerceAtLeast(0f); row.layoutParams = row.layoutParams.apply { height = (h * it.animatedValue as Float).toInt().coerceAtLeast(1) } }
+            addListener(object : android.animation.AnimatorListenerAdapter() { override fun onAnimationEnd(a: android.animation.Animator) = then() })
+            start()
+        }
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        touched = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        val r = super.dispatchTouchEvent(e)
+        // After the tap itself, which Android hands out a moment later.
+        if (!touched) post { if (!touched) later?.let { later = null; it() } }
+        return r
     }
 
     /** `node`: 0 a tab, 2 new tab, 3 and 4 closed ones. Rows draw their own piece of the lines. */
@@ -140,20 +170,17 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
     }
 
     /** Follows the finger. */
-    fun at(s: Float) {
-        animate().cancel()
-        share = s.coerceIn(0f, 1f)
+    fun at(up: Float) {
         if (visibility != VISIBLE) visibility = VISIBLE
-        translationY = (1 - share) * height
-        on.opened(share)
+        spring.put((height - up).coerceIn(0f, height.toFloat()))
     }
 
-    fun settle(open: Boolean) {
+    /** `speed`: of the finger that let go, in pixels a second, down. */
+    fun settle(open: Boolean, speed: Float = 0f) {
         isOpen = open
         if (height == 0) { post { settle(open) }; return }
-        if (visibility != VISIBLE) { if (!open) { on.opened(0f); return }; translationY = height.toFloat(); visibility = VISIBLE }
-        animate().translationY(if (open) 0f else height.toFloat()).setDuration(Look.QUIET).setUpdateListener { share = 1 - translationY / height; on.opened(share) }
-            .withEndAction { on.opened(if (open) 1f else 0f); if (!open) visibility = INVISIBLE }.start()
+        if (visibility != VISIBLE) { if (!open) { on.opened(0f); return }; spring.put(height.toFloat()); visibility = VISIBLE }
+        spring.run(if (open) 0f else height.toFloat(), speed) { if (!open) visibility = INVISIBLE; on.opened(if (open) 1f else 0f) }
     }
 
     fun toActive(tabs: Tabs) { val i = tabs.tree().indexOfFirst { it.first === tabs.active }; scroll.post { scroll.scrollTo(0, (i * dp(48) - scroll.height / 3).coerceAtLeast(0)) } }
@@ -165,7 +192,7 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
 
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) { y0 = e.rawY; pulling = false; speed?.recycle(); speed = VelocityTracker.obtain() }
-        if (e.actionMasked == MotionEvent.ACTION_MOVE && e.rawY - y0 > slop && (scroll.scrollY == 0)) { pulling = true; return true }
+        if (e.actionMasked == MotionEvent.ACTION_MOVE && e.rawY - y0 > slop && scroll.scrollY == 0) { pulling = true; y0 = e.rawY; return true }
         return e.y < dp(24f)
     }
 
@@ -173,11 +200,11 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val c = MotionEvent.obtain(e); c.setLocation(e.rawX, e.rawY); speed?.addMovement(c); c.recycle()
         when (e.actionMasked) {
-            MotionEvent.ACTION_MOVE -> { pulling = true; at(1 - (e.rawY - y0).coerceAtLeast(0f) / height) }
+            MotionEvent.ACTION_MOVE -> { if (!pulling) { pulling = true; y0 = e.rawY }; at(height - (e.rawY - y0).coerceAtLeast(0f)) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pulling) {
                 speed?.computeCurrentVelocity(1000)
                 val v = speed?.yVelocity ?: 0f
-                settle(if (v > dp(500f)) false else if (v < -dp(500f)) true else share > .7f)
+                settle(translationY + v * .15f < height * .35f, v)
                 pulling = false
             }
         }

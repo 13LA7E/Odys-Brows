@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -14,15 +15,19 @@ import android.os.Bundle
 import android.os.PersistableBundle
 import android.text.format.Formatter
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebResponse
+import java.util.concurrent.Executors
+import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.min
 
 class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private lateinit var tabs: Tabs
@@ -30,7 +35,10 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private lateinit var root: FrameLayout
     private lateinit var home: Home
     private lateinit var behind: View
-    private lateinit var web: GeckoView
+    private lateinit var wish: android.widget.ImageView
+    private lateinit var web: Web
+    private lateinit var stage: Stage
+    private lateinit var dock: FrameLayout
     private lateinit var corners: View
     private lateinit var dim: View
     private lateinit var trail: Trail
@@ -85,8 +93,11 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         window.isNavigationBarContrastEnforced = false
         root = FrameLayout(this).apply { setBackgroundColor(Look.BG); clipChildren = false }
         behind = Sky(this, 40, 14)
-        home = Home(this) { show(it) }
-        web = GeckoView(this).apply { coverUntilFirstPaint(Look.BG); isFocusable = true; isFocusableInTouchMode = true }
+        home = Home(this) { show(it) }.apply { visibility = View.INVISIBLE }
+        wish = android.widget.ImageView(this).apply { setImageDrawable(star(22, Look.SOFT)); alpha = 0f; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        stage = Stage(this)
+        dock = FrameLayout(this).apply { clipChildren = false; elevation = dp(16f) }
+        web = Web(this, ::pulled).apply { coverUntilFirstPaint(Look.BG); isFocusable = true; isFocusableInTouchMode = true }
         corners = object : View(this) {
             private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.BG }
             private val shape = Path()
@@ -102,20 +113,36 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         trail = Trail(this, this)
         cards = Cards(this) { open, dark -> shade(open && dark || trail.isOpen); if (!open && helm.mode == Helm.Mode.EDIT) endTyping() }
         helm = Helm(this, this)
-        pill = Pill(this) { shrink(false) }
-        pill.visibility = View.INVISIBLE; pill.alpha = 0f; pill.tag = false
+        pill = Pill(this, helm) { shrink(false) }
+        pill.visibility = View.INVISIBLE
         notice = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = round(Look.SURFACE, dp(20f)); elevation = dp(12f); visibility = View.INVISIBLE; alpha = 0f; tag = false; setPadding(dp(18), 0, dp(8), 0) }
         root.addView(behind, -1, dp(80))
+        root.addView(wish, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER_HORIZONTAL))
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         root.addView(corners, FrameLayout.LayoutParams(-1, dp(16)))
         root.addView(home, -1, -1)
+        root.addView(stage, -1, -1)
         root.addView(dim, -1, -1)
         root.addView(trail, FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM))
-        root.addView(cards, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        root.addView(notice, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
-        root.addView(helm, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        root.addView(pill, FrameLayout.LayoutParams(-2, dp(48), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        root.addView(dock, -1, -1)
+        dock.addView(cards, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        dock.addView(notice, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
+        dock.addView(helm, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        dock.addView(pill, FrameLayout.LayoutParams(-2, dp(48), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         setContentView(root)
+        // The bar and what stands on it ride on the keyboard while that comes and goes.
+        root.setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(DISPATCH_MODE_STOP) {
+            private var was = 0
+            private fun mine(a: WindowInsetsAnimation) = a.typeMask and WindowInsets.Type.ime() != 0
+            override fun onPrepare(a: WindowInsetsAnimation) { if (mine(a)) was = under() }
+            override fun onStart(a: WindowInsetsAnimation, b: WindowInsetsAnimation.Bounds): WindowInsetsAnimation.Bounds { if (mine(a)) dock.translationY = (under() - was).toFloat(); return b }
+            override fun onProgress(i: WindowInsets, running: MutableList<WindowInsetsAnimation>): WindowInsets {
+                if (running.any(::mine)) dock.translationY = (under() - under(i.getInsets(WindowInsets.Type.ime()).bottom)).toFloat()
+                return i
+            }
+            override fun onEnd(a: WindowInsetsAnimation) { if (mine(a)) dock.translationY = 0f }
+        })
+        if (android.os.Build.VERSION.SDK_INT >= 35) for (v in listOf(root, home, stage, trail, dock, helm, web)) v.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
         root.setOnApplyWindowInsetsListener { _, i ->
             val bars = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             top = bars.top; bottom = bars.bottom
@@ -134,13 +161,18 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     private fun View.put(change: FrameLayout.LayoutParams.() -> Unit) { val p = layoutParams as FrameLayout.LayoutParams; p.change(); layoutParams = p }
 
+    /** From the bottom of the screen to the bar. */
+    private fun under(keys: Int = keyboard) = max(keys + if (keys > 0) dp(12) else 0, max(dp(28), bottom + dp(8)))
+
     private fun place() {
         val w = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         // On a wide screen the bar and its cards stay within a thumb's reach.
         val side = max(dp(12), (w - left - right - dp(560)) / 2)
-        val under = if (keyboard > 0) keyboard + dp(12) else max(dp(28), bottom + dp(8))
+        val under = under()
         val pageTop = if (full) 0 else top
         web.put { topMargin = pageTop; bottomMargin = if (helm.mode == Helm.Mode.SHOW && !cards.isOpen) keyboard else 0; leftMargin = if (full) 0 else left; rightMargin = if (full) 0 else right }
+        stage.page.set(if (full) 0f else left.toFloat(), pageTop.toFloat(), (w - if (full) 0 else right).toFloat(), root.height.toFloat())
+        stage.corners(if (full) 0f else dp(16f))
         corners.put { topMargin = pageTop; leftMargin = left; rightMargin = right }
         home.setPadding(left, max(0, top - dp(40)), right, 0)
         for (v in listOf(helm, cards, notice)) v.put { leftMargin = left + side; rightMargin = right + side }
@@ -158,11 +190,26 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val typingInPage = keyboard > 0 && helm.mode == Helm.Mode.SHOW && !cards.isOpen && !trail.isOpen
         val hidden = full || typingInPage
         val pillNow = small && !tabs.active.isHome && !trail.isOpen && !cards.isOpen && helm.mode == Helm.Mode.SHOW
-        helm.appear(!hidden && !pillNow, dp(16f))
-        pill.appear(!hidden && pillNow, dp(8f))
+        hiddenNow = hidden
+        helm.appear(!hidden, dp(16f))
         val room = if (hidden) 0 else max(dp(28), bottom + dp(8)) + dp(68)
         if (room != kept) { kept = room; web.setDynamicToolbarMaxHeight(room) }
-        web.setVerticalClipping(if (pillNow && !hidden) -(room - max(dp(18), bottom - dp(2)) - dp(44)).coerceAtLeast(0) else 0)
+        freed = if (hidden) 0 else (room - max(dp(18), bottom - dp(2)) - dp(44)).coerceAtLeast(0)
+        if (pillNow != pilled) { pilled = pillNow; morph.run(if (pillNow) 1000f else 0f) } else if (!morph.isRunning) morph.put(morph.at)
+    }
+
+    private var hiddenNow = false
+    private var pilled = false
+    /** What the page gains at its bottom when the bar is a pill. */
+    private var freed = 0
+    /** The bar draws together into the pill (1000) and back (0); what a page fixes to its bottom goes with it. */
+    private val morph = Spring { v ->
+        val s = (v / 1000).coerceIn(0f, 1f)
+        val lower = (helm.layoutParams as FrameLayout.LayoutParams).bottomMargin + dp(28f) - (pill.layoutParams as FrameLayout.LayoutParams).bottomMargin - dp(24f)
+        helm.shrink(s, pill.wide, lower)
+        pill.alpha = ((s - .5f) * 2).coerceAtLeast(0f)
+        pill.visibility = if (s > .5f && !hiddenNow) View.VISIBLE else View.INVISIBLE
+        web.setVerticalClipping(-(freed * s).toInt())
     }
 
     private var kept = -1
@@ -174,8 +221,14 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     // --- Tabs ---
 
-    private fun show(t: Tab) {
+    private enum class Way { FADE, HELD, PLAIN }
+
+    /** `how`: HELD when the stage already shows the page. `old`: the tab whose page was there. */
+    private fun show(t: Tab, how: Way = Way.FADE, old: Tab = tabs.active) {
         val before = tabs.active
+        val fromHome = home.visibility == View.VISIBLE
+        val there = web.session != null && web.session === t.session && web.visibility == View.VISIBLE && !t.isHome
+        if (covered != null && covered !== t) { covered = null; stage.away() }
         if (web.session != null && web.session !== t.session) {
             web.session?.let { s -> Engine.runtime.webExtensionController.setTabActive(s, false); if (!before.playing) s.setActive(false); s.setFocused(false) }
             web.releaseSession()
@@ -184,9 +237,25 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         tabs.active = t
         t.used = System.currentTimeMillis()
         small = false; lastY = 0; moved = 0
-        if (t.isHome) { web.visibility = View.INVISIBLE; corners.visibility = View.INVISIBLE; home.visibility = View.VISIBLE; home.fill(tabs) } else {
+        web.used = false
+        if (t.isHome) {
+            web.visibility = View.INVISIBLE; corners.visibility = View.INVISIBLE; home.visibility = View.VISIBLE; home.fill(tabs)
+            home.animate().cancel()
+            val picture = old.picture
+            if (how == Way.FADE && !fromHome && picture != null) { home.alpha = 1f; stage.leave(picture) }
+            else if (how == Way.FADE && !fromHome) { home.alpha = 0f; home.animate().alpha(1f).setDuration(Motion.CALM).setInterpolator(Motion.OUT).start() } else home.alpha = 1f
+            old.takeIf { it.isHome }?.picture = null
+        } else {
             val s = pages.wake(t)
-            home.visibility = View.INVISIBLE; web.visibility = View.VISIBLE; corners.visibility = View.VISIBLE
+            if (!there) {
+                covered = t; ready = false; changing = how == Way.FADE
+                root.removeCallbacks(giveUp)
+                // A page that is in memory is there at once; a new one shows its star and name until it has something.
+                root.postDelayed(giveUp, if (t.painted) 400 else 12_000)
+                if (how == Way.FADE) stage.change(if (fromHome) null else old.picture, t) { if (covered === t) { changing = false; if (!sliding) home.visibility = View.INVISIBLE; uncover() } }
+            }
+            if (there || how != Way.FADE) home.visibility = View.INVISIBLE
+            web.visibility = View.VISIBLE; corners.visibility = View.VISIBLE
             attach(s)
         }
         if (trail.isOpen) trail.settle(false)
@@ -200,10 +269,44 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         Engine.runtime.webExtensionController.setTabActive(s, true)
     }
 
+    // The stage stands before a page until the page has drawn itself.
+    private var covered: Tab? = null
+    private var ready = false
+    private var changing = false
+    private val giveUp = Runnable { ready = true; uncover() }
+    private fun uncover() { if (covered != null && ready && !changing) { covered = null; root.removeCallbacks(giveUp); stage.lift() } }
+    /** A frame or two later, when what the engine reports is also on the screen. */
+    private fun soon() { root.removeCallbacks(giveUp); root.postDelayed(giveUp, 40) }
+    override fun painted(tab: Tab, whole: Boolean) { if (tab === covered && whole) soon() }
+
+    private val artist = Executors.newSingleThreadExecutor()
+
+    /** Keeps how the page looks now, at half its size, for the next change of tabs. */
+    private fun picture() {
+        val t = tabs.active
+        if (t.isHome || !t.painted || covered != null || full || keyboard > 0 || web.session == null || web.session !== t.session || web.translationX != 0f || web.translationY != 0f) return
+        web.capturePixels().accept({ whole ->
+            if (whole != null) artist.execute {
+                val half = Bitmap.createScaledBitmap(whole, whole.width / 2, whole.height / 2, true)
+                val kept = half.copy(Bitmap.Config.HARDWARE, false) ?: half
+                root.post { if (t in tabs.open && !t.isHome) { t.picture = kept; tabs.open.filter { it.picture != null }.sortedByDescending { it.used }.drop(10).forEach { it.picture = null } } }
+            }
+        }, { })
+    }
+    private val pictureSoon = Runnable { picture() }
+    override fun touched() = picture()
+
+    @Deprecated("Deprecated in Java")
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_BACKGROUND) tabs.open.forEach { it.picture = null } }
+
     override fun isShown(tab: Tab) = tab === tabs.active && !isDestroyed
 
     override fun changed(tab: Tab) {
-        if (isShown(tab)) { helm.state(tab, tabs.open.size); if (!tab.isHome) pill.state(tab) }
+        if (isShown(tab)) {
+            helm.state(tab, tabs.open.size)
+            if (!tab.isHome) pill.state(tab)
+            if (tab.progress == 100) { root.removeCallbacks(pictureSoon); root.postDelayed(pictureSoon, 700); if (tab === covered && !tab.isHome && !ready) soon() }
+        }
         if (trail.isOpen) trail.fill(tabs)
         root.removeCallbacks(save)
         root.postDelayed(save, 800)
@@ -226,7 +329,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             tabs.active = next
         }
         pages.sleep(tab)
-        if (was) { show(next); if (keep) { trail.fill(tabs); trail.settle(true); shade(true) } }
+        if (was) { show(next, old = tab); if (keep) { trail.fill(tabs); trail.settle(true); shade(true) } }
         changed(tabs.active)
         if (tabs.active.isHome) home.fill(tabs)
     }
@@ -275,13 +378,13 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         cards.close()
         helm.begin(Helm.Mode.EDIT, tabs.active.url, HINT)
         shade(!tabs.active.isHome)
-        if (tabs.active.isHome) home.animate().alpha(.35f).setDuration(Look.QUIET).start()
+        if (tabs.active.isHome) home.animate().alpha(.35f).setDuration(Motion.CALM).start()
     }
 
     private fun endTyping() {
         helm.end()
         shade(trail.isOpen || cards.isOpen)
-        home.animate().alpha(1f).setDuration(Look.QUIET).start()
+        if (home.visibility == View.VISIBLE) home.animate().alpha(1f).setDuration(Motion.CALM).start()
         bars()
     }
 
@@ -329,36 +432,104 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         cards.open(col, dim = !tabs.active.isHome, update = true) { if (helm.mode == Helm.Mode.EDIT) endTyping() }
     }
 
+    // --- Sideways: the page goes with the finger, the next one comes behind it ---
+
+    private var sliding = false
+    private var side = 0
+    private var next: Tab? = null
+    private var fresh = false
+    private val slide = Spring(::slid)
+    private val stride get() = root.width + dp(16f)
+    private val nextIsHome get() = !tabs.active.isHome && (fresh || next?.isHome == true)
+
+    private fun slid(x: Float) {
+        if (tabs.active.isHome) home.translationX = x else { web.translationX = x; corners.translationX = x }
+        if (nextIsHome) home.translationX = x + side * stride else stage.translationX = x + side * stride
+    }
+
+    private fun aim(way: Int) {
+        if (way == side) return
+        if (side != 0) { if (nextIsHome) home.visibility = View.INVISIBLE else stage.away() }
+        side = way
+        val all = tabs.tree().map { it.first }
+        next = all.getOrNull(all.indexOf(tabs.active) + way)
+        if (next == null && way == 1 && !tabs.active.isHome) next = all.find { it.isHome }
+        fresh = next == null && way == 1 && !tabs.active.isHome // beyond the last tab lies a new one
+        if (nextIsHome) { val t = next ?: Tab(0); home.fill(tabs, t, t.takeIf { fresh }); home.animate().cancel(); home.alpha = 1f; home.visibility = View.VISIBLE } else next?.let(stage::hold)
+    }
+
+    override fun slide(dx: Float, speed: Float?) {
+        if (speed == null) {
+            slide.finish() // a quick second swipe
+            if (!sliding) { cards.close(); if (covered != null) { covered = null; stage.away() }; sliding = true; side = 0 }
+            aim(if (dx < 0) 1 else -1)
+            slide.put(if (fresh || next != null) dx else dx * .2f)
+        } else if (sliding) {
+            val go = (fresh || next != null) && (slide.at + speed * .15f) * -side > root.width * .35f
+            if (go) { helm.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); helm.state(next ?: Tab(0), tabs.open.size + if (fresh) 1 else 0) }
+            slide.run(if (go) -side * stride else 0f, speed) { arrive(go) }
+        }
+    }
+
+    private fun arrive(there: Boolean) {
+        val t = if (fresh) null else next
+        val toHome = nextIsHome
+        val made = fresh
+        sliding = false; side = 0; next = null; fresh = false
+        home.translationX = 0f; web.translationX = 0f; corners.translationX = 0f; stage.translationX = 0f
+        if (there && (made || t in tabs.open)) show(t ?: tabs.add(), if (toHome) Way.PLAIN else Way.HELD)
+        else { if (toHome) home.visibility = View.INVISIBLE else stage.away(); changed(tabs.active) }
+    }
+
+    // --- Pulled down at its top, the page is loaded again ---
+
+    private var wished = false
+    private val drop = Spring { y ->
+        web.translationY = y; corners.translationY = y
+        val s = (y / dp(64f)).coerceIn(0f, 1f)
+        wish.alpha = s; wish.scaleX = .6f + .4f * s; wish.scaleY = wish.scaleX
+        wish.translationY = top + y / 2 - dp(11f)
+    }
+
+    private fun pulled(down: Float, over: Boolean) {
+        val most = dp(120f)
+        val y = most * (1 - exp(-down / (most * 1.4f)))
+        val enough = y > dp(64f)
+        if (enough != wished) { wished = enough; wish.setImageDrawable(star(22, if (enough) Look.ACCENT else Look.SOFT)); if (enough) web.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+        if (!over) { drop.put(y); return }
+        if (enough) tabs.active.session?.reload()
+        wished = false
+        drop.run(0f) { wish.setImageDrawable(star(22, Look.SOFT)) }
+    }
+
     override fun trail() { if (trail.isOpen) trail.settle(false) else { cards.close(); trail.fill(tabs); trail.toActive(tabs); trail.settle(true); shrink(false) } }
 
     override fun pull(up: Float, speed: Float?) {
         if (speed == null) {
             if (!trail.isOpen && trail.visibility != View.VISIBLE) { cards.close(); trail.fill(tabs); trail.toActive(tabs) }
-            trail.at(up / (trail.height * .6f))
-        } else trail.settle(up > dp(140) && speed > -dp(300f) || speed > dp(500f))
+            trail.at(up + dp(56f)) // its edge is where the finger is
+        } else { trail.settle(up + dp(56f) + speed * .15f > trail.height * .35f, -speed); if (trail.isOpen) shrink(false) }
     }
 
     override fun opened(share: Float) {
-        dim.animate().cancel()
-        dim.tag = share > 0
-        dim.isClickable = share > 0 || cards.isOpen
-        dim.visibility = if (share > 0 || cards.isOpen) View.VISIBLE else View.INVISIBLE
-        dim.alpha = if (cards.isOpen) 1f else share
+        val other = cards.isOpen || (helm.mode == Helm.Mode.EDIT && !tabs.active.isHome) // dims for its own reasons
+        if (!other) dim.animate().cancel()
+        dim.tag = share > 0 || other
+        dim.isClickable = share > 0 || other
+        dim.visibility = if (share > 0 || other) View.VISIBLE else View.INVISIBLE
+        if (!other) dim.alpha = share else if (dim.alpha < share) dim.alpha = share
+        if (tabs.active.isHome && !sliding && helm.mode == Helm.Mode.SHOW) { home.animate().cancel(); home.alpha = 1 - share }
         if (share == 0f || share == 1f) bars()
-    }
-
-    override fun step(by: Int) {
-        val all = tabs.tree().map { it.first }
-        val i = all.indexOf(tabs.active) + by
-        if (i in all.indices) show(all[i]) else if (i == all.size && !tabs.active.isHome) show(all.find { it.isHome } ?: tabs.add())
     }
 
     override fun scrolled(tab: Tab, y: Int) {
         if (!isShown(tab)) return
         val d = y - lastY
         lastY = y
+        if (!web.used) return // it goes back to where it was left
         if (d > 0 != moved > 0) moved = 0
         moved += d
+        root.removeCallbacks(pictureSoon); root.postDelayed(pictureSoon, 700)
         if (y <= dp(8)) shrink(false) else if (moved > dp(24)) shrink(true) else if (moved < -dp(24)) shrink(false)
     }
 

@@ -44,15 +44,16 @@ class Home(c: Context, private val pick: (Tab) -> Unit) : FrameLayout(c) {
         day.text = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.ENGLISH).format(Date())
     }
 
-    fun fill(tabs: Tabs) {
+    /** `active`: the star that is lit. `coming`: a new tab that is not in the trail yet. */
+    fun fill(tabs: Tabs, active: Tab = tabs.active, coming: Tab? = null) {
         time()
         val sitting = resources.configuration.screenHeightDp < 560
         stars.visibility = if (sitting) INVISIBLE else VISIBLE
-        val all = tabs.tree().map { it.first }
+        val all = tabs.tree().map { it.first } + listOfNotNull(coming)
         // As many as there is room for; the rest are in the trail.
-        val some = if (all.size <= 10) all else all.sortedByDescending { if (it === tabs.active) Long.MAX_VALUE else it.used }.take(10).toSet().let { s -> all.filter { it in s } }
+        val some = if (all.size <= 10) all else all.sortedByDescending { if (it === active) Long.MAX_VALUE else it.used }.take(10).toSet().let { s -> all.filter { it in s } }
         hint.visibility = if (all.size > 1 && !sitting) VISIBLE else GONE
-        stars.fill(some, tabs.active)
+        stars.fill(some, active)
     }
 
     @SuppressLint("ViewConstructor")

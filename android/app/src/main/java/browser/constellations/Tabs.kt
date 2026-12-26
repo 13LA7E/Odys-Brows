@@ -20,6 +20,12 @@ class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: Str
     var fromOutside = false
     /** Typed without "https://": the first load may offer the plain connection when it fails. */
     var guessed = false
+    /** The page as it was last seen, for moving between tabs. Kept in memory only. */
+    var picture: android.graphics.Bitmap? = null
+    /** The page has drawn something. */
+    var painted = false
+    /** Until the engine has said how the connection is, the address says it. */
+    val safe get() = if (session == null || progress < 100) url.startsWith("https:") else secure
     val isHome get() = url.isEmpty()
     val name get() = if (isHome) "New tab" else title.ifBlank { Address.site(url).ifEmpty { url } }
 }

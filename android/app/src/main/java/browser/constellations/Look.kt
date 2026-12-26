@@ -31,7 +31,6 @@ object Look {
     const val ON_ACCENT = 0xFF00131B.toInt()
     const val WARN = 0xFFF0B45A.toInt()
     const val HAIR = 0x0FFFFFFF
-    const val QUIET = 220L
 
     const val STAR = "M12 2C12.8 8.5 15.5 11.2 22 12C15.5 12.8 12.8 15.5 12 22C11.2 15.5 8.5 12.8 2 12C8.5 11.2 11.2 8.5 12 2Z"
     const val BACK = "M15 6l-6 6 6 6"
@@ -112,13 +111,4 @@ fun Context.button(name: String, icon: Drawable, act: () -> Unit) = ImageView(th
     scaleType = ImageView.ScaleType.CENTER
     background = press(null, dp(24f))
     setOnClickListener { act() }
-}
-
-fun View.appear(on: Boolean, shift: Float = 0f) {
-    if (on == (tag == true) && tag != null) return
-    tag = on
-    animate().cancel()
-    if (on) { visibility = View.VISIBLE; animate().alpha(1f).translationY(0f).setDuration(Look.QUIET).withEndAction(null).start() } else {
-        animate().alpha(0f).translationY(shift).setDuration(Look.QUIET).withEndAction { visibility = View.INVISIBLE }.start()
-    }
 }

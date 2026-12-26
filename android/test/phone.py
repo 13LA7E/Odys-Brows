@@ -2,11 +2,11 @@
     python android/test/phone.py [name ...]     (adb in the PATH, the app installed, one phone connected)
 The phone reaches this computer at 127.0.0.1:<port> through `adb reverse`. Pages report by asking for /said?...
 """
-import re, subprocess, sys, threading, time, urllib.parse
+import os, re, subprocess, sys, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP = "browser.constellations.android"
-PORT = 8765
+APP = os.environ.get("APP", "browser.constellations.android")
+PORT = int(os.environ.get("PORT", 8765))
 BASE = "http://127.0.0.1:%d" % PORT
 said, hits, results = [], [], []
 
@@ -287,6 +287,39 @@ def t_tabs():
     time.sleep(.5)
 
 
+def t_move():
+    go("/two"); go("/hold"); go("/tall")
+    side = lambda a, b, ms: sh("input swipe %d %d %d %d %d" % (W * a, bar(), W * b, bar(), ms))
+    side(.5, .62, 400); time.sleep(.8)
+    check("a short push sideways stays on the page", see("foot", 1))
+    hits.clear()
+    sh("input swipe %d %d %d %d 300; input swipe %d %d %d %d 300" % ((W * .3, bar(), W * .8, bar()) * 2)); time.sleep(1)
+    check("two quick swipes: two tabs back", see("Two", 6), [n[0] for n in names()][:4])
+    side(.8, .3, 160); time.sleep(1)
+    check("... and one forward", see("held link", 6))
+    hits.clear()
+    sh("input swipe %d %d %d %d 400" % (W / 2, H * .3, W / 2, H * .75)); time.sleep(1.5)
+    check("pulled down at its top, a page loads again", "/hold" in hits, hits)
+    go("/tall")
+    sh("input swipe %d %d %d %d 250" % (W / 2, H * .6, W / 2, H * .25)); time.sleep(1)
+    hits.clear()
+    sh("input swipe %d %d %d %d 300" % (W / 2, H * .5, W / 2, H * .55)); time.sleep(.8)
+    check("... but not from further down", "/tall" not in hits, hits)
+    sh("input swipe %d %d %d %d 250" % (W / 2, H * .6, W / 2, H * .25)); time.sleep(1)
+    pill = see("Show the bar")
+    if pill:
+        sh("input swipe %d %d %d %d 250" % (pill[1], pill[2], pill[1], H * .5)); time.sleep(.8)
+    check("the trail comes up from the pill too", pill and any(t[0] == "Trail" for t in names()))
+    count = lambda n: next((int(re.findall(r"\d+", t[0])[0]) for t in n if t[0].startswith("Open the trail, ")), None)
+    n = names()
+    x = [t for t in n if t[0].startswith("Close ")]
+    if x:
+        sh("input tap %d %d" % x[0][1:]); time.sleep(1)
+    after = count(names())
+    check("a tab closed there leaves the trail", x and after == count(n) - 1, (count(n), after))
+    back(); time.sleep(.5)
+
+
 def t_error():
     go("http://127.0.0.1:1/")
     check("a site that isn't there: our own page", see("Try again", 8))
@@ -325,7 +358,8 @@ if __name__ == "__main__":
     W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
     D = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
     adb("logcat", "-c")
-    sh("settings put secure immersive_mode_confirmations confirmed")  # Android's own hint would lie on top
+    if sh("getprop ro.kernel.qemu").strip() == "1" or sh("getprop ro.boot.qemu").strip() == "1":  # a real phone's settings are left alone
+        sh("settings put secure immersive_mode_confirmations confirmed")  # Android's own hint would lie on top
     sh("am force-stop %s; run-as %s rm -f files/tabs.json" % (APP, APP))  # an empty trail; only a debug build allows it
     go("/two")
     check("the app starts with a page", see("Two", 15))

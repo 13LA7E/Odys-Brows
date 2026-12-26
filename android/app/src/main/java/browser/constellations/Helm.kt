@@ -38,7 +38,10 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         fun edit()
         fun trail()
         fun menu()
-        fun step(by: Int)
+        /** The page follows the finger sideways; `speed` (points a second, to the right) when it lifts. */
+        fun slide(dx: Float, speed: Float?)
+        /** A finger is on the bar. */
+        fun touched()
         /** The trail follows the finger: `up` points above where it began; `speed` (points a second, up) when it lifts. */
         fun pull(up: Float, speed: Float?)
         fun typed(text: String)
@@ -68,11 +71,14 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
     private var fade = 0f
     private var run: ValueAnimator? = null
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
+    private val shell = Shell(dp(32f))
+    /** 0 the bar, 1 the pill. */
+    private var small = 0f
 
     private fun row() = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); setPadding(dp(4), dp(4), dp(4), dp(4)) }
 
     init {
-        background = round(Look.SURFACE, dp(28f))
+        background = shell
         elevation = dp(10f)
         val size = dp(48)
         show.addView(back, size, size)
@@ -127,6 +133,7 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         edit.visibility = GONE
         addView(edit, LayoutParams(-1, -2))
         setWillNotDraw(false)
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> edges() }
     }
 
     private fun submit() { if (mode == Mode.FIND) on.find(field.text.toString(), false) else on.go(field.text.toString()) }
@@ -134,19 +141,45 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
     fun state(tab: Tab, tabs: Int) {
         back.visibility = if (tab.isHome) GONE else VISIBLE
         lock.visibility = if (tab.isHome) GONE else VISIBLE
-        val busy = tab.progress < 100
-        lock.background = Icon(context, if (tab.secure || busy) Look.LOCK else Look.UNLOCKED, 14, if (tab.secure || busy) Look.MUTED else Look.WARN)
-        address.text = if (tab.isHome) SpannableStringBuilder(HINT).apply { setSpan(ForegroundColorSpan(Look.MUTED), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) } else shownAddress(tab, busy)
+        lock.background = Icon(context, if (tab.safe) Look.LOCK else Look.UNLOCKED, 14, if (tab.safe) Look.MUTED else Look.WARN)
+        address.text = if (tab.isHome) SpannableStringBuilder(HINT).apply { setSpan(ForegroundColorSpan(Look.MUTED), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) } else shownAddress(tab)
         count.text = if (tabs > 99) "∞" else tabs.toString()
         trail.contentDescription = "Open the trail, $tabs tabs"
         progress(if (tab.isHome) 100 else tab.progress)
     }
 
-    private fun shownAddress(tab: Tab, busy: Boolean): CharSequence {
+    private fun shownAddress(tab: Tab): CharSequence {
         val s = SpannableStringBuilder()
-        if (!tab.secure && !busy) s.append("Not secure  ", ForegroundColorSpan(Look.WARN), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (!tab.safe) s.append("Not secure  ", ForegroundColorSpan(Look.WARN), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         s.append(Address.site(tab.url).ifEmpty { tab.url })
-        return s.append(Address.path(tab.url), ForegroundColorSpan(Look.MUTED), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        // What comes after the site's name is shown whole or not at all: a cut piece says nothing.
+        val path = Address.path(tab.url)
+        if (address.width > 0 && address.paint.measureText("$s$path") <= address.width) s.append(path, ForegroundColorSpan(Look.MUTED), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return s
+    }
+
+    /** From the bar (0) to the pill (1), whose text is `width` wide and stands `drop` lower. */
+    fun shrink(share: Float, width: Float, drop: Float) {
+        val crossed = small < .5f != share < .5f
+        small = share
+        if (crossed) edges()
+        shell.small(share, width, drop)
+        if (mode == Mode.SHOW) {
+            if (share > 0f) show.animate().cancel()
+            show.alpha = (1 - share * 2.2f).coerceAtLeast(0f)
+            show.visibility = if (share < .45f) VISIBLE else INVISIBLE
+        }
+        invalidateOutline(); invalidate()
+    }
+
+    /** Android's Back gesture begins at the screen's edges, where the bar is swiped too. The bar comes first; the pill doesn't reach there. */
+    private fun edges() { systemGestureExclusionRects = if (small < .5f) listOf(android.graphics.Rect(-left, 0, width + left, height)) else emptyList() }
+
+    private fun cross(out: View, into: View) {
+        out.animate().cancel(); into.animate().cancel()
+        into.alpha = 0f; into.visibility = VISIBLE
+        into.animate().alpha(1f).setDuration(Motion.CALM).setInterpolator(Motion.OUT).start()
+        out.animate().alpha(0f).setDuration(Motion.QUICK).setInterpolator(Motion.OUT).withEndAction { out.visibility = GONE }.start()
     }
 
     fun begin(m: Mode, text: String, hint: String) {
@@ -161,10 +194,9 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         go.contentDescription = if (finding) "Next match" else "Go"
         clear.contentDescription = if (finding) "Close find in page" else "Clear"
         clear.visibility = if (text.isEmpty() && !finding) GONE else VISIBLE
-        show.visibility = GONE
-        edit.visibility = VISIBLE
+        cross(show, edit)
         field.requestFocus()
-        field.selectAll()
+        android.text.Selection.setSelection(field.text, field.length(), 0) // all of it, seen from its beginning
         post { context.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
     }
 
@@ -176,8 +208,7 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         mode = Mode.SHOW
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
         field.clearFocus()
-        edit.visibility = GONE
-        show.visibility = VISIBLE
+        cross(edit, show)
     }
 
     /** The light that runs once around the bar while a page loads. */
@@ -196,7 +227,12 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        if (fade > 0.01f && shown > 0f) drawLight(canvas, width.toFloat(), height.toFloat(), light, shown, fade)
+        if (fade > 0.01f && shown > 0f) {
+            val r = shell.r
+            val s = canvas.save(); canvas.translate(r.left, r.top)
+            if (small < 1f) drawLight(canvas, r.width(), r.height(), light, shown, fade * (1 - small))
+            canvas.restoreToCount(s)
+        }
         else if (shown >= 1f) shown = 0f
     }
 
@@ -207,24 +243,32 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
     private var speed: VelocityTracker? = null
     private val hold = Runnable { way = 3; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); on.menu() }
 
-    override fun onInterceptTouchEvent(e: MotionEvent) = mode == Mode.SHOW
+    override fun onInterceptTouchEvent(e: MotionEvent) = mode == Mode.SHOW && small < .5f
 
     @SuppressLint("ClickableViewAccessibility") // a tap is handed to the button below the finger
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (mode != Mode.SHOW) return true
+        if (small >= .5f && e.actionMasked == MotionEvent.ACTION_DOWN) return false // the page's, beside the pill
+        gesture(e) { val v = under(e); letGo(); v?.performClick() }
+        return true
+    }
+
+    /** Swipes and holding, on the bar and on the pill alike. */
+    fun gesture(e: MotionEvent, tap: () -> Unit) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 startX = e.rawX; startY = e.rawY; way = 0
                 speed?.recycle(); speed = VelocityTracker.obtain()
                 postDelayed(hold, 480)
-                under(e)?.isPressed = true
+                on.touched()
+                if (small < .5f) under(e)?.isPressed = true
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = e.rawX - startX; val up = startY - e.rawY
                 decide(dx, up)
                 track(e)
                 if (way == 1) on.pull(up, null)
-                if (way == 2) show.translationX = (dx * .35f).coerceIn(-dp(48f), dp(48f))
+                if (way == 2) { on.slide(dx, null); show.translationX = (dx * .12f).coerceIn(-dp(24f), dp(24f)) }
             }
             MotionEvent.ACTION_UP -> {
                 track(e)
@@ -232,15 +276,14 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
                 val dx = e.rawX - startX
                 decide(dx, startY - e.rawY) // when the app was busy, the lifting can be the first that is heard of a swipe
                 when (way) {
-                    0 -> { val v = under(e); letGo(); v?.performClick() }
+                    0 -> tap()
                     1 -> on.pull(startY - e.rawY, -(speed?.yVelocity ?: 0f))
-                    2 -> if (abs(dx) > dp(56f) || abs(speed?.xVelocity ?: 0f) > dp(500f)) on.step(if (dx < 0) 1 else -1)
+                    2 -> on.slide(dx, speed?.xVelocity ?: 0f)
                 }
                 finish()
             }
-            MotionEvent.ACTION_CANCEL -> { if (way == 1) on.pull(0f, 0f); finish() }
+            MotionEvent.ACTION_CANCEL -> { if (way == 1) on.pull(0f, 0f); if (way == 2) on.slide(0f, 0f); finish() }
         }
-        return true
     }
 
     private fun decide(dx: Float, up: Float) {
@@ -250,9 +293,29 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
     }
 
     private fun track(e: MotionEvent) { val c = MotionEvent.obtain(e); c.setLocation(e.rawX, e.rawY); speed?.addMovement(c); c.recycle() }
-    private fun finish() { letGo(); show.animate().translationX(0f).setDuration(Look.QUIET).start(); speed?.recycle(); speed = null; way = 3 }
+    private fun finish() { letGo(); show.animate().translationX(0f).setDuration(Motion.CALM).setInterpolator(Motion.OUT).start(); speed?.recycle(); speed = null; way = 3 }
     private fun letGo() { removeCallbacks(hold); for (i in 0 until show.childCount) show.getChildAt(i).isPressed = false }
     private fun under(e: MotionEvent): View? { for (i in 0 until show.childCount) show.getChildAt(i).let { if (it.visibility == VISIBLE && e.x >= it.left && e.x < it.right) return it }; return null }
+}
+
+/** The dark shape behind the bar, which draws together into the pill. */
+private class Shell(private val pill: Float) : android.graphics.drawable.Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.SURFACE }
+    val r = android.graphics.RectF()
+    private var share = 0f; private var narrow = 0f; private var drop = 0f
+    fun small(s: Float, width: Float, lower: Float) { share = s; narrow = width; drop = lower; shape(); invalidateSelf() }
+    private fun shape() {
+        val w = bounds.width() + (narrow - bounds.width()) * share
+        val h = bounds.height() + (pill - bounds.height()) * share
+        val x = bounds.exactCenterX(); val y = bounds.exactCenterY() + drop * share
+        r.set(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
+    }
+    override fun onBoundsChange(b: android.graphics.Rect) = shape()
+    override fun draw(canvas: Canvas) = canvas.drawRoundRect(r, r.height() / 2, r.height() / 2, paint)
+    override fun getOutline(o: android.graphics.Outline) = o.setRoundRect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt(), r.height() / 2)
+    override fun setAlpha(a: Int) { paint.alpha = a }
+    override fun setColorFilter(f: android.graphics.ColorFilter?) { paint.colorFilter = f }
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
 
 private val outline = Path()
@@ -280,9 +343,9 @@ fun drawLight(canvas: Canvas, w: Float, h: Float, paint: Paint, share: Float, al
     canvas.drawPath(part, paint)
 }
 
-/** What the bar becomes while a page is read: the site's name. */
+/** What the bar becomes while a page is read: the site's name. The bar draws the shape behind it. */
 @SuppressLint("ViewConstructor")
-class Pill(c: Context, tap: () -> Unit) : FrameLayout(c) {
+class Pill(c: Context, private val helm: Helm, tap: () -> Unit) : FrameLayout(c) {
     private val name: TextView = c.text("", 13f)
     private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.ACCENT; style = Paint.Style.STROKE; strokeWidth = dp(1.5f); strokeCap = Paint.Cap.ROUND }
     private var share = 1f
@@ -293,20 +356,25 @@ class Pill(c: Context, tap: () -> Unit) : FrameLayout(c) {
     init {
         body.gravity = Gravity.CENTER_VERTICAL
         body.setPadding(dp(16), 0, dp(16), 0)
-        body.background = round(Look.SURFACE, dp(16f))
-        body.elevation = dp(10f)
         name.maxWidth = dp(240)
         name.compoundDrawablePadding = dp(8)
         body.addView(name)
         addView(body, LayoutParams(-2, dp(32), Gravity.CENTER))
         clipToPadding = false; clipChildren = false
         setPadding(dp(16), 0, dp(16), 0)
+        elevation = dp(11f) // before the bar's shape
         contentDescription = "Show the bar"
         setOnClickListener { tap() }
     }
 
+    @SuppressLint("ClickableViewAccessibility") // a tap still ends in performClick
+    override fun onTouchEvent(e: MotionEvent): Boolean { helm.gesture(e) { performClick() }; return true }
+
+    /** How wide the shape behind it is. */
+    val wide get() = body.width.toFloat()
+
     fun state(tab: Tab) {
-        val fine = tab.secure || tab.progress < 100
+        val fine = tab.safe
         name.text = Address.site(tab.url).ifEmpty { tab.name }
         name.setCompoundDrawablesWithIntrinsicBounds(Icon(context, if (fine) Look.LOCK else Look.UNLOCKED, 12, if (fine) Look.MUTED else Look.WARN), null, null, null)
         share = tab.progress / 100f
