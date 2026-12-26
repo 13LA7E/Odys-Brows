@@ -580,6 +580,7 @@ function tabMenu(root, state, tab) {
     item('Copy address', null, () => { navigator.clipboard?.writeText(tab.url); });
   }
   if (/^https?:/.test(tab.url || '')) {
+    if (state.settings?.syncTabs !== false) for (const d of (state.devices?.items || []).slice(0, 4)) item(`Send to ${d.name}`, { type: 'send-tab', view: tab.id, device: d.id });
     if (!state.bookmarksReadOnly) item(isBookmarked(state, tab.url) ? 'Remove bookmark' : 'Bookmark', { type: 'toggle-bookmark', view: tab.id });
     // Reading needs the page on screen.
     const show = () => { if (state.activeTab !== tab.id) window.odysseyBridge?.(JSON.stringify({ type: 'show', view: tab.id })); };
@@ -599,6 +600,9 @@ function tabMenu(root, state, tab) {
   if (tab.pinned) item('Unpin and close', { type: 'pin-tab', view: tab.id, pinned: false }, () => window.odysseyBridge?.(JSON.stringify({ type: 'close', view: tab.id })));
   // Closing a pinned tab only lets its page go; one whose page is gone has nothing to close.
   if (!(tab.pinned && tab.sleeping)) item('Close tab', { type: 'close', view: tab.id });
+  // For a tab low in the trail it moves up, so that its last lines stay in the window.
+  const room = window.innerHeight / interfaceScale() - menu.children.length * 32 - 16;
+  menu.style.top = `${Math.round(Math.max(8, Math.min(state.tabMenu.y, room)))}px`;
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('keydown', escape, true);
   // A click on the web page lands in another window: our own only loses the focus.
@@ -1151,7 +1155,7 @@ export function renderShell(root, state) {
   // Permission and certificate questions for the tab being shown (AUDIT-21).
   // The assistant's "allow this?" question shows whatever tab it is working in, and so does
   // "couldn't save your password" (it can arrive after you have moved on).
-  const prompt = (state.prompts || []).find((p) => p.view === state.activeTab || p.kind === 'agent-confirm' || p.kind === 'vault-error');
+  const prompt = (state.prompts || []).find((p) => p.view === state.activeTab || p.kind === 'agent-confirm' || p.kind === 'vault-error' || p.kind === 'arrived');
   if (prompt) {
     add(region('prompt', prompt, () => renderPromptCard(prompt, (answer) => {
       // The same error twice reuses the card on screen, so close every error card.
@@ -1164,6 +1168,7 @@ export function renderShell(root, state) {
           'save-login': { type: 'answer-save-login', request: prompt.request, action: answer },
           'fill-choice': { type: 'answer-fill', request: prompt.request, id: answer },
           'agent-confirm': { type: 'agent-answer', request: prompt.request, allow: !!answer },
+          arrived: { type: 'arrived-tab', id: prompt.id, what: answer },
         };
         window.odysseyBridge(JSON.stringify(msgs[prompt.kind]));
       }
@@ -1441,7 +1446,7 @@ export function revealHelm() {
 function syncNotch(root, state) {
   shellRoot = root;
   const want = state.live === true && state.page === 'web' && !state.shieldsOpen
-    && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error');
+    && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error' || p.kind === 'arrived');
   helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen;
   const railWasBusy = railBusy;
   railBusy = !!state.tabMenu; // its menu is open

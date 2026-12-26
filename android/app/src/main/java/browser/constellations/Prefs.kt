@@ -36,6 +36,7 @@ object Prefs {
     var desktopSites by Kept("desktopSites", setOf<String>())
     var updateCheck by Kept("autoUpdateCheck", true)
     var updateSelf by Kept("updateBySelf", true)
+    var syncTabs by Kept("syncTabs", true)
     // Appearance
     var accent by Kept("accent", "Sea", ACCENTS.keys.toList())
     var theme by Kept("theme", "Default", listOf("Default") + Look.THEMES.keys)

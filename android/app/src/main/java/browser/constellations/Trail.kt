@@ -64,6 +64,8 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
         fun held(tab: Tab)
         fun space(space: Int)
         fun settings()
+        /** What is open on a computer (M-03b). */
+        fun onComputer(id: String)
         fun mute(tab: Tab)
         /** 0 closed, 1 open. */
         fun opened(share: Float)
@@ -101,7 +103,8 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
         val tree = tabs.tree().map { it.first to it.second.coerceAtMost(3) }
         val closed = if (tabs.space == PRIVATE) emptyList() else tabs.closed.filter { it.space == tabs.space }.take(12)
         val names = Prefs.spaces.map { it.name }
-        val now = tree.map { (t, level) -> listOf(t.id, t.name, level, t === tabs.active, t.pin != null, t.session != null, t.playing, t.muted) } + closed.map { it.time to it.title } + names + tabs.space + tabs.open.count { it.private }
+        val afar = if (tabs.space == PRIVATE || !Prefs.syncTabs) emptyList() else Link.computers().mapNotNull { c -> Shared.of(c.id)?.tabs?.size?.takeIf { it > 0 }?.let { Triple(c.id, c.name, it) } }
+        val now = afar + tree.map { (t, level) -> listOf(t.id, t.name, level, t === tabs.active, t.pin != null, t.session != null, t.playing, t.muted) } + closed.map { it.time to it.title } + names + tabs.space + tabs.open.count { it.private }
         if (now == shown) return
         if (touched) { later = { fill(tabs) }; return }
         shown = now
@@ -137,6 +140,11 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
                 list.addView(r, -1, dp(48))
             }
         }
+        for ((id, name, count) in afar) list.addView(context.text("$count open on $name", 13.5f, Look.SOFT).apply {
+            gravity = Gravity.CENTER_VERTICAL; compoundDrawablePadding = dp(16); setPadding(dp(11), 0, dp(14), 0)
+            setCompoundDrawablesWithIntrinsicBounds(Icon(context, Look.LAPTOP, 18, Look.MUTED), null, null, null)
+            background = context.press(null, dp(8f)); setOnClickListener { on.onComputer(id) }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
     }
 
     private fun word(name: String, left: Int, said: String = name, act: () -> Unit) = context.text(name, 13.5f, Look.SOFT).apply {

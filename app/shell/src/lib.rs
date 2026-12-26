@@ -2837,6 +2837,7 @@ impl Shell {
         self.persist_dirty.set(false);
         self.last_persist.set(Some(std::time::Instant::now()));
         let session = self.to_session_data();
+        self.share_open_tabs(&session);
         let dir = profile_dir();
         if let Err(e) = save_session_atomic(&dir, &session) {
             eprintln!("Failed to persist session: {e}");
@@ -3392,6 +3393,10 @@ impl Shell {
         }));
         if background {
             engine.set_visible(view, false);
+            // To our interface the newest tab is the one in front, unless it is told otherwise.
+            if let Some(view) = self.shown {
+                engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view }));
+            }
         } else {
             self.show(engine, view);
             engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view }));
@@ -3691,6 +3696,14 @@ impl Shell {
             FromUi::DeviceCode { on } => self.show_device_code(on),
             FromUi::DeviceDecide { number, yes } => self.decide_device(number, yes),
             FromUi::DeviceRemove { id } => self.remove_device(&id),
+            FromUi::SendTab { view, device } => self.send_tab(view, &device),
+            FromUi::ArrivedTab { id, what } => {
+                if let Some(url) = self.arrived_tab(&id)
+                    && what != "discard"
+                {
+                    self.open_tab(engine, &url, None, what == "keep");
+                }
+            }
             FromUi::ListPermissions => self.send_permissions(),
             FromUi::ForgetOnClose { view, on } => {
                 if self.is_web_tab(view)
@@ -4003,6 +4016,7 @@ impl Shell {
                 self.apply_protection(engine, &settings);
                 self.publish_shortcuts(&settings, engine);
                 apply_downloads(&settings);
+                self.share_tabs(settings["syncTabs"] != false);
                 let saving = battery_saver_on(&settings);
                 if saving != self.saving_power {
                     self.saving_power = saving;
@@ -4025,6 +4039,7 @@ impl Shell {
                 apply_downloads(&settings);
                 self.apply_protection(engine, &settings);
                 self.publish_shortcuts(&settings, engine);
+                self.share_tabs(settings["syncTabs"] != false);
                 self.saving_power = battery_saver_on(&settings);
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
                 engine.send_to_ui(&bridge::to_json(&ToUi::ProgramVersion {
@@ -4035,6 +4050,7 @@ impl Shell {
                 }));
                 self.send_bookmarks(None);
                 self.send_permissions();
+                self.send_devices();
                 self.send_performance(false);
                 self.send_wallpaper(engine, None);
                 for t in &self.tabs {

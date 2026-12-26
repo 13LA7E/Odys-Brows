@@ -15,6 +15,7 @@ object Net {
     /** Does something aside and gives its result, or what went wrong, on the main thread. */
     fun <T> aside(work: () -> T, then: (Result<T>) -> Unit) = this.work.execute { val r = runCatching(work); main.post { then(r) } }
     fun main(then: () -> Unit) = main.post(then)
+    fun main(later: Long, then: () -> Unit) = main.postDelayed(then, later)
 
     fun open(url: String, heads: Map<String, String> = emptyMap(), body: ByteArray? = null, wait: Int = 15_000): HttpURLConnection {
         if (!Address.isWeb(url)) throw IOException("not a web address")

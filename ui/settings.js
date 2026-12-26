@@ -57,6 +57,7 @@ export const DEFAULT_SETTINGS = {
   cometRate: 'Normal',
   lowPower: false,
   updateExtensions: true,
+  syncTabs: true,
   batterySaver: 'On battery',
   memoryLimit: 0,
   cpuCores: 0,
@@ -1203,7 +1204,10 @@ export function renderSettings(container, state, onUpdate) {
 
     content.append(rows);
   } else if (currentSection === 'Devices') {
-    renderDevices(content, state, { el, makeRow, makeButton }, () => renderSettings(container, state, onUpdate));
+    renderDevices(content, state, {
+      el, makeRow, makeButton, makeSwitch,
+      setTabs: (on) => { settings.syncTabs = on; saveSettings(settings); renderSettings(container, state, onUpdate); },
+    }, () => renderSettings(container, state, onUpdate));
   } else if (currentSection === 'Passwords') {
     // Brave-style: switches, Add / Import / Export, the list, and the sites "Never" was chosen for.
     const title = el('h1', null, 'Passwords');

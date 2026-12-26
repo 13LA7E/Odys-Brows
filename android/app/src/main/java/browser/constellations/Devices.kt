@@ -12,6 +12,7 @@ fun MainActivity.devicesPage() = sheets.open(DEVICES) {
     if (waits != null) { words(waits, 15f, Look.TEXT); return@open }
     words(if (known.isEmpty()) "On your computer, open Settings, then Devices, and scan the code there." else "Connected directly, encrypted between your devices. There is no server in between.")
     Link.begin(context)
+    if (known.isNotEmpty()) switch("Open tabs", "See and send tabs both ways. Private tabs are never included.", Prefs.syncTabs) { Prefs.syncTabs = it; Shared.tidy() }
     for (c in known) {
         val r = row(c.name, seen(c), Icon(context, Look.LAPTOP, 20, Look.SOFT), act = { computer(c) })
         // Whether it is there right now.
@@ -30,13 +31,16 @@ private var pairing: String? = null
 private fun MainActivity.pairing(words: String?) { pairing = words; if (sheets.top == DEVICES) sheets.refresh() }
 const val DEVICES = "Your devices"
 
-private fun seen(c: Link.Computer): String {
-    val now = System.currentTimeMillis(); val minute = android.text.format.DateUtils.MINUTE_IN_MILLIS
-    return "Last connected " + if (now - c.seen < minute) "just now" else android.text.format.DateUtils.getRelativeTimeSpanString(c.seen, now, minute).toString().replaceFirstChar { it.lowercase() }
-}
+private fun seen(c: Link.Computer) = "Last connected ${ago(c.seen / 1000)}"
 
-private fun MainActivity.computer(c: Link.Computer) = cards.question("Remove “${c.name}”?", "This phone and that computer no longer connect. What each already has stays there.", buttons = listOf("Cancel" to {}, "Remove" to {
-    Net.aside({ Link.leave(c) }) { if (sheets.top == DEVICES) sheets.refresh() }
+private fun MainActivity.computer(c: Link.Computer) = cards.open(cards.column().apply {
+    fun item(icon: String, name: String, act: () -> Unit) = addView(cards.item(Icon(context, icon, 20, Look.SOFT), name) { cards.close(true); act() })
+    if (Prefs.syncTabs) item(Look.LAPTOP, "What is open there") { tabsOn(c.id) }
+    item(Look.TRASH, "Remove") { remove(c) }
+})
+
+private fun MainActivity.remove(c: Link.Computer) = cards.question("Remove “${c.name}”?", "This phone and that computer no longer connect. What each already has stays there.", buttons = listOf("Cancel" to {}, "Remove" to {
+    Net.aside({ Link.leave(c) }) { Shared.tidy(); if (sheets.top == DEVICES) sheets.refresh() }
 }))
 
 private fun MainActivity.scan() = askAndroid(listOf(Manifest.permission.CAMERA)) { yes ->

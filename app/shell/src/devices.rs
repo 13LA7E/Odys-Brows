@@ -1,8 +1,11 @@
 //! Your devices (M-03, `docs/SYNC.md`): what Settings > Devices shows and does. The connection itself is in `app/sync`.
 
-use crate::bridge::{AskedDevice, DeviceRow, ToUi};
-use crate::{Shell, dirs, on_shell, to_ui};
+use crate::bridge::{ArrivedTab, AskedDevice, DeviceRow, ToUi};
+use crate::{SessionData, Shell, dirs, on_shell, to_ui};
 use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use sync::tabs::{Page, Tabs};
 use sync::{Device, Handler, Identity, PORT, Sync};
 
 /// The name of this computer's certificate and key in the system's keyring.
@@ -15,6 +18,22 @@ pub struct Devices {
     code: Option<(Vec<String>, std::time::Instant)>,
     asked: Option<AskedDevice>,
     error: Option<String>,
+    shared: Arc<Shared>,
+}
+
+/// The open tabs, as the connections see them; those run on threads of their own.
+#[derive(Default)]
+struct Shared {
+    /// None until there is something to share with.
+    tabs: Mutex<Option<Tabs>>,
+    /// The owner wants tabs shared.
+    on: AtomicBool,
+}
+
+impl Shared {
+    fn tabs(&self) -> MutexGuard<'_, Option<Tabs>> {
+        self.tabs.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 /// Without the code: it must not end up in a log.
@@ -67,7 +86,7 @@ fn identity(make: bool) -> Result<Option<Identity>, String> {
     Ok(Some(new))
 }
 
-struct Wire;
+struct Wire(Arc<Shared>);
 
 impl Handler for Wire {
     fn asked(&self, number: u64, name: &str, kind: &str) {
@@ -83,10 +102,27 @@ impl Handler for Wire {
         });
     }
     fn changed(&self) {
-        on_shell(|s| s.send_devices());
+        on_shell(|s| {
+            s.drop_removed_devices();
+            s.send_devices();
+        });
     }
-    fn answer(&self, _: &Device, _: &Value) -> Value {
-        json!({ "no": "later" }) // tabs, bookmarks and history: M-03b and M-03c
+    fn answer(&self, d: &Device, m: &Value) -> Value {
+        if m["do"] != "tabs" {
+            return json!({ "no": "later" }); // bookmarks and history: M-03c
+        }
+        if !self.0.on.load(Ordering::SeqCst) {
+            return json!({ "no": "off" });
+        }
+        let mut tabs = self.0.tabs();
+        let Some(tabs) = tabs.as_mut() else {
+            return json!({ "no": "off" });
+        };
+        let (answer, new) = tabs.exchange(&d.id, m);
+        if new {
+            on_shell(|s| s.send_devices());
+        }
+        answer
     }
 }
 
@@ -105,8 +141,11 @@ impl Shell {
             on_shell(move |s| {
                 match got {
                     Ok(Some(me)) if s.devices.link.is_none() => {
-                        s.devices.link =
-                            Some(Sync::new(me, &file(), &name(), port(), Box::new(Wire)));
+                        let shared = s.devices.shared.clone();
+                        *shared.tabs() = Some(Tabs::load(&dirs::data().join("device-tabs.json")));
+                        s.share_open_tabs(&s.to_session_data());
+                        let wire = Box::new(Wire(shared));
+                        s.devices.link = Some(Sync::new(me, &file(), &name(), port(), wire));
                     }
                     Ok(_) => {}
                     Err(e) => s.devices.error = Some(e),
@@ -165,28 +204,117 @@ impl Shell {
         {
             self.devices.error = Some(e);
         }
+        self.drop_removed_devices();
         self.send_devices();
+    }
+
+    fn drop_removed_devices(&self) {
+        if let (Some(l), Some(t)) = (&self.devices.link, self.devices.shared.tabs().as_mut()) {
+            t.keep_only(&l.devices().into_iter().map(|d| d.id).collect::<Vec<_>>());
+        }
+    }
+
+    /// From the settings: whether tabs are shared at all.
+    pub(crate) fn share_tabs(&self, on: bool) {
+        // A private window has no devices.
+        if self.is_private {
+            return;
+        }
+        let was = self.devices.shared.on.swap(on, Ordering::SeqCst);
+        if was == on {
+            return;
+        }
+        if on {
+            self.share_open_tabs(&self.to_session_data());
+        } else if let Some(t) = self.devices.shared.tabs().as_mut() {
+            t.clear();
+        }
+        self.send_devices();
+    }
+
+    /// What is open here: the tabs that are also kept for the next start, so nothing private and no site that is to
+    /// be forgotten.
+    pub(crate) fn share_open_tabs(&self, open: &SessionData) {
+        let d = &self.devices.shared;
+        if self.is_private || !d.on.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Some(t) = d.tabs().as_mut() {
+            t.set_own(
+                open.tabs
+                    .iter()
+                    .filter_map(|t| Page::new(&t.title, &t.url))
+                    .collect(),
+            );
+        }
+    }
+
+    pub(crate) fn send_tab(&mut self, view: engine_api::ViewId, device: &str) {
+        let known = self.devices.link.iter().flat_map(|l| l.devices());
+        if self.is_private || !known.into_iter().any(|d| d.id == device) {
+            return;
+        }
+        let url = self.tab_urls.get(&view).cloned().unwrap_or_default();
+        let title = self.tab_titles.get(&view).cloned().unwrap_or_default();
+        let sent = match (Page::new(&title, &url), self.devices.shared.tabs().as_mut()) {
+            (Some(page), Some(t)) => t.send(device, page),
+            _ => Err("Only pages from the web can be sent.".into()),
+        };
+        if let Err(message) = sent {
+            to_ui(ToUi::VaultError { message });
+        }
+        self.send_devices();
+    }
+
+    /// The answer to a tab that arrived. Its address, if it is to be opened.
+    pub(crate) fn arrived_tab(&mut self, id: &str) -> Option<String> {
+        let page = self.devices.shared.tabs().as_mut()?.looked_at(id);
+        self.send_devices();
+        page.map(|p| p.url)
     }
 
     pub(crate) fn send_devices(&self) {
         let d = &self.devices;
+        let list: Vec<Device> = d.link.iter().flat_map(|l| l.devices()).collect();
+        let tabs = d.shared.tabs();
+        let held = |id: &str| tabs.as_ref().and_then(|t| t.held.get(id));
+        let mut arrived: Vec<ArrivedTab> = list
+            .iter()
+            .flat_map(|d| {
+                let inbox = held(&d.id).into_iter().flat_map(|h| h.inbox.iter());
+                inbox.map(|s| ArrivedTab {
+                    id: s.id.clone(),
+                    from: d.name.clone(),
+                    at: s.at,
+                    title: s.page.title.clone(),
+                    url: s.page.url.clone(),
+                })
+            })
+            .collect();
+        arrived.sort_by_key(|a| a.at);
         let left = d.code.as_ref().map(|(_, until)| {
             until
                 .saturating_duration_since(std::time::Instant::now())
                 .as_secs()
         });
         to_ui(ToUi::Devices {
-            items: d
-                .link
-                .iter()
-                .flat_map(|l| l.devices())
-                .map(|d| DeviceRow {
-                    id: d.id,
-                    name: d.name,
-                    kind: d.kind,
-                    seen: d.seen,
+            items: list
+                .into_iter()
+                .map(|d| {
+                    let h = held(&d.id).cloned().unwrap_or_default();
+                    DeviceRow {
+                        id: d.id,
+                        name: d.name,
+                        kind: d.kind,
+                        seen: d.seen.max(h.at),
+                        tabs: h.tabs,
+                        tabs_at: h.at,
+                        others: h.others,
+                        waiting: h.out.len(),
+                    }
                 })
                 .collect(),
+            arrived,
             code: d
                 .code
                 .as_ref()

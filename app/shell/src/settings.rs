@@ -500,6 +500,12 @@ fn fields() -> Vec<Field> {
             kind: Kind::Bool,
             default: || json!(true),
         },
+        // --- Devices (M-03b): open tabs are shown on, and sent to, the paired ones.
+        Field {
+            key: "syncTabs",
+            kind: Kind::Bool,
+            default: || json!(true),
+        },
         // --- Performance (N-10)
         Field {
             key: "batterySaver",
@@ -793,6 +799,7 @@ mod tests {
             "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false,
             "accent": "Rose", "spaces": [{ "name": "Home", "accent": "", "theme": "" }, { "name": "Study", "accent": "Mint", "theme": "Ember" }, { "name": "Personal", "accent": "", "theme": "Default" }], "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
+            "syncTabs": false,
             "startup": "New tab", "windowStart": "Normal size", "linkTarget": "Same tab", "connections": 16, "webpToJpg": false, "downloadFolder": "/data/files", "askWhereToSave": true, "sortDownloads": true, "downloadLimit": 2048, "downloadsAtOnce": 3,
             "sleepMinutes": 0, "globalPrivacyControl": false, "httpsOnly": true, "blockThirdPartyCookies": true, "cleanLinks": false, "hideLocalAddress": true, "fingerprintProtection": true, "secureDns": "Quad9", "shieldsEnabled": false, "warnDangerousSites": false, "hideCookieNotices": false, "clearHistoryOnExit": true,
             "clearSiteDataOnExit": true, "updateExtensions": false, "batterySaver": "Always", "memoryLimit": 2048, "cpuCores": 4, "showClock": false, "clockFormat": "12-hour", "showGreeting": false, "greetingName": "Sam", "showTrailHint": false, "wallpaperDim": "60%", "wallpaperBlur": "Light", "reduceMotion": "On", "pinnedExtensions": ["abc"], "autoUpdateCheck": false, "updateUrl": "https://example.com/latest.json", "aiTools": false, "aiControl": false, "radius": "Round", "uiScale": "110%", "showNavButtons": false, "showReload": false, "showGuideBar": false, "floatingRail": true, "answerFont": "Mono", "answerSize": "Large", "answerWidth": "Wide", "skyDensity": "50%", "skySpeed": "Fast", "cometRate": "Rare", "lowPower": true, "theme": "Void", "customThemes": { "mine": { "name": "Mine", "bg": "#000000", "surface": "#111111", "panel": "#0a0a0a", "text": "#eeeeee", "accent": "#ff8800", "star": "#ffffff" } }, "shortcuts": { "reload": ["Ctrl+K"] }, "offerSavePasswords": false, "autofillPasswords": false

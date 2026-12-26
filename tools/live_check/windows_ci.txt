@@ -80,3 +80,4 @@ smooth_corners
 answers
 loading_ring
 devices
+devices_tabs

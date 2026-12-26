@@ -262,6 +262,16 @@ pub enum FromUi {
     DeviceRemove {
         id: String,
     },
+    /// Puts this tab on its way to a device (M-03b).
+    SendTab {
+        view: ViewId,
+        device: String,
+    },
+    /// What to do with a tab that a device sent: "open", "keep" (in the trail) or "discard".
+    ArrivedTab {
+        id: String,
+        what: String,
+    },
     /// What sites may use (Q-10): the list, and taking one back.
     ListPermissions,
     /// What this tab's site keeps lasts until the browser closes (Q-13).
@@ -752,6 +762,8 @@ pub enum ToUi {
         asked: Option<AskedDevice>,
         error: Option<String>,
         port: u16,
+        /// Tabs they sent, not looked at yet, oldest first.
+        arrived: Vec<ArrivedTab>,
     },
     /// How saving or restoring a backup went.
     BackupDone {
@@ -1101,6 +1113,23 @@ pub struct DeviceRow {
     pub kind: String,
     /// When it was here last, in seconds since 1970.
     pub seen: i64,
+    /// What is open on it, and when that was heard.
+    pub tabs: Vec<sync::tabs::Page>,
+    pub tabs_at: i64,
+    /// Other computers it knows, with their tabs.
+    pub others: Vec<sync::tabs::Other>,
+    /// Tabs on their way to it.
+    pub waiting: usize,
+}
+
+/// A tab that a device sent.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct ArrivedTab {
+    pub id: String,
+    pub from: String,
+    pub at: i64,
+    pub title: String,
+    pub url: String,
 }
 
 /// A device that has the right code and waits for your yes.

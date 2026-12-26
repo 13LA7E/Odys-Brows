@@ -1,6 +1,6 @@
 # Sync between your devices (M-03)
 
-The plan, approved by the owner on 26 Dec 2026 with its four libraries. **Built so far: step M-03a** (pairing and the connection, at the end of this page). Nothing is synced yet. The phone's screens are drawn: `design/mobile/png/Devices.png` and `SentTab.png`. The desktop's page (Settings > Devices) was not; its owner OK is open.
+The plan, approved by the owner on 26 Dec 2026 with its four libraries. **Built so far: M-03a** (pairing and the connection) **and M-03b** (open tabs); how both work is at the end of this page. Nothing is released yet. The phone's screens are drawn: `design/mobile/png/Devices.png` and `SentTab.png`. The desktop's page (Settings > Devices) was not; its owner OK is open.
 
 ## In short
 
@@ -77,5 +77,17 @@ The computer's half is `app/sync` (tests: `cargo test -p sync`) and `app/shell/s
 - **The code:** `CNST1|<fingerprint>|<secret>|<port>|<address,address>`. Fingerprint: SHA-256 of the certificate, base64url, 43 characters. Secret: 16 random bytes, 22 characters. The phone takes only addresses of home networks and Tailscale (10/8, 172.16/12, 192.168/16, 100.64/10).
 - **The line:** TLS 1.3 only, protocol name `cnst-sync/1`, no resumed sessions. Each side compares the other's fingerprint and asks no authority. A message is its length (4 bytes, big-endian) and JSON.
 - **Hello:** the phone says `{"hello":1,"kind":"phone","name":…}`, with `"secret"` when it pairs. Then `{"wait":true}` while the computer asks its owner, and `{"ok":true,"name","kind","find","at"}` or `{"no":"code"|"refused"|"unknown"|"full"|"error"}`.
-- **After it:** `{"do":"ping"}`, `{"do":"leave"}`. Anything else is answered with `{"no":"later"}` until M-03b.
+- **After it:** `{"do":"ping"}`, `{"do":"leave"}`, `{"do":"tabs"}` (below). Anything else is answered with `{"no":"later"}`.
 - **Finding it again:** the phone tries the addresses it knows, then asks everyone in its network: time (8 bytes), 16 random bytes and an HMAC-SHA256 over both with the `find` key from pairing. Only the right computer can answer, and to others it stays silent. The key opens nothing. Examples both halves are tested with: `app/sync/tests/ask.txt`, `answer.txt`.
+
+## How tabs work (M-03b, built)
+
+The computer's half is `app/sync/src/tabs.rs` (tests beside it) and `app/shell/src/devices.rs`; the phone's is `Shared.kt`. Both must change together.
+
+- **When:** the phone asks, every 5 seconds while the app is in front and once more when it is left. A computer that can't be reached is tried again after a minute, one that refuses after ten; coming back to the app starts anew. Nothing runs in the background.
+- **The phone says** `{"do":"tabs","tabs":[{"title","url"}],"others":[{"name","at","tabs"}],"send":[{"id","at","title","url"}],"got":[id],"have":stamp}`. `tabs` and `others` only when they changed. `others` is what is open on its other computers: computers don't talk to each other, the phone carries it.
+- **The computer answers** `{"ok":true,"v":stamp,"tabs":[…],"send":[…],"got":[id]}`, `tabs` only when `have` is not its stamp, or `{"no":"off"}` when tabs are switched off there.
+- **A sent tab** waits at the sender (`device-tabs.json`, `shared.json`) until the other side says `got`, which it says only after writing it down. It then stays there until somebody answered the card. The last 300 ids are remembered, so nothing arrives twice.
+- **Never told:** private tabs, sites on the list "forget when closed", anything but `http` and `https`, and addresses with a name and password in them. The receiver checks all of it again.
+- **Limits:** 500 tabs, 100 waiting, 10 other computers, 8192 characters for an address, 200 for a title.
+- **Switched off** (Settings > Devices, Your devices > "Open tabs"): what is known of the others is deleted at once, and the others are told to forget this one; a phone that can't reach a computer just then tells it later.

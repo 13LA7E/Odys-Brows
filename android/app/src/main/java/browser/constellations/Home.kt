@@ -86,11 +86,11 @@ if (Look.private) {
         fun fill(some: List<Tab>, now: Tab) {
             tabs = some; active = now
             removeAllViews()
-            for (t in some) addView(context.text(t.name, 13f, if (t === now) Look.TEXT else Look.MUTED).apply {
+            for (t in some) addView(context.text(if (t.id < 0) "" else t.name, 13f, if (t === now) Look.TEXT else Look.MUTED).apply {
                 setPadding(dp(if (t === now) 46 else 40), 0, dp(8), 0)
                 background = context.press(null, dp(24f))
                 contentDescription = if (t === now) "${t.name}, open now" else t.name
-                setOnClickListener { pick(t) }
+                if (t.id < 0) importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO else setOnClickListener { pick(t) }
             })
             requestLayout(); invalidate()
         }
@@ -112,6 +112,8 @@ if (Look.private) {
             paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1f); paint.color = 0x2EFFFFFF; paint.pathEffect = if (Look.private) dashes else null
             for (i in 1 until tabs.size) {
                 val from = tabs.indexOfFirst { it.id == tabs[i].parent }.let { if (it in 0 until i) it else i - 1 }
+                // One that a computer sent hangs on a dashed line until it is answered.
+                if (tabs[i].id < 0) { paint.color = Look.accent(0x66); paint.pathEffect = dashes }
                 canvas.drawLine(x(from), y(from), x(i), y(i), paint)
             }
             paint.pathEffect = null
@@ -121,6 +123,9 @@ if (Look.private) {
                     paint.color = Look.BG; canvas.drawCircle(x(i), y(i), dp(14f), paint)
                     paint.style = Paint.Style.STROKE; paint.color = Look.accent(0x73); canvas.drawCircle(x(i), y(i), dp(14f), paint)
                     val s = dp(10); star.setBounds(x(i).toInt() - s, y(i).toInt() - s, x(i).toInt() + s, y(i).toInt() + s); star.draw(canvas)
+                } else if (tabs[i].id < 0) {
+                    paint.color = Look.BG; canvas.drawCircle(x(i), y(i), dp(11f), paint); paint.color = Look.ACCENT; canvas.drawCircle(x(i), y(i), dp(4f), paint)
+                    paint.style = Paint.Style.STROKE; paint.color = Look.accent(0x80); canvas.drawCircle(x(i), y(i), dp(11f), paint)
                 } else if (Look.private) { paint.color = Look.BG; canvas.drawCircle(x(i), y(i), dp(5f), paint); paint.style = Paint.Style.STROKE; paint.color = Look.MUTED; canvas.drawCircle(x(i), y(i), dp(4f), paint) } else { paint.color = Look.STAR_LIGHT and 0xFFFFFF or (0xEB shl 24); canvas.drawCircle(x(i), y(i), dp(SIZE[i % SIZE.size]), paint) }
             }
         }

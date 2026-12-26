@@ -84,6 +84,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         Engine.film = ::filmed
         extensions = Extensions(this).also { it.start() }
         root.postDelayed({ if (!isDestroyed) Updates.begin(this) }, 1500)
+        Shared.begin(this)
+        Shared.watcher = ::arrivals
         root.postDelayed({ if (!isDestroyed && resumed) Updates.look(this, false) }, 20_000)
         if (saved != null || !open(intent)) show(tabs.active)
     }
@@ -460,6 +462,20 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         changed(tabs.active)
         say("In ${Prefs.spaces[space].name} now", "Go there") { show(tab) }
     }
+    /** Tabs from a computer that were not answered; asked again when the app comes back. */
+    private val offered = HashSet<String>()
+    private fun arrivals() {
+        if (isDestroyed || !resumed || cards.isOpen || sheets.isOpen || trail.isOpen || full || player.isOpen || keyboard > 0 || helm.mode != Helm.Mode.SHOW) return
+        val s = Shared.arrivals().firstOrNull { it.id !in offered } ?: return
+        offered += s.id
+        // It never lands among private tabs.
+        fun add() = tabs.add(s.page.url, space = if (tabs.active.private) 0 else tabs.space).also { it.title = s.page.title }
+        fun home() { if (tabs.active.isHome) home.fill(tabs) }
+        if (tabs.active.isHome && !tabs.active.private) home.fill(tabs, coming = Tab(-1, url = s.page.url))
+        arrival(s, keep = { add(); home(); changed(tabs.active); say("In your trail") }, open = { show(add()) }, later = ::home)
+    }
+    override fun onComputer(id: String) = tabsOn(id)
+
     override fun relight(closed: Closed) = show(tabs.relight(closed))
     override fun forget(closed: List<Closed>) { tabs.closed.removeAll(closed.toSet()); changed(tabs.active); trail.fill(tabs) }
 
@@ -736,6 +752,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             if (t.media != null) item(Look.PLAY, "Play in the player") { Engine.ask("player", "to" to "take") { } }
             if (t.media != null) item(Look.SAVE, "Download the video") { Engine.ask("player", "to" to "source") { } }
             t.foreign?.let { lang -> if (t.translated) item(Look.GLOBE, "Show the original") { t.session?.sessionTranslation?.restoreOriginalPage() } else item(Look.GLOBE, "Translate", java.util.Locale.forLanguageTag(lang).getDisplayLanguage(java.util.Locale.ENGLISH)) { translate(t) } }
+            for ((name, act) in sendTo(t)) item(Look.SEND, name, act = act)
             item(Look.FIND, "Find in page") { searching = null; wanted = null; shrink(false); helm.begin(Helm.Mode.FIND, "", "Find in page") }
             if (t.readable) item(Look.PAGE, "Reading view") { read(t) }
             val mark = tabs.book.marked(t.url)
@@ -975,8 +992,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     }
 
     private var resumed = false
-    override fun onResume() { super.onResume(); resumed = true; Updates.front = this; if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
-    override fun onPause() { super.onPause(); resumed = false; if (Updates.front === this) Updates.front = null; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save() }
+    override fun onResume() { super.onResume(); resumed = true; Updates.front = this; offered.clear(); tabs.save(); Shared.front(true); if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
+    override fun onPause() { super.onPause(); resumed = false; if (Updates.front === this) Updates.front = null; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save(); Shared.front(false) }
     override fun onDestroy() { if (player.isOpen) Now.watcher = {}; if (isFinishing) { if (Prefs.clearHistory) tabs.book.forgetSince(0); if (Prefs.clearSites) Engine.runtime.storageController.clearData(Engine.SITE_DATA) }; tabs.active.session?.let { if (web.session === it) web.releaseSession() }; super.onDestroy() }
 
     companion object {

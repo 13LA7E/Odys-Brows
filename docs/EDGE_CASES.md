@@ -320,3 +320,14 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A name with line breaks, signs that turn the writing direction, or markup is one short line of text.
 - No camera, camera refused or taken by another app; the phone held sideways.
 - The firewall or the Wi-Fi keeps the phone out: both pages say what to look at.
+
+### Open tabs between devices (M-03b)
+
+- A private tab, a site to be forgotten, an address with a password in it, a page of the app or a file: never told, can't be sent.
+- Sent while the other side is closed; the sender closes too before it arrived; the connection breaks between sending and "got" (nothing lost, nothing twice).
+- The other side sends rubbish: other kinds of addresses, thousands of tabs, titles with line breaks or signs that turn the writing direction.
+- Several arrive at once; one arrives while a page, the keyboard, a film or a card is in the way; it is closed without an answer.
+- It never lands among private tabs. A private window has no devices.
+- Switched off on one side only; switched off while the other is away; a device is removed: what was known of it goes.
+- The computer is off: the phone says so after 6 seconds at most, not when every address was tried.
+- A page opened from the trail must lie on top of it: names alone in a test don't show that, a tap does.

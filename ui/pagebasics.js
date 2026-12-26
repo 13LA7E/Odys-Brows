@@ -1,5 +1,7 @@
 // Page basics: find in page, zoom, print, DevTools, error & crash states (DESIGN.md §10, PHASES.md P4-06, EDGE_CASES §4).
 
+import { relativeTime } from './chat.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 function el(tag, cls, text) {
@@ -223,10 +225,17 @@ export function renderPromptCard(prompt, onAnswer) {
     'fill-choice': () => `Fill a saved login for ${prompt.host}?`,
     'agent-confirm': () => prompt.text,
     'vault-error': () => prompt.text,
+    arrived: () => prompt.title || prompt.url,
   };
   const title = el('div', null, heading[prompt.kind]());
   title.style.cssText = 'font-size:15.5px;line-height:1.5;color:var(--text);';
-  card.append(title);
+  if (prompt.kind === 'arrived') {
+    const from = el('div', null, `From ${prompt.from}, ${relativeTime(prompt.at)}`);
+    const site = el('div', null, host);
+    from.style.cssText = site.style.cssText = 'font-size:13.5px;line-height:1.55;color:var(--text-muted);';
+    title.style.cssText += 'margin:6px 0 2px;font-weight:500;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;';
+    card.append(from, title, site);
+  } else card.append(title);
 
   if (prompt.kind === 'certificate') {
     const body = el('div', null, `${prompt.error} Anything you send to ${host} could be seen by others.`);
@@ -249,6 +258,8 @@ export function renderPromptCard(prompt, onAnswer) {
   };
   if (prompt.kind === 'vault-error') {
     row.append(btn('OK', true, null));
+  } else if (prompt.kind === 'arrived') {
+    row.append(btn('Discard', false, 'discard'), btn('Keep in the trail', false, 'keep'), btn('Open now', true, 'open'));
   } else if (prompt.kind === 'permission') {
     row.append(btn('Block', false, false), btn('Allow', true, true));
   } else if (prompt.kind === 'agent-confirm') {

@@ -79,6 +79,7 @@ object Look {
     const val UP = "M12 19V6m0 0l-5 5m5-5l5 5"
     const val DOWN = "M12 5v13m0 0l-5-5m5 5l5-5"
     const val SAVE = "M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"
+    const val SEND = "M4 12h15m0 0l-6-6m6 6l-6 6"
     const val SHARE = "M12 15V4m0 0L8 8m4-4l4 4M5 13v6h14v-6"
     const val FIND = "M20 20l-4.5-4.5M5 11a6 6 0 1 0 12 0a6 6 0 1 0-12 0"
     const val SHIELD = "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"

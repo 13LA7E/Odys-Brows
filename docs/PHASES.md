@@ -475,7 +475,7 @@ M-01 to M-06 are approved. M-03 starts with a plan the owner agrees to.
 - [ ] **M-03** (approved 26 Dec: "add support for browser sync between devices") Sync between computer and phone, on both sides. First a written plan: what is shared, how devices are paired, how it is encrypted, whether a server is needed; passwords last, after a security review.
   - The plan: [SYNC.md](SYNC.md), approved 26 Dec.
   - [ ] **M-03a** Pairing, the connection, Settings > Devices on both. Done when: a phone pairs, is refused after being removed, a stranger learns nothing, it reconnects after both restart and after the computer's address changes; `devices` passes on the Windows runner; owner OK on both pages; once with the owner's real phone and Wi-Fi. Open: the owner's OK and the real phone; the rest is done (26 Dec).
-  - [ ] **M-03b** Tabs
+  - [ ] **M-03b** Tabs. Both directions, the private tab and the late arrival pass between the real browser and the simulated phone. Open: a real phone, the owner's OK on the look (Q-56).
   - [ ] **M-03c** Bookmarks and history
   - [ ] **M-03d** Security review
   - [ ] **M-03e** Passwords (the owner decides after the review)

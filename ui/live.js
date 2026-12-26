@@ -573,6 +573,11 @@ export async function startLive() {
     } else if (msg.type === 'devices') {
       if (!msg.code.length) clearTimeout(state.codeTimer);
       state.devices = msg;
+      // A tab that a device sent asks what to do with it, one after the other.
+      const cards = (state.prompts || []).filter((p) => p.kind !== 'arrived');
+      const next = (msg.arrived || [])[0];
+      if (next) cards.push((state.prompts || []).find((p) => p.kind === 'arrived' && p.id === next.id) || { kind: 'arrived', ...next });
+      state.prompts = cards;
       renderShellLive();
     } else if (msg.type === 'backup-done') {
       state.backup = { ok: msg.ok, text: msg.text, path: msg.path };

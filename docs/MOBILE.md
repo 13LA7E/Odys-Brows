@@ -17,7 +17,8 @@ The desktop's features, in its words, on whole-screen pages with one column. Eve
 - **Subtitles (M-05):** the video's own, YouTube's, or the text a site writes over its player, shown in ours with a choice of language.
 - **The video's own file (M-05):** "Download the video" where a site has one whole file. YouTube and most large sites send pieces or protected video; there is no button then.
 - **New versions (M-06):** looked for once a day in this project's releases on GitHub, fetched on Wi-Fi, checked (size, SHA-256, app, higher version, same key) and installed while the phone lies unused, without a question. Not while something plays or downloads, or a private tab is open. A chat with the AI that is still open is lost, as whenever Android ends the app. If the phone is never left alone long enough, a card offers it a day later. "Not now" leaves that version out. Android has to be told once that Constellations may install apps. The copy for tests can't renew itself: it has another name. Not possible in the Play Store, which updates apps itself and does not allow this.
-- **Your devices (M-03a, not released yet):** Settings > Your devices scans the code from the computer's Settings > Devices and lists the computers it knows, with whether each is there right now. The drawing's four switches (tabs, bookmarks, history, passwords) come with the steps that make them work. The camera's pictures are looked at on the phone and kept nowhere.
+- **Your devices (M-03a, not released yet):** Settings > Your devices scans the code from the computer's Settings > Devices and lists the computers it knows, with whether each is there right now. The drawing's switches for bookmarks, history and passwords come with the steps that make them work. The camera's pictures are looked at on the phone and kept nowhere.
+- **Open tabs (M-03b, not released yet):** below the trail stands "3 open on …" for each computer; a tap lists them, another opens one here. The page menu has "Send to your computer". A tab from the computer comes as a card with Open now and Keep in the trail; on the new tab it hangs on a dashed line until then. Left unanswered it is asked again when the app comes back.
 - **Not there:** sync itself, an AI that clicks and types in pages, passkeys, Word files, chats kept after closing, subtitles for downloaded files, videos that sites send in pieces as a download.
 
 ## How it moves (0.0.2, after the owner's first try: "rough, no transitions")
@@ -91,7 +92,7 @@ python design/mobile/check_page.py          # uses the tappable version with tou
 ## If it is built (each step needs the owner's yes)
 
 1. **A small trial:** built, see above.
-2. **Sync:** [SYNC.md](SYNC.md), approved; pairing is built (M-03a).
+2. **Sync:** [SYNC.md](SYNC.md), approved; pairing (M-03a) and open tabs (M-03b) are built.
 3. **AI answers, passwords, spaces and private tabs, downloads and the rest:** built (M-04).
 
 Open: whether AGENTS.md ("Windows and Linux only") names Android; the Play Store (the owner will get the account later).

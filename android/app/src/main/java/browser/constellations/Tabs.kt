@@ -145,7 +145,14 @@ class Tabs(c: Context) {
         while (closed.size > 60) closed.removeAt(closed.size - 1)
     }
 
+    /** What your computers may see: nothing private, and no site that is to be forgotten. */
+    private fun share() {
+        val gone = Prefs.forgetSites
+        Shared.own(open.filter { t -> !t.private && Address.site(t.url).let { h -> gone.none { h == it || h.endsWith(".$it") } } }.mapNotNull { Shared.page(it.title, it.url) })
+    }
+
     fun save() {
+        share()
         val o = JSONObject().put("active", if (active.private) last[shown] else active.id).put("last", JSONArray(last.take(3)))
         o.put("open", JSONArray(open.filter { !it.private }.map { JSONObject().put("space", it.space).put("pin", it.pin ?: "").put("id", it.id).put("parent", it.parent).put("url", it.url).put("title", it.title).put("state", it.state ?: "").put("used", it.used) }))
         o.put("closed", JSONArray(closed.map { JSONObject().put("title", it.title).put("url", it.url).put("state", it.state ?: "").put("time", it.time).put("space", it.space) }))

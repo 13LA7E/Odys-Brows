@@ -1,11 +1,12 @@
 //! Sync between the owner's own devices (M-03, `docs/SYNC.md`). The computer listens, the phone calls. Both know each
 //! other by the SHA-256 of their certificates, exchanged once through a code on this computer's screen.
 //!
-//! Nothing here knows what is synced: `Handler` answers what a paired device asks.
+//! The connection doesn't know what is synced: `Handler` answers what a paired device asks. `tabs` has the rules for tabs.
 
 mod address;
 mod find;
 mod serve;
+pub mod tabs;
 
 pub use address::{addresses, near};
 pub use find::{ANSWER, ASK, answer_to, ask};
@@ -107,21 +108,21 @@ pub struct Device {
     pub(crate) find: String,
 }
 
-/// A name another device gave itself: one short line.
-pub(crate) fn clean(name: &str) -> String {
-    let name: String = name
+/// A text from another device: one line, at most `most` characters.
+pub(crate) fn clean_text(text: &str, most: usize) -> String {
+    let text: String = text
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         // Signs that turn the direction of writing could make a name look like another.
         .filter(|c| !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
         .collect();
-    let name: String = name
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(40)
-        .collect();
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    line.chars().take(most).collect()
+}
+
+/// A name another device gave itself.
+pub(crate) fn clean(name: &str) -> String {
+    let name = clean_text(name, 40);
     if name.is_empty() {
         "A device".into()
     } else {

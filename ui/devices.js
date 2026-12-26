@@ -24,10 +24,11 @@ export function codePicture(rows) {
 }
 
 let removing = null; // the device whose removal is being asked about
+const unfolded = new Set(); // the lists of tabs that are open
 
 /** `parts`: el, makeRow and makeButton of the settings page. */
 export function renderDevices(content, state, parts, rerender) {
-  const { el, makeRow, makeButton } = parts;
+  const { el, makeRow, makeButton, makeSwitch, setTabs } = parts;
   const send = (m) => window.odysseyBridge?.(JSON.stringify(m));
   const d = state.devices || { items: [], code: [], left: 0, asked: null, error: null };
   if (!state.devices) { state.devices = d; send({ type: 'list-devices' }); }
@@ -86,6 +87,34 @@ export function renderDevices(content, state, parts, rerender) {
     rows.append(makeRow('Add a phone', 'Shows a code to scan with Constellations on your phone.', makeButton('Show the code', true, () => send({ type: 'device-code', on: true }))));
   }
 
+  if (d.items.length) {
+    rows.append(makeRow('Open tabs', 'See what is open on your devices, and send tabs to them. Private tabs are never shared.', makeSwitch(state.settings?.syncTabs !== false, setTabs)));
+  }
+  /** The tabs that are open on a device; a click opens one here. */
+  const openTabs = (key, name, at, tabs) => {
+    const open = unfolded.has(key);
+    const box = el('div', 'device-tabs');
+    const head = el('button', null, `${tabs.length} open ${tabs.length === 1 ? 'tab' : 'tabs'} on ${name}, ${relativeTime(at)}`);
+    head.setAttribute('aria-expanded', String(open));
+    head.style.cssText = 'border:0;background:none;padding:6px 0;font:inherit;font-size:13.5px;color:var(--accent);cursor:pointer;';
+    head.addEventListener('click', () => { if (open) unfolded.delete(key); else unfolded.add(key); rerender(); });
+    box.style.cssText = 'padding:0 0 12px;';
+    box.append(head);
+    if (open) for (const t of tabs) {
+      const b = el('button', 'device-tab');
+      b.style.cssText = 'display:flex;gap:12px;align-items:baseline;width:100%;border:0;background:none;padding:8px 0;font:inherit;text-align:left;cursor:pointer;';
+      const host = t.url.split('/')[2] || '';
+      const n = el('span', null, t.title || t.url);
+      n.style.cssText = 'font-size:14px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      const h = el('span', null, host);
+      h.style.cssText = 'font-size:13px;color:var(--text-muted);flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      b.append(n, h);
+      b.addEventListener('click', () => send({ type: 'open', url: t.url }));
+      box.append(b);
+    }
+    rows.append(box);
+  };
+
   for (const x of d.items) {
     if (removing === x.id) {
       const both = el('div');
@@ -96,7 +125,10 @@ export function renderDevices(content, state, parts, rerender) {
       );
       rows.append(makeRow(`Remove “${x.name}”?`, 'It can no longer connect. What it already has stays on it.', both));
     } else {
-      rows.append(makeRow(x.name, `${x.kind === 'computer' ? 'Computer' : 'Phone'}, last connected: ${relativeTime(x.seen)}`, makeButton('Remove', false, () => { removing = x.id; rerender(); })));
+      rows.append(makeRow(x.name, `${x.kind === 'computer' ? 'Computer' : 'Phone'}, last connected: ${relativeTime(x.seen)}${x.waiting ? `. ${x.waiting} ${x.waiting === 1 ? 'tab is' : 'tabs are'} waiting for it` : ''}`, makeButton('Remove', false, () => { removing = x.id; rerender(); })));
     }
+    if (x.tabs?.length) openTabs(x.id, x.name, x.tabs_at, x.tabs);
+    // Computers that this one never meets: the phone brings their tabs along.
+    (x.others || []).forEach((o, i) => { if (o.tabs.length) openTabs(`${x.id} ${i}`, o.name, o.at, o.tabs); });
   }
 }

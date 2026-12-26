@@ -15,6 +15,7 @@ Kotlin and plain Android views on Mozilla's GeckoView (D-053). The design is `do
 | `Vault.kt`, `Passwords.kt`, `Checks.kt`, `Backup.kt` | Passwords behind the screen lock, their page, weak and leaked ones, the encrypted backup (the desktop's format) |
 | `Ai.kt`, `Ask.kt`, `Net.kt` | Your AI: own model, key or Odysseus; the answer card and page; requests of the app itself |
 | `Link.kt`, `Scan.kt`, `Devices.kt` | The way to your computers (`docs/SYNC.md`): key, pairing, connection, finding them again; the camera that reads the code; their page |
+| `Shared.kt` | Open tabs, shared with your computers: what is told, what waits, the card for one that arrived |
 | `Extensions.kt`, `Updates.kt`, `Tools.kt`, `Work.kt` | Add-ons from Mozilla's store; new versions; translate, reading view, page as PDF or picture, currencies; the picture and PDF pages |
 | `assets/shields/` | The blocker: a built-in extension. `match.js` reads filter lists, `lists.js` fetches them, `background.js` decides, `page.js` hides and `scriptlets.js` replaces scripts, `links.js` cleans addresses, `video.js` runs a page's video for our player and reads its subtitles, `danger.*` warns |
 | `src/work/` | What the desktop's picture and PDF pages need around them here |
@@ -58,4 +59,4 @@ The owner's key is in `~/constellations-android-key` (or the folder in `CONSTELL
 
 As a pre-release with a tag `android-v...`, never as "latest": installed desktop copies look for their update in the latest release, and `v*` tags start the desktop release.
 
-Phone and browser together (Linux, a debug build of the desktop, `CAM=<file.png> python test/link.py`): the simulated phone is started with `-camera-back imagefile:<file.png>`, and the test puts a picture of the browser's code there. `bash test/find.sh` tests finding a computer whose address changed, in two closed-off networks; the simulator lets no question to everybody out.
+Phone and browser together (Linux, a debug build of the desktop, `CAM=<file.png> python test/link.py`, and `test/link_tabs.py here`, `private`, `away`, `off` one after the other): the simulated phone is started with `-camera-back imagefile:<file.png>`, and the test puts a picture of the browser's code there. `bash test/find.sh` tests finding a computer whose address changed, in two closed-off networks; the simulator lets no question to everybody out.
