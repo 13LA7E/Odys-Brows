@@ -385,8 +385,13 @@ def t_type():
     sh("input text hello")
     check("typing in a page", heard("typed=hello"), said[-1:])
     check("... with the bar out of the way", not any(n[0] == "Page menu" for n in names()))
-    back()
-    check("... until the keyboard is gone", see("Page menu"))
+    back(); time.sleep(1.5)
+    # Android is asked, not the screen: on the Nord 5 reading the screen brings the keyboard back.
+    open_ = lambda: "mInputShown=true" in sh("dumpsys input_method")
+    check("Back closes the keyboard", not open_())
+    if not REAL: check("... and then the bar is there", see("Page menu"))
+    if open_():
+        back(); time.sleep(1)
 
 
 def t_tabs():
