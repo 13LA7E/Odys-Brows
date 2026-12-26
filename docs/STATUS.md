@@ -191,6 +191,7 @@ Copy this template for each session:
 - **Not checked:** the daily job with a really unused phone (it was started by hand), OxygenOS, which may hold such jobs back, and a real update from GitHub: that needs a release after 0.0.4.
 - **Coming up:** Google wants every developer of apps outside the Play Store verified, worldwide in 2027 (in Brazil, Indonesia, Singapore and Thailand since 30 Sep 2026). Whether updates of installed apps are held up too is not clear from its pages.
 - The owner saw the pictures of the downloads page, the player and the subtitles, and said yes to publishing 0.0.4 with them. The real app (0.0.4) is installed on their phone beside the test copy; not opened there by an agent.
+- **0.0.4 is published** (26 Dec): pre-release `android-v0.0.4` on `5228dbc`, CI run 51965843527 green, the downloaded file has the same SHA-256 (`9304a440…`) and the owner's key; `releases/latest` is still `v0.1.11`.
 - Next: the owner uses 0.0.4 (M-04 and M-05 stay open for that, M-06 until a real update has arrived). Then M-03: a written plan for sync first.
 
 ### 2026-12-26: Claude Code / Opus 5.6: M-05 downloads page, player, subtitles, private folder (for 0.0.4)
