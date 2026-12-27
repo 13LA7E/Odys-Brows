@@ -1,8 +1,8 @@
 # Passkeys (M-08): plan
 
-**Not approved, nothing built.** The owner's wish (27 Dec 2026): passkeys in the browser on phone and computer; one saved on the phone works on the computer; confirmed by fingerprint on the phone and by KDE's keychain or the like on the laptop.
+**The owner chose A on 27 Dec 2026; B is not decided.** The app's side of A is built, the form is not sent. The owner's wish (27 Dec 2026): passkeys in the browser on phone and computer; one saved on the phone works on the computer; confirmed by fingerprint on the phone and by KDE's keychain or the like on the laptop.
 
-## How it is today (tried 27 Dec 2026)
+## How it was before (tried 27 Dec 2026)
 
 | | What happens |
 |---|---|
@@ -17,10 +17,26 @@ The laptop has KWallet, but no fingerprint service is installed and no known rea
 
 Google Password Manager gives passkeys only to browsers Google has approved ([its page](https://developer.android.com/identity/sign-in/privileged-apps)). The owner sends the form linked there; what it asks and how long it takes is not known (it was not read). It needs the app's id and the fingerprint of its signing certificate, both public.
 
-- Then: attach the delegate, answer the site when a request fails, test on a real phone.
 - **Gives:** the fingerprint on the phone, with the passkeys that are there already. The computer uses the same ones by scanning the code.
 - **Does not give:** anything stored on the laptop. The phone has to be near.
 - **Risk:** Google may say no. The app id must be final first, because the approval is for that id.
+
+**Built (27 Dec):** the two permissions Android wants from a browser (`CREDENTIAL_MANAGER_SET_ORIGIN`, `CREDENTIAL_MANAGER_QUERY_CANDIDATE_CREDENTIALS`; without them Android refused before Google was even asked) and the hook that opens Google's window (`openPasskeys` in `MainActivity`). On Android 17 the request now reaches the phone's password managers; on Android 11 Google's window opens and its answer comes back (a refusal, by Play services of 2020). **No passkey was made or used yet.** `phone.py passkey` checks that far.
+
+**The sign-in without an answer** is a fault in GeckoView 162: `WebAuthnTokenManager.getAssertion` has no failure listener on `getSignPendingIntent`, `makeCredential` has one. It shows only when Google refuses the browser. Not reported to Mozilla.
+
+**For the form:**
+
+| | |
+|---|---|
+| Form | the link "request form" on [Google's page](https://developer.android.com/identity/sign-in/privileged-apps) |
+| App | Constellations, a web browser for Android 11 and newer, on GeckoView |
+| Package name | `browser.constellations.android` |
+| SHA-256 of the signing certificate | `8B:C7:DB:9A:A7:EB:27:96:E7:E2:D8:E6:98:7B:CE:20:79:A7:3D:32:97:60:83:7F:E1:9A:92:17:32:37:73:E0` |
+| Source and downloads | https://github.com/13LA7E/Odys-Brows |
+| Why | Websites opened in the browser ask for passkeys; the browser passes the request to Credential Manager with `setOrigin()`. |
+
+After that neither the package name nor the signing key may change. When Google has agreed: try it on a real phone.
 
 ## B. A store of our own, synced
 
@@ -35,5 +51,3 @@ A script of ours answers `navigator.credentials` in pages; the browser signs. Ph
 1. The owner tries the code on the laptop (webauthn.io, Bluetooth on both). It costs nothing and settles whether the computer needs work at all for the passkeys on the phone.
 2. **A**, since it is little code and covers the passkeys that exist.
 3. **B** after that, if passkeys on the laptop without the phone are wanted.
-
-Until one is there, a failed request on the phone should at least be answered, so a site can offer the password.

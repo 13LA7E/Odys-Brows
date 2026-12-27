@@ -72,7 +72,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
-- **Q-58 (M-08):** passkeys: Google's list (A), a store of our own (B), or both? See [PASSKEYS.md](PASSKEYS.md). Q-57 belongs with B.
+- **Q-58 (M-08):** A is chosen (27 Dec): the owner sends Google's form, what to fill in is in [PASSKEYS.md](PASSKEYS.md). Open: B, a store of our own? Q-57 belongs with it.
 - **Q-59 (M-07):** is the look of the widget right (`out/phone/widget.png`)?
 - **Q-57 (M-03e):** should passwords be synced as well? The review is in SYNC.md; without a yes they stay out.
 - **Q-56 (M-03a to M-03c):** are the two pages fine as they look (Settings > Devices on the computer, Your devices on the phone), and the tabs: the line under the phone's trail, its list, the card for a tab that arrived (both), "Send to …" in the menus? New since then: the switches Bookmarks and History, and the card that asks before many bookmarks are deleted. And in 0.0.6 the card with the bar while a new version is fetched (`out/phone/renew-half.png`).
@@ -187,6 +187,14 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-27: Claude Code / Opus 5.6: M-08, the app's side of passkeys through Google
+- The owner: "yes, publish 0.0.7 and start on the google approval".
+- Two permissions and the hook for Google's passkey window; details, what the form needs and a fault found in GeckoView: [PASSKEYS.md](PASSKEYS.md).
+- Checked: `phone.py passkey` 4 of 4 on simulated Android 17 and 11; unit tests and lint clean. **Not in 0.0.7.**
+- Edge cases: a second request while one is open, the window closed: in the code, **not tried**; refused by Google: tried.
+- **Not verified:** any passkey made or used; that Google's approval is all that is missing now.
+- Next: the owner sends the form. Needs testing on Windows: nothing.
 
 ### 2026-12-27: Claude Code / Opus 5.6: M-07, the widget; the trail closes behind Settings; passkeys tried, plan written
 - The owner asked for three things: the trail must not stay up behind a page opened from it; a widget; passkeys on phone and PC that work across both.

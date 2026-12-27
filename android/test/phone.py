@@ -573,7 +573,7 @@ def t_widget():
 
 
 def t_passkey():
-    """What a site gets that asks for a passkey (no store of our own: Android answers)."""
+    """A site asks for a passkey. No store of our own: Android answers."""
     PAGES["/passkey"] = """<h1>Passkey</h1><button id=make style="font-size:30px">Make one</button><br><br><button id=use style="font-size:30px">Use one</button><p id=out>nothing yet<script>
       const out = t => { document.getElementById('out').textContent = t; say(t) }, pk = window.PublicKeyCredential, end = p => p.then(c => out('done ' + c.type + ' ' + c.authenticatorAttachment), e => out('no ' + e.name + ': ' + e.message));
       (async () => say('has ' + !!pk + ' lock ' + (pk && await pk.isUserVerifyingPlatformAuthenticatorAvailable()) + ' quiet ' + (pk && await pk.isConditionalMediationAvailable())))();
@@ -583,11 +583,11 @@ def t_passkey():
     sh("locksettings set-pin 1111")
     try:
         for b in ("Make one", "Use one"):
-            go("http://localhost:%d/passkey" % PORT); time.sleep(3); print("    ", said); said.clear(); adb("logcat", "-c"); tap(b); time.sleep(6); picture("passkey-" + b[:3].lower().strip())
-            print("    ", b, "->", said, [n[0] for n in names()][:14])
-            print("    ", *[l[31:260] for l in adb("logcat", "-d", out=True).splitlines() if re.search(r"WebAuthn|CredentialManager|CredMan|[Ff]ido", l) and "\tat " not in l][:20], sep="\n       ")
-            if not said:
-                back(); time.sleep(1); print("     then", said)
+            go("http://localhost:%d/passkey" % PORT); time.sleep(3); said.clear(); adb("logcat", "-c"); tap(b); time.sleep(6); picture("passkey-" + b[:3].lower().strip())
+            log = adb("logcat", "-d", out=True)
+            check(b + ": Android passes it on to where passkeys are kept", re.search(r"CredentialManager: Provider session created|START .*fido\.fido2\.ui", log), said)
+            if not said:  # the engine says nothing to the site when Google refuses a sign-in (docs/PASSKEYS.md)
+                back(); time.sleep(1)
     finally:
         sh("locksettings clear --old 1111")
 

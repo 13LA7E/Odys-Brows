@@ -2,10 +2,12 @@ package browser.constellations
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -22,6 +24,8 @@ import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebResponse
 import java.util.concurrent.Executors
@@ -68,6 +72,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private var lastY = 0
     private var moved = 0
     private var filePick: ((List<Uri>) -> Unit)? = null
+    /** Waits for Android's passkey window. */
+    private var passkey: GeckoResult<Intent>? = null
     private val save = Runnable { tabs.save() }
 
     override fun onCreate(saved: Bundle?) {
@@ -82,6 +88,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         dress()
         build()
         Engine.film = ::filmed
+        Engine.runtime.activityDelegate = GeckoRuntime.ActivityDelegate(::openPasskeys)
         extensions = Extensions(this).also { it.start() }
         root.postDelayed({ if (!isDestroyed) Updates.begin(this) }, 1500)
         Shared.begin(this, tabs.book)
@@ -918,8 +925,22 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         try { startActivityForResult(i, 1) } catch (_: android.content.ActivityNotFoundException) { filePick = null; done(emptyList()) }
     }
 
+    @Suppress("DEPRECATION")
+    private fun openPasskeys(window: PendingIntent): GeckoResult<Intent> {
+        passkey?.completeExceptionally(IllegalStateException("another request came"))
+        val answer = GeckoResult<Intent>().also { passkey = it }
+        try { startIntentSenderForResult(window.intentSender, 2, null, 0, 0, 0) } catch (e: IntentSender.SendIntentException) { passkey = null; answer.completeExceptionally(e) }
+        return answer
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (code == 2) {
+            val answer = passkey ?: return
+            passkey = null
+            if (result == RESULT_OK && data != null) answer.complete(data) else answer.completeExceptionally(IllegalStateException("cancelled"))
+            return
+        }
         val done = filePick ?: return
         filePick = null
         val several = data?.clipData?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri } }
