@@ -16,8 +16,8 @@ android {
         applicationId = "browser.constellations.android"
         minSdk = 30
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.0.6"
+        versionCode = 7
+        versionName = "0.0.7"
         buildConfigField("String", "RELEASES", "\"https://api.github.com/repos/13LA7E/Odys-Brows/releases?per_page=60\"")
     }
     // Phones are arm64. x64 is only for the simulated phone on a computer.
