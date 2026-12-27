@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.12 released 27 Dec 2026** (tag `v0.1.12` on `a046231`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.12. **Android 0.0.6** the same day (pre-release `android-v0.0.6` on `1f54a22`; 0.0.4 and later fetch it themselves). |
+| Last pushed commit | See `git log`. **v0.1.12 released 27 Dec 2026** (tag `v0.1.12` on `a046231`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.12. **Android 0.0.7** the same day (pre-release `android-v0.0.7` on `1098c2f`; 0.0.4 and later fetch it themselves). |
 | Last agent | Claude Code / Opus 5.6 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -205,7 +205,8 @@ Copy this template for each session:
 - Edge cases: small and tall, theme, app not running, private tabs not shown: tested. Names hidden, a long name, no tabs: checked by hand on Android 17.
 - Tests: Android 11 named rows out of sight, which the test then tapped at 0,0; the widget test resets the simulated phone's home screen first.
 - Not checked: other makers' home screens (the owner's OnePlus), a screen reader, large text; a passkey sign-in with a real phone.
-- Not released. Needs testing on Windows: nothing.
+- Published 27 Dec with the owner's yes: `android-v0.0.7` on `1098c2f`, CI green on both systems (run 52130914531); downloaded again, same SHA-256 (`0580081d…`), right key; `releases/latest` is still `v0.1.12`.
+- Needs testing on Windows: nothing.
 
 ### 2026-12-27: Claude Code / Opus 5.6: M-06, a new version shows how far it is (Android 0.0.6)
 - The owner: "Version 0.0.5 could not be fetched" on the phone, and once it was installed: "no installation loading bar at all". Publishing 0.0.6 is approved.
