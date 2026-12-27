@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.11 released 25 Dec 2026** (tag `v0.1.11` on `2290c1e`; Windows setup + Linux AppImage and .deb, offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.11 |
+| Last pushed commit | See `git log`. **v0.1.12 released 27 Dec 2026** (tag `v0.1.12` on `a046231`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.12. **Android 0.0.5** the same day (pre-release `android-v0.0.5`, same commit; 0.0.4 and later fetch it themselves). |
 | Last agent | Claude Code / Opus 5.6 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -195,6 +195,8 @@ Copy this template for each session:
 - **Found by those tests:** the phone asked "Delete 24 bookmarks?" while the computer was still deleting the last of 30; it asks now once the number stands still. A second question with the same number was not shown.
 - **Edge cases:** EDGE_CASES.md, "Bookmarks and history between devices"; tested but these, handled only: a damaged list on the phone, more than 200,000 visits, clocks a day apart as the phone sees it.
 - **Not verified:** bookmarks and history with the owner's real phone (tabs were tried there), battery, the installed browser with the system's real keyring, Windows with a real phone.
+- **Released** (commit `a046231`): CI run 52028055630 and the rehearsal 52028055688 green, Windows live checks 83 of 83 (run 52028055592; `devices_sync` 24 of 24, one line is for Linux only). Release run 52030960868; `update_github.py` 2 of 2. The APK downloaded again: same SHA-256 (`b7e0f081…`), the owner's key, version 5. That 0.0.4 fetches it by itself was not watched.
+- Next: the owner's answers to Q-56 and Q-57; bookmarks and history tried with the real phone.
 - Deleting one by one with a pause in between is not "many at once": up to 20 per round (5 s) go through without a question.
 
 ### 2026-12-26: Claude Code / Opus 5.6: M-03a and M-03b on the owner's real phone
