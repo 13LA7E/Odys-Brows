@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.12 released 27 Dec 2026** (tag `v0.1.12` on `a046231`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.12. **Android 0.0.5** the same day (pre-release `android-v0.0.5`, same commit; 0.0.4 and later fetch it themselves). |
+| Last pushed commit | See `git log`. **v0.1.12 released 27 Dec 2026** (tag `v0.1.12` on `a046231`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.12. **Android 0.0.6** the same day (pre-release `android-v0.0.6` on `1f54a22`; 0.0.4 and later fetch it themselves). |
 | Last agent | Claude Code / Opus 5.6 |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -196,7 +196,9 @@ Copy this template for each session:
 - **Not verified:** Android 11 to 16 and the owner's phone: there the app should stay closed and the notification appear. When Android 17 opens the app again it repeats the link the app was last opened with, so that page may stand there twice (seen in Android's log, not fixed). The bar shows from the update after 0.0.6 on, since the installed version does the installing.
 - Needs testing on Windows: nothing.
 - Decisions proposed: none. The look of the card is part of Q-56.
-- Next: publish `android-v0.0.6` once CI is green.
+- Published 27 Dec: `android-v0.0.6` on `1f54a22`, CI green on both systems (run 52083862982); downloaded again, same SHA-256 (`239a0777…`), right key; `releases/latest` is still `v0.1.12`.
+- Next: the owner's answers to Q-56 and Q-57.
+- Commit: `1f54a22`  Pushed: yes
 
 ### 2026-12-27: Claude Code / Opus 5.6: M-03c bookmarks and history, M-03d security review, versions 0.1.12 and Android 0.0.5
 - The owner: "build the rest then publish both". Passwords (M-03e) are not part of it (Q-57).
