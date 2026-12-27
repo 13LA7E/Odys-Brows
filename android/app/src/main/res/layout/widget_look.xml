@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the list of widgets shows (Android 12 and newer). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:theme="@style/App">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/card" android:tint="#000000" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:padding="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical">
+            <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="fitCenter" android:src="@drawable/sign" android:tint="#5ad0f0"  android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="8dp" android:textSize="15sp" android:fontFamily="@font/familjen_400" android:textColor="#e8ecef" android:text="@string/widget_one" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical">
+            <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="center" android:src="@drawable/dot"  android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="8dp" android:textSize="15sp" android:fontFamily="@font/familjen_400" android:textColor="#aeb7bf" android:text="@string/widget_two" />
+        </LinearLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="56dp">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/pill" android:tint="#13161a" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="48dp" android:layout_height="match_parent" android:layout_marginStart="4dp" android:padding="13dp" android:src="@drawable/sign" android:tint="#5ad0f0" android:importantForAccessibility="no" />
+            <TextView android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginStart="52dp" android:gravity="center_vertical" android:singleLine="true" android:textSize="15sp" android:fontFamily="@font/familjen_400" android:textColor="#7d8790" android:text="@string/widget_hint" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

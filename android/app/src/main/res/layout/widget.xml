@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:theme="@style/App">
+    <ImageView android:id="@+id/back" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/card" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical">
+        <LinearLayout android:id="@+id/trail" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="8dp" android:paddingBottom="4dp" />
+        <FrameLayout android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <ImageView android:id="@+id/pill" android:layout_width="match_parent" android:layout_height="56dp" android:src="@drawable/pill" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="56dp" android:gravity="center_vertical" android:paddingStart="4dp" android:paddingEnd="4dp">
+                <ImageView android:id="@+id/star" android:layout_width="48dp" android:layout_height="48dp" android:scaleType="center" android:src="@drawable/sign" android:contentDescription="@string/widget_open" />
+                <ImageView android:id="@+id/hint" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:scaleType="fitStart" android:contentDescription="@string/widget_hint" />
+                <ImageView android:id="@+id/moon" android:layout_width="48dp" android:layout_height="48dp" android:scaleType="center" android:contentDescription="@string/widget_private" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

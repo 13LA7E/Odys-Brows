@@ -63,7 +63,10 @@ class Tabs(c: Context) {
     var space = 0
         private set
     /** The space to go back to from private tabs. */
-    private var shown = 0
+    var shown = 0
+        private set
+    /** The id of the tab that was last looked at there. */
+    fun lastIn(space: Int) = last[space]
     private val last = IntArray(4)
     val here get() = open.filter { it.space == space }
     private var next = 1

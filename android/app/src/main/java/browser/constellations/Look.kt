@@ -42,6 +42,7 @@ object Look {
     var ON_ACCENT = 0; private set
     var STAR_LIGHT = -1; private set
     var private = false; private set
+    private var worn = Triple("Default", "", false)
     const val WARN = 0xFFF0B45A.toInt()
     const val DANGER = 0xFFFF8FA3.toInt()
 
@@ -53,6 +54,7 @@ object Look {
     /** Puts a look on. False when it was on already. `accent`: a colour that goes before the theme's own. */
     fun wear(theme: String, accent: String, hidden: Boolean): Boolean {
         val before = listOf(BG, SURFACE, TEXT, ACCENT, private)
+        worn = Triple(theme, accent, hidden)
         val t = if (hidden) null else THEMES[theme]
         private = hidden
         if (t == null) {
@@ -63,6 +65,13 @@ object Look {
         ACCENT = if (hidden) 0xFFB6A8FF.toInt() else Prefs.ACCENTS[accent] ?: t?.accent ?: Prefs.ACCENTS.values.first()
         ON_ACCENT = if (t == null && !hidden && ACCENT == 0xFF5AD0F0.toInt()) 0xFF00131B.toInt() else if (Color.luminance(ACCENT) > .18f) 0xFF000000.toInt() else -1
         return before != listOf(BG, SURFACE, TEXT, ACCENT, private)
+    }
+
+    /** For what is drawn outside of the app: this look while `draw` runs, then the one that was on. */
+    fun asif(theme: String, accent: String, draw: () -> Unit) {
+        val was = worn
+        wear(theme, accent, false)
+        try { draw() } finally { wear(was.first, was.second, was.third) }
     }
 
     /** The accent, partly see-through. */

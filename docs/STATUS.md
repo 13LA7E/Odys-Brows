@@ -72,6 +72,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
+- **Q-58 (M-08):** passkeys: Google's list (A), a store of our own (B), or both? See [PASSKEYS.md](PASSKEYS.md). Q-57 belongs with B.
+- **Q-59 (M-07):** is the look of the widget right (`out/phone/widget.png`)?
 - **Q-57 (M-03e):** should passwords be synced as well? The review is in SYNC.md; without a yes they stay out.
 - **Q-56 (M-03a to M-03c):** are the two pages fine as they look (Settings > Devices on the computer, Your devices on the phone), and the tabs: the line under the phone's trail, its list, the card for a tab that arrived (both), "Send to …" in the menus? New since then: the switches Bookmarks and History, and the card that asks before many bookmarks are deleted. And in 0.0.6 the card with the bar while a new version is fetched (`out/phone/renew-half.png`).
 - **AUDIT-45 and the released Windows version:** private windows in v0.1.1 most likely leave their pages on disk in `%LOCALAPPDATA%\CEF\User Data` (**not verified on Windows**). If you used private windows there, you may want to delete that folder (other programs built on CEF can share it). A v0.1.2 release would fix this and AUDIT-43; nothing is released without your yes.
@@ -185,6 +187,17 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-27: Claude Code / Opus 5.6: M-07, the widget; the trail closes behind Settings; passkeys tried, plan written
+- The owner asked for three things: the trail must not stay up behind a page opened from it; a widget; passkeys on phone and PC that work across both.
+- **Trail: done.** `MainActivity.build()`: every page of the app that opens closes the trail. One check in `pages` wanted the old behaviour and is turned round.
+- **Widget: done but for the owner's OK on the look.** `Widget.kt`, `res/layout/widget*.xml`, Settings > Appearance > Home screen. Its words are drawn in our font as pictures (with names for a screen reader); star and dot in the preview have the right size.
+- **Passkeys: nothing built.** They fail on the phone today, for two reasons, and a site that asks to sign in gets no answer. Evidence and the choices are in [PASSKEYS.md](PASSKEYS.md). `phone.py passkey` prints what happens; it checks nothing yet.
+- Checked on simulated phones: `widget` 12 of 12 on Android 17 and on 11; `pages`, `from_trail`, `tabs` 27 of 27 on 17, `spaces`, `from_trail` 10 of 10 on 11; unit tests and lint clean.
+- Edge cases: small and tall, theme, app not running, private tabs not shown: tested. Names hidden, a long name, no tabs: checked by hand on Android 17.
+- Tests: Android 11 named rows out of sight, which the test then tapped at 0,0; the widget test resets the simulated phone's home screen first.
+- Not checked: other makers' home screens (the owner's OnePlus), a screen reader, large text; a passkey sign-in with a real phone.
+- Not released. Needs testing on Windows: nothing.
 
 ### 2026-12-27: Claude Code / Opus 5.6: M-06, a new version shows how far it is (Android 0.0.6)
 - The owner: "Version 0.0.5 could not be fetched" on the phone, and once it was installed: "no installation loading bar at all". Publishing 0.0.6 is approved.

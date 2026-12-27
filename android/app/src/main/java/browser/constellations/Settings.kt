@@ -63,6 +63,10 @@ private fun MainActivity.appearance() = sheets.open("Appearance") {
         choice("Dim the picture", "So that text stays easy to read.", listOf(0, 20, 40, 60, 80).map { "$it" to "$it%" }, "${Prefs.wallpaperDim}") { Prefs.wallpaperDim = it.toInt(); again() }
         link("Back to the sky", "", Look.TRASH) { Wallpaper.clear(context); again(); sheets.refresh() }
     }
+    if (android.appwidget.AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported) {
+        group("Home screen")
+        link("Put the widget there", "Search from the home screen. Made taller, it shows your open tabs; never private ones.", Look.WINDOW) { if (!Widget.offer(context)) say("Your home screen can’t be asked. Hold a free spot on it and pick Widgets") }
+    }
     group("Spaces")
     words("Each has its own tabs and can have its own look. Sign-ins, history and bookmarks are shared.")
     for ((i, s) in Prefs.spaces.withIndex()) link(s.name, listOf(s.accent, s.theme).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Looks like the browser" }) { space(i) }

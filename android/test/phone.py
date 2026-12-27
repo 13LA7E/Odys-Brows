@@ -179,6 +179,14 @@ def picture(name):
     sh("screencap -p /sdcard/s.png"); adb("pull", "/sdcard/s.png", os.path.join(out, name + ".png")); sh("rm -f /sdcard/s.png")
 
 
+def colour(name, rgb):
+    """How many points of a picture have this colour."""
+    from PIL import Image
+    want = (rgb >> 16, rgb >> 8 & 255, rgb & 255)
+    with Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "out", "phone", name + ".png")) as i:
+        return sum(n for n, c in i.convert("RGB").getcolors(1 << 24) if max(abs(a - b) for a, b in zip(c, want)) < 6)
+
+
 def names():
     """[(name, x, y)] of what is on the screen."""
     found, nodes = [], []
@@ -187,6 +195,8 @@ def names():
     for n in nodes:
         g = lambda k: (re.search(k + r'="([^"]*)"', n) or [0, ""])[1]
         b = [int(v) for v in re.findall(r"\d+", g("bounds"))]
+        if b == [0, 0, 0, 0]:  # Android 11 names what is scrolled out of sight as well
+            continue
         for t in {g("content-desc"), g("text")} - {""}:
             found.append((t.replace("&#8217;", "’").replace("&amp;", "&"), (b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
     return found
@@ -508,6 +518,80 @@ def trail_open():
     wake(); sh("input swipe %d %d %d %d 250" % (W * .4, bar(), W * .4, H * .5)); time.sleep(.7)
 
 
+def t_from_trail():
+    """A page of the app opened from the trail: the trail goes."""
+    go("/two"); trail_open(); check("the trail is up", see("New tab", 3)); picture("from-trail-0"); tap("Settings"); time.sleep(.15); picture("from-trail-1"); time.sleep(1); picture("from-trail-2")
+    check("Settings is there", see("Appearance", 5)); back(); time.sleep(1); picture("from-trail-3")
+    check("the trail is not there any more behind it", not any(n[0] in ("Trail", "New tab") for n in names()), [n[0] for n in names()][:8]); leave()
+
+
+def hold(x, y):
+    sh("input motionevent DOWN %d %d" % (x, y)); time.sleep(1.2); sh("input motionevent UP %d %d" % (x, y)); time.sleep(.8)
+
+
+def home():
+    """The home screen, turned to the page with our widget if there is one: Home can lead to the first page."""
+    sh("input keyevent HOME"); time.sleep(2.5)
+    if not see("New private tab", 1):
+        sh("input swipe %d %d %d %d 200" % (W * .9, H * .55, W * .1, H * .55)); time.sleep(1.5)
+
+
+def bare():
+    """The simulated phone's home screen as it came, without a widget of ours."""
+    if not REAL:
+        sh("pm clear com.google.android.apps.nexuslauncher"); sh("input keyevent HOME"); time.sleep(4)
+
+
+def small():
+    """The widget on the screen, held, and its lower edge pushed up."""
+    n = see("New private tab"); x, y = W // 2, n[2]
+    hold(x, y); edge = y + int(D * 36); picture("widget-held")
+    sh("input swipe %d %d %d %d 900" % (x, edge, x, H * .06)); time.sleep(1); sh("input tap %d %d" % (x, H * .6)); time.sleep(1.5); picture("widget-small")
+    check("made small, only the bar is left", see("Search or enter", 3) and not any(t[0] == "Page two" for t in names()), [t[0] for t in names()][:12]); bare()
+
+
+def t_widget():
+    """On the home screen: put there from the settings, tapped, and what it shows."""
+    bare()
+    adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT); go("/two"); go("/tall"); open_page("Appearance"); scroll_to("Put the widget there"); tap("Put the widget there"); time.sleep(2); picture("widget-ask")
+    yes = next((n for n in names()[::-1] if n[0].lower().startswith("add to home") or n[0].lower().startswith("add auto")), None)
+    check("the home screen asks", yes, [n[0] for n in names()][:12])
+    if yes:
+        sh("input tap %d %d" % yes[1:]); time.sleep(2)
+    leave(); home(); picture("widget-home")
+    check("the widget is there with the open tabs", see("Page two", 5) and see("Search or enter", 2), [n[0] for n in names()][:20])
+    tap("Page two"); time.sleep(2); check("a tab tapped there opens", see("Two", 5)); home()
+    tap("Search or enter"); time.sleep(2.5); picture("widget-typing"); check("the bar tapped: a new tab, ready to type", "mInputShown=true" in sh("dumpsys input_method | grep mInputShown") and see("Go", 3), [n[0] for n in names()][:12])
+    back(); time.sleep(.5); back(); time.sleep(.5); home()
+    tap("New private tab"); time.sleep(2.5); check("the moon: a private tab", see("Private voyage", 4) or "Private" in str(names()), [n[0] for n in names()][:12])
+    back(); time.sleep(.5); home(); check("... which the widget does not show", not any("rivate tab" in n[0] and n[0] != "New private tab" for n in names()) and see("Page two", 3), [n[0] for n in names()][:20])
+    sh("am kill " + APP); time.sleep(1); check("still there when the app is not running", not sh("pidof " + APP).strip() and see("Page two", 3)); tap("Search or enter"); time.sleep(5); check("... and it starts the app ready to type", "mInputShown=true" in sh("dumpsys input_method | grep mInputShown")); back(); time.sleep(.5); back()
+    open_page("Appearance"); scroll_to("Theme"); tap("Theme"); tap("Ember"); time.sleep(1); leave(); home(); picture("widget-theme")
+    check("it wears the theme", colour("widget-theme", 0xFF8A3D) > 200, colour("widget-theme", 0xFF8A3D))
+    open_page("Appearance"); scroll_to("Theme"); tap("Theme"); tap("Default"); time.sleep(1); leave(); home()
+    small()
+
+
+def t_passkey():
+    """What a site gets that asks for a passkey (no store of our own: Android answers)."""
+    PAGES["/passkey"] = """<h1>Passkey</h1><button id=make style="font-size:30px">Make one</button><br><br><button id=use style="font-size:30px">Use one</button><p id=out>nothing yet<script>
+      const out = t => { document.getElementById('out').textContent = t; say(t) }, pk = window.PublicKeyCredential, end = p => p.then(c => out('done ' + c.type + ' ' + c.authenticatorAttachment), e => out('no ' + e.name + ': ' + e.message));
+      (async () => say('has ' + !!pk + ' lock ' + (pk && await pk.isUserVerifyingPlatformAuthenticatorAvailable()) + ' quiet ' + (pk && await pk.isConditionalMediationAvailable())))();
+      make.onclick = () => end(navigator.credentials.create({publicKey: {challenge: new Uint8Array(32), rp: {name: 'Probe', id: 'localhost'}, user: {id: new Uint8Array([1,2,3]), name: 'someone', displayName: 'Someone'}, pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}], authenticatorSelection: {residentKey: 'required', userVerification: 'required'}, timeout: 60000}}));
+      use.onclick = () => end(navigator.credentials.get({publicKey: {challenge: new Uint8Array(32), rpId: 'localhost', userVerification: 'required', timeout: 60000}}));
+    </script>"""
+    sh("locksettings set-pin 1111")
+    try:
+        for b in ("Make one", "Use one"):
+            go("http://localhost:%d/passkey" % PORT); time.sleep(3); print("    ", said); said.clear(); adb("logcat", "-c"); tap(b); time.sleep(6); picture("passkey-" + b[:3].lower().strip())
+            print("    ", b, "->", said, [n[0] for n in names()][:14])
+            print("    ", *[l[31:260] for l in adb("logcat", "-d", out=True).splitlines() if re.search(r"WebAuthn|CredentialManager|CredMan|[Ff]ido", l) and "\tat " not in l][:20], sep="\n       ")
+            if not said:
+                back(); time.sleep(1); print("     then", said)
+    finally:
+        sh("locksettings clear --old 1111")
+
+
 def t_pages():
     go("/two"); tap("Page menu"); tap("Settings"); see("Appearance")
     for page, sign in (("General", "Search engine"), ("Appearance", "Accent"), ("Shields", "Filter lists"), ("Privacy", "Only encrypted"), ("Sites", "Sites have to ask"), ("Passwords", "Passwords"), ("Your devices", "On your computer, open"),
@@ -516,7 +600,7 @@ def t_pages():
     leave()
     # From the trail the page has to lie on top of it, or a tap would go to the trail.
     trail_open(); tap("Settings"); time.sleep(.6); tap("Appearance"); check("Settings opened from the trail can be used", see("Accent", 5)); back(); time.sleep(.4); back(); time.sleep(.4)
-    check("and Back leads to the trail", see("New tab", 3) and see("Private tabs", 1)); back(); time.sleep(.5); leave()
+    check("and Back leads to the page, not to the trail", see("Two", 3) and not any(n[0] == "New tab" for n in names())); leave()
 
 
 def t_spaces():

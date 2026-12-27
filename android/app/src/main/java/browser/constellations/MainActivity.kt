@@ -87,10 +87,29 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         Shared.begin(this, tabs.book)
         Shared.watcher = ::arrivals
         root.postDelayed({ if (!isDestroyed && resumed) Updates.look(this, false) }, 20_000)
-        if (saved != null || !open(intent)) show(tabs.active)
+        if (saved != null || !open(intent)) { show(tabs.active); if (saved == null) touched(intent) }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Sound.PLAYER) Now.playing?.let { p -> if (p is PagePlay && p.tab in tabs.open) show(p.tab) else if (p is FilePlay) player.open(p) } else if (intent.action == Keep.DOWNLOADS) { closeAll(); if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else open(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Sound.PLAYER) Now.playing?.let { p -> if (p is PagePlay && p.tab in tabs.open) show(p.tab) else if (p is FilePlay) player.open(p) } else if (intent.action == Keep.DOWNLOADS) { closeAll(); if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else if (!touched(intent)) open(intent) }
+
+    /** The widget was tapped. */
+    private fun touched(i: Intent): Boolean {
+        if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+        when (i.action) {
+            Widget.TAB -> { closeAll(); show(tabs.open.find { !it.private && it.id == i.getIntExtra("tab", 0) } ?: tabs.active) }
+            Widget.FRESH, Widget.HIDDEN -> {
+                closeAll()
+                val space = if (i.action == Widget.HIDDEN) PRIVATE else tabs.shown
+                if (tabs.space != space) space(if (space == PRIVATE) PRIVATE else -1)
+                // The keyboard only comes to a window that is in front already.
+                if (root.hasWindowFocus()) fresh() else root.viewTreeObserver.addOnWindowFocusChangeListener(object : android.view.ViewTreeObserver.OnWindowFocusChangeListener {
+                    override fun onWindowFocusChanged(has: Boolean) { if (has) { root.viewTreeObserver.removeOnWindowFocusChangeListener(this); root.post { if (!isDestroyed) fresh() } } }
+                })
+            }
+            else -> return false
+        }
+        return true
+    }
 
     /** An address from another app. False when there is none. */
     private fun open(i: Intent?): Boolean {
@@ -167,6 +186,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         trail = Trail(this, this)
         cards = Cards(this) { open, dark -> quiet(open); shade(open && dark || trail.isOpen); if (!open && helm.mode == Helm.Mode.EDIT) endTyping() }
         sheets = Sheets(this) { open ->
+            // Opened from the trail: it is not there any more once the page is left.
+            if (open && trail.isOpen) trail.settle(false)
             // What lies behind is not read out either.
             for (v in listOf(web, home, helm, trail)) v.importantForAccessibility = if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             if (!open && repaint) { repaint = false; root.post { rebuild() } }; if (!open && tabs.active.isHome) home.fill(tabs); bars(); place() }
@@ -998,7 +1019,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     private var resumed = false
     override fun onResume() { super.onResume(); resumed = true; Updates.front = this; offered.clear(); tabs.save(); Shared.front(true); if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
-    override fun onPause() { super.onPause(); resumed = false; if (Updates.front === this) Updates.front = null; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save(); Shared.front(false) }
+    override fun onPause() { super.onPause(); resumed = false; if (Updates.front === this) Updates.front = null; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save(); Widget.note(applicationContext, tabs); Shared.front(false) }
     override fun onDestroy() { if (player.isOpen) Now.watcher = {}; if (isFinishing) { if (Prefs.clearHistory) tabs.book.forgetSince(0); if (Prefs.clearSites) Engine.runtime.storageController.clearData(Engine.SITE_DATA) }; tabs.active.session?.let { if (web.session === it) web.releaseSession() }; super.onDestroy() }
 
     companion object {

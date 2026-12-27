@@ -312,6 +312,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Installed by hand while the same version is being fetched by itself: it waits for that one and shows how far it is. Up to 0.0.5 it said "could not be fetched".
 - The card with the bar is put away: it goes on, and a failure is still told. Notifications not allowed: the card says to open the app again.
 - Android lets an app renew itself silently only once in 30 seconds (`SilentUpdatePolicy`); sooner it wants to ask. Tests have to wait.
+- The widget: Home can lead to the first page of the home screen, not the one with the widget; the app is not running; the last tab is closed; one bar high or many rows; a long name is cut with "…"; names must stay for a screen reader, since the words are pictures.
+- A page of the app opened from the trail closes the trail; Back then leads to the web page.
+- Android 11 also names what is scrolled out of sight, at 0,0: tests must leave that out.
 
 ### Pairing and the connection (M-03a)
 
