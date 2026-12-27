@@ -73,7 +73,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ## Questions for the owner
 
 - **Q-57 (M-03e):** should passwords be synced as well? The review is in SYNC.md; without a yes they stay out.
-- **Q-56 (M-03a to M-03c):** are the two pages fine as they look (Settings > Devices on the computer, Your devices on the phone), and the tabs: the line under the phone's trail, its list, the card for a tab that arrived (both), "Send to …" in the menus? New since then: the switches Bookmarks and History, and the card that asks before many bookmarks are deleted.
+- **Q-56 (M-03a to M-03c):** are the two pages fine as they look (Settings > Devices on the computer, Your devices on the phone), and the tabs: the line under the phone's trail, its list, the card for a tab that arrived (both), "Send to …" in the menus? New since then: the switches Bookmarks and History, and the card that asks before many bookmarks are deleted. And in 0.0.6 the card with the bar while a new version is fetched (`out/phone/renew-half.png`).
 - **AUDIT-45 and the released Windows version:** private windows in v0.1.1 most likely leave their pages on disk in `%LOCALAPPDATA%\CEF\User Data` (**not verified on Windows**). If you used private windows there, you may want to delete that folder (other programs built on CEF can share it). A v0.1.2 release would fix this and AUDIT-43; nothing is released without your yes.
 - ~~D-033 (where the Linux files live)~~ **Answered (15 Dec): accepted, together with D-032.**
 - ~~Widevine does not arrive by itself~~ **Answered (15 Dec): it should download on its own.** Done in `app/shell/src/widevine.rs` (both OSes): 20 s after the start, if the profile has no module, the shell opens `chrome://components` as an invisible background target over the private DevTools pipe, asks for the module, closes it when the files are there (not in private windows, self-tests or with `--no-widevine-download`). One request goes to Google's component servers. Checked on Linux (`widevine_auto.py` 8/8: downloaded by itself, no window, no tab, usable after the next start). A page that needs it before the restart still fails once; there is no "restart to use protected video" note in the UI (not designed).
@@ -185,6 +185,18 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-27: Claude Code / Opus 5.6: M-06, a new version shows how far it is (Android 0.0.6)
+- The owner: "Version 0.0.5 could not be fetched" on the phone, and once it was installed: "no installation loading bar at all". Publishing 0.0.6 is approved.
+- **Cause:** 20 s after the start the app fetches a new version by itself; Install tapped meanwhile gave up at once. Reproduced on the simulated phone with the released 0.0.4.
+- **Did:** `Updates.kt`: Install waits for the download that is under way; a card with a thin bar ("64 of 128 MB", then "Installing"); a notification from the new version when it was asked for by hand (`Updates.Ready`, hears `MY_PACKAGE_REPLACED`); what Android says about an older installation, given up for a new one, is no longer taken for the present one. `Net.file` tells how much is there. The desktop is unchanged. No new dependency.
+- **Verified (simulated phone, Android 17):** `phone.py renew` and `renew_alone` 15 of 15, `renew_bar` 10 of 10, `pages` 16 of 16; unit tests, lint. Pictures: `out/phone/renew-half.png`, `renew-told.png`.
+- **Found on the way:** Android 17 opens the app again by itself if it was in front (its `PackageUpdateActivity`); Android allows a silent renewal once in 30 seconds (`SilentUpdatePolicy.java`), which had made the old test fail when it was quick.
+- **Edge cases:** EDGE_CASES.md, "The app renews itself". Tested: fetching already under way, app left meanwhile, renewed by itself (no notification). Handled only: card put away, notifications not allowed, too little room, answers about an older installation.
+- **Not verified:** Android 11 to 16 and the owner's phone: there the app should stay closed and the notification appear. When Android 17 opens the app again it repeats the link the app was last opened with, so that page may stand there twice (seen in Android's log, not fixed). The bar shows from the update after 0.0.6 on, since the installed version does the installing.
+- Needs testing on Windows: nothing.
+- Decisions proposed: none. The look of the card is part of Q-56.
+- Next: publish `android-v0.0.6` once CI is green.
 
 ### 2026-12-27: Claude Code / Opus 5.6: M-03c bookmarks and history, M-03d security review, versions 0.1.12 and Android 0.0.5
 - The owner: "build the rest then publish both". Passwords (M-03e) are not part of it (Q-57).

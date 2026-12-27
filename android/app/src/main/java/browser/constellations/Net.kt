@@ -45,8 +45,8 @@ object Net {
         }
         throw IOException("sent on too often")
     }
-    /** Keeps what is at an address in a file. `go` turns false when it has to stop. */
-    fun file(url: String, to: java.io.File, most: Long, ok: (String) -> Boolean, go: () -> Boolean) {
+    /** Keeps what is at an address in a file. `go` turns false when it has to stop; `told` hears how much is there. */
+    fun file(url: String, to: java.io.File, most: Long, ok: (String) -> Boolean, go: () -> Boolean, told: (Long) -> Unit = {}) {
         var at = url
         repeat(6) {
             if (!ok(at)) throw IOException("not asked: $at")
@@ -58,7 +58,7 @@ object Net {
                 var sum = 0L
                 c.inputStream.use { i -> to.outputStream().use { o ->
                     val b = ByteArray(1 shl 16)
-                    while (true) { if (!go()) throw IOException("stopped"); val n = i.read(b); if (n < 0) break; sum += n; if (sum > most) throw IOException("too large"); o.write(b, 0, n) }
+                    while (true) { if (!go()) throw IOException("stopped"); val n = i.read(b); if (n < 0) break; sum += n; if (sum > most) throw IOException("too large"); o.write(b, 0, n); told(sum) }
                 } }
                 return
             } finally { c.disconnect() }

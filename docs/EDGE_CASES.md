@@ -309,6 +309,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Android has not allowed it yet, or takes it back: a card says so once a version is there, and Settings has a link.
 - The app is in front, plays, downloads, or has a private tab: it waits. A version the owner said "Not now" to is not installed by itself.
 - The app closes while it is replaced: tabs are saved before, and it says at its next start that it was updated.
+- Installed by hand while the same version is being fetched by itself: it waits for that one and shows how far it is. Up to 0.0.5 it said "could not be fetched".
+- The card with the bar is put away: it goes on, and a failure is still told. Notifications not allowed: the card says to open the app again.
+- Android lets an app renew itself silently only once in 30 seconds (`SilentUpdatePolicy`); sooner it wants to ask. Tests have to wait.
 
 ### Pairing and the connection (M-03a)
 

@@ -70,7 +70,7 @@ FILES["/film.vtt"] = ((VTT % "Bright").encode(), "text/vtt")
 FILES["/film-de.vtt"] = ((VTT % "Helle").encode(), "text/vtt")
 FILES["/tone.mp3"] = (open(os.path.join(HERE, "tone.mp3"), "rb").read(), "audio/mpeg")
 FILES["/chart.pdf"] = (one_page(), "application/pdf")
-parts, asked = [], []
+parts, asked, fetched = [], [], []
 HEAD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>%s</title><script>const say=x=>fetch('/said?'+encodeURIComponent(x),{keepalive:true})</script>"
 
 
@@ -89,6 +89,7 @@ class Site(BaseHTTPRequestHandler):
             body, more = b"x" * 300000, {"Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="../test-file.bin"'}
         elif path in FILES:
             data, kind = FILES[path]
+            fetched.append(path)
             more = {"Content-Type": kind, "Accept-Ranges": "bytes", "ETag": '"one"', "Content-Disposition": "inline" if kind == "video/webm" else "attachment"}
             r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
             if r:
@@ -98,6 +99,13 @@ class Site(BaseHTTPRequestHandler):
                 more["Content-Range"] = "bytes %d-%d/%d" % (a, b, len(data))
             else:
                 body = data
+            if path + " waits" in FILES:  # half of it, a rest, and the other half
+                self.send_response(code); [self.send_header(k, v) for k, v in more.items()]; self.send_header("Content-Length", str(len(body))); self.end_headers()
+                half = len(body) // 2; self.wfile.write(body[:half])
+                for _ in range(FILES[path + " waits"] // 5):  # a few bytes now and then: a silent server is given up
+                    self.wfile.write(body[half:half + 1]); half += 1; time.sleep(5)
+                self.wfile.write(body[half:])
+                return
             if path.endswith("slow.bin"):
                 return self.drip(code, more, body)
         elif path == "/api/tags":
@@ -163,6 +171,12 @@ def sh(cmd):
         if cmd.startswith("input ") and APP not in adb("shell", "dumpsys window | grep mCurrentFocus", out=True):
             raise InUse(cmd)
     return adb("shell", cmd, out=True)
+
+
+def picture(name):
+    """Into out/phone, to be looked at."""
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "out", "phone"); os.makedirs(out, exist_ok=True)
+    sh("screencap -p /sdcard/s.png"); adb("pull", "/sdcard/s.png", os.path.join(out, name + ".png")); sh("rm -f /sdcard/s.png")
 
 
 def names():
@@ -928,7 +942,7 @@ def t_again():
     check("... and the page", see("Two", 10))
 
 
-def t_renew():
+def renew(part):
     """The app replaces itself by a newer version. UP is a folder with old.apk, new.apk (0.0.9) and foreign.apk (0.0.9 with
     another key), built with -Preleases=http://127.0.0.1:<port>/releases (README). Leaves the version it began with."""
     up = os.environ.get("UP")
@@ -944,8 +958,10 @@ def t_renew():
         FILES["/releases"] = (json.dumps([{"tag_name": "android-v0.0.9", "draft": False, "assets": [{"browser_download_url": BASE + "/new.apk", "size": len(data), "digest": "sha256:" + (sha or hashlib.sha256(data).hexdigest())}]}]).encode(), "application/json")
 
     def begin(allowed=True):
-        adb("install", "-r", "-d", os.path.join(up, "old.apk")); sh("appops set %s REQUEST_INSTALL_PACKAGES %s" % (APP, "allow" if allowed else "deny"))
+        adb("install", "-r", "-d", os.path.join(up, "old.apk")); sh("appops set %s REQUEST_INSTALL_PACKAGES %s" % (APP, "allow" if allowed else "deny")); sh("run-as %s rm -rf cache/update" % APP)
         start(); time.sleep(3)
+
+    sh("cmd statusbar collapse")
 
     def by_hand():
         open_page("About"); tap("Look for a new version"); return see("Version 0.0.9 is there", 10)
@@ -954,31 +970,70 @@ def t_renew():
         """The daily job, as if the phone had been left alone."""
         hits.clear(); sh("cmd jobscheduler run -f %s 7" % APP)
 
-    release(new); begin(False); was = version()
-    job = sh("dumpsys jobscheduler " + APP)
-    check("the daily look is planned for an unused phone on Wi-Fi", "Updates$Renew" in job and "IDLE" in job and re.search("NOT_METERED|UNMETERED", job))
-    check("without Android's leave the app says so", by_hand() and see("Go there"))
-    tap("Go there"); time.sleep(1.5); check("... and leads there", "ManageExternalSources" in sh("dumpsys window | grep mCurrentFocus") or see("Allow from this source", 4) or see("Install unknown apps", 2)); back(); time.sleep(1); leave()
-    release(new, "0" * 64); begin(); by_hand(); tap("Install"); check("a damaged file is refused", see("The file is not right", 40) and version() == was)
-    leave(); release(foreign); by_hand(); tap("Install"); check("a file with another key is refused", see("The file is not right", 40) and version() == was)
-    leave(); release(new); go("/tall"); by_hand(); tap("Install")
-    end = time.time() + 50
-    while version() == was and time.time() < end:
-        time.sleep(1)
-    check("the new version is installed without a question", version() == "0.0.9", version())
-    time.sleep(1.5); start(); check("it says so at its next start", see("Updated to version 0.0.9", 12)); check("... with the tabs that were open", wake() and see("Open the trail"))
-    check("... and the fetched file is gone", "apk" not in sh("run-as %s ls cache/update" % APP))
-    # By itself.
-    begin(); night(); time.sleep(12); check("nothing is installed while the app is in front", version() == was and "/new.apk" in hits, hits)
-    sh("input keyevent HOME"); time.sleep(1.5); night()
-    end = time.time() + 30
-    while version() == was and time.time() < end:
-        time.sleep(1)
-    check("left alone, it renews itself", version() == "0.0.9" and "/new.apk" not in hits, (version(), hits))
-    start(); time.sleep(2)
-    begin(); go("/two"); trail_open(); tap("Private tabs"); time.sleep(1.2); back(); time.sleep(1); sh("input keyevent HOME"); time.sleep(1); night(); time.sleep(12)
-    check("not while a private tab is open", version() == was and "/new.apk" in hits, (version(), hits))
-    adb("install", "-r", "-d", os.path.join(up, "old.apk")); [FILES.pop(k, None) for k in ("/releases", "/new.apk")]
+    release(new); adb("install", "-r", "-d", os.path.join(up, "old.apk")); was = version(); told = lambda: "Version 0.0.9 is installed" in sh("dumpsys notification --noredact")
+    if part == 1:
+        begin(False)
+        job = sh("dumpsys jobscheduler " + APP)
+        check("the daily look is planned for an unused phone on Wi-Fi", "Updates$Renew" in job and "IDLE" in job and re.search("NOT_METERED|UNMETERED", job))
+        check("without Android's leave the app says so", by_hand() and see("Go there"))
+        tap("Go there"); time.sleep(1.5); check("... and leads there", "ManageExternalSources" in sh("dumpsys window | grep mCurrentFocus") or see("Allow from this source", 4) or see("Install unknown apps", 2)); back(); time.sleep(1); leave()
+        release(new, "0" * 64); begin(); by_hand(); tap("Install"); check("a damaged file is refused", see("The file is not right", 40) and version() == was)
+        leave(); release(foreign); by_hand(); tap("Install"); check("a file with another key is refused", see("The file is not right", 40) and version() == was)
+        leave(); release(new); go("/tall"); by_hand(); tap("Install")
+        end = time.time() + 50
+        while version() == was and time.time() < end:
+            time.sleep(1)
+        check("the new version is installed without a question", version() == "0.0.9", version())
+        time.sleep(1.5); start(); check("it says so at its next start", see("Updated to version 0.0.9", 12)); check("... with the tabs that were open", wake() and see("Open the trail"))
+        check("... and the fetched file is gone", "apk" not in sh("run-as %s ls cache/update" % APP))
+    if part == 2:
+        # Asked for while it is on its way already, begun by itself. The server stops half way for a while.
+        begin(); wake(); fetched.clear(); FILES["/new.apk waits"] = 70; night()
+        end = time.time() + 12
+        while "/new.apk" not in fetched and time.time() < end:
+            time.sleep(.3)
+        going = "/new.apk" in fetched; asked = by_hand(); tap("Install")
+        half = "%d of %d MB" % ((len(new) // 2 + 500000) // 1000000, (len(new) + 500000) // 1000000)
+        check("asked for while it is being fetched: it waits for that and says how far it is", going and asked and see("Fetching version 0.0.9", 8) and see(half, 4) and see("50 percent", 2), (going, asked, half, [n[0] for n in names()][:8]))
+        picture("renew-half"); inside = False; end = time.time() + 90
+        while version() == was and time.time() < end:
+            inside = inside or any(n[0] == "Installing version 0.0.9" for n in names())
+        check("... says that it is being installed", inside)
+        check("... and installs it, fetched once", version() == "0.0.9" and fetched.count("/new.apk") == 1, (version(), fetched)); del FILES["/new.apk waits"]
+        if int(sh("getprop ro.build.version.sdk")) >= 37:  # older ones leave it closed
+            check("Android opens the app again, and it says so", see("Updated to version 0.0.9", 12))
+        # Left while it is being fetched: a notification says when it is there.
+        time.sleep(3); begin(); FILES["/new.apk waits"] = 40; by_hand(); tap("Install"); check("asked again, and left meanwhile", see("Fetching version 0.0.9", 8)); sh("input keyevent HOME")
+        end = time.time() + 80
+        while version() == was and time.time() < end:
+            time.sleep(1)
+        del FILES["/new.apk waits"]; time.sleep(3)
+        check("... a notification says that it is there", told()); sh("cmd statusbar expand-notifications"); time.sleep(1.5); picture("renew-told")
+        tap("Version 0.0.9 is installed"); check("... and opens it", see("Updated to version 0.0.9", 12)); time.sleep(1); check("... and is gone then", not told()); sh("cmd statusbar collapse")
+    if part == 3:
+        # By itself.
+        begin(); night(); time.sleep(12); check("nothing is installed while the app is in front", version() == was and "/new.apk" in hits, hits)
+        sh("input keyevent HOME"); time.sleep(35); night()  # Android lets an app renew itself silently once in 30 seconds
+        end = time.time() + 30
+        while version() == was and time.time() < end:
+            time.sleep(1)
+        check("left alone, it renews itself", version() == "0.0.9" and "/new.apk" not in hits, (version(), hits))
+        time.sleep(3); check("... without a notification", not told()); start(); time.sleep(2)
+        begin(); go("/two"); trail_open(); tap("Private tabs"); time.sleep(1.2); back(); time.sleep(1); sh("input keyevent HOME"); time.sleep(1); night(); time.sleep(12)
+        check("not while a private tab is open", version() == was and "/new.apk" in hits, (version(), hits))
+    adb("install", "-r", "-d", os.path.join(up, "old.apk")); [FILES.pop(k, None) for k in ("/releases", "/new.apk", "/new.apk waits")]
+
+
+def t_renew():
+    renew(1)
+
+
+def t_renew_bar():
+    renew(2)
+
+
+def t_renew_alone():
+    renew(3)
 
 
 TESTS = {k[2:]: v for k, v in list(globals().items()) if k.startswith("t_")}

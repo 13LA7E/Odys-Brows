@@ -1,6 +1,9 @@
 package browser.constellations
 
 import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.job.JobInfo
 import android.app.job.JobParameters
@@ -13,15 +16,22 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
 import org.json.JSONArray
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * New versions of the app, from its releases on GitHub. They are fetched on Wi-Fi and installed while the phone lies unused.
@@ -36,7 +46,9 @@ object Updates {
 
     /** The copy for tests has another name, so a released file is no newer version of it. */
     private val able = BuildConfig.APPLICATION_ID == "browser.constellations.android"
-    private var busy = false
+    private val one = ReentrantLock()
+    /** How much of it is here, whoever began it. */
+    @Volatile private var got = 0L
     var front: MainActivity? = null
 
     private fun folder(c: Context) = File(c.cacheDir, "update")
@@ -46,6 +58,7 @@ object Updates {
 
     /** At every start of the app: what an update left behind, and the daily look while nobody uses the phone. */
     fun begin(ui: MainActivity) {
+        ui.getSystemService(NotificationManager::class.java).cancel(READY)
         val was = Prefs.note("version")
         if (was != BuildConfig.VERSION_NAME) {
             Prefs.note("version", BuildConfig.VERSION_NAME)
@@ -85,29 +98,92 @@ object Updates {
         val title = "Version ${new.version} is there"
         if (!able) ui.cards.question(title, "This is the copy for tests. The app itself is downloaded from GitHub and stands beside it.", buttons = listOf(no, "Download" to { ui.fetchFile(new.file, "", false) }))
         else if (!allowed(ui)) ui.cards.question(title, "Android wants to know once whether Constellations may install its new versions. Switch it on there, come back and look again. Your tabs and settings stay.", buttons = listOf(no, "Go there" to { Prefs.note("looked", ""); askAndroid(ui) }))
-        else ui.cards.question(title, "The app closes while it is installed; open it again after a moment. Your tabs and settings stay, private tabs are closed.", buttons = listOf(no, "Install" to {
-            ui.say("Fetching version ${new.version}")
+        else ui.cards.question(title, "The app closes while it is installed. Your tabs and settings stay, private tabs are closed.", buttons = listOf(no, "Install" to {
             val app = ui.applicationContext
-            Net.aside({ install(app, fetch(app, new)) }) { r -> r.exceptionOrNull()?.let { front?.say(if (it is Wrong) "The file is not right, so it was not installed" else "Version ${new.version} could not be fetched") } }
+            got = 0
+            showing(ui, new)
+            Net.aside({ val f = fetch(app, new); step = "Installing"; Prefs.note("asked", new.version); install(app, f) }) { r -> r.exceptionOrNull()?.let { failed(if (it is Wrong) "The file is not right, so it was not installed" else "Version ${new.version} could not be fetched") } }
         }))
     }
+
+    @Volatile private var step = ""
+    private var shown: View? = null
+    /** The card that says how far it is, until Android closes the app (Android 17 opens it again if it was in front). Put away, it goes on all the same. */
+    private fun showing(ui: MainActivity, new: Release) {
+        step = "Fetching"
+        val col = ui.cards.column().apply { setPadding(ui.dp(18), ui.dp(18), ui.dp(18), ui.dp(18)) }
+        val name = ui.text("Fetching version ${new.version}", 16f, Look.TEXT, 500)
+        val note = ui.text("", 14f, Look.SOFT, oneLine = false)
+        val bar = Bar(ui)
+        col.addView(name)
+        col.addView(note, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+        col.addView(bar, LinearLayout.LayoutParams(-1, ui.dp(4)).apply { topMargin = ui.dp(14) })
+        shown = col
+        ui.cards.open(col) { shown = null }
+        val mb = { n: Long -> "${(n + 500_000) / 1_000_000}" }
+        col.post(object : Runnable { override fun run() {
+            if (shown !== col || ui.isDestroyed) return
+            val inside = step != "Fetching"
+            val here = got.coerceAtMost(new.size)
+            // Only what is new is written: a screen reader hears every change.
+            fun TextView.now(words: String) { if (text.toString() != words) text = words }
+            name.now(if (inside) "Installing version ${new.version}" else "Fetching version ${new.version}")
+            note.now(if (!inside) "${mb(here)} of ${mb(new.size)} MB" else if (tells(ui)) "The app closes for a moment. If it does not come back by itself, a notification says when it is ready." else "The app closes for a moment. If it does not come back by itself, open it again after about ten seconds.")
+            bar.part = if (inside) 1f else if (new.size > 0) here.toFloat() / new.size else 0f
+            col.postDelayed(this, 200)
+        } })
+    }
+    private class Bar(c: Context) : View(c) {
+        var part = 0f; set(v) { if (v != field) { field = v; contentDescription = "${(v * 100).toInt()} percent"; invalidate() } }
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            p.color = Look.HAIR; c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, p)
+            if (part > 0) { p.color = Look.ACCENT; c.drawRoundRect(0f, 0f, (w * part).coerceAtLeast(h), h, h / 2, h / 2, p) }
+        }
+    }
+    private fun failed(words: String) {
+        Prefs.note("asked", "")
+        if (shown != null) { shown = null; front?.cards?.close(true) }
+        front?.say(words)
+    }
+
+    // --- The app is closed while it is replaced, so the new version says itself that it is there ---
+
+    private fun tells(c: Context) = c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    class Ready : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+            Prefs.open(c)
+            // One that was installed by itself in the night is told in the app.
+            if (Prefs.note("asked").isEmpty()) return
+            Prefs.note("asked", "")
+            val m = c.getSystemService(NotificationManager::class.java)
+            m.createNotificationChannel(NotificationChannel("updates", "New versions", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) })
+            val open = PendingIntent.getActivity(c, 2, Intent(c, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PendingIntent.FLAG_IMMUTABLE)
+            m.notify(READY, Notification.Builder(c, "updates").setSmallIcon(R.drawable.sign).setContentTitle("Version ${BuildConfig.VERSION_NAME} is installed").setContentText("Tap to open Constellations").setContentIntent(open).setAutoCancel(true).build())
+        }
+    }
+    private const val READY = 9
 
     class Wrong(why: String) : IOException(why)
 
     /** Fetches a version, unless it is here already, and makes sure of it. */
     fun fetch(c: Context, new: Release, go: () -> Boolean = { true }): File {
-        synchronized(this) { if (busy) throw IOException("at it already"); busy = true }
+        // It may be on its way already, begun by itself after the start: whoever asks waits for that one.
+        while (!one.tryLock(500, TimeUnit.MILLISECONDS)) if (!go()) throw IOException("stopped")
         try {
             val f = file(c, new.version)
             if (!f.isFile) {
                 folder(c).deleteRecursively(); folder(c).mkdirs()
                 val part = File(folder(c), "part")
-                Net.file(new.file, part, minOf(new.size, 400_000_000), { trusted(it) }, go)
+                got = 0
+                Net.file(new.file, part, minOf(new.size, 400_000_000), { trusted(it) }, go) { got = it }
                 if (!part.renameTo(f)) throw IOException("no room")
             }
             try { check(c, f, new) } catch (e: Exception) { f.delete(); throw e }
             return f
-        } finally { synchronized(this) { busy = false } }
+        } finally { one.unlock() }
     }
     /** Only this project's own files, and GitHub's servers they are kept on. */
     fun trusted(url: String, trial: Boolean = BuildConfig.DEBUG) = trial || url.startsWith("https://github.com/13LA7E/Odys-Brows/releases/download/android-v") || url.startsWith("https://") && Address.host(url).endsWith(".githubusercontent.com")
@@ -127,11 +203,14 @@ object Updates {
     }
     private fun keys(p: PackageInfo) = p.signingInfo?.apkContentsSigners.orEmpty().map { it.toCharsString() }.toSet()
 
+    /** The installation Android is asked for now. What it says to an older one, given up for this, is nobody's business. */
+    @Volatile private var session = -1
     fun install(c: Context, f: File) {
         val i = c.packageManager.packageInstaller
         i.mySessions.forEach { runCatching { i.abandonSession(it.sessionId) } }
         val p = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setAppPackageName(c.packageName); setSize(f.length()); if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED) }
         val id = i.createSession(p)
+        session = id
         try {
             i.openSession(id).use { s ->
                 s.openWrite("app", 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out, 1 shl 16) }; s.fsync(out) }
@@ -172,13 +251,14 @@ object Updates {
     /** What Android says to an installation. When it went well the app is not there to hear it. */
     class Answer : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            if (session != -1 && i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, session) != session) return
             when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
                 PackageInstaller.STATUS_SUCCESS -> Unit
                 // It wants to ask after all. Nobody is asked while the app is not in front; the next look offers it again.
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_INTENT))?.let { q -> front?.start(q) }
-                PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
-                PackageInstaller.STATUS_FAILURE_STORAGE -> front?.say("There is too little room for the new version")
-                else -> front?.say("Android did not install the new version")
+                PackageInstaller.STATUS_FAILURE_ABORTED -> failed("Not installed")
+                PackageInstaller.STATUS_FAILURE_STORAGE -> failed("There is too little room for the new version")
+                else -> failed("Android did not install the new version")
             }
         }
     }
