@@ -1,19 +1,19 @@
 {
-  "version": "0.1.12",
-  "notes": "Constellations 0.1.12, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version connects the browser with Constellations on your Android phone: open tabs, bookmarks and history. It also includes everything from 0.1.11 and earlier, listed below.",
-  "pub_date": "2026-12-27T00:33:19Z",
+  "version": "0.1.13",
+  "notes": "Constellations 0.1.13, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version plays videos right in Downloads, adds a private folder, notices sign-ins on many more websites, and no longer fills the memory when many downloads end together. It also includes everything from 0.1.12 and earlier, listed below.",
+  "pub_date": "2026-12-28T08:50:17Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.12/Constellations-Setup-0.1.12.exe",
-      "sha256": "6e782bd7e06db4c0d0d0cf101d064449236fb47b6a8f4b458191b745789c3724",
-      "size": 200057725,
-      "signature": "ULu8vmikF55BF//GptdcQHhXYBrJNIMdGI4SkvDctk45NUBIEuwqvj+qa2CiL0VvdLbIHzeIsndaJEyjMokkDQ=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.13/Constellations-Setup-0.1.13.exe",
+      "sha256": "7ccd0659ab2d8a851b926c93901a347663e97d883abb624572eccd17f7c4602f",
+      "size": 200431899,
+      "signature": "wlkAl0Xa6A/NEUSQvS/VeQriVKEzwmFzbbyUehhwUhYRJEJz+DmJ9nG4+P/+8Ox61UHvDGNdtmpK6HBJ4wSwBQ=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.12/Constellations-0.1.12-x86_64.AppImage",
-      "sha256": "af9e6e84cc9ec3e7cec5a220fe81d8782f34d9f9806370a219001d91f1a04063",
-      "size": 159865336,
-      "signature": "L5/l5MMHyBZg6zLetcqXQ+ggnvi2rFa/B26TWtJ5Z6ZalXa979oZFKAYlX7/6dEsm9L08hKtcD1skrIb7JSlBA=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.13/Constellations-0.1.13-x86_64.AppImage",
+      "sha256": "be9d53d886aefcb4dc32ab4b3c8d7f92ef337d42588d75f24efcb052e8e3b161",
+      "size": 160246264,
+      "signature": "nsnJKqkeEBEurdeKC9S/AF8KxOQQM1HdWRBY9HzOTIUAjux6ecVNd3p0hlx/RZDprZFnSSK0YXln0gX+kxBmBQ=="
     }
   }
 }
