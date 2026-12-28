@@ -1,6 +1,6 @@
 // Addresses without the parts that only follow you, and links that go through a tracker first. The desktop's
 // rules (app/shields/src/links.rs, detours.rs, disguised.rs); only exactly known names are removed.
-import { siteOf } from './match.js';
+import { hash, siteOf } from './match.js';
 
 const TRACKERS = new Set(`fbclid gclid gclsrc gbraid wbraid dclid msclkid yclid ysclid twclid ttclid igshid igsh li_fat_id mc_cid mc_eid mkt_tok _hsenc _hsmi __hssc __hstc __hsfp
 hsctatracking oly_anon_id oly_enc_id vero_id _openstat ml_subscriber ml_subscriber_hash rb_clickid wickedid srsltid epik irclickid`.split(/\s+/));
@@ -77,15 +77,6 @@ export class Links {
     const a = parts(at)?.host, b = parts(from || '')?.host;
     return (a && a === b ? null : clean(at, (n) => this.follows(at, n))) || direct;
   }
-}
-
-/** 53 bits of a name: enough to tell 300,000 of them apart. */
-function hash(s) {
-  let a = 0xdeadbeef, b = 0x41c6ce57;
-  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return 4294967296 * (2097151 & b) + (a >>> 0);
 }
 
 /** Names of a site that are really a tracker's own server (AdGuard's list), kept as sorted numbers. */

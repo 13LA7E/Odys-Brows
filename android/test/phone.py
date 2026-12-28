@@ -2,7 +2,7 @@
     python android/test/phone.py [name ...]     (adb in the PATH, the app installed, one phone connected)
 The phone reaches this computer at 127.0.0.1:<port> through `adb reverse`. Pages report by asking for /said?...
 """
-import base64, hashlib, json, os, re, subprocess, sys, threading, time, urllib.parse
+import base64, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP = os.environ.get("APP", "browser.constellations.android")
@@ -37,6 +37,13 @@ PAGES = {
 TEXT = "Die Sterne standen klar über dem Meer, und die Seeleute lasen ihren Weg am Himmel ab. Jeder kannte die Sterne seiner Heimat. "
 PAGES["/article"] = "<main><article><h1>Der Himmel als Karte</h1>" + ("<p>%s</p>" % (TEXT * 3)) * 6 + "</article></main>"
 PAGES["/login"] = "<form method=post action=/in style='font-size:40px'><input id=n name=name autocomplete=username style='font-size:30px;display:block;margin:40px 20px;width:80%'><input id=p type=password name=word autocomplete=current-password style='font-size:30px;display:block;margin:40px 20px;width:80%'><button style='font-size:40px;margin:20px'>Enter</button></form><script>p.oninput=()=>say('word='+p.value+' name='+n.value)</script>"
+FIELD = "<input id=%s %s style='position:absolute;left:5%%;width:90%%;height:9vh;font-size:26px;top:%dvh'>"
+PAGES["/form-app"] = "<div id=b>" + FIELD % ("u", "name=user", 4) + FIELD % ("p", "type=password", 16) + "</div><script>onkeydown=e=>{if(e.key==='Enter')fetch('/two').then(()=>{say('tried '+p.value);if(p.value==='wrong')p.value='';else b.innerHTML='<h1>Welcome</h1>'})}</script>"
+PAGES["/form-name"] = "<form action=/form-word>" + FIELD % ("u", "name=user autocomplete=username", 4) + "</form>"
+PAGES["/form-word"] = "<form method=post action=/in>" + FIELD % ("p", "type=password name=p autocomplete=current-password", 4) + "</form>"
+PAGES["/form-change"] = "<form method=post action=/in>" + FIELD % ("u", "name=username autocomplete=username", 4) + "".join(FIELD % (n, "type=password name=" + n, y) for n, y in (("o", 16), ("n", 28), ("c", 40))) + "<button style='position:absolute;top:52vh'>Change</button></form>"
+for _n in ("app", "name", "word", "change"):
+    PAGES["/form-" + _n] += "<script>oninput=e=>say('typed '+e.target.id+'='+e.target.value)</script>"
 PAGES["/files"] = "".join("<a href=%s style='font-size:36px;display:block;padding:26px 20px'>%s</a>" % (u, n) for u, n in (("/big.bin", "large file"), ("/slow.bin", "slow file"), ("/bad.docx", "bad file"), ("/p.webp", "a picture"), ("/chart.pdf", "a chart"), ("/film.mp4", "a film"), ("/tone.mp3", "a sound"))) 
 PAGES["/video"] = "<video id=v loop playsinline src=/video.webm style='width:100%'></video><h1>video</h1><script>onclick=()=>{v.play();v.requestFullscreen().then(()=>say('playing'))};setInterval(()=>say('at='+v.currentTime.toFixed(1)+' '+innerWidth),500)</script>"
 PLAYS = "setInterval(()=>say('at='+v.currentTime.toFixed(1)+(v.paused?' paused':' going')+' style='+v.getAttribute('style')+' '+v.popover),400)"
@@ -70,6 +77,32 @@ FILES["/film.vtt"] = ((VTT % "Bright").encode(), "text/vtt")
 FILES["/film-de.vtt"] = ((VTT % "Helle").encode(), "text/vtt")
 FILES["/tone.mp3"] = (open(os.path.join(HERE, "tone.mp3"), "rb").read(), "audio/mpeg")
 FILES["/chart.pdf"] = (one_page(), "application/pdf")
+PAGES["/scripts"] = "".join("<a href=%s style='font-size:36px;display:block;padding:40px 20px'>%s</a>" % (u, n) for u, n in (("/get.php?id=7", "told what it is"), ("/down.php?id=7", "told nothing")))
+FILES["/get.php"] = FILES["/film.mp4"]
+FILES["/down.php"] = (FILES["/film.mp4"][0], "application/octet-stream")
+TEMP = tempfile.mkdtemp(prefix="phone-")
+
+
+def streams():
+    """The film in pieces and two sizes, once as it is and once encrypted."""
+    if "/stream" in PAGES:
+        return True
+    if not shutil.which("ffmpeg"):
+        return False
+    key = os.path.join(TEMP, "key"); open(key, "wb").write(bytes(range(16))); open(key + "info", "w").write("key.bin\n%s\n%s\n" % (key, "00" * 16))
+    for way in ("stream", "locked"):
+        for high in (360, 180):
+            out = os.path.join(TEMP, way, str(high)); os.makedirs(out)
+            subprocess.run(["ffmpeg", "-v", "error", "-t", "20", "-i", os.path.join(HERE, "film.mp4"), "-vf", "scale=-2:%d" % high, "-c:v", "libx264", "-preset", "veryfast", "-bf", "2", "-g", "25", "-c:a", "aac", "-hls_time", "4", "-hls_list_size", "0",
+                            *(["-hls_key_info_file", key + "info"] if way == "locked" else []), os.path.join(out, "list.m3u8")], check=True)
+            for f in os.listdir(out):
+                FILES["/%s/%d/%s" % (way, high, f)] = (open(os.path.join(out, f), "rb").read(), "application/vnd.apple.mpegurl" if f.endswith("m3u8") else "video/mp2t")
+            FILES["/%s/%d/key.bin" % (way, high)] = (bytes(range(16)), "application/octet-stream")
+        FILES["/%s/all.m3u8" % way] = (("#EXTM3U\n" + "".join("#EXT-X-STREAM-INF:BANDWIDTH=%d,RESOLUTION=%dx%d\n%d/list.m3u8\n" % (h * 2000, h * 16 // 9, h, h) for h in (180, 360))).encode(), "application/vnd.apple.mpegurl")
+        PAGES["/" + way] = "<h1>%s</h1><script>fetch('/%s/all.m3u8').then(r=>r.text()).then(()=>say('listed'))</script>" % (way, way)
+    return True
+
+
 parts, asked, fetched = [], [], []
 HEAD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>%s</title><script>const say=x=>fetch('/said?'+encodeURIComponent(x),{keepalive:true})</script>"
 
@@ -779,7 +812,7 @@ def t_film():
     check("Back ends it and stops the video", see("Page menu", 4) and "paused" in x, x)
     check("the page's video is as it was before", x.endswith("style=width:60% null"), x)
     # The same from the menu, for a video that is small in its page, inside another page.
-    go("/framed"); time.sleep(1.5); sh("input tap %d %d" % (W / 2, H * .3)); time.sleep(1.5)
+    go("/framed"); time.sleep(1.5); sh("input tap %d %d" % (W / 2, H * .12)); time.sleep(1.5)
     tap("Page menu"); check("the menu offers the player", tap("Play in the player", 3)); time.sleep(1.5); still()
     check("a video inside another page fills the screen", see("Close the player", 4) and any(s.startswith("in=") and float(s[3:].split("x")[0]) > W / D * .9 for s in said[-6:]), said[-3:])
     back(); time.sleep(1); leave()
@@ -798,12 +831,121 @@ def t_subs():
     check("... also for the next video", film_state()[0] == 3 and not see("Bright stars", 0))
     still(); tap("Subtitles", 3); tap("English", 3)
     check("... until they are wanted again", see("Bright stars", 5))
-    sh("rm -f /sdcard/Download/film*"); check("the video can be downloaded", tap("Download the video", 3) and see("Download film.mp4?", 6)); tap_exact("Download")
-    check("... whole", see("film.mp4 is in Downloads", 10) and sh("sha256sum /sdcard/Download/film.mp4").split(" ")[0] == hashlib.sha256(FILES["/film.mp4"][0]).hexdigest())
+    sh("rm -f /sdcard/Download/film*"); check("the video can be downloaded", tap("Download the video", 3) and see("Download Page film.mp4?", 6)); tap_exact("Download")
+    check("... whole, with the name of the page", see("Page film.mp4 is in Downloads", 10) and sh("sha256sum '/sdcard/Download/Page film.mp4'").split(" ")[0] == hashlib.sha256(FILES["/film.mp4"][0]).hexdigest())
     back(); time.sleep(1); back() if see("Close the player", 0) else None
     go("/written"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5))
     check("subtitles that the site writes itself are taken over", see("Line of the site two", 8))
-    back(); time.sleep(1); leave(); sh("rm -f /sdcard/Download/film*")
+    back(); time.sleep(1); leave(); sh("rm -f /sdcard/Download/film* '/sdcard/Download/Page film.mp4'")
+
+
+def t_script():
+    """Videos that a site hands out through a script: they are saved as what they are."""
+    clean = lambda: sh("rm -f /sdcard/Download/get* /sdcard/Download/down*"); clean()
+    want = hashlib.sha256(FILES["/film.mp4"][0]).hexdigest()
+    go("/scripts"); tap("told what it is"); n = see("Download get", 6)
+    check("a video from get.php is called an MP4", n and n[0] == "Download get.mp4?", n and n[0]); tap_exact("Download")
+    check("... and is one", see("get.mp4 is in Downloads", 10) and sh("sha256sum /sdcard/Download/get.mp4").split(" ")[0] == want, sh("ls /sdcard/Download"))
+    go("/scripts"); tap("told nothing"); see("Download down", 6); tap_exact("Download"); time.sleep(4)
+    check("one that calls itself down.php and says nothing about its kind too", sh("sha256sum /sdcard/Download/down.mp4").split(" ")[0] == want and ".php" not in sh("ls /sdcard/Download"), sh("ls /sdcard/Download"))
+    tap("Page menu"); tap("Downloads"); time.sleep(1); tap("Videos, "); time.sleep(1); tap("down.mp4, "); time.sleep(3)
+    check("... and plays in Downloads", film_state()[0] == 3, film_state())
+    back(); time.sleep(1); back(); time.sleep(.6); leave(); clean()
+
+
+def t_stream():
+    """A video that comes in pieces (HLS), as on most video sites, is saved as one file."""
+    if not streams():
+        return print("     left out: it needs ffmpeg on this computer")
+    clean = lambda: sh("rm -f '/sdcard/Download/'Page*"); clean()
+    for path, what in (("/stream", "pieces"), ("/locked", "encrypted pieces")):
+        go(path); time.sleep(1.5); tap("Page menu"); tap("Download the video", 6); n = see("360p", 8)
+        check("%s: it asks which size" % what, n and see("180p", 1), [x[0] for x in names()][:8]); tap("360p"); see("Download the video?", 5); tap_exact("Download")
+        name = "Page %s.mp4" % path[1:]; saved = see(name + " is in Downloads", 25)
+        there = os.path.join(TEMP, "back.mp4"); adb("pull", "/sdcard/Download/" + name, there)
+        got = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,height:format=duration", "-of", "csv=p=0", there], capture_output=True, text=True).stdout.split()
+        check("... saved as one MP4 with picture and sound", saved and len(got) == 3 and got[0] == "h264,360" and got[1].startswith("aac") and 18 < float(got[2]) < 22, got)
+        bad = subprocess.run(["ffmpeg", "-v", "error", "-i", there, "-f", "null", "-"], capture_output=True, text=True).stderr
+        check("... with nothing broken in it", os.path.exists(there) and not bad, bad[:200])
+        times = lambda f: [round(float(x.strip(",")), 2) for x in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time", "-of", "csv=p=0", f], capture_output=True, text=True).stdout.split()]
+        a, b = times(there), times(os.path.join(TEMP, "stream", "360", "list.m3u8"))
+        check("... every picture at its time", len(a) >= len(b) - 1 > 70 and max(abs((x - a[0]) - (y - b[0])) for x, y in zip(a, b)) < .05, (len(a), len(b)))  # Android's reader leaves out the very last
+        sound = lambda f: int(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", f], capture_output=True, text=True).stdout.split()[0].strip(","))
+        a, b = sound(there), sound(os.path.join(TEMP, "stream", "360", "list.m3u8")); check("... and every piece of sound", abs(a - b) <= 2, (a, b)); os.path.exists(there) and os.remove(there)
+    leave(); clean()
+
+
+def pick(name):
+    """In Android's own window for choosing files."""
+    if not see(name, 5):
+        tap("Show roots", 2); time.sleep(.6); tap("Downloads", 3); time.sleep(1)
+    n = see(name, 5)
+    if n:
+        sh("input swipe %d %d %d %d 900" % (n[1], n[2], n[1], n[2])); time.sleep(.6)
+        tap("Select", 1) or tap("SELECT", 1) or tap("Open", 1)
+    return n
+
+
+def t_bring():
+    """Files from elsewhere on the phone, moved into Downloads and the private folder."""
+    if REAL:
+        return
+    want = hashlib.sha256(FILES["/film.mp4"][0]).hexdigest()
+    sh("rm -f /sdcard/Download/holiday* /sdcard/DCIM/holiday*; mkdir -p /sdcard/DCIM")
+    adb("push", os.path.join(HERE, "film.mp4"), "/sdcard/DCIM/holiday.mp4"); sh("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(2)
+    go("/two"); tap("Page menu"); tap("Downloads"); time.sleep(.6); scroll_to("Add files"); tap("Add files"); time.sleep(1.5)
+    check("Android lets you choose", pick("holiday.mp4"), [n[0] for n in names()][:8]); time.sleep(2)
+    tap("Allow", 3) or tap("Delete", 1) or tap("Move to trash", 1); time.sleep(2)
+    check("the file is in Downloads, the same as before", sh("sha256sum /sdcard/Download/holiday.mp4").split(" ")[0] == want, sh("ls /sdcard/Download"))
+    check("... and gone from the gallery", "holiday" not in sh("ls /sdcard/DCIM"))
+    sh("locksettings set-pin 1111"); leave(); go("/two"); tap("Page menu"); tap("Downloads"); time.sleep(.6); scroll_to("Private folder"); tap("Private folder"); time.sleep(1.5)
+    sh("input text 1111"); sh("input keyevent ENTER"); time.sleep(1.5)
+    tap("Add files", 5); time.sleep(1.5); pick("holiday.mp4"); time.sleep(2); tap("Allow", 3) or tap("Delete", 1); time.sleep(2)
+    inside = sh("run-as %s ls files/safe" % APP)
+    check("from there into the private folder", "holiday.mp4" in inside and "holiday" not in sh("ls /sdcard/Download"), (inside, sh("ls /sdcard/Download")))
+    check("... which is still open, and plays it", tap("holiday.mp4, ", 5) and (time.sleep(3), film_state()[0] == 3)[1], film_state())
+    back(); time.sleep(1.5); tap("More about holiday.mp4", 5); tap("Delete the file", 4); time.sleep(1.5); leave(); sh("locksettings clear --old 1111")
+
+
+def home():
+    sh("input keyevent HOME"); time.sleep(1.2)
+
+
+def icon():
+    sh("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n %s/browser.constellations.MainActivity" % APP); time.sleep(1.8)
+
+
+def count():
+    n = see("Open the trail", 5); return n and int(re.search(r"\d+", n[0])[0])
+
+
+def t_anew():
+    """Opening the app with a new tab, the old ones still there."""
+    open_page("General"); scroll_to("When you open the app"); tap("When you open the app"); check("there is a choice", (time.sleep(1), tap_exact("A new tab"))[1]); time.sleep(.5); leave()
+    go("/tall"); before = count(); home(); icon()
+    check("the icon opens a new tab", not see("tall page", 0) and count() == before + 1, (before, count()))
+    home(); icon(); check("... but not another one when it is empty", count() == before + 1, count())
+    sh("am force-stop " + APP); icon(); time.sleep(1.5); check("a fresh start does too, with the old tabs in the trail", not see("tall page", 0) and count() == before + 1, count())
+
+
+def t_anew_link():
+    """The same setting: a link still opens the link; and switched back."""
+    open_page("General"); scroll_to("When you open the app"); tap("When you open the app"); time.sleep(1); tap_exact("A new tab"); time.sleep(.5); leave()
+    go("/two"); n = count(); home(); go("/tall"); check("a link from another app opens just that", see("tall page", 5) and count() == n + 1, (n, count()))
+    open_page("General"); scroll_to("When you open the app"); tap("When you open the app"); time.sleep(1); tap_exact("The page you left"); time.sleep(.5); leave()
+    go("/tall"); n = count(); home(); icon(); check("switched back, the page you left is there", see("tall page", 5) and count() == n, (n, count()))
+
+
+def t_home():
+    """A website on the home screen."""
+    go("/two"); tap("Page menu"); scroll_to("Add to the home screen"); check("the menu has it", tap("Add to the home screen")); time.sleep(2); picture("home-ask")
+    check("Android asks", tap("Add to home screen", 5) or tap("Add automatically", 1) or tap("ADD", 1) or tap("Add", 1), [n[0] for n in names()][:6]); time.sleep(1.5)
+    has = sh("dumpsys shortcut " + APP); check("it is pinned", "site " + BASE + "/two" in has and "Pinned" in has, "ShortcutInfo" in has)
+    go("/tall"); n = see("Open the trail", 5); sh("input keyevent HOME"); time.sleep(1.5); picture("home-there")
+    icon = see("Page two", 3); check("it stands on the home screen", icon)
+    if icon:
+        sh("input tap %d %d" % icon[1:]); time.sleep(1.5); m = see("Open the trail", 5)
+        check("it goes to the open tab of that site", see("Two", 5) and m and n and m[0] == n[0], (n, m))
 
 
 def t_safe():
@@ -897,6 +1039,41 @@ def t_lock():
     sh("input text 1111"); sh("input keyevent ENTER")
     check("... and it opens", heard("word=s3cret-Star name=captain", 10), said[-2:])
     time.sleep(1); back(); sh("locksettings clear --old 1111"); leave()
+
+
+def type_all(*what):
+    """Types into the fields of a page of /forms, from the first on, and sends it."""
+    sh("input tap %d %d" % (W / 2, H * .125)); time.sleep(1.2)
+    if see("Fill with fingerprint", 0):
+        tap("Not now", 1); time.sleep(.6)
+    for i, w in enumerate(what):
+        if i:
+            sh("input keyevent TAB"); time.sleep(.3)
+        for _ in range(3):  # a keyboard that is still coming up swallows what is typed
+            sh("input text " + w)
+            if any(x.startswith("typed ") and x.endswith("=" + w) for x in (time.sleep(.6), said)[1]):
+                break
+            sh("input keyevent KEYCODE_MOVE_END; input keyevent %s" % " ".join(["DEL"] * 12))
+        else:
+            check("typed " + w, False, said[-4:])
+    sh("input keyevent ENTER")
+
+
+def t_forms():
+    """Sign-in forms as sites really build them. Only on a simulated phone."""
+    if "emulator" not in os.environ.get("ANDROID_SERIAL", "") + adb("get-serialno", out=True):
+        return
+    adb("root"); time.sleep(1.5); adb("wait-for-device"); adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT)
+    sh("am force-stop %s; sqlite3 /data/data/%s/databases/book.db 'DELETE FROM login'" % (APP, APP)); sh("locksettings set-pin 1111")  # what an earlier run kept
+    asks = lambda t=6: see("Keep this password?", t) or see("Change the saved password?", 0)
+    card = lambda: " ".join(n[0] for n in names())
+    go("/form-app"); type_all("wendy", "wrong"); check("no form, a wrong password: not offered", heard("tried wrong") and not asks(3), card()[:80])
+    go("/form-app"); type_all("wendy", "right-1"); check("... the right one is", asks() and "wendy" in card(), card()[:120]); tap("Save"); see("Saved", 12); time.sleep(2.5)
+    go("/form-name"); type_all("otto"); time.sleep(1.5); type_all("right-2"); check("name and password on two pages", asks() and "otto" in card(), card()[:120]); tap("Save"); see("Saved", 12); time.sleep(2.5)
+    go("/form-change"); type_all("wendy", "right-1", "right-3", "right-3"); check("a changed password: the new one", asks(), card()[:120]); tap("Save") or tap("Change"); see("Saved", 12)
+    said.clear(); go("/login"); sh("input tap %d %d" % (W * .4, see("Enter")[2] - 180 * D)); see("Fill with fingerprint", 8); tap("Another login", 1) and tap("wendy", 3) or tap("Fill with fingerprint", 1); time.sleep(2); sh("input text 1111"); sh("input keyevent ENTER")
+    check("... and it is the one that is filled in", heard("word=right-3 name=wendy", 10), said[-2:])
+    sh("locksettings clear --old 1111"); leave()
 
 
 def t_read():

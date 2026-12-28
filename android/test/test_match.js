@@ -160,7 +160,7 @@ if (files.length) {
   const t = performance.now();
   let slowest = 0;
   for (const l of files) { const b = performance.now(); f.add(readFileSync(l, 'utf8'), /ubo-|brave-/.test(l)); slowest = Math.max(slowest, performance.now() - b); }
-  console.log(`read in ${(performance.now() - t).toFixed(0)} ms (one list ${slowest.toFixed(0)} ms at most): ${f.block.size} block, ${f.pass.size} allow, ${f.byName.size}+${f.general.size}+${f.hideOn.size} to hide, ${f.scripts.size} sites with scripts, ${f.skipped} left out, ${f.block.rest.length}+${f.pass.rest.length} without a word, ${(process.memoryUsage().heapUsed / 1e6).toFixed(0)} MB`);
+  console.log(`read in ${(performance.now() - t).toFixed(0)} ms (one list ${slowest.toFixed(0)} ms at most): ${f.block.size} block, ${f.pass.size} allow, ${f.size} with what is hidden, ${f.skipped} left out, ${(process.memoryUsage().heapUsed / 1e6).toFixed(0)} MB`);
   const hosts = ['www.nytimes.com', 'cdn.jsdelivr.net', 'www.google-analytics.com', 'securepubads.g.doubleclick.net', 'static.xx.fbcdn.net', 'i.ytimg.com', 'connect.facebook.net', 'images.example.org', 'c.amazon-adsystem.com', 'api.github.com'];
   const urls = Array.from({ length: 4000 }, (_, i) => [`https://${hosts[i % 10]}/assets/v${i}/main-${i * 7919}.bundle.js?id=${i}&ref=home&session=abc${i}`, i % 3 ? 'script' : 'image']);
   for (let round = 0; round < 3; round++) {

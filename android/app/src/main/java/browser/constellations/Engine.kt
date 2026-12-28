@@ -39,6 +39,7 @@ object Engine {
         if (::runtime.isInitialized) return
         val app = c.applicationContext
         Prefs.open(app)
+        memory = app.getSystemService(android.app.ActivityManager::class.java)
         tabs = Tabs(app)
         val blocking = ContentBlocking.Settings.Builder()
             // Our own extension blocks trackers, so that the switch in the page menu holds for all of it
@@ -58,6 +59,14 @@ object Engine {
             .loginAutofillEnabled(false) // nothing is filled in without you; see `Offers`
             .forceUserScalableEnabled(true)
             .build())
+        // A process of its own for each website is a computer's luxury. Here, as in Firefox on phones, those have one that
+        // you sign in to; the others share a few.
+        runtime.settings.setWebContentIsolationStrategy(GeckoRuntimeSettings.STRATEGY_ISOLATE_HIGH_VALUE)
+        own("dom.ipc.processCount", if (small) 2 else 3)
+        // Whole pages kept alive for the way back: the last two instead of up to eight. Those before them are loaded again.
+        own("browser.sessionhistory.max_total_viewers", 2)
+        // Should the blocker's process have been ended too often, it comes back all the same: no page loads without it.
+        runtime.webExtensionController.setExtensionProcessDelegate(object : org.mozilla.geckoview.WebExtensionController.ExtensionProcessDelegate { override fun onDisabledProcessSpawning() = runtime.webExtensionController.enableExtensionProcessSpawning() })
         apply()
         runtime.setAutocompleteStorageDelegate(Offers(vault))
         forget()
@@ -78,6 +87,13 @@ object Engine {
             }, "shields")
         }, { e -> Log.e("Constellations", "The ad blocker did not start", e) })
     }
+
+    private lateinit var memory: android.app.ActivityManager
+    private fun memory() = android.app.ActivityManager.MemoryInfo().also(memory::getMemoryInfo)
+    /** A phone with 6 GB or less. */
+    private val small by lazy { memory().totalMem < 6_500_000_000 }
+    /** How many pages stay in memory: few, and only the one in front when the phone has none left. */
+    val awake get() = memory().let { m -> if (m.lowMemory) 1 else if (m.availMem < m.threshold * 3 || small) 2 else 3 }
 
     private var clean = true
     private val afterwards = ArrayList<() -> Unit>()
@@ -131,6 +147,8 @@ object Engine {
 
     @androidx.annotation.OptIn(org.mozilla.geckoview.ExperimentalGeckoViewApi::class)
     private fun own(name: String, on: Boolean) = GeckoPreferenceController.setGeckoPref(name, on, GeckoPreferenceController.PREF_BRANCH_USER).accept({ }, { e -> Log.w("Constellations", "$name was not set", e) })
+    @androidx.annotation.OptIn(org.mozilla.geckoview.ExperimentalGeckoViewApi::class)
+    private fun own(name: String, n: Int) = GeckoPreferenceController.setGeckoPref(name, n, GeckoPreferenceController.PREF_BRANCH_USER).accept({ }, { e -> Log.w("Constellations", "$name was not set", e) })
 
     /** Hands Shields its settings. */
     fun tell(done: () -> Unit = {}) = ask("set", "settings" to JSONObject().put("shields", Prefs.shields).put("cookies", Prefs.hideCookieNotices).put("clean", Prefs.cleanLinks).put("warn", Prefs.warnDanger).put("own", Prefs.ownRules).put("player", Prefs.player).put("languages", JSONArray(languages()))) { done() }

@@ -46,7 +46,10 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private lateinit var web: Web
     private lateinit var stage: Stage
     private lateinit var dock: FrameLayout
+    /** The page's round corners at its top and its bottom, and the strip of sky below it where the bar and the pill are. */
     private lateinit var corners: View
+    private lateinit var feet: View
+    private lateinit var floor: View
     private lateinit var dim: View
     private lateinit var trail: Trail
     lateinit var sheets: Sheets
@@ -64,6 +67,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private lateinit var notice: LinearLayout
     private var top = 0
     private var bottom = 0
+    /** What Android's own three buttons take; 0 with gestures. */
+    private var keys = 0
     private var left = 0
     private var right = 0
     private var keyboard = 0
@@ -97,7 +102,21 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         if (saved != null || !open(intent)) { show(tabs.active); if (saved == null) touched(intent) }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Sound.PLAYER) Now.playing?.let { p -> if (p is PagePlay && p.tab in tabs.open) show(p.tab) else if (p is FilePlay) player.open(p) } else if (intent.action == Keep.DOWNLOADS) { closeAll(); if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else if (!touched(intent)) open(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Sound.PLAYER) Now.playing?.let { p -> if (p is PagePlay && p.tab in tabs.open) show(p.tab) else if (p is FilePlay) player.open(p) } else if (intent.action == Keep.DOWNLOADS) { closeAll(); if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else if (intent.action == Intent.ACTION_MAIN) begun = true else if (!touched(intent)) open(intent) }
+
+    /** The app was opened by its own icon. */
+    private var begun = false
+    private var leftAt = 0L
+    /** For those who want to begin with a new tab each time. Coming back within some minutes from another app is no beginning, nor is it one while a page plays. */
+    private fun beginAnew() {
+        val away = if (leftAt == 0L) 0 else android.os.SystemClock.elapsedRealtime() - leftAt
+        // Choosing files for the private folder leaves it open, but not for long.
+        if (away > 2 * 60_000 && sheets.has(SAFE)) { cards.close(); sheets.closeAll() }
+        val now = begun && leftAt != 0L || away > 10 * 60_000
+        begun = false; leftAt = 0
+        if (!now || Prefs.startup != "New tab" || tabs.active.isHome || tabs.active.playing || player.isOpen || sheets.isOpen || cards.isOpen || helm.mode != Helm.Mode.SHOW) return
+        show(tabs.here.find { it.isHome } ?: tabs.add(), Way.PLAIN)
+    }
 
     /** The widget was tapped. */
     private fun touched(i: Intent): Boolean {
@@ -123,6 +142,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val url = i?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return false
         if (!Address.isWeb(url) || Address.host(url).isEmpty() || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
         closeAll()
+        // A site on the home screen goes on where it was left, like an app.
+        if (i.getBooleanExtra(Pin.PINNED, false)) tabs.open.filter { !it.private && !it.isHome && Pin.same(url, it.url) }.maxByOrNull { it.used }?.let { show(it); return true }
         // A link from another app never opens among private tabs.
         val t = if (tabs.active.isHome && !tabs.active.private) tabs.active else tabs.add(space = if (tabs.active.private) 0 else tabs.space)
         t.fromOutside = true
@@ -178,7 +199,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         stage = Stage(this)
         dock = FrameLayout(this).apply { clipChildren = false; elevation = dp(16f) }
         web = Web(this, ::pulled).apply { coverUntilFirstPaint(Look.BG); isFocusable = true; isFocusableInTouchMode = true }
-        corners = object : View(this) {
+        @SuppressLint("ViewConstructor")
+        class Corners(private val low: Boolean) : View(this) {
             private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.BG }
             private val shape = Path()
             override fun onDraw(c: Canvas) {
@@ -186,9 +208,11 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
                 shape.reset(); shape.fillType = Path.FillType.EVEN_ODD
                 shape.addRect(0f, 0f, w, r, Path.Direction.CW)
                 shape.addRoundRect(0f, 0f, w, r * 3, r, r, Path.Direction.CW)
-                c.save(); c.clipRect(0f, 0f, w, r); c.drawPath(shape, black); c.restore()
+                c.save(); if (low) c.scale(1f, -1f, 0f, r / 2); c.clipRect(0f, 0f, w, r); c.drawPath(shape, black); c.restore()
             }
         }
+        corners = Corners(false); feet = Corners(true)
+        floor = FrameLayout(this).apply { setBackgroundColor(Look.BG); addView(Sky(this@MainActivity, 26, 8, hollow = Look.private), -1, -1); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
         dim = View(this).apply { setBackgroundColor(0x80000000.toInt()); alpha = 0f; visibility = View.INVISIBLE; setOnClickListener { closeAll() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         trail = Trail(this, this)
         cards = Cards(this) { open, dark -> quiet(open); shade(open && dark || trail.isOpen); if (!open && helm.mode == Helm.Mode.EDIT) endTyping() }
@@ -207,6 +231,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         root.addView(wish, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER_HORIZONTAL))
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         root.addView(corners, FrameLayout.LayoutParams(-1, dp(16)))
+        root.addView(feet, FrameLayout.LayoutParams(-1, dp(16), Gravity.BOTTOM))
+        root.addView(floor, FrameLayout.LayoutParams(-1, dp(98), Gravity.BOTTOM))
         root.addView(home, -1, -1)
         root.addView(stage, -1, -1)
         root.addView(dim, -1, -1)
@@ -234,7 +260,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         if (android.os.Build.VERSION.SDK_INT >= 35) for (v in listOf(root, home, stage, trail, dock, helm, web)) v.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
         root.setOnApplyWindowInsetsListener { _, i ->
             val bars = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            top = bars.top; bottom = bars.bottom
+            top = bars.top; bottom = bars.bottom; keys = i.getInsets(WindowInsets.Type.tappableElement()).bottom
             keyboard = if (i.isVisible(WindowInsets.Type.ime())) i.getInsets(WindowInsets.Type.ime()).bottom else 0
             if (keyboard == 0 && helm.mode == Helm.Mode.EDIT && wasTyping) closeAll()
             wasTyping = keyboard > 0
@@ -253,16 +279,25 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     /** From the bottom of the screen to the bar. */
     private fun under(keys: Int = keyboard) = max(keys + if (keys > 0) dp(12) else 0, max(dp(28), bottom + dp(8)))
 
+    /** The pill stands as low as Android's own line or buttons let it. */
+    private val pillLow get() = if (keys > 0) keys else max(dp(4), bottom - dp(12))
+    /** The strip below the page: with the pill in it, and with the bar. */
+    private val strip get() = pillLow + dp(46)
+    private val stripWide get() = under(0) + dp(56 + 10)
+    private val typingInPage get() = keyboard > 0 && helm.mode == Helm.Mode.SHOW && !cards.isOpen && !trail.isOpen
+
     private fun place() {
         val w = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         // On a wide screen the bar and its cards stay within a thumb's reach.
         val side = max(dp(12), (w - left - right - dp(560)) / 2)
         val under = under()
         val pageTop = if (full) 0 else top
-        web.put { topMargin = pageTop; bottomMargin = if (helm.mode == Helm.Mode.SHOW && !cards.isOpen) keyboard else 0; leftMargin = if (full) 0 else left; rightMargin = if (full) 0 else right }
-        stage.page.set(if (full) 0f else left.toFloat(), pageTop.toFloat(), (w - if (full) 0 else right).toFloat(), root.height.toFloat())
+        web.put { topMargin = pageTop; bottomMargin = if (full) 0 else if (typingInPage) keyboard else strip; leftMargin = if (full) 0 else left; rightMargin = if (full) 0 else right }
+        stage.page.set(if (full) 0f else left.toFloat(), pageTop.toFloat(), (w - if (full) 0 else right).toFloat(), (root.height - if (full) 0 else stripWide).toFloat())
         stage.corners(if (full) 0f else dp(16f))
         corners.put { topMargin = pageTop; leftMargin = left; rightMargin = right }
+        feet.put { bottomMargin = strip; leftMargin = left; rightMargin = right }
+        floor.put { height = stripWide }
         home.setPadding(left, max(0, top - dp(40)), right, 0)
         for (v in listOf(helm, cards, notice)) v.put { leftMargin = left + side; rightMargin = right + side }
         helm.put { bottomMargin = under }
@@ -271,7 +306,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         notice.put { bottomMargin = over }
         player.room(left, top, right, bottom)
         sheets.room(left, top, right, max(keyboard, bottom) + dp(32))
-        pill.put { bottomMargin = max(dp(18), bottom - dp(2)) }
+        pill.put { bottomMargin = pillLow }
         trail.put { height = minOf(dp(716) + bottom, max(dp(280), root.height - top - dp(16))); leftMargin = left + if (side > dp(12)) side - dp(12) else 0; rightMargin = right + if (side > dp(12)) side - dp(12) else 0 }
         trail.room(under + dp(68))
         bars()
@@ -279,21 +314,21 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     /** What is seen of bar and pill, and how much room the page keeps free for them. */
     private fun bars() {
-        val typingInPage = keyboard > 0 && helm.mode == Helm.Mode.SHOW && !cards.isOpen && !trail.isOpen
         val hidden = full || typingInPage || sheets.isOpen || player.isOpen
         val pillNow = small && !tabs.active.isHome && !trail.isOpen && !cards.isOpen && helm.mode == Helm.Mode.SHOW
         hiddenNow = hidden
         helm.appear(!hidden, dp(16f))
-        val room = if (hidden) 0 else max(dp(28), bottom + dp(8)) + dp(68)
-        if (room != kept) { kept = room; web.setDynamicToolbarMaxHeight(room) }
-        freed = if (hidden) 0 else (room - max(dp(18), bottom - dp(2)) - dp(44)).coerceAtLeast(0)
+        val bare = full || typingInPage
+        freed = if (bare) 0 else stripWide - strip
+        if (freed != kept) { kept = freed; web.setDynamicToolbarMaxHeight(freed) }
+        for (v in listOf(floor, feet)) v.visibility = if (bare || tabs.active.isHome) View.INVISIBLE else View.VISIBLE
         rest()
         if (pillNow != pilled) { pilled = pillNow; morph.run(if (pillNow) 1000f else 0f) } else if (!morph.isRunning) morph.put(morph.at)
     }
 
     private var hiddenNow = false
     private var pilled = false
-    /** What the page gains at its bottom when the bar is a pill. */
+    /** What the page gains at its bottom when the bar is a pill: the strip below it gets lower. */
     private var freed = 0
     /** The bar draws together into the pill (1000) and back (0); what a page fixes to its bottom goes with it. */
     private val morph = Spring { v ->
@@ -303,6 +338,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         pill.alpha = ((s - .5f) * 2).coerceAtLeast(0f)
         pill.visibility = if (s > .5f && !hiddenNow) View.VISIBLE else View.INVISIBLE
         web.setVerticalClipping(-(freed * s).toInt())
+        floor.translationY = freed * s; feet.translationY = -freed * (1 - s)
     }
 
     private var kept = -1
@@ -334,7 +370,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val there = web.session != null && web.session === t.session && web.visibility == View.VISIBLE && !t.isHome
         if (covered != null && covered !== t) { covered = null; stage.away() }
         if (web.session != null && web.session !== t.session) {
-            web.session?.let { s -> Engine.runtime.webExtensionController.setTabActive(s, false); if (!before.playing) s.setActive(false); s.setFocused(false) }
+            web.session?.let { s -> Engine.runtime.webExtensionController.setTabActive(s, false); if (!before.playing) s.setActive(false); s.setFocused(false); s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT) }
             web.releaseSession()
         }
         if (full) { full = false; systemBars(true) }
@@ -355,8 +391,9 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             if (!there) {
                 covered = t; ready = false; changing = how == Way.FADE
                 root.removeCallbacks(giveUp)
-                // A page that is in memory is there at once; a new one shows its star and name until it has something.
-                root.postDelayed(giveUp, if (t.painted) 400 else 12_000)
+                // A page that is in memory is there at once, one that slept shows its last picture until it has drawn itself.
+                // Of a new one there is nothing to show yet, so nothing stands before it for long.
+                root.postDelayed(giveUp, if (t.painted) 400 else if (t.picture != null) 5000 else 700)
                 if (how == Way.FADE) stage.change(if (fromHome) null else old.picture, t) { if (covered === t) { changing = false; if (!sliding) home.visibility = View.INVISIBLE; uncover() } }
             }
             if (there || how != Way.FADE) home.visibility = View.INVISIBLE
@@ -371,6 +408,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private fun attach(s: GeckoSession) {
         if (web.session !== s) { web.coverUntilFirstPaint(Look.BG); web.setSession(s) }
         s.setActive(true); s.setFocused(true)
+        s.setPriorityHint(GeckoSession.PRIORITY_HIGH) // the page in front is the last to go when memory is short
         Engine.runtime.webExtensionController.setTabActive(s, true)
     }
 
@@ -394,7 +432,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             if (whole != null) artist.execute {
                 val half = Bitmap.createScaledBitmap(whole, whole.width / 2, whole.height / 2, true)
                 val kept = half.copy(Bitmap.Config.HARDWARE, false) ?: half
-                root.post { if (t in tabs.open && !t.isHome) { t.picture = kept; tabs.open.filter { it.picture != null }.sortedByDescending { it.used }.drop(10).forEach { it.picture = null } } }
+                root.post { if (t in tabs.open && !t.isHome) { t.picture = kept; tabs.open.filter { it.picture != null }.sortedByDescending { it.used }.drop(5).forEach { it.picture = null } } }
             }
         }, { })
     }
@@ -402,7 +440,12 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     override fun touched() { picture(); rest() }
 
     @Deprecated("Deprecated in Java")
-    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_BACKGROUND) tabs.open.forEach { it.picture = null } }
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Left: what nobody sees is given back, so that Android need not end the whole app.
+        if (level >= TRIM_MEMORY_UI_HIDDEN) { tabs.open.forEach { if (it !== tabs.active) it.picture = null }; Thumbs.forget() }
+        if (level >= TRIM_MEMORY_BACKGROUND) { tabs.active.picture = null; pages.rest(0, tabs.active) }
+    }
 
     override fun isShown(tab: Tab) = tab === tabs.active && !isDestroyed
 
@@ -650,7 +693,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private val nextIsHome get() = !tabs.active.isHome && (fresh || next?.isHome == true)
 
     private fun slid(x: Float) {
-        if (tabs.active.isHome) home.translationX = x else { web.translationX = x; corners.translationX = x }
+        if (tabs.active.isHome) home.translationX = x else { web.translationX = x; corners.translationX = x; feet.translationX = x }
         if (nextIsHome) home.translationX = x + side * stride else stage.translationX = x + side * stride
     }
 
@@ -685,7 +728,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val toHome = nextIsHome
         val made = fresh
         sliding = false; side = 0; next = null; fresh = false
-        home.translationX = 0f; web.translationX = 0f; corners.translationX = 0f; stage.translationX = 0f
+        home.translationX = 0f; web.translationX = 0f; corners.translationX = 0f; feet.translationX = 0f; stage.translationX = 0f
         if (there && (made || t in tabs.open)) show(t ?: tabs.add(), if (toHome) Way.PLAIN else Way.HELD)
         else { if (toHome) home.visibility = View.INVISIBLE else stage.away(); changed(tabs.active) }
     }
@@ -776,14 +819,16 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             }
             val note = shields.getChildAt(2) as android.widget.TextView
             col.addView(shields)
+            val film = cards.item(Icon(this, Look.SAVE, 20, Look.SOFT), "Download the video") { cards.close(true); films(t) }.apply { visibility = if (t.media != null) View.VISIBLE else View.GONE }
             Engine.ask("state", "url" to t.url) { a ->
                 sw.on = !a.optBoolean("off")
+                if (a.optInt("films") > 0) film.visibility = View.VISIBLE
                 note.text = if (sw.on) "${a.optInt("count")} blocked" else "Off for this site"
                 shields.contentDescription = "Shields ${if (sw.on) "on" else "off"}, ${note.text}"
             }
             fun item(icon: String, name: String, note: String = "", act: () -> Unit) = col.addView(cards.item(Icon(this, icon, 20, Look.SOFT), name, note) { cards.close(true); act() })
             if (t.media != null) item(Look.PLAY, "Play in the player") { Engine.ask("player", "to" to "take") { } }
-            if (t.media != null) item(Look.SAVE, "Download the video") { Engine.ask("player", "to" to "source") { } }
+            col.addView(film)
             t.foreign?.let { lang -> if (t.translated) item(Look.GLOBE, "Show the original") { t.session?.sessionTranslation?.restoreOriginalPage() } else item(Look.GLOBE, "Translate", java.util.Locale.forLanguageTag(lang).getDisplayLanguage(java.util.Locale.ENGLISH)) { translate(t) } }
             for ((name, act) in sendTo(t)) item(Look.SEND, name, act = act)
             item(Look.FIND, "Find in page") { searching = null; wanted = null; shrink(false); helm.begin(Helm.Mode.FIND, "", "Find in page") }
@@ -791,6 +836,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             val mark = tabs.book.marked(t.url)
             item(Look.BOOK, if (mark == null) "Add to bookmarks" else "Edit the bookmark") { if (mark == null) { tabs.book.mark(t.url, t.title); say("In your bookmarks", "Change") { tabs.book.marked(t.url)?.let(::editMark) } } else editMark(mark) }
             if (Ai.on) item(Look.STAR, "Ask about this page") { askAboutPage() }
+            if (!t.private && Pin.possible(this)) item(Look.HOME, "Add to the home screen") { Pin.put(this, t) }
             item(Look.MORE, "More for this page") { tools(t) }
             col.addView(cards.line())
         } else col.setPadding(0, dp(6), 0, dp(6))
@@ -925,6 +971,15 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         try { startActivityForResult(i, 1) } catch (_: android.content.ActivityNotFoundException) { filePick = null; done(emptyList()) }
     }
 
+    /** Files of other apps only go with the owner's word, which Android asks for. */
+    private var deleted: ((Boolean) -> Unit)? = null
+    @Suppress("DEPRECATION")
+    fun delete(old: List<Uri>, done: (Boolean) -> Unit) {
+        val media = old.mapNotNull { u -> if (u.authority == android.provider.MediaStore.AUTHORITY) u else runCatching { android.provider.MediaStore.getMediaUri(this, u) }.getOrNull() }
+        if (media.size < old.size) { done(false); return }
+        try { deleted = done; startIntentSenderForResult(android.provider.MediaStore.createDeleteRequest(contentResolver, media).intentSender, 3, null, 0, 0, 0) } catch (_: Exception) { deleted = null; done(false) }
+    }
+
     @Suppress("DEPRECATION")
     private fun openPasskeys(window: PendingIntent): GeckoResult<Intent> {
         passkey?.completeExceptionally(IllegalStateException("another request came"))
@@ -941,6 +996,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             if (result == RESULT_OK && data != null) answer.complete(data) else answer.completeExceptionally(IllegalStateException("cancelled"))
             return
         }
+        if (code == 3) { deleted?.invoke(result == RESULT_OK); deleted = null; return }
         val done = filePick ?: return
         filePick = null
         val several = data?.clipData?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri } }
@@ -1022,8 +1078,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val p = (Now.playing as? PagePlay)?.takeIf { it.tab === t }
         when {
             o.optBoolean("first") -> { val whole = full; if (!whole) fullscreen(t, true); val now = p ?: PagePlay(t); now.taken = true; player.open(now, whole); now.state(o) }
-            o.has("subs") || o.has("text") -> if (p?.taken == true) p.words(o)
-            o.has("source") -> o.optString("source").let { if (Address.isWeb(it)) fetchFile(it, t.url) else say("This site sends its video in pieces, not as a file") }
+            o.has("subs") || o.has("text") || o.has("sizes") -> if (p?.taken == true) p.words(o)
             o.optBoolean("on") -> if (p?.taken == true) p.state(o)
             o.optBoolean("none") -> say("There is no video here that can be played")
             else -> player.lost()
@@ -1035,11 +1090,12 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     }
     override fun onStop() {
         super.onStop()
-        if (!isInPictureInPictureMode) { if (player.secret) player.close(); if (sheets.has(SAFE)) { cards.close(); sheets.closeAll() }; player.unseen(); if (!Prefs.playOn) (Now.playing as? PagePlay)?.pause() }
+        leftAt = android.os.SystemClock.elapsedRealtime()
+        if (!isInPictureInPictureMode) { if (player.secret) player.close(); if (sheets.has(SAFE) && filePick == null) { cards.close(); sheets.closeAll() }; player.unseen(); if (!Prefs.playOn) (Now.playing as? PagePlay)?.pause() }
     }
 
     private var resumed = false
-    override fun onResume() { super.onResume(); resumed = true; Updates.front = this; offered.clear(); tabs.save(); Shared.front(true); if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
+    override fun onResume() { super.onResume(); resumed = true; beginAnew(); Updates.front = this; offered.clear(); tabs.save(); Shared.front(true); if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
     override fun onPause() { super.onPause(); resumed = false; if (Updates.front === this) Updates.front = null; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save(); Widget.note(applicationContext, tabs); Shared.front(false) }
     override fun onDestroy() { if (player.isOpen) Now.watcher = {}; if (isFinishing) { if (Prefs.clearHistory) tabs.book.forgetSince(0); if (Prefs.clearSites) Engine.runtime.storageController.clearData(Engine.SITE_DATA) }; tabs.active.session?.let { if (web.session === it) web.releaseSession() }; super.onDestroy() }
 

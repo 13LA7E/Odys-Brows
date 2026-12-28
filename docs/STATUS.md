@@ -12,7 +12,7 @@
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`. **v0.1.12 released 27 Dec 2026** (tag `v0.1.12` on `a046231`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.12. **Android 0.0.7** the same day (pre-release `android-v0.0.7` on `1098c2f`; 0.0.4 and later fetch it themselves). |
-| Last agent | Claude Code / Opus 5.6 |
+| Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, Q-60, Q-61) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
 ## Gate 0 check (19 Nov 2026, autopilot)
@@ -73,6 +73,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ## Questions for the owner
 
 - **Q-58 (M-08):** A is chosen (27 Dec): the owner sends Google's form, what to fill in is in [PASSKEYS.md](PASSKEYS.md). Open: B, a store of our own? Q-57 belongs with it.
+- **Q-62 (M-09, Q-61):** is the look right: the phone's strip around the bar, the player's "Quality", Downloads on the desktop with small pictures, "Make private" and the private folder? And D-055: is it right that its key lies in the system's password store?
 - **Q-59 (M-07):** is the look of the widget right (`out/phone/widget.png`)?
 - **Q-57 (M-03e):** should passwords be synced as well? The review is in SYNC.md; without a yes they stay out.
 - **Q-56 (M-03a to M-03c):** are the two pages fine as they look (Settings > Devices on the computer, Your devices on the phone), and the tabs: the line under the phone's trail, its list, the card for a tab that arrived (both), "Send to …" in the menus? New since then: the switches Bookmarks and History, and the card that asks before many bookmarks are deleted. And in 0.0.6 the card with the bar while a new version is fetched (`out/phone/renew-half.png`).
@@ -187,6 +188,19 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-28: Claude Code / Opus 5.6: M-09 (phone: faster, lighter, video), Q-60 (desktop passwords), Q-61 (desktop Downloads: films, private folder)
+- The owner's list of 28 Dec: the phone app is slow and fills the memory; the lower edge of the screen is broken; a page shows its name for 5 s; YouTube and video sites; the player's faults; films in the private folder; `.php` instead of the film; the film of a page as MP4; a new tab at each start; websites on the home screen; passwords on both; Downloads on the desktop as well.
+- **Why the phone was slow:** at each start the blocker read its lists of rules anew, and no page was let through before that was done; the page's name stood there meanwhile. The rules are now packed once (`compile.js`) and only loaded. Released 0.0.7 against this, both as release builds on the same simulated phone: first page drawn after a cold start 5.1 s → 3.0 s, one small page 513 → 406 MB, YouTube open 710 → 591 MB (BENCHMARKS). An older measurement of the debug build had 7 to 14 s before.
+- **Phone, the rest:** the page above the bar ends where the bar begins, in one strip (`MainActivity`, the owner's "lower part"); the player gets a page's video, its size and subtitles in the right order and asks less often; quality of YouTube in the player; films through scripts and in pieces (`Stream.kt`); "Add files" moves; `Pin.kt`; "When you open the app"; the name typed on the page before a password page is kept (`page.js`, only in memory, 3 minutes).
+- **Desktop:** `engine-cef/src/logins.rs` with `login_*.js`, `shell/src/logins.rs`; `ui/media.js`, `shell/src/playing.rs`, `shell/src/private_folder.rs` (D-055), `ui_scheme.rs` answers for parts of a file.
+- Checked on the phone (simulated, Android 17 and 15, debug build): `forms` 7/7, `stream` 12/12, `film` and `again` 13/13, `safe`, `widget`, `marks`, `pause`, `read`, `lock`, `addon`, `translate`, `brain`, `money`, `ask pick apps powers full type closed spaces pin` 33/33, `pages subs player file down float error`, `work` 6/6, `anew`, `anew_link`, `home`, `bring`, `script`, `scroll`, `ads`: no failure left. Unit tests, `test_match.js` and lint clean.
+- Checked on the desktop (Linux): `tools/check.sh` passes; live: `passwords_forms` 23/23, `passwords` 19/19, `passwords_page` 4/4, `films` 28/28, `downloads_page` 28/28.
+- Tried and left out: a release with unused code removed (R8) is 12 MB smaller and saves 5 to 8 MB of memory but did not start faster (682 and 819 ms, noisy), and a fault would show in releases only.
+- Edge cases: EDGE_CASES §5, §11b, "The phone app". Handled and tested unless a line says otherwise.
+- **Not verified:** the owner's phone (all numbers are from a simulated one); a real gallery other than Android's own picker; the real password dialog and keyring with the private folder (the live check answers for them); anything of Q-60 and Q-61 on Windows, where the stock engine also plays no H.264: there the player says so and offers another program, and **a private MP4 has to be moved back first**.
+- Decisions proposed: D-055.
+- Next: the owner's OK on the pictures; then Android 0.0.8 and a desktop release if the owner says so. Needs testing on: Windows (`passwords_forms`, `films` are in the CI list).
 
 ### 2026-12-27: Claude Code / Opus 5.6: M-08, the app's side of passkeys through Google
 - The owner: "yes, publish 0.0.7 and start on the google approval".

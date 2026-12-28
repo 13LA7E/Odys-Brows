@@ -39,6 +39,8 @@ class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: Str
     var guessed = false
     /** The page as it was last seen, for moving between tabs. Kept in memory only. */
     var picture: android.graphics.Bitmap? = null
+    /** Where its site says its own icons are, the best first. */
+    var signs = emptyList<String>()
     /** The page has drawn something. */
     var painted = false
     /** Until the engine has said how the connection is, the address says it. */

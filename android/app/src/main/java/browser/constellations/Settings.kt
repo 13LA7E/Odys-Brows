@@ -28,7 +28,7 @@ private fun MainActivity.general() = sheets.open("General") {
         field("Custom search", "https://example.com/search?q=%s", Prefs.customEngine) { Prefs.customEngine = it.trim() }
         words("Put %s where the search words go. Until that is right, DuckDuckGo is used.", 13f)
     }
-    choice("On startup", "Pick up where you left off, or start fresh.", listOf("Restore tabs", "New tab"), Prefs.startup) { Prefs.startup = it }
+    choice("When you open the app", "The page you left, or a new tab each time. Your open tabs stay in the trail either way.", listOf("Restore tabs" to "The page you left", "New tab" to "A new tab"), Prefs.startup) { Prefs.startup = it }
     choice("Translate pages to", "It happens on this phone; the page’s text is not sent anywhere. A language is downloaded once, from Mozilla.", LANGUAGES, Prefs.translateTo) { Prefs.translateTo = it }
     choice("Text size of pages", "As the phone, or a size of your own.", listOf("100" to "As the phone", "85" to "85%", "110" to "110%", "125" to "125%", "150" to "150%", "175" to "175%", "200" to "200%"), Prefs.textSize.toString()) { Prefs.textSize = it.toInt(); Engine.apply(); tabs.active.session?.reload() }
     group("Videos")

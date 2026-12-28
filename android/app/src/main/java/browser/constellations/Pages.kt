@@ -56,9 +56,12 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         val state = tab.state?.let { runCatching { GeckoSession.SessionState.fromString(it) }.getOrNull() }
         // What is forgotten when the app closes is gone before the first page asks for it.
         Engine.whenClean { if (s.isOpen) { if (state != null && state.size > 0) s.restoreState(state) else if (Address.isWeb(tab.url)) s.loadUri(tab.url) } }
-        tabs.open.filter { it.session != null && it !== tab && !it.playing }.sortedByDescending { it.used }.drop(AWAKE - 1).forEach(::sleep)
+        rest(Engine.awake - 1, tab)
         return s
     }
+
+    /** Puts pages to sleep but for the `n` last used, the one in front and those that play. They come back where they were. */
+    fun rest(n: Int, front: Tab) = tabs.open.filter { it.session != null && it !== front && !it.playing }.sortedByDescending { it.used }.drop(n).forEach(::sleep)
 
     fun sleep(tab: Tab) { tab.session?.let { played(tab)?.let(Now::end); tab.session = null; tab.progress = 100; tab.playing = false; tab.media = null; tab.painted = false; tab.readable = false; tab.translated = false; it.close() } }
 
@@ -127,6 +130,7 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         override fun onFirstComposite(session: GeckoSession) = ui.painted(tab, tab.painted)
         override fun onFirstContentfulPaint(session: GeckoSession) { tab.painted = true; ui.painted(tab, true) }
         override fun onPaintStatusReset(session: GeckoSession) { tab.painted = false }
+        override fun onWebAppManifest(session: GeckoSession, manifest: org.json.JSONObject) { tab.signs = Pin.signs(manifest) }
         // The page's own process has ended: Android wanted the memory back, or it fell over.
         override fun onKill(session: GeckoSession) = gone(session)
         override fun onCrash(session: GeckoSession) = gone(session)
@@ -139,7 +143,7 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
             // Our own warning stands in for the page that it is about.
             val warning = Engine.base.isNotEmpty() && url.startsWith(Engine.base)
             val at = if (warning) Uri.parse(url).getQueryParameter("u")?.takeIf(Address::isWeb) ?: return else url
-            if (at != tab.url) { tab.url = at; tab.title = ""; tab.foreign = null; tab.translated = false }
+            if (at != tab.url) { if (Address.host(at) != Address.host(tab.url)) tab.signs = emptyList(); tab.url = at; tab.title = ""; tab.foreign = null; tab.translated = false }
             if (!warning) tabs.visited(tab)
             ui.changed(tab)
         }
@@ -250,9 +254,6 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
     }
 
     companion object {
-        /** So many pages stay in memory. */
-        const val AWAKE = 6
-
         fun errorPage(url: String, e: WebRequestError, guessed: Boolean): String {
             val (title, words) = when (e.code) {
                 WebRequestError.ERROR_UNKNOWN_HOST -> "This site can’t be found" to "Check the address for a typing mistake."

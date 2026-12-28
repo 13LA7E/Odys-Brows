@@ -113,13 +113,19 @@ class Prompts(private val tab: Tab, private val ui: MainActivity) : PromptDelega
         val e = r.options.firstOrNull()?.value
         val origin = e?.let { Vault.origin(it.origin) }
         if (e != null && origin != null && !tab.private && Prefs.savePasswords && e.password.isNotEmpty() && e.password != Offers.LOCKED && ui.vault.possible(ui) && Address.site(origin) !in Prefs.neverSave)
-            Net.aside({ ui.vault.knows(origin, e.username, e.password) to ui.vault.has(origin, e.username) }) { a ->
-                val (known, change) = a.getOrNull() ?: return@aside
-                if (known || ui.isDestroyed) return@aside
-                cards.question(if (change) "Change the saved password?" else "Keep this password?", listOf(Address.site(origin), e.username).filter { it.isNotEmpty() }.joinToString("\n") + "\nLocked on this phone, behind your fingerprint or screen lock.",
-                    buttons = listOf("Never here" to { Prefs.neverSave += Address.site(origin) }, "Not now" to {}, "Save" to { Net.aside({ ui.vault.save(origin, e.username, e.password) }) { ui.say(if (it.isSuccess) "Saved" else "It could not be saved") } }))
-            }
+            named(origin, e.username) { name -> Net.aside({ ui.vault.knows(origin, name, e.password) to ui.vault.has(origin, name) }) { a ->
+                    val (known, change) = a.getOrNull() ?: return@aside
+                    if (known || ui.isDestroyed) return@aside
+                    cards.question(if (change) "Change the saved password?" else "Keep this password?", listOf(Address.site(origin), name).filter { it.isNotEmpty() }.joinToString("\n") + "\nLocked on this phone, behind your fingerprint or screen lock.",
+                        buttons = listOf("Never here" to { Prefs.neverSave += Address.site(origin) }, "Not now" to {}, "Save" to { Net.aside({ ui.vault.save(origin, name, e.password) }) { ui.say(if (it.isSuccess) "Saved" else "It could not be saved") } }))
+                } }
         return GeckoResult.fromValue(r.dismiss())
+    }
+
+    /** Many sites ask for the name on one page and for the password on the next: it is the name typed there. */
+    private fun named(origin: String, name: String, then: (String) -> Unit) {
+        if (name.isNotEmpty() || tab !== ui.tabs.active) then(name)
+        else Engine.ask("named") { a -> then(a.optString("name").takeIf { a.optString("host").removePrefix("www.") == Address.site(origin) } ?: "") }
     }
 
     /** A sign-in form is touched and there is a password for it. */
@@ -146,7 +152,8 @@ class Prompts(private val tab: Tab, private val ui: MainActivity) : PromptDelega
             col.addView(foot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) })
             cards.open(col, closed = no)
         }
-        card(all.first())
+        // On the second of two pages, the one whose name was typed on the first.
+        named(all[0].origin, "") { typed -> card(all.firstOrNull { typed.isNotEmpty() && it.name.equals(typed, true) } ?: all[0]) }
     }
 
     override fun onFilePrompt(s: GeckoSession, p: PromptDelegate.FilePrompt): GeckoResult<PromptResponse> = ask(p) { answer, no ->

@@ -60,6 +60,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
     private val before: View
     private val after: View
     private val pace = ui.text("1×", 14f, Look.TEXT, 500).apply { gravity = Gravity.CENTER; background = ui.press(null, dp(24f)) }
+    private val fine = ui.text("", 14f, Look.TEXT, 500).apply { gravity = Gravity.CENTER; background = ui.press(null, dp(24f)); setPadding(dp(12), 0, dp(12), 0); visibility = GONE }
     private val own: View
     private val small: View
     private val ears: View
@@ -103,7 +104,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
         unmute = ui.button("Sound on", sign(Look.MUTE, 20, Look.WARN)) { film?.loud() }
         own = ui.button("The site’s own buttons", sign(Look.GLOBE, 20)) { leaveToSite() }
         subs = ui.button("Subtitles", sign(Look.SUBS, 20)) { val p = page ?: return@button; ui.choose("Subtitles", listOf("" to "Off") + p.subs, p.chosen ?: if (p.text.isEmpty()) "" else p.subs.firstOrNull()?.first ?: "") { p.subtitle(it); stay() } }
-        keep = ui.button("Download the video", sign(Look.SAVE, 20)) { page?.let { if (it.source.isNotEmpty()) ui.fetchFile(it.source, it.tab.url) } }
+        keep = ui.button("Download the video", sign(Look.SAVE, 20)) { page?.let { ui.films(it.tab) } }
         for (v in listOf(unmute, subs, keep, own)) upper.addView(v, size, size)
 
         val step = dp(56)
@@ -140,6 +141,8 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
         val row = LinearLayout(ui).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), dp(4)) }
         pace.setOnClickListener { speeds() }
         row.addView(pace, dp(60), size)
+        fine.setOnClickListener { val p = page ?: return@setOnClickListener; ui.choose("Quality", listOf("" to "Automatic") + p.sizes.map { it to PagePlay.SIZES.getValue(it) }, p.kept.let { k -> if (k.isEmpty()) "" else PagePlay.fitting(p.sizes, k) }) { p.size(it); stay() } }
+        row.addView(fine, LinearLayout.LayoutParams(-2, size))
         row.addView(View(ui), LinearLayout.LayoutParams(0, 1, 1f))
         row.addView(ui.button("Lock the buttons", sign(Look.LOCK, 20)) { lock(true) }, size, size)
         rotate = ui.button("Turn the picture", sign(Look.TURN, 20)) { ui.requestedOrientation = if (width > height) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; stay() }
@@ -183,7 +186,6 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
         ui.played(true)
         buttons(true)
         look()
-        removeCallbacks(tick); tick.run()
     }
 
     /** The owner closes it: what plays ends with it, except a page's, which only stops. */
@@ -240,7 +242,14 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
 
     // --- What is seen ---
 
-    private val tick = object : Runnable { override fun run() { file?.look(); time(); if (isOpen) postDelayed(this, 250) } }
+    /** Moves clock and line on while they are seen: with each second, and oftener in a short film. */
+    private val tick = Runnable { beat() }
+    private fun beat() {
+        removeCallbacks(tick)
+        val p = film ?: return
+        p.look(); time()
+        if (isOpen && shown && !tiny && p.going) postDelayed(tick, if (p.length in 1..60_000) 200 else ((1000 - p.at % 1000) / p.speed).toLong().coerceIn(100, 1000) + 10)
+    }
     private var fit = 0 to 0
     private var turned = false
     private var wasFlat = false
@@ -265,7 +274,8 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
         middle.visibility = if (p.broken.isEmpty()) VISIBLE else INVISIBLE
         unmute.visibility = if (p.muted) VISIBLE else GONE
         subs.visibility = if ((p as? PagePlay)?.subs?.isNotEmpty() == true) VISIBLE else GONE
-        keep.visibility = if ((p as? PagePlay)?.source?.isNotEmpty() == true) VISIBLE else GONE
+        (p as? PagePlay).let { v -> fine.visibility = if (v?.sizes?.isNotEmpty() == true) VISIBLE else GONE; if (v != null) { val s = PagePlay.SIZES[v.size] ?: "Auto"; fine.put(s); fine.contentDescription = "Quality, $s" } }
+        keep.visibility = if (p is PagePlay && !Address.host(p.tab.url).endsWith("youtube.com")) VISIBLE else GONE
         words()
         before.visibility = if (p.hasPrevious || p.hasNext) VISIBLE else GONE; after.visibility = before.visibility
         before.alpha = if (p.hasPrevious) 1f else .35f; after.alpha = if (p.hasNext) 1f else .35f
@@ -279,7 +289,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
             if (!turned) { turned = true; if (p.wide > p.high) ui.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
         }
         ui.mayFloat()
-        time()
+        beat()
         if (p.going && shown && !dragging) { if (!waiting) stay() } else if (!p.going) { removeCallbacks(hide); waiting = false; if (!locked && !tiny && !shown) buttons(true) }
     }
 
@@ -325,7 +335,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
     private fun buttons(on: Boolean) {
         shown = on; words()
         buttons.animate().cancel()
-        if (on) { buttons.visibility = VISIBLE; buttons.animate().alpha(1f).setDuration(Motion.QUICK).withEndAction(null).start(); stay() }
+        if (on) { beat(); buttons.visibility = VISIBLE; buttons.animate().alpha(1f).setDuration(Motion.QUICK).withEndAction(null).start(); stay() }
         else buttons.animate().alpha(0f).setDuration(Motion.QUICK).withEndAction { buttons.visibility = INVISIBLE }.start()
     }
     private fun lock(on: Boolean) { locked = on; unlock.visibility = INVISIBLE; buttons(!on); if (on) say(Look.LOCK, "Locked") }
@@ -338,6 +348,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
     private fun skip(s: Int) {
         val p = film ?: return
         if (p.length <= 0 && !p.live) return
+        p.look()
         p.seek((p.at + s * 1000).coerceAtLeast(0).let { if (p.length > 0) it.coerceAtMost(p.length) else it })
         say(if (s < 0) Look.BACK10 else Look.ON10, clock(p.at)); time(); if (shown) stay()
     }
@@ -351,6 +362,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
 
     private var way = 0 // 0 none, 1 light, 2 sound, 3 through the video
     private var from = 0f
+    private var origin = 0L
     private var goal = 0L
     private val finger = GestureDetector(ui, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean { way = 0; return true }
@@ -366,7 +378,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
             if (a == null || locked || way < 0 || p.broken.isNotEmpty()) return true
             if (way == 0) {
                 if (a.y < dp(48) || a.y > height - dp(48)) { way = -1; return true }
-                if (abs(b.x - a.x) > abs(b.y - a.y)) { if (p.length <= 0) { way = -1; return true }; way = 3; goal = p.at }
+                if (abs(b.x - a.x) > abs(b.y - a.y)) { if (p.length <= 0) { way = -1; return true }; way = 3; p.look(); origin = p.at; goal = p.at }
                 else if (cover.visibility == VISIBLE) { way = -1; return true }
                 else if (a.x < width / 2) { way = 1; from = ui.window.attributes.screenBrightness.takeIf { it >= 0 } ?: (runCatching { android.provider.Settings.System.getInt(ui.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) }.getOrDefault(128) / 255f) }
                 else { way = 2; from = sound.getStreamVolume(AudioManager.STREAM_MUSIC) / sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat() }
@@ -376,7 +388,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
                 1 -> { val v = (from + up).coerceIn(.01f, 1f); ui.window.attributes = ui.window.attributes.apply { screenBrightness = v }; say(Look.SUN, "${(v * 100).toInt()}%") }
                 2 -> { val v = (from + up).coerceIn(0f, 1f); val most = sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC); runCatching { sound.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * most), 0) }; say(if (v == 0f) Look.MUTE else Look.SOUND, "${(v * 100).toInt()}%") }
                 // The width of the screen is a minute and a half, or all of what is shorter.
-                3 -> { goal = (p.at + ((b.x - a.x) / width * minOf(90_000L, p.length)).toLong()).coerceIn(0, p.length); now.text = clock(goal); bar.progress = (goal * 1000 / p.length).toInt(); say(if (goal < p.at) Look.BACK10 else Look.ON10, "${clock(goal)}  ${if (goal < p.at) "−" else "+"}${clock(abs(goal - p.at))}") }
+                3 -> { goal = (origin + ((b.x - a.x) / width * minOf(90_000L, p.length)).toLong()).coerceIn(0, p.length); now.text = clock(goal); bar.progress = (goal * 1000 / p.length).toInt(); say(if (goal < origin) Look.BACK10 else Look.ON10, "${clock(goal)}  ${if (goal < origin) "−" else "+"}${clock(abs(goal - origin))}") }
             }
             return true
         }

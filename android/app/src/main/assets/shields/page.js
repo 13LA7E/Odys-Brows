@@ -5,7 +5,7 @@
   const seen = new Set();
   let fresh = [], timer = 0, on = true, work = [], again = 0;
   const send = (m) => browser.runtime.sendMessage(m).then((r) => {
-    if (r === false) { on = false; watch.disconnect(); } else if (r?.work?.length) { work = r.work; later(); }
+    if (r === false) { on = false; watch.disconnect(); } else if (r?.work?.length) { work = r.work; ready = null; keepAtIt(); }
   }, () => {});
   const note = (n) => { if (seen.size < 50000 && !seen.has(n)) { seen.add(n); fresh.push(n); } };
   const look = (el) => {
@@ -13,22 +13,37 @@
     for (const c of el.classList) note(`.${c}`);
   };
   const flush = () => { timer = 0; if (on && fresh.length) { send({ names: fresh }); fresh = []; } };
-  const watch = new MutationObserver((list) => {
-    for (const m of list) {
-      if (m.type === 'attributes') { look(m.target); continue; }
-      for (const n of m.addedNodes) {
-        if (n.nodeType !== 1) continue;
-        look(n);
-        for (const el of n.querySelectorAll('[id],[class]')) look(el);
-      }
+  // What comes into the page is looked at a little later and together: a busy page adds things all the time, and most
+  // of them inside others that are new as well.
+  let arrived = new Set(), soon = 0;
+  const survey = () => {
+    soon = 0;
+    const list = arrived; arrived = new Set();
+    for (const n of list) {
+      if (!n.isConnected) continue;
+      let up = n.parentElement;
+      for (let i = 0; up && i < 6 && !list.has(up); i++) up = up.parentElement;
+      if (up && list.has(up)) continue; // seen with the one around it
+      look(n);
+      if (n.firstElementChild) for (const el of n.querySelectorAll('[id],[class]')) look(el);
     }
-    if (fresh.length && !timer) timer = setTimeout(flush, 60);
-    if (work.length) later();
+    if (fresh.length && !timer) timer = setTimeout(flush, 40);
+  };
+  const watch = new MutationObserver((list) => {
+    for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) arrived.add(n);
+    if (arrived.size && !soon) soon = document.readyState === 'complete' ? setTimeout(survey, 250) : setTimeout(survey, 20);
   });
-  watch.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'id'] });
+  watch.observe(document, { subtree: true, childList: true });
   send({ start: true });
   // What was chosen in the reading view. A page could say it too: it only changes the size of the letters there.
   if (window === top) document.addEventListener('constellations-look', (e) => { if (typeof e.detail === 'string' && e.detail.length < 100) browser.runtime.sendMessage({ look: e.detail }).catch(() => {}); });
+  // A name typed to sign in with, for sites that ask for the password on the next page.
+  const NAME = /^(user|user[-_]?name|user[-_]?id|login|login[-_]?id|loginfmt|email|identifier|account)$/i;
+  addEventListener('change', (e) => {
+    const t = e.composedPath()[0];
+    if (t?.localName !== 'input' || !/^(text|email|tel)$/.test(t.type) || !t.value || t.value.length > 200) return;
+    if (/\busername\b/.test(t.autocomplete) || NAME.test(t.name) || NAME.test(t.id)) browser.runtime.sendMessage({ named: t.value }).catch(() => {});
+  }, true);
 
   // --- Rules in steps ---
   /** "/ad(vert)?/i" as it is, anything else as plain text. */
@@ -81,7 +96,8 @@
     return performance.now() - began;
   };
   // Never more than a small share of the page's time.
-  const later = () => { if (again) return; again = setTimeout(() => { const took = run(); again = 1; setTimeout(() => { again = 0; if (dirty) { dirty = false; later(); } }, Math.max(100, took * 10)); }, 30); dirty = false; };
+  const later = () => { if (again) return; again = setTimeout(() => { const took = run(); again = 1; setTimeout(() => { again = 0; if (dirty) { dirty = false; later(); } }, Math.max(250, took * 20)); }, 30); dirty = false; };
   let dirty = false;
-  new MutationObserver(() => { if (work.length) { if (again) dirty = true; else later(); } }).observe(document, { subtree: true, childList: true, characterData: true });
+  let chores = null;
+  const keepAtIt = () => { chores ??= new MutationObserver(() => { if (again) dirty = true; else later(); }); chores.observe(document, { subtree: true, childList: true, characterData: true }); later(); };
 })();

@@ -32,6 +32,35 @@ object Files {
         return Found(hash.digest().joinToString("") { "%02x".format(it) }, start.toByteArray())
     }
 
+    /** The ending that a film, a sound or a picture should have, by its first bytes; "" when those say nothing. "html" is a page. */
+    fun real(start: ByteArray): String {
+        fun begins(vararg b: Int) = start.size >= b.size && b.indices.all { start[it] == b[it].toByte() }
+        fun says(at: Int, words: String) = start.size >= at + words.length && words.indices.all { start[at + it] == words[it].code.toByte() }
+        return when {
+            says(4, "ftyp") -> String(start, 8, minOf(4, (start.size - 8).coerceAtLeast(0)), Charsets.ISO_8859_1).let { b -> when { b.startsWith("M4A") || b.startsWith("M4B") -> "m4a"; b.startsWith("qt") -> "mov"; b.startsWith("3g") -> "3gp"; b.startsWith("avi") -> "avif"; b.startsWith("hei") || b == "mif1" -> "heic"; else -> "mp4" } }
+            begins(0x1A, 0x45, 0xDF, 0xA3) -> if ("webm" in String(start, 0, minOf(start.size, 80), Charsets.ISO_8859_1)) "webm" else "mkv"
+            says(0, "OggS") -> "ogg"
+            says(0, "fLaC") -> "flac"
+            says(0, "ID3") || begins(0xFF, 0xFB) || begins(0xFF, 0xF3) || begins(0xFF, 0xF2) -> "mp3"
+            says(0, "RIFF") -> if (says(8, "WAVE")) "wav" else if (says(8, "AVI ")) "avi" else if (says(8, "WEBP")) "webp" else ""
+            says(0, "FLV") -> "flv"
+            begins(0xFF, 0xD8, 0xFF) -> "jpg"
+            begins(0x89, 0x50, 0x4E, 0x47) -> "png"
+            says(0, "GIF8") -> "gif"
+            says(0, "%PDF-") -> "pdf"
+            start.size > 376 && start[0].toInt() == 0x47 && start[188].toInt() == 0x47 && start[376].toInt() == 0x47 -> "ts"
+            String(start, 0, minOf(start.size, 300), Charsets.ISO_8859_1).trimStart('\u00EF', '\u00BB', '\u00BF', ' ', '\n', '\r', '\t').lowercase().let { it.startsWith("<!doctype html") || it.startsWith("<html") } -> "html"
+            else -> ""
+        }
+    }
+    /** The better name for a file whose name says nothing about what it is; null when it can stay. */
+    fun better(name: String, start: ByteArray): String? {
+        val end = name.substringAfterLast('.', "").lowercase()
+        if (end !in Address.SCRIPTS && end !in setOf("", "bin", "tmp", "part", "file", "download")) return null
+        val real = real(start).takeIf { it.isNotEmpty() && it != "html" } ?: return null
+        return (if (end.isEmpty()) name.trimEnd('.') else name.substringBeforeLast('.')).ifEmpty { "file" } + ".$real"
+    }
+
     /** A warning when a file is a program but its name says it is something else. */
     fun kind(start: ByteArray, name: String): String? {
         fun begins(vararg b: Int) = start.size >= b.size && b.indices.all { start[it] == b[it].toByte() }

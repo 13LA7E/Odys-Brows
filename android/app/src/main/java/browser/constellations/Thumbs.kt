@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 
 /** Small pictures of files, made by Android outside our app. A file that is reported as harmful is not looked into. */
 object Thumbs {
-    private val kept = object : LruCache<String, Bitmap>(24 * 1024) { override fun sizeOf(k: String, b: Bitmap) = b.byteCount / 1024 }
+    private val kept = object : LruCache<String, Bitmap>(16 * 1024) { override fun sizeOf(k: String, b: Bitmap) = b.byteCount / 1024 }
     private val none = HashSet<String>()
     private val work = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
@@ -32,7 +32,7 @@ object Thumbs {
     /** Puts the picture of a file into a view once it is there. `then`: when something was found out about it. */
     fun put(v: ImageView, j: Downloads.Job, side: Int = 384, then: () -> Unit = {}) {
         if (j.harmful || j.file == null || j.state != Downloads.State.DONE) return
-        val key = "${j.id} ${j.file} $side"
+        val key = "${j.id} ${j.file} ${j.type} $side"
         v.setTag(R.id.thumb, key)
         fun show(b: Bitmap) { v.setImageDrawable(android.graphics.drawable.BitmapDrawable(v.resources, b)); v.scaleType = ImageView.ScaleType.CENTER_CROP }
         kept[key]?.let { show(it); then(); return }
@@ -44,6 +44,8 @@ object Thumbs {
             main.post { if (b == null) none += key else kept.put(key, b); if (v.getTag(R.id.thumb) == key) { b?.let(::show); then() } }
         }
     }
+
+    fun forget() = kept.evictAll()
 
     /** What is on the cover of a sound. */
     fun cover(c: Context, j: Downloads.Job, then: (Bitmap?) -> Unit) { if (j.harmful || j.file == null) then(null) else work.execute { val b = make(c, j, 720); main.post { then(b) } } }

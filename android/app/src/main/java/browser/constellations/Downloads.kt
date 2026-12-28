@@ -47,6 +47,9 @@ class Downloads(c: Context) {
         /** Which start of this job is running; an older one stops when it sees another number. */
         @Volatile var run = 0
         @Volatile var speed = 0L
+        /** One that comes in pieces: where the list of its pieces is, and that of its sound when it has its own. */
+        var reel = ""
+        var sound = ""
         val done get() = parts.sumOf { it.at - it.from }
         /** In the private folder: a file of the app's own, which no other app can open. */
         @Volatile var locked = false
@@ -70,7 +73,7 @@ class Downloads(c: Context) {
         runCatching { JSONObject(String(book.readFully())) }.getOrNull()?.optJSONArray("jobs")?.let { l -> for (i in 0 until l.length()) l.optJSONObject(i)?.let { o ->
             jobs += Job(o.optInt("id"), o.optString("url"), o.optString("name"), o.optLong("size", -1), o.optString("type"), o.optString("page"), false, o.optLong("time")).apply {
                 state = runCatching { State.valueOf(o.optString("state")) }.getOrDefault(State.FAILED).let { if (it == State.RUNNING || it == State.WAITING) State.PAUSED else it }
-                mark = o.optString("mark"); ranges = o.optBoolean("ranges"); hash = o.optString("hash"); verdict = o.optString("verdict"); harmful = o.optBoolean("harmful"); why = o.optString("why"); length = o.optLong("length"); seen = o.optLong("seen"); locked = o.optBoolean("locked")
+                mark = o.optString("mark"); ranges = o.optBoolean("ranges"); hash = o.optString("hash"); verdict = o.optString("verdict"); harmful = o.optBoolean("harmful"); why = o.optString("why"); length = o.optLong("length"); seen = o.optLong("seen"); locked = o.optBoolean("locked"); reel = o.optString("reel"); sound = o.optString("sound")
                 file = o.optString("file").ifEmpty { null }?.let(Uri::parse)
                 parts = o.optJSONArray("parts")?.let { p -> (0 until p.length()).mapNotNull { p.optJSONArray(it) }.map { Part(it.getLong(0), it.getLong(1), it.getLong(2)) } } ?: emptyList()
             }
@@ -79,12 +82,29 @@ class Downloads(c: Context) {
         val known = jobs.mapNotNull { it.file?.takeIf { f -> f.scheme == "file" }?.lastPathSegment }.toSet()
         for (f in safe.listFiles().orEmpty()) if (f.name !in known) { if (f.name.endsWith(PART)) f.delete() else jobs += Job((jobs.maxOfOrNull { it.id } ?: 0) + 1, "", f.name.substringAfter('-'), f.length(), typeOf(f.name), "", false, f.lastModified()).apply { state = State.DONE; locked = true; file = Uri.fromFile(f); parts = listOf(Part(0, size, size)) } }
         next = (jobs.maxOfOrNull { it.id } ?: 0) + 1
+        mend()
+    }
+
+    /** Films that an older version saved as "get.php" get the name of what they are; before that they could not be played. */
+    private fun mend() {
+        val odd = jobs.filter { it.state == State.DONE && it.file != null && it.type == "application/octet-stream" }
+        if (odd.isNotEmpty()) work.execute { for (j in odd) runCatching {
+            val start = files.openInputStream(j.file!!)!!.use { it.readNBytesUpTo(4096) }
+            val name = Files.better(j.name, start) ?: return@runCatching
+            val (file, now) = rename(j.file!!, name) ?: return@runCatching
+            main.post { j.file = file; j.name = now; j.type = typeOf(now); save(); watcher(j) }
+        } }
+    }
+    private fun rename(f: Uri, name: String): Pair<Uri, String>? {
+        if (f.scheme == "file") { val old = File(f.path!!); val new = File(old.parentFile, "${old.name.substringBefore('-')}-${name.replace('/', '_').takeLast(120)}"); return if (!new.exists() && old.renameTo(new)) Uri.fromFile(new) to name else null }
+        if (runCatching { files.update(f, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, typeOf(name)) }, null, null) }.getOrDefault(0) == 0) return null
+        return f to (files.query(f, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name)
     }
 
     private fun text(): String {
         var room = 300 // the private folder is never cut short
         return JSONObject().put("jobs", JSONArray(jobs.filter { it.locked || !it.private && room-- > 0 }.map { j -> JSONObject().put("id", j.id).put("url", j.url).put("name", j.name).put("size", j.size).put("type", j.type).put("page", j.page).put("time", j.time).put("state", j.state.name)
-            .put("mark", j.mark).put("ranges", j.ranges).put("hash", j.hash).put("verdict", j.verdict).put("harmful", j.harmful).put("why", j.why).put("length", j.length).put("seen", j.seen).put("locked", j.locked).put("file", j.file?.toString() ?: "").put("parts", JSONArray(j.parts.map { JSONArray(listOf(it.from, it.to, it.at)) })) })).toString()
+            .put("mark", j.mark).put("ranges", j.ranges).put("hash", j.hash).put("verdict", j.verdict).put("harmful", j.harmful).put("why", j.why).put("length", j.length).put("seen", j.seen).put("locked", j.locked).put("reel", j.reel).put("sound", j.sound).put("file", j.file?.toString() ?: "").put("parts", JSONArray(j.parts.map { JSONArray(listOf(it.from, it.to, it.at)) })) })).toString()
     }
     private fun write(t: String) = synchronized(book) { val s = book.startWrite(); try { s.write(t.toByteArray()); book.finishWrite(s) } catch (e: IOException) { book.failWrite(s); throw e } }
     fun save() { val t = text(); work.execute { runCatching { write(t) } } }
@@ -93,12 +113,16 @@ class Downloads(c: Context) {
 
     /** What a server's answer is about, as a job that has not begun. */
     /** `end`: an ending our own pages add to a name and that does not belong to it. */
-    fun describe(r: WebResponse, page: String, private: Boolean, end: String = ""): Job {
+    fun describe(r: WebResponse, page: String, private: Boolean, end: String = "", called: String = ""): Job {
         val told = r.head("content-type")?.substringBefore(';')?.trim()?.lowercase()
         val types = MimeTypeMap.getSingleton()
-        val name = Address.fileName(r.head("content-disposition"), r.uri, told, types::getExtensionFromMimeType).removeSuffix(end)
+        val name = Address.fileName(r.head("content-disposition"), r.uri, told, types::getExtensionFromMimeType).removeSuffix(end).let { n ->
+            // A film is called what its page is called, unless the site names the file itself.
+            if (called.isBlank() || r.head("content-disposition")?.contains("filename", true) == true) n else titled(called) + "." + n.substringAfterLast('.', "mp4")
+        }
         return Job(next++, r.uri, name, -1, typeOf(name), page, private).also { learn(it, r) }
     }
+    private fun titled(s: String) = s.filter { it >= ' ' && it !in "\u007f<>:\"|?*/\\" && Character.getType(it) != Character.FORMAT.toInt() }.trim().trim('.').take(90).trim().ifEmpty { "Video" }
     /** The ending decides what Android does with the file, so the type has to agree with it. */
     private fun typeOf(name: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
 
@@ -113,6 +137,24 @@ class Downloads(c: Context) {
     // --- Starting and stopping ---
 
     fun start(r: WebResponse, j: Job) { jobs.add(0, j); if (full() && Address.isWeb(j.url)) { runCatching { r.body?.close() }; report(j) } else run(j, r) }
+    /** A film in pieces, made into one file. */
+    fun start(q: Stream.Quality, title: String, page: String, private: Boolean, locked: Boolean) {
+        val j = Job(next++, q.url, titled(title) + ".mp4", -1, "video/mp4", page, private).apply { reel = q.url; sound = q.sound; this.locked = locked }
+        jobs.add(0, j)
+        if (full()) { j.state = State.WAITING; report(j) } else run(j, null)
+    }
+    /** What a list of pieces offers. `then` gets nothing when it is none. */
+    fun qualities(urls: List<String>, page: String, private: Boolean, then: (List<Stream.Quality>, String) -> Unit) = work.execute {
+        val who = Job(0, "", "", 0, "", page, private)
+        var why = ""
+        val lists = urls.mapNotNull { u -> runCatching { words(u, who) }.getOrNull()?.takeIf { Stream.isList(it.first) } }
+        // The list of all sizes says the most; without one, what the page plays now.
+        val found = lists.firstNotNullOfOrNull { (t, at) -> runCatching { Stream.choices(t, at) }.getOrNull()?.ifEmpty { null } }
+            ?: lists.firstNotNullOfOrNull { (t, at) -> runCatching { Stream.reel(t, at) }.onFailure { why = it.message ?: "" }.getOrNull()?.let { listOf(Stream.Quality("As it plays", at, "", 0, 0)) } }
+        main.post { then(found ?: emptyList(), why) }
+    }
+    private fun words(url: String, j: Job): Pair<String, String> { val r = fetch(url, j); if (r.statusCode !in 200..299) throw Told("The site answered ${r.statusCode}"); return String((r.body ?: throw IOException("nothing in the answer")).use { it.readNBytesUpTo(8_000_000) }) to r.uri }
+
     private fun full() = Prefs.atOnce > 0 && jobs.count { it.state == State.RUNNING } >= Prefs.atOnce || Prefs.wifiOnly && metered()
     private fun metered() = app.getSystemService(ConnectivityManager::class.java).let { m -> m.getNetworkCapabilities(m.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true }
     /** Lets those begin that wait for their turn or for Wi-Fi. */
@@ -175,7 +217,60 @@ class Downloads(c: Context) {
         return files.query(file, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
     }
 
+    /** Fetches the pieces, a few at once and in their order, and joins them. */
+    private fun pieced(j: Job, mine: Int) {
+        val room = File(app.cacheDir, "pieces").apply { mkdirs() }
+        val kept = ArrayList<File>()
+        val some = Executors.newFixedThreadPool(if (Prefs.connections > 0) Prefs.connections else 4)
+        try {
+            j.file?.let(::remove); j.file = null
+            val reels = listOf(j.reel, j.sound).filter { it.isNotEmpty() }.map { u -> words(u, j).let { (t, at) -> Stream.reel(t, at) } }
+            val all = Part(0, Long.MAX_VALUE); j.parts = listOf(all); j.size = -1
+            val keys = HashMap<String, ByteArray>()
+            fun get(p: Stream.Piece): ByteArray {
+                var tries = 0
+                while (true) try {
+                    if (j.run != mine) throw Stopped()
+                    val r = if (p.size >= 0) fetch(p.url, j, "Range" to "bytes=${p.from}-${p.from + p.size - 1}") else fetch(p.url, j)
+                    if (r.statusCode !in 200..299) throw IOException("status ${r.statusCode}")
+                    r.setReadTimeoutMillis(30_000)
+                    var b = r.body!!.use { it.readNBytesUpTo(200_000_000) }
+                    if (p.size >= 0 && r.statusCode == 200 && b.size > p.size) b = b.copyOfRange(p.from.toInt(), (p.from + p.size).toInt())
+                    return p.key?.let { Stream.open(b, keys.getValue(it.url), p) } ?: b
+                } catch (e: IOException) { if (e is Stopped || ++tries > 4) throw e; Thread.sleep(700L * tries) }
+            }
+            val total = reels.sumOf { it.seconds }.coerceAtLeast(.1); var there = 0.0
+            var last = 0L; var then = System.nanoTime()
+            for ((i, r) in reels.withIndex()) {
+                for (k in (r.pieces + listOfNotNull(r.head)).mapNotNull { it.key?.url }.toSet()) keys.getOrPut(k) { fetch(k, j).body!!.use { it.readNBytesUpTo(64) }.also { if (it.size != 16) throw Told("This video is copy-protected and can’t be saved") } }
+                val f = File(room, "${j.id}-$mine-$i").also { kept += it }
+                f.outputStream().buffered(1 shl 18).use { o ->
+                    r.head?.let { o.write(get(it)) }
+                    val ahead = ArrayDeque<java.util.concurrent.Future<ByteArray>>(); val left = r.pieces.iterator(); val order = ArrayDeque<Stream.Piece>()
+                    while (true) {
+                        while (ahead.size < 6 && left.hasNext()) { val p = left.next(); order += p; ahead += some.submit<ByteArray> { get(p) } }
+                        val b = try { (ahead.removeFirstOrNull() ?: break).get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+                        if (j.run != mine) throw Stopped()
+                        o.write(b); wait(b.size); all.at += b.size; there += order.removeFirst().seconds
+                        j.size = (all.at * total / there).toLong().coerceAtLeast(all.at + 1) // a guess that gets better
+                        val now = System.nanoTime(); if (now - then > 1_000_000_000) { j.speed = (all.at - last) * 1_000_000_000 / (now - then); last = all.at; then = now }
+                    }
+                }
+            }
+            j.file = place(j)
+            try { files.openFileDescriptor(j.file!!, "rw")!!.use { Stream.join(kept, it.fileDescriptor) { j.run == mine } } }
+            catch (e: IllegalStateException) { android.util.Log.i("Constellations", "join: $e"); throw Told("The pieces of this video don’t fit into one file") }
+            catch (e: IllegalArgumentException) { android.util.Log.i("Constellations", "join: $e"); throw Told("The pieces of this video don’t fit into one file") }
+            if (j.run != mine) throw Stopped()
+            j.size = files.openAssetFileDescriptor(j.file!!, "r")!!.use { it.length }
+            j.parts = listOf(Part(0, j.size, j.size))
+            j.name = finish(j.file!!, j.name)
+            look(j)
+        } catch (e: Stream.No) { throw Told(e.message!!) } finally { some.shutdownNow(); kept.forEach { it.delete() } }
+    }
+
     private fun whole(j: Job, mine: Int, given: WebResponse?) {
+        if (j.reel.isNotEmpty()) { pieced(j, mine); return }
         var first = given
         // Going on where it stopped only works for the same file on a server that can do that.
         val goOn = first == null && j.ranges && j.parts.isNotEmpty() && j.file?.let { f -> runCatching { files.openFileDescriptor(f, "rw")?.close() != null }.getOrDefault(false) } == true
@@ -263,6 +358,7 @@ class Downloads(c: Context) {
         val f = j.file ?: return
         val found = files.openInputStream(f)?.use { Files.read(it) } ?: return
         j.hash = found.sha256
+        Files.better(j.name, found.start)?.let { n -> rename(f, n)?.let { (to, now) -> j.file = to; j.name = now; j.type = typeOf(now) } }
         val kind = Files.kind(found.start, j.name)
         var words = ""
         if (kind != null) { words = kind; j.harmful = true }
@@ -351,6 +447,40 @@ class Downloads(c: Context) {
             }
         }
     }
+
+    /**
+     * Files from the gallery or another folder, moved in here. Each is copied, checked and written into the list before the
+     * old one goes. `then` gets how many came, and the old ones that Android wants the owner's word for first.
+     */
+    fun bring(from: List<Uri>, inside: Boolean, then: (Int, List<Uri>) -> Unit) = work.execute {
+        var came = 0; val left = ArrayList<Uri>()
+        for (f in from) runCatching {
+            val about = files.query(f, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            var name = Address.fileName("attachment; filename=\"${(about ?: "file").replace("\"", "")}\"", "", files.getType(f), MimeTypeMap.getSingleton()::getExtensionFromMimeType)
+            files.openInputStream(f)!!.use { it.readNBytesUpTo(4096) }.let { s -> Files.better(name, s)?.let { name = it } }
+            val j = Job(synchronized(this) { next++ }, "", name, 0, typeOf(name)).apply { locked = inside }
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+            if (inside) {
+                val end = File(safe, "${j.id}-${name.replace('/', '_').takeLast(120)}"); val part = File(end.path + PART)
+                try { files.openInputStream(f)!!.use { i -> java.security.DigestInputStream(i, hash).use { d -> FileOutputStream(part).use { o -> d.copyTo(o, 1 shl 17); o.fd.sync() } } }; if (!part.renameTo(end)) throw IOException("no place") } catch (e: Throwable) { part.delete(); throw e }
+                j.file = Uri.fromFile(end)
+            } else {
+                val end = place(j).also { j.file = it }
+                try { files.openFileDescriptor(end, "rw")!!.use { d -> files.openInputStream(f)!!.use { i -> java.security.DigestInputStream(i, hash).copyTo(FileOutputStream(d.fileDescriptor), 1 shl 17) }; d.fileDescriptor.sync() }; j.name = finish(end, name) } catch (e: Throwable) { remove(end); throw e }
+            }
+            // Read back from where it lies now: the old one only goes when both are the same.
+            val sum = hash.digest().joinToString("") { "%02x".format(it) }
+            if (files.openInputStream(j.file!!)!!.use { Files.read(it) }.sha256 != sum) { remove(j.file!!); throw IOException("not whole") }
+            j.size = files.openAssetFileDescriptor(j.file!!, "r")!!.use { it.length }
+            j.hash = sum; j.parts = listOf(Part(0, j.size, j.size)); j.state = State.DONE
+            val known = java.util.concurrent.FutureTask { jobs.add(0, j); text() }
+            main.post(known); write(known.get())
+            came++
+            if (!gone(f)) left += f
+        }.onFailure { android.util.Log.w("Constellations", "could not bring", it) }
+        main.post { then(came, left) }
+    }
+    private fun gone(f: Uri) = runCatching { android.provider.DocumentsContract.isDocumentUri(app, f) && android.provider.DocumentsContract.deleteDocument(files, f) }.getOrDefault(false)
 
     companion object { private const val PART = ".part"; const val BIG = 8L * 1024 * 1024 }
 }

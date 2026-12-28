@@ -38,6 +38,18 @@ class AddressTest {
         val pdf = { _: String -> "pdf" }
         fun n(d: String?, u: String = "https://a.com/") = Address.fileName(d, u, "application/pdf", pdf)
         assertEquals("a b.pdf", n("attachment; filename=\"a b.pdf\""))
+        // The program that hands a file out is not the file.
+        val ends = mapOf("video/mp4" to "mp4", "video/webm" to "webm", "text/html" to "html", "application/octet-stream" to "bin", "application/pdf" to "pdf", "audio/mpeg" to "mp3")
+        fun of(u: String, t: String?, d: String? = null) = Address.fileName(d, u, t, ends::get)
+        assertEquals("get_file.mp4", of("https://a.com/get_file.php?id=5", "video/mp4"))
+        assertEquals("clip.mp4", of("https://a.com/x", "video/mp4", "attachment; filename=clip.php"))
+        assertEquals("get.webm", of("https://a.com/get.aspx", "video/webm"))
+        assertEquals("doc.pdf", of("https://a.com/doc.php", "application/pdf"))
+        assertEquals("index.php", of("https://a.com/index.php", "text/html"))
+        assertEquals("get.php", of("https://a.com/get.php", "application/octet-stream"))
+        assertEquals("trip.v2.mp4", of("https://a.com/trip.v2", "video/mp4"))
+        assertEquals("trip.mkv", of("https://a.com/trip.mkv", "video/mp4"))
+        assertEquals("a.bin", of("https://a.com/a", "application/octet-stream"))
         assertEquals("ü.pdf", n("attachment; filename=x.pdf; filename*=UTF-8''%C3%BC.pdf"))
         assertEquals("passwd.pdf", n("attachment; filename=\"../../etc/passwd\""))
         assertEquals("x.txt", n("attachment; filename=\"..\\..\\x.txt\""))

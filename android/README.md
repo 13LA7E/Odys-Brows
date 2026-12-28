@@ -11,6 +11,7 @@ Kotlin and plain Android views on Mozilla's GeckoView (D-053). The design is `do
 | `Pages.kt`, `Prompts.kt`, `Engine.kt` | The engine's side: what pages may do, their questions, start, the wire to the blocker |
 | `Tabs.kt`, `Book.kt`, `Prefs.kt`, `Address.kt` | Tabs and spaces, history and bookmarks, settings on disk; what a typed text means |
 | `Downloads.kt`, `DownloadsPage.kt`, `Files.kt`, `Keep.kt` | Downloads over several connections, their page, the check for harmful files, going on in the background |
+| `Stream.kt`, `Pin.kt` | Films that come in pieces, joined into one MP4; websites on the home screen |
 | `Play.kt`, `Player.kt`, `Thumbs.kt` | What is playing (a file, or a page's video) with its notification and lock screen buttons; the player's screen; previews of files |
 | `Vault.kt`, `Passwords.kt`, `Checks.kt`, `Backup.kt` | Passwords behind the screen lock, their page, weak and leaked ones, the encrypted backup (the desktop's format) |
 | `Ai.kt`, `Ask.kt`, `Net.kt` | Your AI: own model, key or Odysseus; the answer card and page; requests of the app itself |
@@ -18,7 +19,7 @@ Kotlin and plain Android views on Mozilla's GeckoView (D-053). The design is `do
 | `Shared.kt` | What is shared with your computers: open tabs, the card for one that arrived, bookmarks and history |
 | `Merge.kt`, `Visits.kt` | The rules by which lists become the same everywhere, and visits in the database |
 | `Extensions.kt`, `Updates.kt`, `Tools.kt`, `Work.kt` | Add-ons from Mozilla's store; new versions; translate, reading view, page as PDF or picture, currencies; the picture and PDF pages |
-| `assets/shields/` | The blocker: a built-in extension. `match.js` reads filter lists, `lists.js` fetches them, `background.js` decides, `page.js` hides and `scriptlets.js` replaces scripts, `links.js` cleans addresses, `video.js` runs a page's video for our player and reads its subtitles, `danger.*` warns |
+| `assets/shields/` | The blocker: a built-in extension. `match.js` reads filter lists, `compile.js` packs them once so that the next start only has to load them (raise `EDITION` in `background.js` when either changes), `disguised.js` does the same for trackers behind other names, `lists.js` fetches them, `background.js` decides, `page.js` hides and `scriptlets.js` replaces scripts, `links.js` cleans addresses, `video.js` runs a page's video for our player and reads its subtitles, `danger.*` warns |
 | `src/work/` | What the desktop's picture and PDF pages need around them here |
 
 Copied from the desktop when building, so change them there: `ui/calc.js`, `app/shell/src/reading.js`, `ui/pictures.js`, `ui/pdfpage.js` and what those two use.

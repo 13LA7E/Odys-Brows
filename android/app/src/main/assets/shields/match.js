@@ -78,62 +78,141 @@ function pattern(text) {
   return start + body + end;
 }
 
-/** The word a rule is kept under: a whole word that every address it fits must have. */
-function word(text) {
-  let best = '';
-  const t = text.toLowerCase();
+/** Whole words that every address a rule fits must have. */
+function needs(text) {
+  const out = [], t = text.toLowerCase();
   for (const m of t.matchAll(/[a-z0-9%]{2,}/g)) {
     const before = t[m.index - 1], after = t[m.index + m[0].length];
     // Next to a star, or at an open end, it can be a part of a longer word.
-    if (before === '*' || after === '*' || (before === undefined) || (after === undefined)) continue;
-    if (COMMON.has(m[0])) continue;
-    if (m[0].length > best.length) best = m[0];
+    if (before === '*' || after === '*' || before === undefined || after === undefined || COMMON.has(m[0])) continue;
+    out.push(m[0]);
   }
-  return best;
+  return out;
 }
 
 const words = (url) => url.toLowerCase().match(/[a-z0-9%]{2,}/g) || [];
 
+/** 53 bits of a name: enough to tell a million of them apart. */
+export function hash(s) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return 4294967296 * (2097151 & b) + (a >>> 0);
+}
+/** Names are looked up as numbers: 49 bits of the name, and above them what kind of thing it is. */
+const ROOM = 2 ** 49;
+const number = (name) => hash(name) % ROOM;
+
 const HOST_RULE = /^\|\|([a-z0-9][a-z0-9.-]*)\^(\$third-party|\$3p)?$/;
 const ANY = { text: '||host^', whole: true }, THIRD = { text: '||host^$third-party', whole: true, third: true };
+const NONE = [];
 
-class Rules {
-  constructor() { this.hosts = new Map(); this.byWord = new Map(); this.byFrom = new Map(); this.rest = []; this.size = 0; }
-
-  add(rule) {
-    this.size++;
-    const whole = !rule.regex && /^\|\|([a-z0-9][a-z0-9.-]*)\^$/.exec(rule.text);
-    if (whole) { rule.whole = true; this.size--; this.addHost(whole[1], rule); return; }
-    const w = rule.regex ? '' : word(rule.text);
-    const put = (map, key) => { const l = map.get(key); if (l) l.push(rule); else map.set(key, [rule]); };
-    // Without a word of its own, it is looked for under the sites it is meant for.
-    if (w) put(this.byWord, w); else if (rule.from?.on) for (const h of rule.from.on) put(this.byFrom, h); else this.rest.push(rule);
+/**
+ * What the lists say, as sorted numbers and one long text instead of half a million small objects: it comes back from
+ * the disk in one piece, and a rule is only taken apart when a request comes near it. Every thing kept has a number;
+ * `keys` are the names it is found under (as `number`, after their kind), `refs` the numbers that belong to them. 0 and 1 are ANY and THIRD.
+ */
+class Store {
+  constructor(kept) {
+    this.keys = kept?.keys || new Float64Array(0); this.refs = kept?.refs || new Uint32Array(0);
+    this.at = kept?.at || new Uint32Array(1); this.text = kept?.text || new Uint8Array(0);
+    this.counts = kept?.counts || {};
+    this.names = []; this.numbers = []; this.values = []; this.gone = new Set(); this.fresh = false; // while lists are read
+    this.open = new Map();
   }
 
-  addHost(host, rule) {
-    this.size++;
-    const l = this.hosts.get(host);
-    if (!l) this.hosts.set(host, rule); else if (Array.isArray(l)) { if (!l.includes(rule)) l.push(rule); } else if (l !== rule) this.hosts.set(host, [l, rule]);
+  keep(value) { return this.values.push(value) + 1; }
+  put(kind, name, n) { this.names.push(kind * ROOM + number(name)); this.numbers.push(n); this.fresh = true; }
+  drop(kind, name) { this.gone.add(kind * ROOM + number(name)); this.fresh = true; }
+  count(kind) { this.counts[kind] = (this.counts[kind] || 0) + 1; }
+
+  /** Puts what was read into its final shape. */
+  seal() {
+    if (!this.fresh) return;
+    this.fresh = false;
+    const { names, numbers } = this;
+    const order = Uint32Array.from(names.keys()).filter((i) => !this.gone.has(names[i])).sort((a, b) => names[a] - names[b] || a - b);
+    this.keys = Float64Array.from(order, (i) => names[i]);
+    this.refs = Uint32Array.from(order, (i) => numbers[i]);
+    this.at = new Uint32Array(this.values.length + 1);
+    const pen = new TextEncoder();
+    let page = new Uint8Array(this.values.reduce((n, v) => n + v.length, 0) + 4096), end = 0;
+    this.values.forEach((v, i) => {
+      // A letter takes three bytes at most.
+      if (page.length - end < v.length * 3) { const more = new Uint8Array(page.length * 2 + v.length * 3); more.set(page); page = more; }
+      end += pen.encodeInto(v, page.subarray(end)).written;
+      this.at[i + 1] = end;
+    });
+    this.text = page.slice(0, end);
+    this.open.clear();
+  }
+
+  /** The numbers of what is kept under a name. */
+  under(kind, name) { return this.find(kind * ROOM + number(name)); }
+  find(x) {
+    if (this.fresh) this.seal();
+    const k = this.keys;
+    let lo = 0, hi = k.length;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (k[mid] < x) lo = mid + 1; else hi = mid; }
+    if (k[lo] !== x) return NONE;
+    const out = [];
+    for (; k[lo] === x; lo++) out.push(this.refs[lo]);
+    return out;
+  }
+
+  value(n) { return READ.decode(this.text.subarray(this.at[n - 2], this.at[n - 1])); }
+  all(kind, name) { return this.under(kind, name).map((n) => this.value(n)); }
+
+  rule(n) {
+    if (n < 2) return n ? THIRD : ANY;
+    let r = this.open.get(n);
+    if (!r) {
+      r = parse(this.value(n));
+      if (hostOnly(r)) r.whole = true;
+      if (this.open.size > 4000) this.open.clear();
+      this.open.set(n, r);
+    }
+    return r;
+  }
+}
+const READ = new TextDecoder();
+const hostOnly = (rule) => !rule.regex && /^\|\|([a-z0-9][a-z0-9.-]*)\^$/.exec(rule.text)?.[1];
+
+/** The rules of one kind. */
+class Rules {
+  constructor(store, kind) { this.store = store; this.kind = kind; this.known = new Set(); this.often = new Map(); this.loose = null; }
+  get size() { return this.store.counts[this.kind] || 0; }
+
+  add(rule, line) {
+    const { store, kind, often } = this, n = store.keep(line), host = hostOnly(rule);
+    store.count(kind); this.loose = null;
+    if (host) { store.put(kind, `|${host}`, n); return; }
+    // Under the word that the fewest others are kept under.
+    let word = '', least = Infinity;
+    if (!rule.regex) for (const w of needs(rule.text)) { const c = often.get(w) || 0; if (c < least || (c === least && w.length > word.length)) { word = w; least = c; } }
+    // Without a word of its own, or with one that many have, it is looked for under the sites it is meant for.
+    if (rule.from?.on && (!word || (least > 30 && rule.from.on.size < 6))) { for (const h of rule.from.on) store.put(kind, `@${h}`, n); store.counts[`${kind}@`] = 1; } else if (word) { often.set(word, least + 1); store.put(kind, ` ${word}`, n); } else store.put(kind, '*', n);
+  }
+
+  addHost(host, n) {
+    if (this.known.has(host + n)) return;
+    this.known.add(host + n);
+    this.store.count(this.kind);
+    this.store.put(this.kind, `|${host}`, n);
   }
 
   /** The first rule that fits, or with `all` a list of every one. */
   find(req, all = null) {
+    if (!this.size) return all;
+    const { store, kind } = this, base = kind * ROOM;
     const see = (r) => { if (!fits(r, req)) return false; if (!all) return true; all.push(r); return false; };
-    for (const h of above(req.host)) {
-      const l = this.hosts.get(h);
-      if (!l) continue;
-      if (!Array.isArray(l)) { if (see(l)) return l; continue; }
-      for (const r of l) if (see(r)) return r;
-    }
-    for (const w of req.words) {
-      const l = this.byWord.get(w);
-      if (l) for (const r of l) if (see(r)) return r;
-    }
-    if (this.byFrom.size) for (const h of req.fromNames) {
-      const l = this.byFrom.get(h);
-      if (l) for (const r of l) if (see(r)) return r;
-    }
-    for (const r of this.rest) if (see(r)) return r;
+    // The names of a request are made into numbers once, for all kinds of rules.
+    const keys = (req.keys ??= { near: [...[...above(req.host)].map((h) => number(`|${h}`)), ...[...req.words].map((w) => number(` ${w}`))], from: req.fromNames.map((h) => number(`@${h}`)) });
+    for (const k of keys.near) for (const n of store.find(base + k)) { const r = store.rule(n); if (see(r)) return r; }
+    if (store.counts[`${kind}@`]) for (const k of keys.from) for (const n of store.find(base + k)) { const r = store.rule(n); if (see(r)) return r; }
+    if (store.fresh) store.seal();
+    for (const r of (this.loose ??= store.under(kind, '*').map((n) => store.rule(n)))) if (see(r)) return r;
     return all;
   }
 }
@@ -148,6 +227,9 @@ function fits(r, req) {
   if (r.to && !allowed(r.to, req.hostNames)) return false;
   if (r.but && req.hostNames.some((h) => r.but.has(h))) return false;
   if (r.whole) return true;
+  // The longest piece of plain text in it is looked for first: most rules end here.
+  if (r.piece === undefined) r.piece = r.regex || r.exact ? '' : r.text.split(/[*^|]+/).reduce((a, b) => (b.length > a.length ? b : a), '').toLowerCase();
+  if (r.piece && !req.low.includes(r.piece)) return false;
   if (r.re === undefined) { try { r.re = new RegExp(r.regex || pattern(r.text), r.exact ? '' : 'i'); } catch { r.re = null; } }
   return !!r.re && r.re.test(req.url);
 }
@@ -244,14 +326,22 @@ export function steps(selector) {
   return out.some(([k, v]) => k === 'css' && PROCEDURAL.test(v)) ? null : out;
 }
 
+const KINDS = { block: 0, pass: 1, force: 2, pages: 3, stubs: 4, params: 5, noParams: 6, csp: 7, noCsp: 8 };
+/** The kinds of things to hide, and of page scripts. No more than 16 in all: `ROOM`. */
+const HIDE = 9, SHOW = 10, NAME = 11, NEVER = 12, GENERAL = 13, SCRIPT = 14, NO_SCRIPT = 15;
+
 export class Filters {
-  constructor() {
-    for (const k of ['block', 'pass', 'force', 'pages', 'stubs', 'params', 'noParams', 'csp', 'noCsp']) this[k] = new Rules();
-    this.hideOn = new Map(); this.showOn = new Map(); this.byName = new Map(); this.never = new Set(); this.general = new Set();
-    this.scripts = new Map(); this.noScripts = new Map(); this.bad = new Set(); this.skipped = 0;
+  /** `kept`: what `pack` gave. */
+  constructor(kept) {
+    this.store = new Store(kept);
+    for (const k in KINDS) this[k] = new Rules(this.store, KINDS[k]);
+    this.bad = new Set(); this.skipped = kept?.skipped || 0;
   }
 
-  get size() { return this.block.size + this.force.size + this.byName.size + this.hideOn.size; }
+  /** All of it, to be kept on the disk or handed to another thread. */
+  pack() { const s = this.store; s.seal(); return { keys: s.keys, refs: s.refs, at: s.at, text: s.text, counts: s.counts, skipped: this.skipped }; }
+
+  get size() { const n = this.store.counts; return this.block.size + this.force.size + (n[NAME] || 0) + (n[HIDE] || 0); }
 
   /** Takes a whole list. `trusted`: it may use uBlock's trusted page scripts. */
   add(text, trusted = false) {
@@ -267,7 +357,7 @@ export class Filters {
       if (open.length && open.includes(false)) continue;
       // Most of a list: "||host^", with or without "$third-party". Read without taking it apart.
       const whole = HOST_RULE.exec(line);
-      if (whole) { this.block.addHost(whole[1], whole[2] ? THIRD : ANY); continue; }
+      if (whole) { this.block.addHost(whole[1], whole[2] ? 1 : 0); continue; }
       const mark = line.indexOf('#');
       if (mark >= 0) {
         const hide = /^([^#/]*)#(@?)(\??)(@?)#(.+)$/.exec(line);
@@ -278,46 +368,45 @@ export class Filters {
       const r = parse(line);
       if (!r) { this.skipped++; continue; }
       if (r.bad !== undefined) { this.bad.add(r.text + (r.bad ? `$${r.bad}` : '')); continue; }
-      if (r.page) this.pages.add(r);
-      else if (r.param) (r.pass ? this.noParams : this.params).add(r);
-      else if (r.csp) (r.pass ? this.noCsp : this.csp).add(r);
-      else if (r.onlyRedirect) { if (!r.pass) this.stubs.add(r); } else if (r.pass) this.pass.add(r); else if (r.important) this.force.add(r); else this.block.add(r);
+      if (r.onlyRedirect && r.pass) continue;
+      (r.page ? this.pages : r.param ? (r.pass ? this.noParams : this.params) : r.csp ? (r.pass ? this.noCsp : this.csp) : r.onlyRedirect ? this.stubs : r.pass ? this.pass : r.important ? this.force : this.block).add(r, line);
     }
     // "$badfilter" takes back a rule of whatever list.
     for (const b of this.bad) {
-      const t = parse(b), host = t && /^\|\|([a-z0-9][a-z0-9.-]*)\^$/.exec(t.text);
-      if (host && !t.pass) this.block.hosts.delete(host[1]);
+      const t = parse(b), host = t && !t.pass && hostOnly(t);
+      if (host) this.store.drop(KINDS.block, `|${host}`);
     }
   }
 
   addHiding(where, show, selector, trusted) {
-    const keep = (map, host, what) => { const l = map.get(host); if (l) l.push(what); else map.set(host, [what]); };
+    let n = 0;
+    const keep = (kind, name, what) => { this.store.count(kind); this.store.put(kind, name, n ||= this.store.keep(what)); };
     const d = where ? domains(where, ',') : { on: [''], off: null };
     if (!d) { this.skipped++; return; }
     if (selector.startsWith('+js(') && selector.endsWith(')')) {
-      const what = { call: selector.slice(4, -1).trim(), trusted };
-      for (const h of d.on || (d.off ? [''] : [])) keep(show ? this.noScripts : this.scripts, h, what);
-      for (const h of d.off || []) keep(this.noScripts, h, what);
+      const what = (trusted ? '1' : '0') + selector.slice(4, -1).trim();
+      for (const h of d.on || (d.off ? [''] : [])) keep(show ? NO_SCRIPT : SCRIPT, h, what);
+      for (const h of d.off || []) keep(NO_SCRIPT, h, what);
       return;
     }
     if (/^\^|:matches-media\(|:watch-attr\(/.test(selector)) { this.skipped++; return; }
     // Cleaned of what no browser knows, "x:remove()" and the like are worked out in the page.
     if (PROCEDURAL.test(selector) && (!d.on || !where || !steps(selector))) { this.skipped++; return; }
     if (!where) {
-      if (show) { this.never.add(selector); return; }
-      const m = /^[.#][\w-]+/.exec(selector);
-      if (m) keep(this.byName, m[0], selector); else this.general.add(selector);
+      const m = show ? null : /^[.#][\w-]+/.exec(selector);
+      if (m) keep(NAME, m[0], selector); else keep(show ? NEVER : GENERAL, '', selector);
+      this.never = this.general = null;
       return;
     }
-    for (const h of d.on || []) keep(show ? this.showOn : this.hideOn, h, selector);
-    for (const h of d.off || []) keep(show ? this.hideOn : this.showOn, h, selector);
+    for (const h of d.on || []) keep(show ? SHOW : HIDE, h, selector);
+    for (const h of d.off || []) keep(show ? HIDE : SHOW, h, selector);
     // "~a.com##x": everywhere but there. Rare; only the exception is kept.
   }
 
   request(url, type, page, method = 'GET') {
     const kind = KIND[type] || 'other', host = hostOf(url), from = hostOf(page || '');
     if (!host || !/^(https?|wss?):/i.test(url)) return null;
-    return { url, kind, host, from, method, third: siteOf(host) !== siteOf(from), words: new Set(words(url)), fromNames: names(from), hostNames: names(host) };
+    return { url, low: url.toLowerCase(), kind, host, from, method, third: siteOf(host) !== siteOf(from), words: new Set(words(url)), fromNames: names(from), hostNames: names(host) };
   }
 
   /** What is to happen: null, `{ block }`, or `{ block, instead }` with the name of a harmless stand-in. */
@@ -356,37 +445,38 @@ export class Filters {
   /** How far the lists leave a page alone: page (altogether), ghide, shide, ehide (the hiding of things). */
   freedom(url) {
     const host = hostOf(url), out = new Set();
-    const req = { url, host, from: host, third: false, method: 'GET', words: new Set(words(url)), fromNames: names(host), hostNames: names(host) };
+    const req = { url, low: url.toLowerCase(), host, from: host, third: false, method: 'GET', words: new Set(words(url)), fromNames: names(host), hostNames: names(host) };
     for (const kind of ['page', 'ghide', 'shide', 'ehide']) if (this.pages.find({ ...req, kind })) out.add(kind);
     return out;
   }
   freePage(url) { return this.freedom(url).has('page'); }
 
-  shown(host) { const show = new Set(); for (const h of names(host)) for (const s of this.showOn.get(h) || []) show.add(s); return show; }
+  shown(host) { return new Set(names(host).flatMap((h) => this.store.all(SHOW, h))); }
+  hiddenNever() { return (this.never ??= new Set(this.store.all(NEVER, ''))); }
 
   /** What to hide on `host` from the start. */
   hides(host, free = new Set()) {
     if (free.has('ehide')) return [];
     const show = this.shown(host), out = new Set();
-    if (!free.has('shide')) for (const h of names(host)) for (const s of this.hideOn.get(h) || []) if (!show.has(s)) out.add(s);
-    if (!free.has('ghide')) for (const s of this.general) if (!show.has(s) && !this.never.has(s)) out.add(s);
+    if (!free.has('shide')) for (const h of names(host)) for (const s of this.store.all(HIDE, h)) if (!show.has(s)) out.add(s);
+    if (!free.has('ghide')) for (const s of (this.general ??= this.store.all(GENERAL, '').filter((s) => !this.hiddenNever().has(s)))) if (!show.has(s)) out.add(s);
     return [...out];
   }
 
   /** What to hide because of the names (".ad-box", "#banner") seen in the page. */
   hidesNames(host, seen, free = new Set()) {
     if (free.has('ehide') || free.has('ghide')) return [];
-    const show = this.shown(host), out = [];
-    for (const n of seen) for (const s of this.byName.get(n) || []) if (!show.has(s) && !this.never.has(s)) out.push(s);
+    const show = this.shown(host), never = this.hiddenNever(), out = [];
+    for (const n of seen) for (const s of this.store.all(NAME, n)) if (!show.has(s) && !never.has(s)) out.push(s);
     return out;
   }
 
   /** The page scripts for `host`, as written in the lists. */
   calls(host) {
-    const all = [...names(host), ''], not = new Set(), out = new Map();
-    for (const h of all) for (const s of this.noScripts.get(h) || []) not.add(s.call);
+    const all = [...names(host), ''], out = new Map();
+    const not = new Set(all.flatMap((h) => this.store.all(NO_SCRIPT, h)).map((s) => s.slice(1)));
     if (not.has('')) return [];
-    for (const h of all) for (const s of this.scripts.get(h) || []) if (s.call && !not.has(s.call)) out.set(s.call, out.get(s.call) || s.trusted);
+    for (const s of all.flatMap((h) => this.store.all(SCRIPT, h))) { const call = s.slice(1); if (call && !not.has(call)) out.set(call, out.get(call) || s[0] === '1'); }
     return [...out];
   }
 }

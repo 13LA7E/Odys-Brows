@@ -67,6 +67,10 @@ object Address {
         return if (at < 0 || after.substring(at) == "/") "" else after.substring(at)
     }
 
+    /** Endings of programs on a web server. */
+    val SCRIPTS = setOf("php", "php3", "php4", "php5", "php7", "phtml", "asp", "aspx", "ashx", "axd", "jsp", "jspx", "cgi", "fcgi", "cfm", "do", "action", "pl", "py", "rb")
+    private val PLAYS = setOf("mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "3g2", "ts", "mts", "m2ts", "flv", "wmv", "mpg", "mpeg", "ogv", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "mid", "midi", "amr", "weba", "wma")
+
     /** A name for a file from outside: no folders, nothing hidden, nothing a file system chokes on. */
     fun fileName(disposition: String?, url: String, type: String?, ending: (String) -> String?): String {
         val star = Regex("filename\\*\\s*=\\s*([\\w-]+)'[^']*'([^;]+)", RegexOption.IGNORE_CASE).find(disposition ?: "")
@@ -78,7 +82,12 @@ object Address {
         // Signs that turn the reading direction can make "exe" look like "pdf".
         var n = raw.replace('\\', '/').substringAfterLast('/').filter { it >= ' ' && it !in "\u007f<>:\"|?*" && Character.getType(it) != Character.FORMAT.toInt() }.trim().trimStart('.')
         if (n.isBlank()) n = "download"
-        if ('.' !in n) type?.let(ending)?.let { n = "$n.$it" }
+        val real = type?.takeIf { it != "application/octet-stream" }?.let(ending)
+        val end = n.substringAfterLast('.', "").lowercase()
+        if ('.' !in n) (real ?: type?.let(ending))?.let { n = "$n.$it" }
+        // "get.php" is the program on the site that hands the file out, not the file.
+        else if (end in SCRIPTS && real != null && type != "text/html" && type != "application/xhtml+xml") n = "${n.substringBeforeLast('.')}.$real"
+        else if (real != null && (type.startsWith("video/") || type.startsWith("audio/")) && end !in PLAYS) n = "$n.$real"
         if (n.length > 120) { val e = n.substringAfterLast('.', "").take(12); n = n.take(if (e.isEmpty()) 120 else 119 - e.length) + if (e.isEmpty()) "" else ".$e" }
         return n
     }

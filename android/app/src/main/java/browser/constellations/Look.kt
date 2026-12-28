@@ -102,6 +102,7 @@ object Look {
     const val MOON = "M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"
     const val TUNE = "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
     const val BOOK = "M7 4h10v16l-5-4-5 4z"
+    const val HOME = "M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 8.500v6M9 11.500h6"
     const val PAGE = "M7 3h7l4 4v14H7zM10 11h5M10 14.5h5M10 18h3"
     const val KEY = "M14.5 9.5a4 4 0 1 0-3.4 3.95L13 15.4h2v2h2v2h3v-3l-5.9-5.9c.3-.3.4-.7.4-1zM9.5 9.5h.01"
     const val EYE = "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"

@@ -129,3 +129,19 @@ Looking for the pointer only when it moves (main process, the owner's settings, 
 | Processor, percent of a core | 0.3 to 0.5 | 0.1 to 0.2 |
 
 What that means for the battery is **not measured**.
+
+## The phone app before and after M-09 (28 Dec 2026)
+
+Release builds (`assembleX64Beside`), a simulated phone with Android 17 (1272x2800, on the i7-13620H), one after the other, each installed anew and left alone for 60 s so that the blocker had its lists. A computer's processor is faster than a phone's: compare the columns, don't expect the seconds. **Not measured on the owner's phone.**
+
+| | 0.0.7 | M-09 |
+|---|---|---|
+| Cold start until a small page is drawn, three times | 4.79, 5.23, 5.41 s | 2.81, 2.93, 3.34 s |
+| Memory (PSS, all processes), one small page | 513 MB | 406 MB |
+| Memory with a YouTube video's page open | 710 MB | 591 MB |
+
+Processor time with YouTube open was 35 % of a core in 0.0.7; the second run ended before it was measured. YouTube asked about cookies in both, so no video played. In the debug build it was 6 % of a core with M-09.
+
+What made the difference: the blocker's rules are packed once instead of read anew at each start, two whole pages instead of up to eight are kept for the way back, websites share a few processes except those you sign in to.
+
+Tried and left out: R8 (unused code removed). 12 MB smaller to download, 5 to 8 MB less memory, no faster start (median of 14: 682 ms without, 819 ms with it, noisy).

@@ -60,6 +60,7 @@ fun MainActivity.downloadsPage() {
         d.tidy { if (list.isAttachedToWindow) fill() }
         post(object : Runnable { override fun run() { if (!isAttachedToWindow) return; for ((j, v) in rows) { v.first.text = note(j); if (j.size > 0) v.second.share = j.done / j.size.toFloat() }; postDelayed(this, 1000) } })
         group("More")
+        link("Add files", "From the gallery or another folder. They move here and are gone from there.", Look.PLUS) { bring(false) }
         link("Private folder", "Opens with your fingerprint or screen lock.", Look.LOCK) { safePage() }
         link("From an address", "Type or paste where the file is.", Look.PLUS) {
             val f = cards.field("https://", ""); f.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
@@ -144,8 +145,9 @@ private fun MainActivity.safePage() = vault.unlock(this, "Open the private folde
             for (j in d.jobs) if (j.locked && j.state != Downloads.State.DONE) unfinished(list, j, rows)
             all.filter { group(it) == "Pictures" }.let { if (it.isNotEmpty()) { list.pictures(it); list.addView(View(context), LinearLayout.LayoutParams(1, dp(10))) } }
             for (j in all) if (group(j) != "Pictures") list.file(j, all)
-            if (rows.isEmpty() && all.isEmpty()) list.words("Nothing here yet. Hold a file in Downloads and choose “Move to the private folder”, or choose “Privately” when you download something.")
+            if (rows.isEmpty() && all.isEmpty()) list.words("Nothing here yet. Hold a file in Downloads and choose “Move to the private folder”, or choose “Privately” when you download something, or add files that are on the phone already.")
         }
+        link("Add files", "From the gallery or another folder. They move in here and are gone from there.", Look.PLUS) { bring(true) }
         list = part(); fill()
         d.watcher = { fill() }
         post(object : Runnable { override fun run() { if (!isAttachedToWindow) return; for ((j, v) in rows) { v.first.text = note(j); if (j.size > 0) v.second.share = j.done / j.size.toFloat() }; postDelayed(this, 1000) } })
@@ -153,6 +155,18 @@ private fun MainActivity.safePage() = vault.unlock(this, "Open the private folde
     }
 } }
 const val SAFE = "Private folder"
+
+/** Files that are on the phone already move in here: into the private folder, or to the downloads. */
+private fun MainActivity.bring(inside: Boolean) = pickFiles(arrayOf("video/*", "audio/*", "image/*", "application/pdf"), true) { l -> if (l.isNotEmpty()) {
+    say(if (l.size == 1) "Moving the file" else "Moving ${l.size} files")
+    MainActivity.downloads!!.bring(l, inside) { came, left ->
+        if (sheets.isOpen) sheets.refresh()
+        val where = if (inside) "in the private folder" else "in Downloads"
+        fun told(gone: Boolean) = say(if (came == 0) "They could not be moved; nothing was changed" else "${if (came == 1) "One file is" else "$came files are"} $where" + (if (came < l.size) ", ${l.size - came} could not be moved" else "") + if (gone) "" else ". The old ${if (left.size == 1) "one is" else "ones are"} still in their place")
+        if (left.isEmpty()) told(true) else delete(left) { yes -> told(yes) }
+    }
+} }
+
 
 /** A file that is there: its picture, its name and what is known about it. `all`: what stands around it, to play one after the other. */
 private fun Sheet.file(j: Downloads.Job, all: List<Downloads.Job>) {
@@ -245,15 +259,53 @@ private fun MainActivity.held(j: Downloads.Job) {
 }
 
 /** Fetches a file that no page is loading. */
-fun MainActivity.fetchFile(url: String, page: String, ask: Boolean = true) {
+fun MainActivity.fetchFile(url: String, page: String, ask: Boolean = true, film: String = "") {
     val private = tabs.active.private
-    MainActivity.downloads!!.ask(url, page, private) { r -> if (r == null) say("Nothing could be fetched there") else offer(r, page, private, ask) }
+    MainActivity.downloads!!.ask(url, page, private) { r ->
+        val kind = r?.headers?.entries?.find { it.key.equals("content-type", true) }?.value?.lowercase() ?: ""
+        when {
+            r == null -> say("Nothing could be fetched there")
+            // Some sites answer anyone but their own player with a page.
+            film.isNotEmpty() && kind.startsWith("text/html") -> { runCatching { r.body?.close() }; say("The site sent a page instead of the video") }
+            else -> offer(r, page, private, ask, called = film)
+        }
+    }
+}
+
+/** What the page in front plays, as files: which there are, and which of them to keep. */
+fun MainActivity.films(t: Tab) = Engine.ask("films", wait = 5000) { a ->
+    val list = a.optJSONArray("list")?.let { l -> (0 until minOf(l.length(), 40)).mapNotNull(l::optJSONObject) } ?: emptyList()
+    val title = a.optString("title").ifBlank { t.name }.take(200)
+    val own = a.optString("source").takeIf(Address::isWeb)
+    val files = (listOfNotNull(own) + list.filter { it.optString("kind") == "file" }.map { it.optString("url") }).filter(Address::isWeb).distinct()
+    val lists = list.filter { it.optString("kind") == "list" }.map { it.optString("url") }.filter(Address::isWeb)
+    val sizes = list.associate { it.optString("url") to it.optLong("size") }
+    fun choose(streams: List<Stream.Quality>, why: String) {
+        class Way(val name: String, val note: String, val go: () -> Unit)
+        fun keep(q: Stream.Quality) {
+            fun go(safe: Boolean) { MainActivity.downloads!!.start(q, title, t.url, t.private, safe); say(if (safe) "Downloading privately" else "Downloading the video", "Show") { downloadsPage() } }
+            cards.question("Download the video?", "$title\n\n${q.name}, from ${Address.site(t.url)}. It comes in pieces and is saved as one MP4 file.", buttons = listOfNotNull("Cancel" to {}, if (vault.possible(this)) "Privately" to { go(true) } else null, "Download" to { go(false) }))
+        }
+        val ways = files.map { u -> Way(if (u == own) "The video that plays" else u.substringBefore('?').substringAfterLast('/').take(60).ifEmpty { Address.site(u) }, (sizes[u] ?: 0).let { if (it > 0) Formatter.formatShortFileSize(this, it) else "MP4" }) { fetchFile(u, t.url, film = title) } } +
+            streams.map { q -> Way(q.name, "MP4") { keep(q) } }
+        when {
+            ways.isEmpty() -> say(why.ifEmpty { if (Address.host(t.url).endsWith("youtube.com")) "YouTube doesn’t hand out its videos as files" else if (a.optBoolean("guarded")) "This video is copy-protected and can’t be saved" else "No video that can be saved was found. Let it play for a moment, then try again" })
+            ways.size == 1 -> ways[0].go()
+            else -> {
+                val col = cards.column()
+                col.addView(text("Download the video", 15f, Look.TEXT, 500).apply { setPadding(dp(18), dp(18), dp(18), dp(8)) })
+                for (w in ways.take(8)) col.addView(cards.item(Icon(this, Look.VIDEO, 20, Look.SOFT), w.name, w.note) { cards.close(true); w.go() })
+                cards.open(col)
+            }
+        }
+    }
+    if (lists.isEmpty()) choose(emptyList(), "") else MainActivity.downloads!!.qualities(lists, t.url, t.private, ::choose)
 }
 
 /** The question before a download, after its address was looked up in the danger lists. */
-fun MainActivity.offer(r: WebResponse, page: String, private: Boolean, ask: Boolean = true, end: String = "", safe: Boolean = false) {
+fun MainActivity.offer(r: WebResponse, page: String, private: Boolean, ask: Boolean = true, end: String = "", safe: Boolean = false, called: String = "") {
     val d = MainActivity.downloads!!
-    val j = d.describe(r, page, private, end).also { it.locked = safe }
+    val j = d.describe(r, page, private, end, called).also { it.locked = safe }
     val no = { runCatching { r.body?.close() }; Unit }
     val from = Address.site(r.uri).ifEmpty { Address.site(page) }
     fun go() {

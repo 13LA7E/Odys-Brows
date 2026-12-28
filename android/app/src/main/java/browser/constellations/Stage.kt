@@ -20,6 +20,7 @@ class Stage(c: Context) : View(c) {
     private var below: Bitmap? = null
     private var above: Bitmap? = null
     private var name: String? = null
+    private var named = false
     private var site = ""
     private var share = 1f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -34,20 +35,20 @@ class Stage(c: Context) : View(c) {
 
     fun corners(radius: Float) {
         shape.reset()
-        shape.addRoundRect(page, floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f), Path.Direction.CW)
+        shape.addRoundRect(page, FloatArray(8) { radius }, Path.Direction.CW)
         invalidate()
     }
 
     private fun set(from: Bitmap?, tab: Tab?) {
         run?.cancel(); animate().cancel()
         below = from; above = tab?.picture; name = tab?.name; site = tab?.let { Address.site(it.url) } ?: ""
-        alpha = 1f; translationX = 0f; share = 1f
+        alpha = 1f; translationX = 0f; share = 1f; named = false
         visibility = VISIBLE
         invalidate()
     }
 
-    /** The page of `tab` as a whole, to be slid in. */
-    fun hold(tab: Tab) = set(null, tab)
+    /** The page of `tab` as a whole, to be slid in: with its name, when there is no picture of it. */
+    fun hold(tab: Tab) { set(null, tab); named = true }
 
     /** From what was there (`from`, or what lies below this view when there is none) to the page of `tab`. */
     fun change(from: Bitmap?, tab: Tab, done: () -> Unit) {
@@ -81,7 +82,8 @@ class Stage(c: Context) : View(c) {
             canvas.drawRect(page, black)
             black.alpha = 255
             val big = .97f + .03f * share
-            above?.let { picture(canvas, it, share, big) } ?: label(canvas, share)
+            val old = above
+            if (old != null) picture(canvas, old, share, big) else if (named) label(canvas, share)
         }
         canvas.restoreToCount(s)
     }
