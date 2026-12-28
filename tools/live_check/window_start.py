@@ -75,6 +75,26 @@ try:
 finally:
     kill(p)
 
+# The normal size is the one it was left in, also after a restart, and never where no screen is.
+place = os.path.join(prof, 'Constellations', 'window.json')
+def left(at):
+    json.dump(at, open(place, 'w'))
+    p = start()
+    size = V('[innerWidth,innerHeight]')
+    bridge({'type': 'close-window'}); p.wait(20)
+    return size, json.load(open(place))
+size, kept = left([60, 40, 900, 640])
+check('it opens as large as it was left', abs(size[0] - 900) <= 20 and abs(size[1] - 640) <= 20, size)
+check('...and that is kept when it is closed', abs(kept[2] - 900) <= 20 and abs(kept[3] - 640) <= 20, kept)
+size, kept = left([9000, 9000, 900, 640])
+check('a place on a screen that is gone is not used', kept[0] < 9000 and kept[1] < 9000, (size, kept))
+open(place, 'w').write('{"junk"')
+p = start()
+try:
+    check('junk in the file does no harm', normal(V(SIZE)), V(SIZE))
+finally:
+    kill(p)
+
 p = start(['--window=maximised'])
 try:
     check('--window=maximised goes before the setting', full(V(SIZE)), V(SIZE))

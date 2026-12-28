@@ -128,11 +128,34 @@ fn verdict(code: Option<i32>, report: &str) -> Scan {
     }
 }
 
-/// What every scanner here says, by its name. Slow: call off the UI thread. One file at a time: each
-/// `clamscan` takes about 1 GB of memory, and forty downloads at once filled a computer with 32.
+/// Files whose turn has not come, and what a shared `clamscan` said about some of them already.
+static WAITING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static KNOWN: Mutex<Vec<(PathBuf, Scan)>> = Mutex::new(Vec::new());
+/// The most files for one `clamscan`.
+const TOGETHER: usize = 100;
+
+fn hold<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What every scanner here says, by its name. Slow: call off the UI thread. One scan at a time: each
+/// `clamscan` takes about 1 GB of memory, and forty downloads at once filled a computer with 32. Those
+/// that wait meanwhile are then looked at together.
 pub fn scan(file: &Path) -> Vec<(&'static str, Scan)> {
     static ONE: Mutex<()> = Mutex::new(());
-    let _turn = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    hold(&WAITING).push(file.to_path_buf());
+    let _turn = hold(&ONE);
+    {
+        let mut waiting = hold(&WAITING);
+        if let Some(i) = waiting.iter().position(|f| f == file) {
+            waiting.swap_remove(i);
+        }
+    }
+    let known = {
+        let mut known = hold(&KNOWN);
+        let i = known.iter().position(|(f, _)| f == file);
+        i.map(|i| known.swap_remove(i).1)
+    };
     let mut out = Vec::new();
     // Deleted or moved while it waited: nothing to say about it.
     if !file.is_file() {
@@ -153,7 +176,11 @@ pub fn scan(file: &Path) -> Vec<(&'static str, Scan)> {
             },
         ));
     }
-    out.extend(scan_with_clamav(file).map(|s| ("ClamAV", s)));
+    out.extend(
+        known
+            .or_else(|| scan_with_clamav(file))
+            .map(|s| ("ClamAV", s)),
+    );
     out
 }
 
@@ -205,6 +232,65 @@ pub fn summary(results: &[(&'static str, Scan)], runs_code: bool) -> Option<(Str
     Some((text.trim_end().to_string(), false))
 }
 
+/// The waiting files that can share this file's scan: their lines in the report can't be mistaken.
+fn companions(file: &Path) -> Vec<PathBuf> {
+    let plain = |f: &Path| {
+        f.to_str()
+            .is_some_and(|s| !s.contains(|c: char| c.is_control()))
+    };
+    if !plain(file) {
+        return Vec::new();
+    }
+    let mut waiting = hold(&WAITING);
+    let known = hold(&KNOWN);
+    let mut out: Vec<PathBuf> = waiting
+        .iter()
+        .filter(|f| *f != file && plain(f) && f.is_file() && !known.iter().any(|(k, _)| k == *f))
+        .take(TOGETHER)
+        .cloned()
+        .collect();
+    out.sort();
+    out.dedup();
+    waiting.retain(|f| !out.contains(f));
+    out
+}
+
+/// What a report about several files says of one; `None` when it says nothing clear.
+fn one_of_many(file: &Path, report: &str) -> Option<Scan> {
+    let start = format!("{}: ", file.to_str()?);
+    let its: Vec<&str> = report
+        .lines()
+        .filter(|l| l.starts_with(&start) && (l.ends_with(" FOUND") || l[start.len()..] == *"OK"))
+        .collect();
+    let found = its.iter().any(|l| l.ends_with(" FOUND"));
+    match (its.is_empty(), found) {
+        (true, _) => None,
+        (_, true) => Some(verdict(Some(1), &its.join("\n"))),
+        _ => Some(Scan::Clean),
+    }
+}
+
+/// Runs it to its end, behind everything else that wants the processor.
+fn in_the_background(mut command: std::process::Command) -> std::io::Result<std::process::Output> {
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW, as in `quiet`, and BELOW_NORMAL_PRIORITY_CLASS.
+        command.creation_flags(0x0800_0000 | 0x0000_4000);
+    }
+    let child = command.spawn()?;
+    #[cfg(unix)]
+    // SAFETY: a plain call with a number; for a process that has ended it only returns an error.
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, child.id(), 10);
+    }
+    child.wait_with_output()
+}
+
 fn scan_with_clamav(file: &Path) -> Option<Scan> {
     let mut answer = None;
     let small = std::fs::metadata(file).is_ok_and(|m| m.len() <= SERVICE_MAX);
@@ -222,10 +308,34 @@ fn scan_with_clamav(file: &Path) -> Option<Scan> {
             command.args(CLAMSCAN_LIMITS);
         }
         quiet(&mut command);
+        let others = if service {
+            Vec::new()
+        } else {
+            companions(file)
+        };
         // As arguments, never through a shell; `--` ends the options.
-        let out = command.arg("--no-summary").arg("--").arg(file).output();
-        let found = match out {
-            Ok(o) => verdict(o.status.code(), &String::from_utf8_lossy(&o.stdout)),
+        command
+            .arg("--no-summary")
+            .arg("--")
+            .arg(file)
+            .args(&others);
+        let found = match in_the_background(command) {
+            Ok(o) if others.is_empty() => {
+                verdict(o.status.code(), &String::from_utf8_lossy(&o.stdout))
+            }
+            Ok(o) => {
+                let report = String::from_utf8_lossy(&o.stdout);
+                // One without a clear answer is not in the list: it is looked at alone when its turn comes.
+                hold(&KNOWN).extend(
+                    others
+                        .into_iter()
+                        .filter_map(|f| one_of_many(&f, &report).map(|s| (f, s))),
+                );
+                match one_of_many(file, &report) {
+                    Some(s) => s,
+                    None => return scan_with_clamav(file),
+                }
+            }
             Err(_) => Scan::Failed,
         };
         let done = found != Scan::Failed;
@@ -283,6 +393,22 @@ mod tests {
             Scan::Found("Eicar".into())
         );
         assert_eq!(verdict(None, ""), Scan::Failed);
+    }
+
+    #[test]
+    fn reads_a_report_about_several_files() {
+        let report = "/d/a.zip: OK\n/d/b.exe: Win.Test.EICAR_HDB-1 FOUND\n/d/big.iso: Heuristics.Limits.Exceeded.MaxFileSize FOUND\n/d/c.txt: Can't open file ERROR\n/d/a.zip: OK: OK\n";
+        let of = |f: &str| one_of_many(Path::new(f), report);
+        assert_eq!(of("/d/a.zip"), Some(Scan::Clean));
+        assert_eq!(
+            of("/d/b.exe"),
+            Some(Scan::Found("Win.Test.EICAR_HDB-1".into()))
+        );
+        assert_eq!(of("/d/big.iso"), Some(Scan::TooLarge));
+        // Not clean, and not another file's answer: looked at alone.
+        assert_eq!(of("/d/c.txt"), None);
+        assert_eq!(of("/d/a"), None);
+        assert_eq!(of("/d/none"), None);
     }
 
     #[test]

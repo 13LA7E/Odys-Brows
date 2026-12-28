@@ -5560,6 +5560,9 @@ fn connect(
                     // Save the session as it is now, then ignore the pages closing after it.
                     s.persist_dirty.set(true);
                     s.flush_session();
+                    if let Some(place) = engine_cef::window_place().filter(|_| !s.is_private) {
+                        write_place(&dirs::data(), place);
+                    }
                     s.quitting = true;
                     // Clear history on exit: let go of the database so its file can be removed
                     // once the engine has shut down (Windows can't delete a file that's open).
@@ -5909,6 +5912,9 @@ pub fn main() {
                     std::env::args(),
                     &load_settings_or_default(&dirs::config()),
                 ),
+            place: (!any_selftest && !is_private)
+                .then(|| read_place(&dirs::data()))
+                .flatten(),
             // Not passed as `--load-extension`: Chromium cannot remove those while running.
             // They are started through the private DevTools pipe right after launch instead.
             extension_paths: Vec::new(),
@@ -6025,6 +6031,25 @@ pub fn save_settings_atomic(dir: &Path, settings: &serde_json::Value) -> std::io
 }
 
 /// Load settings from disk or return defaults if missing or corrupted (EDGE_CASES §1).
+/// Where the window was when it was closed.
+fn read_place(dir: &Path) -> Option<engine_api::Rect> {
+    let text = std::fs::read_to_string(dir.join("window.json")).ok()?;
+    let [x, y, width, height] = serde_json::from_str(&text).ok()?;
+    Some(engine_api::Rect {
+        x,
+        y,
+        width,
+        height,
+    })
+}
+
+fn write_place(dir: &Path, r: engine_api::Rect) {
+    let text = serde_json::json!([r.x, r.y, r.width, r.height]).to_string();
+    if let Err(e) = std::fs::write(dir.join("window.json"), text) {
+        eprintln!("The window's place could not be kept: {e}");
+    }
+}
+
 pub fn load_settings_or_default(dir: &Path) -> serde_json::Value {
     let target = dir.join("settings.json");
     if !target.exists() {

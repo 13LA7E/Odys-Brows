@@ -75,6 +75,8 @@ pub struct StartOptions {
     pub title: String,
     /// Whether the window opens maximised.
     pub maximized: bool,
+    /// Where the window was and how large, the last time it was not maximised.
+    pub place: Option<engine_api::Rect>,
     /// Unpacked extension folders to load at start (`--load-extension`, verified in P0-05).
     pub extension_paths: Vec<String>,
 }
@@ -1126,11 +1128,51 @@ fn set_window_icons(window: &Window) {
     window.set_window_app_icon(image(&[(1.0, 256)]).as_mut());
 }
 
+fn from_cef(r: &Rect) -> engine_api::Rect {
+    engine_api::Rect {
+        x: r.x,
+        y: r.y,
+        width: r.width,
+        height: r.height,
+    }
+}
+
+/// The window's last place on the screens there are now: moved and made smaller until all of it is
+/// on the screen that has most of it, or `None` when that screen is gone.
+fn placed(p: engine_api::Rect, screens: &[engine_api::Rect]) -> Option<engine_api::Rect> {
+    let shared = |s: &engine_api::Rect| {
+        let w = (p.x.saturating_add(p.width)).min(s.x + s.width) - p.x.max(s.x);
+        let h = (p.y.saturating_add(p.height)).min(s.y + s.height) - p.y.max(s.y);
+        i64::from(w.max(0)) * i64::from(h.max(0))
+    };
+    let s = screens
+        .iter()
+        .max_by_key(|s| shared(s))
+        .filter(|s| shared(s) > 0)?;
+    let (width, height) = (
+        p.width.max(800).min(s.width),
+        p.height.max(600).min(s.height),
+    );
+    Some(engine_api::Rect {
+        x: p.x.clamp(s.x, s.x + s.width - width),
+        y: p.y.clamp(s.y, s.y + s.height - height),
+        width,
+        height,
+    })
+}
+
+/// Where the window is now, unless it is maximised, in full screen or minimised.
+pub fn window_place() -> Option<engine_api::Rect> {
+    let main = STATE.with(|s| s.borrow().main.clone())?;
+    (is_resizable(&main) && main.is_minimized() == 0).then(|| from_cef(&main.bounds()))
+}
+
 wrap_window_delegate! {
     struct MainWindow {
         ui: RefCell<Option<BrowserView>>,
         title: String,
         maximized: bool,
+        place: Option<engine_api::Rect>,
     }
 
     impl ViewDelegate {
@@ -1149,6 +1191,17 @@ wrap_window_delegate! {
     impl PanelDelegate {}
 
     impl WindowDelegate {
+        // Empty: the preferred size, where the system puts it.
+        fn initial_bounds(&self, _window: Option<&mut Window>) -> Rect {
+            let mut displays = vec![None; display_get_count()];
+            display_get_alls(Some(&mut displays));
+            let areas: Vec<_> = displays.iter().flatten().map(|d| from_cef(&d.work_area())).collect();
+            match self.place.and_then(|p| placed(p, &areas)) {
+                Some(r) => Rect { x: r.x, y: r.y, width: r.width, height: r.height },
+                None => Rect::default(),
+            }
+        }
+
         fn initial_show_state(&self, _window: Option<&mut Window>) -> ShowState {
             if self.maximized { ShowState::MAXIMIZED } else { ShowState::NORMAL }
         }
@@ -4721,10 +4774,10 @@ wrap_browser_process_handler! {
         }
 
         fn on_context_initialized(&self) {
-            let (dir, suffix, title, maximized) = STATE.with(|s| {
+            let (dir, suffix, title, maximized, place) = STATE.with(|s| {
                 let s = s.borrow();
                 let o = s.options.as_ref().expect("start options are set before CEF starts");
-                (o.ui_dir.clone(), o.ui_suffix.clone(), o.title.clone(), o.maximized)
+                (o.ui_dir.clone(), o.ui_suffix.clone(), o.title.clone(), o.maximized, o.place)
             });
             let url = match dir {
                 Some(root) => {
@@ -4749,7 +4802,7 @@ wrap_browser_process_handler! {
                 None,
                 Some(&mut delegate),
             );
-            let mut window = MainWindow::new(RefCell::new(ui), title, maximized);
+            let mut window = MainWindow::new(RefCell::new(ui), title, maximized, place);
             window_create_top_level(Some(&mut window));
         }
     }
@@ -5029,6 +5082,42 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_window_comes_back_to_a_place_that_can_be_seen() {
+        let r = |x, y, width, height| engine_api::Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        let screens = [r(0, 0, 1920, 1040), r(1920, 0, 2560, 1400)];
+        let at = |p| super::placed(p, &screens);
+        assert_eq!(
+            at(r(100, 80, 1100, 700)),
+            Some(r(100, 80, 1100, 700)),
+            "as it was"
+        );
+        assert_eq!(
+            at(r(2000, 50, 1300, 900)),
+            Some(r(2000, 50, 1300, 900)),
+            "on the second screen"
+        );
+        assert_eq!(
+            at(r(-300, 900, 1000, 700)),
+            Some(r(0, 340, 1000, 700)),
+            "pushed back in"
+        );
+        assert_eq!(at(r(9000, 9000, 1100, 700)), None, "that screen is gone");
+        assert_eq!(
+            at(r(i32::MAX, i32::MIN, i32::MAX, i32::MAX)),
+            None,
+            "nonsense in the file"
+        );
+        assert_eq!(super::placed(r(0, 0, 1000, 700), &[]), None);
+        let small = super::placed(r(50, 50, 1300, 900), &[r(0, 0, 1024, 728)]);
+        assert_eq!(small, Some(r(0, 0, 1024, 728)), "a smaller screen now");
+    }
+
     #[test]
     fn only_the_web_stores_install_download_is_taken_from_chromium() {
         let store = "https://clients2.google.com/service/update2/crx?response=redirect&x=id%3Dabc%26installsource%3Dondemand%26uc";

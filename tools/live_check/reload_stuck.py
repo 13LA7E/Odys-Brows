@@ -25,6 +25,9 @@ class Slow(BaseHTTPRequestHandler):
                 end = time.time() + 60
                 while STUCK[0] and time.time() < end: time.sleep(0.1)
                 self.reply(b'window.partHere = 1', 'text/javascript')
+            elif name == '/pic':
+                time.sleep(0.4)   # so that each needs a connection of its own, and those are free at the reload
+                self.reply(b'x')
             elif name == '/other.html':
                 self.reply(b"<title>Other</title><script>window.cut='no';fetch('/stream').then(async r=>{const d=r.body.getReader();"
                            b"while(!(await d.read()).done);window.cut='ended'}).catch(e=>{window.cut='cut'})</script>")

@@ -1,6 +1,14 @@
-Constellations 0.1.12, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version connects the browser with Constellations on your Android phone: open tabs, bookmarks and history. It also includes everything from 0.1.11 and earlier, listed below.
+Constellations 0.1.13, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version plays videos right in Downloads, adds a private folder, notices sign-ins on many more websites, and no longer fills the memory when many downloads end together. It also includes everything from 0.1.12 and earlier, listed below.
 
 **You have 0.1.8 or later?** It offers this version in Settings > About. Older versions need to be updated by hand, once (see "Install").
+
+## New in 0.1.13
+
+- **Important on Linux with ClamAV: many downloads no longer fill the memory.** Each finished file started a virus scan of its own, about 1 GB each, all at the same time. Now there is one scan at a time, it gives way to everything else, and files that wait are looked at together: ten small files take as long as one.
+- **Videos and music play right in Downloads**, with small pictures of the videos. Files from elsewhere can be moved in.
+- **A private folder in Downloads.** Files in it are encrypted, one by one; the key lies in your system's password store. They leave no name in the normal list.
+- **Passwords: sign-ins are noticed on many more websites**, offered for saving and filled in, also where the name and the password are on two pages.
+- **The window opens as large as you left it, and where you left it**, when Settings > General > "Window at start" is "Normal size". A place on a screen that is gone is not used.
 
 ## New in 0.1.12
 
@@ -112,12 +120,12 @@ Constellations 0.1.12, a desktop web browser with tabs drawn as a trail of stars
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.12.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.1.13.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.1.12_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.12_amd64.deb`.
-- `Constellations-0.1.12-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.1.13_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.1.13_amd64.deb`.
+- `Constellations-0.1.13-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
 **Coming from 0.1.8 or later?** Settings > About offers this version. **Coming from an earlier one? Install this one by hand, once.** Versions 0.1.0 to 0.1.7 cannot update themselves: they stop with "The update address is not allowed." Close the browser and install this version over the old one; your tabs, bookmarks and passwords stay. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` instead. After that, new versions are offered in Settings > About.
@@ -127,6 +135,7 @@ Constellations 0.1.12, a desktop web browser with tabs drawn as a trail of stars
 - Translations come from small models: now and then a word is wrong. Between two languages other than English it is slower and less exact.
 - PDF to Word was tried on Linux; with LibreOffice on Windows it has not been tried yet. Commercial VPN extensions were tried up to their sign-in, not with a paid connection.
 - Windows: Netflix and other sites that only offer H.264 video do not play yet.
+- Windows: for the same reason most MP4 files do not play inside Downloads; the player says so and offers another program. A private MP4 has to be moved out of the private folder first.
 - Linux: one film on Netflix was watched with this engine. Other streaming services were not tried, and they may limit the picture quality on Linux.
 - Syncing was tried with one real phone (OnePlus, Android 17) and a Linux laptop. With a Windows computer it passed automated checks only.
 - This is an early version. Expect rough edges. The new features passed automated checks; on Windows nobody has looked at them by hand yet.

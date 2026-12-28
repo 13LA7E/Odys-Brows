@@ -43,6 +43,10 @@ ring = "0.17"
 # Reason: draws the code a phone scans to be paired (devices.rs; approved by the owner, 26 Dec 2026).
 qrcodegen = "1.8"
 
+# Reason: lets the virus scan run behind everything else (scan.rs). Already built in, through tokio.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [lints]
 workspace = true
 

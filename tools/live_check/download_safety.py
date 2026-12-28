@@ -9,7 +9,8 @@ V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
 open(os.path.join(site, 'tool.exe'), 'wb').write(b'MZ harmless test bytes')
 open(os.path.join(site, 'bad.bin'), 'wb').write(b'VIRUS marker for the stand-in scanner')
 open(os.path.join(site, 'fine.bin'), 'wb').write(b'nothing to see')
-for n in ('slow.bin', 'slow2.bin', 'slow3.bin'): open(os.path.join(site, n), 'wb').write(b'nothing to see here')
+for n in ('slow.bin', 'slow2.bin', 'slow3.bin', 'slow4.bin'): open(os.path.join(site, n), 'wb').write(b'nothing to see here')
+open(os.path.join(site, 'slow5.bin'), 'wb').write(b'VIRUS marker for the stand-in scanner')
 open(os.path.join(site, 'signin.html'), 'w').write('<!doctype html><title>Another page</title>')
 open(os.path.join(site, 'huge.bin'), 'wb').write(b'HUGE marker for the stand-in scanner')
 
@@ -17,8 +18,18 @@ if not WINDOWS:
     # Exit codes and report as clamscan's: 1 and "<file>: <name> FOUND" when something is there.
     tools = tempfile.mkdtemp(prefix='cons-clam-')
     fake = os.path.join(tools, 'clamscan')
-    open(fake, 'w').write('#!/bin/sh\nfor f; do :; done\ncd "${0%/*}"; mkdir busy || touch overlap; trap "rmdir busy" EXIT\ncase "$f" in *slow*) sleep 4;; esac\nif grep -q VIRUS "$f"; then echo "$f: Test.Marker FOUND"; exit 1; fi\n'
-                          'if grep -q HUGE "$f"; then case "$*" in *--alert-exceeds-max=yes*) echo "$f: Heuristics.Limits.Exceeded.MaxFileSize FOUND"; exit 2;; esac; fi\nexit 0\n')
+    open(fake, 'w').write("""#!/bin/sh
+all="$*"; while [ "$1" != -- ]; do shift; done; shift
+cd "${0%/*}"; echo $# >> runs; mkdir busy || touch overlap; trap "rmdir busy" EXIT
+case "$*" in *slow*) sleep 5;; esac
+end=0
+for f; do
+  if grep -q VIRUS "$f"; then echo "$f: Test.Marker FOUND"; end=1
+  elif grep -q HUGE "$f" && case "$all" in *--alert-exceeds-max=yes*) true;; *) false;; esac; then echo "$f: Heuristics.Limits.Exceeded.MaxFileSize FOUND"; end=2
+  else echo "$f: OK"; fi
+done
+exit $end
+""")
     os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
     os.environ['PATH'] = tools + os.pathsep + os.environ['PATH']
 
@@ -79,10 +90,15 @@ try:
         time.sleep(0.5)
         check('a clean scan does not open the closed card again', was and scanned and ui(card) is False, (was, scanned, ui(card)))
         # Each scan takes about 1 GB: downloads that end together must not be scanned together.
-        for n in ('slow2.bin', 'slow3.bin'):
+        # Those that wait for the first are looked at in one go, and each gets its own answer.
+        for n in ('slow2.bin', 'slow3.bin', 'slow4.bin', 'slow5.bin'):
             bridge({'type': 'navigate', 'view': V('window.__uiState.activeTab'), 'url': f'http://127.0.0.1:{SRV}/{n}'}); time.sleep(1)
-        both = wait(lambda: sum('nothing harmful' in d for n, d in rows() if n[:5] in ('slow2', 'slow3')) == 2, 20)
-        check('two that end together are scanned one after the other', both and not os.path.exists(os.path.join(tools, 'overlap')), rows())
+        of = lambda what, *names: sum(what in d for n, d in rows() if n[:5] in names)
+        done = wait(lambda: of('nothing harmful', 'slow2', 'slow3', 'slow4') == 3 and of('Test.Marker', 'slow5') == 1, 30)
+        check('of four that end together each gets its own answer', done, rows())
+        runs = open(os.path.join(tools, 'runs')).read().split()
+        check('...never two scans at once', not os.path.exists(os.path.join(tools, 'overlap')), runs)
+        check('...and those that waited share one', runs[-2:] == ['1', '3'], runs)
         note = download('huge.bin', 'signin.html')
         check('one that is over the scanner\'s limits is not called clean', note and 'Too large' in note and 'nothing harmful' not in note, note)
         note = download('bad.bin', 'a.html')
