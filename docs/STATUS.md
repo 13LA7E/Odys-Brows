@@ -12,7 +12,7 @@
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`. **v0.1.12 released 27 Dec 2026** (tag `v0.1.12` on `a046231`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.12. **Android 0.0.7** the same day (pre-release `android-v0.0.7` on `1098c2f`; 0.0.4 and later fetch it themselves). |
-| Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, Q-60, Q-61) |
+| Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, Q-60, Q-61, Q-63) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
 ## Gate 0 check (19 Nov 2026, autopilot)
@@ -188,6 +188,15 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-28: Claude Code / Opus 5.6: Q-63 (one virus scan at a time), the full-screen check of `films`
+- **What happened:** at 02:39 `systemd-oomd` killed the owner's terminal, with memory and swap over 90 %, while `downloads_race` ran. Each finished download started a `clamscan` of its own, about 1 GB each; none waited for another. An older fault: the program before M-09 does the same. It is also why `downloads_race` was slow on this PC, which has had ClamAV's database since 25 Dec. A build in `/tmp` (memory here) added 5.6 GB that night.
+- Did: `app/shell/src/scan.rs`: one scan at a time, for Defender too. `download_safety.py`: two that end together must not be scanned together.
+- Verified (Linux): the same 40 downloads, before and after: slowest 5.7 to 9.6 s → 0.5 s; memory in use up to 30 GB → 7.9 GB; never more than one scan. `downloads_race` 3/3 twice, `download_safety` 11/11 (the older program fails the new check).
+- `films` "full screen takes the whole screen" failed on Windows by the check's own fault: the runner's screen is as wide as the window, and the check wanted it to grow in width. It now compares with the screen's size: 29/29 on Linux.
+- Edge cases: a file deleted or moved before its turn gets no message: handled, not tested. One scan takes about 12 s here, so the word about the last of many files comes minutes later (40 files: about 8 min); the file can be opened before that, as before.
+- Not verified: why one download took 12.1 s in one Windows run (0.7 s in the next one); whether the runner has ClamAV was not checked.
+- Next: the Windows live checks of this push; then the owner's OK on the pictures (Q-62) and on a release. Needs testing on: Windows (`films`, `downloads_race`, `download_safety`).
 
 ### 2026-12-28: Claude Code / Opus 5.6: M-09 (phone: faster, lighter, video), Q-60 (desktop passwords), Q-61 (desktop Downloads: films, private folder)
 - The owner's list of 28 Dec: the phone app is slow and fills the memory; the lower edge of the screen is broken; a page shows its name for 5 s; YouTube and video sites; the player's faults; films in the private folder; `.php` instead of the film; the film of a page as MP4; a new tab at each start; websites on the home screen; passwords on both; Downloads on the desktop as well.

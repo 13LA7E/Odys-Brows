@@ -55,7 +55,7 @@ try:
     size = lambda: V('[innerWidth, innerHeight]')
     small = size()
     ev(ui_ws(), "document.querySelector('.media-player video').requestFullscreen().then(()=>1)", gesture=True)
-    check('full screen takes the whole screen', bool(wait(lambda: size()[0] > small[0] and size()[1] > small[1], 6, 0.2)), (small, size()))
+    check('full screen takes the whole screen', bool(wait(lambda: size() == V('[screen.width, screen.height]') != small, 6, 0.2)), (small, size(), V('[screen.width, screen.height]')))
     ui("document.exitFullscreen().then(()=>1)")
     check('... and gives it back', bool(wait(lambda: size() == small, 6, 0.2)) and film('!v.paused') is True, size())
     shut()

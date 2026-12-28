@@ -5,6 +5,7 @@
 use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -127,9 +128,16 @@ fn verdict(code: Option<i32>, report: &str) -> Scan {
     }
 }
 
-/// What every scanner here says, by its name. Slow: call off the UI thread.
+/// What every scanner here says, by its name. Slow: call off the UI thread. One file at a time: each
+/// `clamscan` takes about 1 GB of memory, and forty downloads at once filled a computer with 32.
 pub fn scan(file: &Path) -> Vec<(&'static str, Scan)> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _turn = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let mut out = Vec::new();
+    // Deleted or moved while it waited: nothing to say about it.
+    if !file.is_file() {
+        return out;
+    }
     if let Some(program) = defender() {
         let mut command = crate::files::system_command(&program);
         quiet(&mut command);
