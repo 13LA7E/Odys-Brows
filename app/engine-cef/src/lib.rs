@@ -26,6 +26,7 @@ mod danger;
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
+mod logins;
 mod page_guard;
 #[cfg(target_os = "linux")]
 mod sandbox;
@@ -187,6 +188,7 @@ struct Page {
     /// The document asked for a dark colour scheme: see `paint_backing` (Linux).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     dark: bool,
+    logins: logins::Known,
 }
 
 #[derive(Default)]
@@ -859,6 +861,7 @@ fn new_page() -> ViewId {
                 closing: false,
                 loading_since: None,
                 dark: false,
+                logins: logins::Known::default(),
             },
         );
         id
@@ -1315,10 +1318,35 @@ wrap_drag_handler! {
     }
 }
 
+wrap_display_handler! {
+    struct UiDisplay {}
+
+    impl DisplayHandler {
+        // The player on the Downloads page (`ui/media.js`): the window goes full screen with it.
+        fn on_fullscreen_mode_change(&self, _browser: Option<&mut Browser>, fullscreen: ::std::os::raw::c_int) {
+            let change = STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                let main = s.main.clone()?;
+                if fullscreen != 0 {
+                    s.was_full_screen = main.is_fullscreen() != 0;
+                }
+                Some((main, fullscreen != 0 || s.was_full_screen))
+            });
+            // Outside the borrow, as in `set_full_page`.
+            if let Some((main, full)) = change {
+                main.set_fullscreen(full as i32);
+            }
+        }
+    }
+}
+
 wrap_client! {
     struct UiClient {}
 
     impl Client {
+        fn display_handler(&self) -> Option<DisplayHandler> {
+            Some(UiDisplay::new())
+        }
         fn drag_handler(&self) -> Option<DragHandler> {
             Some(UiDrag::new())
         }
@@ -2058,16 +2086,7 @@ wrap_display_handler! {
                 return 1;
             }
             if let Some(v) = text.strip_prefix("__ody_login__:") {
-                if v.len() < 4096
-                    && let Ok(j) = serde_json::from_str::<serde_json::Value>(v)
-                    && let (Some(u), Some(p)) = (j["u"].as_str(), j["p"].as_str())
-                {
-                    emit(Event::LoginSubmitted {
-                        view: self.id,
-                        username: u.to_string(),
-                        password: p.to_string(),
-                    });
-                }
+                logins::heard(self.id, v);
                 return 1;
             }
             if let Some(v) = text.strip_prefix("__ody_agent__:") {
@@ -2082,10 +2101,6 @@ wrap_display_handler! {
             #[cfg(target_os = "linux")]
             if let Some(v) = text.strip_prefix("__ody_dark__:") {
                 set_page_dark(self.id, v == "1");
-                return 1;
-            }
-            if text == "__ody_fill__:1" {
-                emit(Event::LoginFieldClicked { view: self.id });
                 return 1;
             }
             if let Some(v) = text.strip_prefix("__ody_scroll__:") {
@@ -2104,38 +2119,6 @@ wrap_display_handler! {
             0
         }
     }
-}
-
-/// Login forms (AUDIT: passwords). Reports a submitted login through the console, and a real
-/// (trusted) click on a login field so the browser can autofill. Pages have no bridge; what the
-/// page could see here it already has (the password it was just given).
-const LOGIN_WATCH_JS: &str = r#"(function(){try{
-function vis(e){var r=e.getBoundingClientRect();return r.width>8&&r.height>8&&getComputedStyle(e).visibility!=='hidden';}
-function pwIn(scope){var l=(scope||document).querySelectorAll('input[type=password]');for(var i=0;i<l.length;i++){if(vis(l[i]))return l[i];}return null;}
-function userFor(p){var scope=p.form||document;var l=scope.querySelectorAll('input');var u=null;for(var i=0;i<l.length;i++){var e=l[i];if(e===p)break;var t=(e.type||'text').toLowerCase();if((t==='text'||t==='email'||t==='tel')&&vis(e))u=e;}return u;}
-function report(p){var v=p.value;if(!v)return;var u=userFor(p);console.debug('__ody_login__:'+JSON.stringify({u:u?u.value:'',p:v}));}
-document.addEventListener('submit',function(e){var p=e.target&&e.target.querySelector?pwIn(e.target):null;if(p)report(p);},true);
-document.addEventListener('click',function(e){var t=e.target;var b=t&&t.closest?t.closest('button,input[type=submit],input[type=button]'):null;if(b&&(b.type==='submit'||!b.form)){var f=b.form||b.closest('form');var p=pwIn(f||document);if(p&&p.value)report(p);}
-if(!e.isTrusted||!t||t.tagName!=='INPUT')return;var ty=(t.type||'text').toLowerCase();if(ty==='password'||((ty==='text'||ty==='email'||ty==='tel')&&pwIn(t.form||document))){console.debug('__ody_fill__:1');}},true);
-document.addEventListener('keydown',function(e){var t=e.target;if(e.key==='Enter'&&t&&t.type==='password'&&t.value)report(t);},true);
-}catch(e){}})();"#;
-
-/// Fills the login form the user just clicked. Runs once with the credentials baked in; nothing
-/// stays in the page afterwards.
-fn fill_login_script(username: &str, password: &str) -> String {
-    let u = serde_json::to_string(username).unwrap_or_else(|_| String::from("\"\""));
-    let p = serde_json::to_string(password).unwrap_or_else(|_| String::from("\"\""));
-    format!(
-        r#"(function(u,p){{try{{
-function vis(e){{var r=e.getBoundingClientRect();return r.width>8&&r.height>8&&getComputedStyle(e).visibility!=='hidden';}}
-var a=document.activeElement;var scope=(a&&a.tagName==='INPUT'&&a.form)?a.form:document;
-var pw=null;var l=scope.querySelectorAll('input[type=password]');for(var i=0;i<l.length;i++){{if(vis(l[i])){{pw=l[i];break;}}}}
-if(!pw)return;
-var user=null;var all=(pw.form||document).querySelectorAll('input');for(var j=0;j<all.length;j++){{var e=all[j];if(e===pw)break;var t=(e.type||'text').toLowerCase();if((t==='text'||t==='email'||t==='tel')&&vis(e))user=e;}}
-function set(e,v){{if(!e)return;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{{bubbles:true}}));e.dispatchEvent(new Event('change',{{bubbles:true}}));}}
-set(user,u);set(pw,p);
-}}catch(x){{}}}})({u},{p});"#
-    )
 }
 
 /// Reports two booleans through the console: unsubmitted text in a form field, and audio playing
@@ -2202,11 +2185,10 @@ wrap_load_handler! {
             // A process that Chromium kept ready may have started with older rules.
             if let Some(f) = &frame {
                 send_page_rules(f);
+                logins::at_start(self.id, f);
             }
             let Some(f) = frame.filter(|f| f.is_main() != 0) else { return };
             shields_page::at_start(self.id, f);
-            // Before anything can be typed: a slow page takes a sign-in long before it has loaded.
-            f.execute_java_script(Some(&CefString::from(LOGIN_WATCH_JS)), None, 0);
             #[cfg(target_os = "linux")]
             {
                 set_page_dark(self.id, false);
@@ -2282,6 +2264,20 @@ wrap_run_file_dialog_callback! {
             let first = file_paths.and_then(|l| std::mem::take(l).into_iter().next());
             if let Some(path) = first.filter(|p| !p.is_empty()) {
                 (self.then)(PathBuf::from(path));
+            }
+        }
+    }
+}
+
+wrap_run_file_dialog_callback! {
+    struct FilesChosen { then: std::rc::Rc<dyn Fn(Vec<PathBuf>)> }
+
+    impl RunFileDialogCallback {
+        fn on_file_dialog_dismissed(&self, file_paths: Option<&mut CefStringList>) {
+            let all = file_paths.map(|l| std::mem::take(l).into_iter().collect::<Vec<_>>());
+            let all: Vec<PathBuf> = all.unwrap_or_default().into_iter().filter(|p| !p.is_empty()).map(PathBuf::from).collect();
+            if !all.is_empty() {
+                (self.then)(all);
             }
         }
     }
@@ -3448,8 +3444,6 @@ impl CefEngine {
         }
     }
 
-    /// Fill the login form the user clicked in this page (autofill). The site was already checked
-    /// by the caller against the browser's own record of the tab's URL.
     /// Run a script in a web page for the assistant (page control). The answer comes back as
     /// [`Event::AgentResult`] through the console, so nothing in the page gets a way to call us.
     pub fn run_page_script(&self, view: ViewId, script: &str) {
@@ -3761,13 +3755,16 @@ impl CefEngine {
         id
     }
 
-    pub fn fill_login(&self, view: ViewId, username: &str, password: &str) {
-        let script = fill_login_script(username, password);
-        with_browser(view, |b| {
-            if let Some(f) = b.main_frame() {
-                f.execute_java_script(Some(&CefString::from(script.as_str())), None, 0);
-            }
-        });
+    /// Fills in the sign-in form of `page` (autofill), if that is still there. An empty password:
+    /// only the name.
+    pub fn fill_login(
+        &self,
+        view: ViewId,
+        page: &engine_api::LoginPage,
+        username: &str,
+        password: &str,
+    ) {
+        with_browser(view, |b| logins::fill(b, page, username, password));
     }
 
     /// Tell the engine how much of the notch is showing (DIP from the top). While it slides the UI
@@ -3827,6 +3824,27 @@ impl CefEngine {
             Some(&title.into()),
             None,
             Some(&mut filters),
+            Some(&mut callback),
+        );
+    }
+
+    /// The same for any files, one or several.
+    pub fn choose_files(&self, title: &str, then: impl Fn(Vec<PathBuf>) + 'static) {
+        // Debug builds only: a live check can't click in the system's window. One path a line.
+        #[cfg(debug_assertions)]
+        if let Some(list) = std::env::var_os("CONSTELLATIONS_TEST_FILES") {
+            let text = std::fs::read_to_string(list).unwrap_or_default();
+            return then(text.lines().map(PathBuf::from).collect());
+        }
+        let host = STATE.with(|s| s.borrow().ui.as_ref()?.browser()?.host());
+        let Some(host) = host else { return };
+        let mut any = CefStringList::new();
+        let mut callback = FilesChosen::new(std::rc::Rc::new(then));
+        host.run_file_dialog(
+            FileDialogMode::OPEN_MULTIPLE,
+            Some(&title.into()),
+            None,
+            Some(&mut any),
             Some(&mut callback),
         );
     }

@@ -3321,6 +3321,7 @@ version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "keyring",
+ "psl",
  "serde",
  "serde_json",
  "windows-sys 0.52.0",

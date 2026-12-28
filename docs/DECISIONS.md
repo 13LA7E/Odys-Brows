@@ -471,6 +471,13 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **As built in M-02 (26 Dec 2026):** a folder `android/` here, Kotlin without a UI library. No Rust is shared yet: a blocker inside the engine's own extension system answers in about 0.03 ms a request on the laptop, without a detour through the app. All blocking is done by that extension, and the engine's tracker list is off, because its exception for a site had no effect when tried, and one switch has to hold for everything. The engine's separation of cookies by site stays on.
 - Open: the app's permanent name (`browser.constellations.android`) cannot change later without a new install; settle it before the Play Store.
 
+## D-055 The desktop's private folder: files encrypted one by one, the key in the system's password store. Proposed (28 Dec 2026)
+
+- The owner asked for the phone's private folder on the desktop. A phone gives an app a place no other app can read; a computer does not, so the files are encrypted: AES-256-GCM in pieces of 64 KB (a film can be wound on without unpacking it), a key of its own for each file (HKDF-SHA-256 from the folder's key and a random salt), name and origin encrypted too. All of it with `ring`, which was there already; no format or cipher of our own beyond the order of the bytes (`app/shell/src/private_folder.rs`).
+- The folder's key lies where the saved passwords' secrets do (Secret Service, Windows Credential Manager). It opens after Windows Hello or the desktop's password dialog, and closes with the page.
+- **Cost:** with the password store gone, the files are gone; they are not in the backup. A program running as you can read the store as well: the folder keeps others out, not malware. A deleted original can be found again on the disk with special tools.
+- **Instead of:** a password of its own (one more to forget, and it would have to be typed to put something in), a hidden folder without encryption (keeps nobody out).
+
 ## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, owner: "yea approved")
 
 - The whole plan is `docs/SYNC.md`. In short: the computer listens, the phone calls; TLS 1.3 with a certificate on each side, exchanged once through a QR code; changes with ids and times, deletions remembered; the phone carries changes between computers that are never on together.

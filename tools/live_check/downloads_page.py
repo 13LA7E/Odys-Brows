@@ -144,7 +144,7 @@ try:
 
     open_page()
     check('the Downloads page lists both, newest first', names()[:3] == ['broken.bin', 'large.bin', 'slow.bin'], names())
-    check('a finished one can be opened and shown', row('slow.bin', "[...r.querySelectorAll('button')].map(b=>b.textContent)") == ['Open', 'Show in folder', 'Remove'], row('slow.bin', "[...r.querySelectorAll('button')].map(b=>b.textContent)"))
+    check('a finished one can be opened and shown', row('slow.bin', "[...r.querySelectorAll('button')].map(b=>b.textContent)") == ['Open', 'Show in folder', 'Make private', 'Remove'], row('slow.bin', "[...r.querySelectorAll('button')].map(b=>b.textContent)"))
     if os.environ.get('SHOT'): host.capture(os.environ['SHOT'], 1)
     ui("(()=>{const s=document.querySelector('.downloads-search'); s.value='slow'; s.dispatchEvent(new Event('input'))})(); 1")
     check('search narrows the list', names() == ['slow.bin'], names())

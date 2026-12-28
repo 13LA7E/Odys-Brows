@@ -10,6 +10,7 @@ notch_autohide
 helm_autohide
 shortcuts
 passwords
+passwords_forms
 passwords_page
 data_pages
 private_ai
@@ -37,6 +38,7 @@ popup_with_panel
 danger_warning
 download_safety
 downloads_page
+films
 extensions_update
 side_panel
 tab_menu

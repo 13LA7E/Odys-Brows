@@ -10,7 +10,7 @@ import { setWallpaper, wallpaperVersion } from './newtab.js';
 import { translateTexts } from './translator.js';
 import { turnPicture } from './turnpicture.js';
 import { keepStill, placeStill, stillSoon } from './still.js';
-import { updateDownloadRow } from './downloads.js';
+import { leaveDownloads, updateDownloadRow } from './downloads.js';
 import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
 
 export async function startLive() {
@@ -43,6 +43,7 @@ export async function startLive() {
   const renderShellLive = () => {
     const name = state.page === 'internal' ? (state.pageName || '') : '';
     if (name !== dataPage) {
+      if (dataPage === 'downloads') leaveDownloads(state);
       dataPage = name;
       if (name === 'history') {
         state.historyQuery = '';
@@ -431,6 +432,12 @@ export async function startLive() {
     } else if (msg.type === 'convert-note') {
       state.convertNote = msg;
       if (state.pageName === 'downloads') renderShellLive();
+    } else if (msg.type === 'private-folder') {
+      // A file that was still moving when the page was left: the folder stays closed.
+      if (msg.open && state.pageName !== 'downloads') { window.odysseyBridge?.(JSON.stringify({ type: 'private-lock' })); return; }
+      state.privateFolder = msg.open ? msg : null;
+      if (!msg.open) state.convertNote = msg.note ? { key: null, text: msg.note } : null;
+      if (state.pageName === 'downloads') renderShellLive();
     } else if (msg.type === 'downloads-list') {
       state.downloadList = msg.items;
       if (state.pageName === 'downloads') renderShellLive();
@@ -445,6 +452,9 @@ export async function startLive() {
     } else if (msg.type === 'fill-choices') {
       state.prompts = (state.prompts || []).filter((p) => !(p.kind === 'fill-choice' && p.view === msg.view));
       state.prompts.push({ kind: 'fill-choice', view: msg.view, request: msg.request, host: msg.host, logins: msg.logins });
+      renderShellLive();
+    } else if (msg.type === 'prompt-gone') {
+      state.prompts = (state.prompts || []).filter((p) => !(p.kind === msg.kind && p.request === msg.request));
       renderShellLive();
     } else if (msg.type === 'vault-error') {
       state.prompts = (state.prompts || []).filter((p) => p.kind !== 'vault-error');

@@ -11,7 +11,7 @@ import { placeStill, stillSoon } from './still.js';
 import { applySavedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
 import { renderHistory, formatDayGroups } from './history.js';
-import { renderDownloadsPage, updateDownloadRow } from './downloads.js';
+import { leaveDownloads, renderDownloadsPage, updateDownloadRow } from './downloads.js';
 import { renderBookmarksPage } from './bookmarks.js';
 import { renderPicturesPage } from './pictures.js';
 import { renderPdfPage } from './pdfpage.js';
@@ -988,7 +988,7 @@ export function renderShell(root, state) {
         const send = (msg) => {
           if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify(msg));
         };
-        renderDownloadsPage(panel, { items: state.downloadList || [], query: state.downloadQuery || '', convert: state.convertNote, live: state.downloads, address: downloadAddressOpen }, {
+        renderDownloadsPage(panel, { items: state.downloadList || [], query: state.downloadQuery || '', convert: state.convertNote, live: state.downloads, address: downloadAddressOpen, privateFolder: state.privateFolder }, {
           onSearch: (q) => { state.downloadQuery = q; },
           onOpen: (path) => send({ type: 'open-download', path }),
           onShow: (path) => send({ type: 'show-in-folder', path }),
@@ -1002,6 +1002,13 @@ export function renderShell(root, state) {
           onAddressOpen: (open) => { downloadAddressOpen = open; },
           onRemove: (key) => send({ type: 'remove-download', key }),
           onClear: () => send({ type: 'clear-downloads' }),
+          onAddFiles: () => send({ type: 'add-files' }),
+          onPrivate: (key) => send({ type: 'private-take', key }),
+          onPrivateOpen: () => send({ type: 'private-open' }),
+          onPrivateAdd: () => send({ type: 'private-add' }),
+          onPrivateBack: (id) => send({ type: 'private-back', id }),
+          onPrivateDelete: (id) => send({ type: 'private-delete', id }),
+          onPrivateLock: () => { leaveDownloads(state); renderShell(root, state); send({ type: 'query-downloads' }); },
         });
       } else if (pageName === 'bookmarks') {
         const send = (msg) => window.odysseyBridge?.(JSON.stringify(msg));

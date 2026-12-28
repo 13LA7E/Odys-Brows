@@ -41,6 +41,9 @@ pub struct Entry {
     /// Whether the file is still there; worked out when the list is asked for.
     #[serde(default, skip_deserializing)]
     pub exists: bool,
+    /// Where our page can play or show it, if it can.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub play: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -94,6 +97,18 @@ impl Downloads {
 
     pub fn get_mut(&mut self, key: u64) -> Option<&mut Entry> {
         self.entries.iter_mut().find(|e| e.key == key)
+    }
+
+    pub fn has(&self, path: &str) -> bool {
+        self.entries.iter().any(|e| e.path == path)
+    }
+
+    /// Where a file came from that was away from the list for a time.
+    pub fn came_from(&mut self, path: &str, url: &str) {
+        if let Some(e) = self.entries.iter_mut().find(|e| e.path == path) {
+            e.url = url.into();
+            self.save();
+        }
     }
 
     pub fn infected(&self, path: &str) -> bool {

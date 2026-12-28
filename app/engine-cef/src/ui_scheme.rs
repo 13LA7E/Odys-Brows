@@ -6,9 +6,8 @@
 //! tries to leave it is refused.
 
 use cef::*;
-use std::cell::RefCell;
 use std::path::{Component, Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 pub const SCHEME: &str = "odyssey-ui";
 pub const HOST: &str = "app";
@@ -59,7 +58,7 @@ fn model(folder: &Path, url: &str) -> Option<PathBuf> {
 
 /// Files the shell hands to our own pages (Q-29), once each: `odyssey-ui://app/given/<name>`, by a
 /// name nobody can guess.
-static GIVEN: std::sync::Mutex<Vec<(String, PathBuf)>> = std::sync::Mutex::new(Vec::new());
+static GIVEN: Mutex<Vec<(String, PathBuf)>> = Mutex::new(Vec::new());
 
 /// The address under which our UI can read `file`, once. `name` must be random.
 pub fn give(name: &str, file: PathBuf) -> String {
@@ -122,19 +121,121 @@ pub fn mime_for(path: &Path) -> &'static str {
         "woff2" => "font/woff2",
         "txt" => "text/plain",
         "wasm" => "application/wasm",
+        "mp4" | "m4v" | "mov" => "video/mp4",
+        "webm" | "mkv" => "video/webm",
+        "ogv" => "video/ogg",
+        "mp3" => "audio/mpeg",
+        "m4a" | "aac" => "audio/mp4",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
         _ => "application/octet-stream",
     }
+}
+
+/// Something our UI reads from any place: a film is not loaded whole, and it can be wound on.
+pub trait Source: Send {
+    fn size(&self) -> u64;
+    /// Bytes from `at` on, as many as are at hand. 0: the end.
+    fn read_at(&mut self, at: u64, out: &mut [u8]) -> Result<usize, String>;
+}
+
+impl Source for Vec<u8> {
+    fn size(&self) -> u64 {
+        self.len() as u64
+    }
+
+    fn read_at(&mut self, at: u64, out: &mut [u8]) -> Result<usize, String> {
+        let rest = self.get(at as usize..).unwrap_or_default();
+        let n = rest.len().min(out.len());
+        out[..n].copy_from_slice(&rest[..n]);
+        Ok(n)
+    }
+}
+
+impl Source for std::fs::File {
+    fn size(&self) -> u64 {
+        self.metadata().map_or(0, |m| m.len())
+    }
+
+    fn read_at(&mut self, at: u64, out: &mut [u8]) -> Result<usize, String> {
+        use std::io::{Read, Seek, SeekFrom};
+        self.seek(SeekFrom::Start(at))
+            .and_then(|_| self.read(out))
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// What to play for a name, and of what kind it is.
+type Opener = Box<dyn Fn(&str) -> Option<(Box<dyn Source>, &'static str)> + Send + Sync>;
+/// `odyssey-ui://app/play/<name>`, as often as wanted. The shell gives the names; nobody can guess
+/// one.
+pub static PLAY: std::sync::OnceLock<Opener> = std::sync::OnceLock::new();
+
+pub fn play_address(name: &str) -> String {
+    format!("{}play/{name}", prefix())
+}
+
+fn to_play(url: &str) -> Option<(Box<dyn Source>, &'static str)> {
+    let name = url.strip_prefix(&prefix())?.strip_prefix("play/")?;
+    // "#t=" and the like stay with the page, but not every loader cuts them off.
+    PLAY.get()?(name.split(['?', '#']).next()?)
+}
+
+/// The part a `Range` header asks for: the first byte and the one after the last. `None`: all.
+/// CEF skips to the first byte by itself, the answer's head is ours to write. It does not skip for
+/// "the last N bytes", so that gets everything, as HTTP allows.
+fn part(range: &str, size: u64) -> Option<(u64, u64)> {
+    let (first, last) = range.trim().strip_prefix("bytes=")?.split_once('-')?;
+    let first: u64 = first.trim().parse().ok()?;
+    let end = match last.trim() {
+        "" => size,
+        last => last.parse::<u64>().ok()?.saturating_add(1).min(size),
+    };
+    (first < end).then_some((first, end))
 }
 
 struct Body {
     status: i32,
     mime: &'static str,
-    data: Vec<u8>,
-    offset: usize,
+    source: Box<dyn Source>,
+    size: u64,
+    at: u64,
+    end: u64,
+    range: Option<String>,
+}
+
+impl Body {
+    fn new(status: i32, mime: &'static str, source: Box<dyn Source>) -> Self {
+        let size = source.size();
+        Self {
+            status,
+            mime,
+            source,
+            size,
+            at: 0,
+            end: size,
+            range: None,
+        }
+    }
+
+    fn only(mut self, range: &str) -> Self {
+        if let Some((first, end)) = part(range, self.size) {
+            self.status = 206;
+            self.range = Some(format!("bytes {first}-{}/{}", end - 1, self.size));
+            self.end = end;
+        }
+        self
+    }
+
+    /// How much is sent: from the first byte asked for, wherever the reading has got to.
+    fn length(&self) -> i64 {
+        (self.end - self.at) as i64
+    }
 }
 
 wrap_resource_handler! {
-    struct UiResource { body: Rc<RefCell<Body>> }
+    struct UiResource { body: Arc<Mutex<Body>> }
 
     impl ResourceHandler {
         fn open(&self, _request: Option<&mut Request>, handle_request: Option<&mut i32>, _callback: Option<&mut Callback>) -> i32 {
@@ -145,32 +246,64 @@ wrap_resource_handler! {
         }
 
         fn response_headers(&self, response: Option<&mut Response>, response_length: Option<&mut i64>, _redirect_url: Option<&mut CefString>) {
-            let body = self.body.borrow();
+            let body = self.body.lock().unwrap();
             if let Some(r) = response {
                 r.set_status(body.status);
                 r.set_mime_type(Some(&CefString::from(body.mime)));
                 if body.mime.starts_with("text/") || body.mime == "application/json" {
                     r.set_charset(Some(&CefString::from("utf-8")));
                 }
+                let say = |name: &str, value: &str| r.set_header_by_name(Some(&CefString::from(name)), Some(&CefString::from(value)), 1);
                 // Our UI must not be cached between versions, and it never runs other origins' code.
-                r.set_header_by_name(Some(&CefString::from("Cache-Control")), Some(&CefString::from("no-store")), 1);
+                say("Cache-Control", "no-store");
+                say("Accept-Ranges", "bytes");
+                if let Some(range) = &body.range {
+                    say("Content-Range", range);
+                }
             }
             if let Some(len) = response_length {
-                *len = body.data.len() as i64;
+                *len = body.length();
             }
         }
 
+        fn skip(&self, bytes_to_skip: i64, bytes_skipped: Option<&mut i64>, _callback: Option<&mut ResourceSkipCallback>) -> i32 {
+            let mut body = self.body.lock().unwrap();
+            let to = body.at.saturating_add(bytes_to_skip.max(0) as u64);
+            // Past the end: "can't be satisfied" (ERR_FAILED).
+            let there = to <= body.size;
+            if there {
+                body.at = to;
+            }
+            if let Some(n) = bytes_skipped {
+                *n = if there { bytes_to_skip } else { -2 };
+            }
+            there as i32
+        }
+
         fn read(&self, data_out: *mut u8, bytes_to_read: i32, bytes_read: Option<&mut i32>, _callback: Option<&mut ResourceReadCallback>) -> i32 {
-            let mut body = self.body.borrow_mut();
-            let left = body.data.len().saturating_sub(body.offset);
-            let n = left.min(bytes_to_read.max(0) as usize);
-            if n > 0 && !data_out.is_null() {
-                // SAFETY: CEF gives us a buffer of `bytes_to_read` bytes; we write at most `n` ≤ that.
-                unsafe { std::ptr::copy_nonoverlapping(body.data[body.offset..].as_ptr(), data_out, n) };
-                body.offset += n;
+            let mut body = self.body.lock().unwrap();
+            let want = (body.end.saturating_sub(body.at)).min(bytes_to_read.max(0) as u64) as usize;
+            let mut n = 0;
+            let mut failed = false;
+            if want > 0 && !data_out.is_null() {
+                // SAFETY: CEF gives us a buffer of `bytes_to_read` bytes, which is at least `want`; it is
+                // filled with zeros first, so that nothing reads what was never written.
+                let out = unsafe {
+                    std::ptr::write_bytes(data_out, 0, want);
+                    std::slice::from_raw_parts_mut(data_out, want)
+                };
+                let at = body.at;
+                match body.source.read_at(at, out) {
+                    Ok(k) => n = k,
+                    Err(e) => {
+                        eprintln!("ui scheme: reading stopped: {e}");
+                        failed = true;
+                    }
+                }
+                body.at += n as u64;
             }
             if let Some(r) = bytes_read {
-                *r = n as i32;
+                *r = if failed { -2 } else { n as i32 };
             }
             (n > 0) as i32
         }
@@ -182,15 +315,20 @@ wrap_scheme_handler_factory! {
 
     impl SchemeHandlerFactory {
         fn create(&self, _browser: Option<&mut Browser>, _frame: Option<&mut Frame>, _scheme_name: Option<&CefString>, request: Option<&mut Request>) -> Option<ResourceHandler> {
-            let url = request.map(|r| CefString::from(&r.url()).to_string()).unwrap_or_default();
-            let body = match resolve(&self.root, &url).or_else(|| model(MODELS.get()?, &url)).or_else(|| given(&url)).and_then(|p| std::fs::read(&p).ok().map(|d| (p, d))) {
-                Some((path, data)) => Body { status: 200, mime: mime_for(&path), data, offset: 0 },
-                None => {
-                    eprintln!("ui scheme: not found or refused: {url}");
-                    Body { status: 404, mime: "text/plain", data: b"Not found".to_vec(), offset: 0 }
-                }
+            let (url, range) = request.map(|r| (
+                CefString::from(&r.url()).to_string(),
+                CefString::from(&r.header_by_name(Some(&CefString::from("Range")))).to_string(),
+            )).unwrap_or_default();
+            let file = || resolve(&self.root, &url).or_else(|| model(MODELS.get()?, &url)).or_else(|| given(&url)).and_then(|p| std::fs::read(&p).ok().map(|d| (p, d)));
+            let body = if let Some((source, mime)) = to_play(&url) {
+                Body::new(200, mime, source).only(&range)
+            } else if let Some((path, data)) = file() {
+                Body::new(200, mime_for(&path), Box::new(data))
+            } else {
+                eprintln!("ui scheme: not found or refused: {url}");
+                Body::new(404, "text/plain", Box::new(b"Not found".to_vec()))
             };
-            Some(UiResource::new(Rc::new(RefCell::new(body))))
+            Some(UiResource::new(Arc::new(Mutex::new(body))))
         }
     }
 }
@@ -288,6 +426,32 @@ mod tests {
             assert_eq!(at(&bad), None, "{bad}");
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_part_of_a_file_is_what_was_asked_for() {
+        assert_eq!(part("bytes=0-", 10), Some((0, 10)));
+        assert_eq!(part("bytes=3-5", 10), Some((3, 6)));
+        assert_eq!(part("bytes=3-99", 10), Some((3, 10)));
+        assert_eq!(part("bytes=9-9", 10), Some((9, 10)));
+        for odd in [
+            "",
+            "bytes=10-",
+            "bytes=5-3",
+            "bytes=-4",
+            "bytes=x-",
+            "items=0-1",
+        ] {
+            assert_eq!(part(odd, 10), None, "{odd}");
+        }
+        let mut data = b"0123456789".to_vec();
+        let mut out = [0; 4];
+        assert_eq!(data.read_at(8, &mut out), Ok(2));
+        assert_eq!(&out[..2], b"89");
+        assert_eq!(data.read_at(10, &mut out), Ok(0));
+        assert_eq!(data.read_at(99, &mut out), Ok(0));
+        let b = Body::new(200, "video/mp4", Box::new(data)).only("bytes=2-4");
+        assert_eq!((b.status, b.range.as_deref()), (206, Some("bytes 2-4/10")));
     }
 
     #[test]

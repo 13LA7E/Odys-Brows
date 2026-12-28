@@ -97,6 +97,41 @@ pub struct DownloadInfo {
     pub error: String,
 }
 
+/// A document that can hold a sign-in form: the page or a frame in it. The engine wrote the address
+/// down when it loaded; it never comes from the page.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LoginPage {
+    pub key: String,
+    /// The engine's name of the frame.
+    pub frame: String,
+    pub url: String,
+    /// The page itself, not a frame in it.
+    pub main: bool,
+}
+
+/// What the script in a page noticed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoginEvent {
+    /// A password was typed and something pressed. Whether that signed in is not known yet.
+    Sent {
+        username: String,
+        password: String,
+        /// A new account, or a changed password.
+        new: bool,
+    },
+    /// The first of two pages: only the name was asked for.
+    Name { username: String },
+    /// The form it was sent from is gone, the page is not.
+    Gone,
+    /// The document it was sent from is gone, or simply: another page loads.
+    Left,
+    /// There is a form to sign in with. `password`: it asks for that (or only for the name).
+    Form { password: bool, new: bool },
+    /// The person clicked (a real, trusted click) an empty field of it. `username`: what is typed
+    /// in it already.
+    Field { password: bool, username: String },
+}
+
 /// Something that happened in a page view. Delivered on the UI thread, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -122,15 +157,12 @@ pub enum Event {
     },
     /// The page started or stopped playing audio.
     AudioChanged { view: ViewId, playing: bool },
-    /// A login form was submitted (the page's own script reported what was typed). The site is
-    /// NOT part of the event: the browser uses its own record of the tab's URL.
-    LoginSubmitted {
+    /// Something about signing in, in a document of this view.
+    Login {
         view: ViewId,
-        username: String,
-        password: String,
+        page: LoginPage,
+        what: LoginEvent,
     },
-    /// The user clicked (a real, trusted click) a login field: time to offer or do autofill.
-    LoginFieldClicked { view: ViewId },
     /// A page has text typed into a form field that hasn't been submitted (blocks tab sleeping).
     FormInputChanged { view: ViewId, has_input: bool },
     /// The page wants a new window or tab. The engine did *not* open it: the browser decides

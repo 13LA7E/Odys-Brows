@@ -23,13 +23,16 @@ mod extensions_update;
 mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
+mod logins;
 mod made_files;
 mod office;
 mod password_check;
 mod pdf_flow;
 mod performance;
 mod picture;
+mod playing;
 mod privacy;
+mod private_folder;
 mod rail;
 mod rates;
 mod scan;
@@ -563,28 +566,10 @@ struct Shell {
     /// The app is closing: the pages closing with it must not change the saved session or the
     /// closed-tabs list (a normal close used to save an empty session).
     quitting: bool,
-    /// "Save password?" questions waiting for an answer. The password stays here, in Rust.
-    pending_logins: HashMap<u64, PendingLogin>,
-    /// "Which login?" questions: request -> (tab, site key).
-    pending_fills: HashMap<u64, (ViewId, String)>,
-    /// Lookups the secure store is still working on, so a page that reports the same thing twice
-    /// (or a second click while you type the keyring's password) doesn't ask twice.
-    login_lookups: HashMap<ViewId, (String, String)>,
-    fill_lookups: std::collections::HashSet<ViewId>,
+    logins: logins::Logins,
     next_request: u64,
     last_persist: std::cell::Cell<Option<Instant>>,
     persist_dirty: std::cell::Cell<bool>,
-}
-
-/// A login the page reported, waiting for the user to say Save, Never or Not now.
-#[derive(Debug)]
-struct PendingLogin {
-    view: ViewId,
-    host: String,
-    username: String,
-    password: String,
-    /// Set when the site and username are saved already with a different password.
-    update_id: Option<String>,
 }
 
 /// Autofill only on https, or on this machine (a plain http site could be read by others).
@@ -679,10 +664,7 @@ impl Default for Shell {
             active_downloads: HashMap::new(),
             last_recorded: HashMap::new(),
             quitting: false,
-            pending_logins: HashMap::new(),
-            pending_fills: HashMap::new(),
-            login_lookups: HashMap::new(),
-            fill_lookups: std::collections::HashSet::new(),
+            logins: logins::Logins::default(),
             next_request: 0,
             last_persist: std::cell::Cell::new(None),
             persist_dirty: std::cell::Cell::new(false),
@@ -851,174 +833,6 @@ impl Shell {
                 }
                 s.send_ai_config();
             });
-        });
-    }
-
-    /// The page reported a submitted login. Offer to save or update it (Brave/Chrome style).
-    fn on_login_submitted(&mut self, view: ViewId, username: &str, password: &str) {
-        if self.is_private
-            || password.is_empty()
-            || password.len() > 1024
-            || username.len() > 512
-            || !setting_on("offerSavePasswords")
-        {
-            return;
-        }
-        // The site comes from our own record of the tab, never from the page.
-        let Some(url) = self.tab_urls.get(&view).cloned() else {
-            return;
-        };
-        if !(url.starts_with("https://") || url.starts_with("http://")) {
-            return;
-        }
-        let host = vault::host_key(&url);
-        if host.is_empty() {
-            return;
-        }
-        let (username, password) = (username.to_string(), password.to_string());
-        let asked = (username.clone(), password.clone());
-        if self.login_lookups.get(&view) == Some(&asked) {
-            return;
-        }
-        self.login_lookups.insert(view, asked.clone());
-        self.vault.run(move |v| {
-            // `None`: nothing to offer (a "Never" site, or already saved as it is).
-            let offer = if v.is_never(&host) {
-                None
-            } else {
-                match v.find_login(&host, &username) {
-                    Some(c) if c.password == password => None,
-                    found => Some(PendingLogin {
-                        view,
-                        host,
-                        username,
-                        password,
-                        update_id: found.map(|c| c.id),
-                    }),
-                }
-            };
-            on_shell(move |s| {
-                if s.login_lookups.get(&view) == Some(&asked) {
-                    s.login_lookups.remove(&view);
-                }
-                if let Some(login) = offer {
-                    s.offer_to_save(login);
-                }
-            });
-        });
-    }
-
-    fn offer_to_save(&mut self, login: PendingLogin) {
-        let view = login.view;
-        self.pending_logins.retain(|_, p| p.view != view);
-        self.next_request += 1;
-        let request = self.next_request;
-        CefEngine.send_to_ui(&bridge::to_json(&ToUi::SaveLoginPrompt {
-            view,
-            request,
-            host: login.host.clone(),
-            username: login.username.clone(),
-            update: login.update_id.is_some(),
-        }));
-        self.pending_logins.insert(request, login);
-    }
-
-    fn answer_save_login(&mut self, request: u64, action: &str) {
-        let Some(p) = self.pending_logins.remove(&request) else {
-            return;
-        };
-        match action {
-            "save" => self.change_vault(move |v| match &p.update_id {
-                Some(id) => v.update(id, None, None, Some(p.password)),
-                None => v.add(&p.host, &p.username, &p.password).map(|_| ()),
-            }),
-            "never" => self.change_vault(move |v| {
-                v.add_never(&p.host);
-                Ok(())
-            }),
-            _ => {}
-        }
-    }
-
-    /// The user clicked a login field: fill the saved login, or ask which one.
-    fn on_fill_requested(&mut self, view: ViewId) {
-        if !setting_on("autofillPasswords") {
-            return;
-        }
-        let Some(url) = self.tab_urls.get(&view).cloned() else {
-            return;
-        };
-        if !autofill_allowed(&url) {
-            return;
-        }
-        let host = vault::host_key(&url);
-        if !self.fill_lookups.insert(view) {
-            return;
-        }
-        self.vault.run(move |v| {
-            let found = v.credentials_for_host(&host);
-            on_shell(move |s| {
-                s.fill_lookups.remove(&view);
-                match found {
-                    Ok(creds) if creds.is_empty() => {}
-                    Ok(creds) => s.offer_fill(view, host, creds),
-                    Err(message) => to_ui(ToUi::VaultError { message }),
-                }
-            });
-        });
-    }
-
-    /// The tab must still be on the site the passwords were read for (the secure store can take
-    /// as long as you take to type its password).
-    fn still_on(&self, view: ViewId, host: &str) -> bool {
-        self.tab_urls
-            .get(&view)
-            .is_some_and(|u| vault::host_key(u) == host && autofill_allowed(u))
-    }
-
-    fn offer_fill(&mut self, view: ViewId, host: String, creds: Vec<vault::Credential>) {
-        if !self.still_on(view, &host) {
-            return;
-        }
-        if let [only] = creds.as_slice() {
-            CefEngine.fill_login(view, &only.username, &only.password);
-            return;
-        }
-        self.next_request += 1;
-        let request = self.next_request;
-        self.pending_fills.retain(|_, (v, _)| *v != view);
-        self.pending_fills.insert(request, (view, host.clone()));
-        CefEngine.send_to_ui(&bridge::to_json(&ToUi::FillChoices {
-            view,
-            request,
-            host,
-            logins: creds
-                .iter()
-                .map(|c| bridge::FillChoice {
-                    id: c.id.clone(),
-                    username: c.username.clone(),
-                })
-                .collect(),
-        }));
-    }
-
-    fn answer_fill(&mut self, request: u64, id: Option<&str>) {
-        let Some((view, host)) = self.pending_fills.remove(&request) else {
-            return;
-        };
-        let Some(id) = id.map(str::to_string) else {
-            return;
-        };
-        if !self.still_on(view, &host) {
-            return;
-        }
-        self.vault.run(move |v| match v.get_credentials(&id) {
-            Ok((username, password)) => on_shell(move |s| {
-                if s.still_on(view, &host) {
-                    CefEngine.fill_login(view, &username, &password);
-                }
-            }),
-            Err(message) => to_ui(ToUi::VaultError { message }),
         });
     }
 
@@ -1788,6 +1602,12 @@ impl Shell {
         {
             let id = self.download_keys.iter().find(|(_, k)| **k == e.key);
             e.id = id.map(|(id, _)| *id);
+        }
+        for e in items
+            .iter_mut()
+            .filter(|e| e.exists && e.state == downloads::State::Done)
+        {
+            e.play = playing::address_of(&e.path);
         }
         CefEngine.send_to_ui(&bridge::to_json(&ToUi::DownloadsList { items }));
     }
@@ -4194,6 +4014,13 @@ impl Shell {
                     engine.send_to_ui(&bridge::to_json(&ToUi::FileGiven { page, name, url }));
                 }
             }
+            m @ (FromUi::AddFiles
+            | FromUi::PrivateOpen
+            | FromUi::PrivateLock
+            | FromUi::PrivateAdd
+            | FromUi::PrivateTake { .. }
+            | FromUi::PrivateBack { .. }
+            | FromUi::PrivateDelete { .. }) => self.on_playing(engine, m),
             FromUi::ConvertFile { key: None } => {
                 let title = "Choose a PDF or Word file";
                 let endings = [".pdf", ".docx", ".doc", ".odt", ".rtf"];
@@ -5523,6 +5350,7 @@ fn connect(
                 if s.partner(*view).is_some() {
                     s.set_split(&mut CefEngine, None);
                 }
+                s.login_tab_closed(*view);
                 if s.keeps_its_place(*view) {
                     let new = CefEngine.create_view("");
                     if let Some(msg) = s.put_pinned_away(*view, new) {
@@ -5612,12 +5440,7 @@ fn connect(
                     s.active_downloads.insert(info.id, info.view);
                 }
             }
-            engine_api::Event::LoginSubmitted {
-                view,
-                username,
-                password,
-            } => s.on_login_submitted(*view, username, password),
-            engine_api::Event::LoginFieldClicked { view } => s.on_fill_requested(*view),
+            engine_api::Event::Login { view, page, what } => s.on_login(*view, page, what),
             engine_api::Event::FormInputChanged { view, has_input } => {
                 if let Some(t) = s.tabs.iter_mut().find(|t| t.view == *view) {
                     t.has_form_input = *has_input;
@@ -5813,8 +5636,7 @@ fn connect(
                 | engine_api::Event::AudioChanged { .. }
                 | engine_api::Event::Download(_)
                 | engine_api::Event::FormInputChanged { .. }
-                | engine_api::Event::LoginSubmitted { .. }
-                | engine_api::Event::LoginFieldClicked { .. }
+                | engine_api::Event::Login { .. }
                 | engine_api::Event::ShortcutQuit
                 | engine_api::Event::AppClosing
                 | engine_api::Event::AgentResult { .. }
@@ -6059,6 +5881,7 @@ pub fn main() {
         }
     }
     engine_cef::set_translation_models(translate_models::folder());
+    playing::start();
     let result = engine_cef::run(
         move || engine_cef::StartOptions {
             // Self-tests use a throwaway profile so they never touch real data.

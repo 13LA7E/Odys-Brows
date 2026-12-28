@@ -222,7 +222,7 @@ export function renderPromptCard(prompt, onAnswer) {
     permission: () => `${host} wants to ${verbs[prompt.what] || verbs.other}`,
     certificate: () => "This connection isn't private",
     'save-login': () => `${prompt.update ? 'Update' : 'Save'} password for ${prompt.host}?`,
-    'fill-choice': () => `Fill a saved login for ${prompt.host}?`,
+    'fill-choice': () => (prompt.logins.length === 1 && prompt.logins[0].username ? `Sign in to ${prompt.host} as ${prompt.logins[0].username}?` : `Sign in to ${prompt.host} with a saved login?`),
     'agent-confirm': () => prompt.text,
     'vault-error': () => prompt.text,
     arrived: () => prompt.title || prompt.url,
@@ -273,7 +273,8 @@ export function renderPromptCard(prompt, onAnswer) {
     row.append(btn('Never', false, 'never'), btn('Not now', false, 'dismiss'), btn(prompt.update ? 'Update' : 'Save', true, 'save'));
   } else {
     row.append(btn('Not now', false, null));
-    for (const l of prompt.logins) row.append(btn(l.username || '(no username)', true, l.id));
+    const one = prompt.logins.length === 1;
+    for (const l of prompt.logins) row.append(btn(one ? 'Fill it in' : [l.username || '(no username)', l.host].filter(Boolean).join(' · '), true, l.id));
   }
   card.append(row);
   return card;

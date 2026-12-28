@@ -43,6 +43,8 @@ where
 pub struct FillChoice {
     pub id: String,
     pub username: String,
+    /// The site it was saved on, when that is not this one but its neighbour.
+    pub host: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -370,6 +372,23 @@ pub enum FromUi {
     EditFile {
         key: u64,
     },
+    /// Move files from elsewhere to the downloads folder; they are chosen in the system's window.
+    AddFiles,
+    /// The private folder: open it (the system asks who it is), close it, move files in.
+    PrivateOpen,
+    PrivateLock,
+    PrivateAdd,
+    /// Move a finished download in.
+    PrivateTake {
+        key: u64,
+    },
+    /// Move one back to Downloads.
+    PrivateBack {
+        id: String,
+    },
+    PrivateDelete {
+        id: String,
+    },
     /// PDF to Word or Word to PDF (Q-21): an entry of the list, or without a key a file the person
     /// chooses in the system's window. The UI never names a path.
     ConvertFile {
@@ -686,6 +705,17 @@ pub struct SitePermissionRow {
     pub allowed: bool,
 }
 
+/// A file in the private folder, while that is open.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct PrivateItem {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+    pub when: u64,
+    pub play: Option<String>,
+}
+
 /// Messages Rust sends to our UI.
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -948,6 +978,13 @@ pub enum ToUi {
     DownloadsList {
         items: Vec<crate::downloads::Entry>,
     },
+    PrivateFolder {
+        open: bool,
+        items: Vec<PrivateItem>,
+        /// What happened, or what is happening while `busy`.
+        note: String,
+        busy: bool,
+    },
     /// Extensions list update (P6-01, P6-03).
     ExtensionsLoaded {
         extensions: Vec<crate::extensions::ExtensionInfo>,
@@ -1060,6 +1097,11 @@ pub enum ToUi {
         host: String,
         username: String,
         update: bool,
+    },
+    /// A question that needs no answer any more.
+    PromptGone {
+        request: u64,
+        kind: &'static str,
     },
     FillChoices {
         view: ViewId,

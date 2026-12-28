@@ -1,4 +1,5 @@
 // The Downloads page (N-09), laid out like History. Not one of the design boards.
+import { closePlayer, forget, kindOf, play, thumb } from './media.js';
 
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -84,7 +85,9 @@ function fill(list, items, query, callbacks, convert, live) {
   }
   for (const item of shown) {
     const row = el('div', 'downloads-row');
-    row.style.cssText = 'display:flex;align-items:center;gap:14px;padding:12px 0;';
+    row.style.cssText = 'display:flex;align-items:center;gap:14px;padding:10px 0;';
+    const watch = () => play(item, { text: 'This engine can’t play this kind of film.', label: 'Open with another program', run: () => callbacks.onOpen(item.path) });
+    row.append(thumb(item, watch));
     const info = el('div');
     info.style.cssText = 'flex:1;min-width:0;';
     const name = el('div', 'downloads-name', item.name);
@@ -112,16 +115,79 @@ function fill(list, items, query, callbacks, convert, live) {
       row.append(pause, action('Cancel', () => callbacks.onControl(now.id, 'cancel')));
     }
     if (item.state === 'paused') row.append(action('Resume', () => callbacks.onResume(item.key), true), action('Cancel', () => callbacks.onRemove(item.key)));
-    if (item.exists && item.state === 'done') row.append(action('Open', () => callbacks.onOpen(item.path), true));
+    const plays = item.play && kindOf(item.name) !== 'picture';
+    if (plays) row.append(action('Play', watch, true));
+    if (item.exists && item.state === 'done') row.append(action('Open', () => callbacks.onOpen(item.path), !plays));
     const to = convertLabel(item);
     if (to) row.append(action(to, () => callbacks.onConvert(item.key)));
     if (editable(item)) row.append(action('Edit', () => callbacks.onEdit(item.key)));
     if (item.exists && (item.state === 'done' || item.state === 'infected')) row.append(action('Show in folder', () => callbacks.onShow(item.path)));
+    if (item.exists && item.state === 'done') {
+      const hide = action('Make private', () => callbacks.onPrivate(item.key));
+      hide.title = 'Move it to the private folder';
+      row.append(hide);
+    }
     const again = item.state === 'failed' || item.state === 'cancelled' || (item.state === 'done' && !item.exists);
     if (again && /^https?:/i.test(item.url)) row.append(action('Download again', () => callbacks.onRetry(item.key), true));
     if (item.state !== 'active' && item.state !== 'paused') row.append(action('Remove', () => callbacks.onRemove(item.key)));
     list.append(row);
   }
+}
+
+/** The private folder, open. It closes when the page is left. */
+function privatePage(page, folder, callbacks) {
+  const head = el('div');
+  head.style.cssText = 'display:flex;align-items:baseline;gap:16px;';
+  const title = el('div', 'downloads-title', 'Private folder');
+  title.style.cssText = 'flex:1;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
+  const add = action('Add files', callbacks.onPrivateAdd, true);
+  add.title = 'They move in here and are gone from where they were';
+  add.disabled = folder.busy;
+  head.append(title, add, action('Close the folder', callbacks.onPrivateLock));
+  page.append(head);
+  if (folder.note) page.append(convertLine({ text: folder.note }, callbacks));
+  const list = el('div', 'private-list');
+  list.style.cssText = 'margin-top:20px;';
+  if (!folder.items.length && !folder.busy) {
+    const empty = el('div', 'downloads-empty', 'Nothing here yet. Add files, or choose “Make private” beside a download.');
+    empty.style.cssText = 'font-size:14px;color:var(--text-muted);padding:14px 0;';
+    list.append(empty);
+  }
+  for (const item of folder.items) {
+    const row = el('div', 'downloads-row');
+    row.style.cssText = 'display:flex;align-items:center;gap:14px;padding:10px 0;';
+    const watch = () => play(item, { text: 'This engine can’t play this kind of film. Move it back to Downloads to play it with another program.' });
+    const info = el('div');
+    info.style.cssText = 'flex:1;min-width:0;';
+    const name = el('div', 'downloads-name', item.name);
+    name.style.cssText = 'font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);';
+    const detail = el('div', 'downloads-note', [size(item.size), host(item.url), day(item.when)].filter(Boolean).join(' · '));
+    detail.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    info.append(name, detail);
+    row.append(thumb(item, watch), info);
+    if (item.play) row.append(action(kindOf(item.name) === 'picture' ? 'Show' : 'Play', watch, true));
+    row.append(action('Move back', () => callbacks.onPrivateBack(item.id)));
+    // There is no way back from this one: the second click does it.
+    const del = action('Delete', () => {
+      if (del.dataset.sure) callbacks.onPrivateDelete(item.id);
+      else { del.dataset.sure = '1'; del.textContent = 'Delete for good?'; del.style.color = 'var(--warn, var(--accent))'; }
+    });
+    del.addEventListener('blur', () => { delete del.dataset.sure; del.textContent = 'Delete'; del.style.color = 'var(--text-soft)'; });
+    row.append(del);
+    list.append(row);
+  }
+  const foot = el('div', 'downloads-foot', 'Only this browser can read these files, on this computer. The key is in your system’s password store: if that is lost, nobody can open them. They are not part of a backup.');
+  foot.style.cssText = 'font-size:12.5px;line-height:1.5;color:var(--text-muted);margin-top:18px;';
+  page.append(list, foot);
+}
+
+/** The page is left, or the folder closed by hand: the player ends, and nothing of the folder stays here. */
+export function leaveDownloads(state) {
+  closePlayer();
+  if (!state.privateFolder) return;
+  forget(state.privateFolder.items);
+  state.privateFolder = null;
+  window.odysseyBridge?.(JSON.stringify({ type: 'private-lock' }));
 }
 
 /** An address to download, typed or pasted. */
@@ -153,7 +219,8 @@ function addressField(callbacks) {
 export function renderDownloadsPage(container, data, callbacks) {
   container.replaceChildren();
   const page = el('div', 'downloads-page');
-  page.style.cssText = 'position:absolute;left:120px;top:56px;width:660px;padding-bottom:140px;';
+  page.style.cssText = 'position:absolute;left:120px;top:56px;width:760px;max-width:calc(100% - 160px);padding-bottom:140px;';
+  if (data.privateFolder) { privatePage(page, data.privateFolder, callbacks); container.append(page); return; }
 
   const head = el('div');
   head.style.cssText = 'display:flex;align-items:baseline;gap:16px;';
@@ -166,7 +233,9 @@ export function renderDownloadsPage(container, data, callbacks) {
     head.after(addressField(callbacks));
     page.querySelector('.downloads-address input').focus();
   });
-  head.append(title, byAddress, action('Convert a file', () => callbacks.onConvert(null)));
+  const add = action('Add files', callbacks.onAddFiles);
+  add.title = 'Move files here from another folder';
+  head.append(title, add, byAddress, action('Convert a file', () => callbacks.onConvert(null)), action('Private folder', callbacks.onPrivateOpen));
   if (data.items.some((i) => i.state !== 'active' && i.state !== 'paused')) head.append(action('Clear list', callbacks.onClear));
 
   const search = el('input', 'downloads-search');

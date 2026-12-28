@@ -130,6 +130,12 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - While workers are caught through the DevTools pipe, every window a page opens starts held: let it go (`popup_with_panel.py`).
 - The engine, stopped while it is still giving its file the final name, does that all the same and then deletes it, with whatever has the name by now. On Windows nothing is to be seen under that name until then (Linux has an empty file there): stop it only once its file is there, and put ours there only once that is gone (`downloads_race.py`, segdl `the_engine_is_stopped_only_once_its_file_has_the_name`).
 
+- A film is wound on, or the page is drawn again while it plays (a download ends): it goes on from there. It is read in parts, never whole (`films.py`).
+- The engine can't play a kind of film (H.264 in the stock one: Windows and development), or only its sound: it is said, with "Open with another program".
+- A website can neither read nor play what our Downloads page plays, not even with the right address.
+- A file moved in from elsewhere: on another disk it is copied, compared and only then deleted; nothing of the same name is replaced; what could not be deleted there, or not moved, is said.
+- The private folder: the original goes only after the encrypted copy was read back and is the same; a damaged byte, a missing or swapped piece is noticed; a lost key is said and never replaced by a new one; not verified means nothing goes in either; leaving the page closes it, a film that plays from it too. **The key is only in the system's password store: with that lost, the files are lost.** That is written on the page.
+
 ## §5b Files our own pages work on (Pictures, PDF)
 
 - Anyone can have made the file: it is read in a sealed frame (own process, no bridge, no network, none of our files), and what comes back is checked. One that takes for ever is given up with the frame.
@@ -239,6 +245,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - No keyring service, a locked one, a dialog the user closes: say which, save nothing, keep what was there (`linux_keyring.py`).
 - A keyring that waits for its password: the window keeps working; a late answer fills nothing if the tab has moved on; a page that reports one submission twice, or a second click, asks once.
+- Sign-in forms (`passwords_forms.py`; the phone: `phone.py forms`): no form at all, name and password on two pages, a wrong password (nothing is offered while the form is still there or comes back), a changed password (the new one is kept), a password made visible, a frame of another site, a newsletter field that is no sign-in, two accounts.
+- A page may say what it likes: which site a password belongs to is the address the engine itself loaded, for a frame its own. Another host of the same site is offered by name only, and a neighbour on a shared host (`a.github.io`, `b.github.io`) never (public suffix list).
 - Quitting right after Save still saves (up to 3 s for the keyring).
 - Nothing is decrypted before the user is verified; with no way to verify (Linux today), nothing is shown or exported.
 
@@ -289,7 +297,16 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - The screen lock was turned off and set again: Android has ended the key, so the old passwords are lost. The same sign-in is offered to be kept again, a backup or a CSV file brings the lost ones back, and an export leaves them out instead of failing.
 - An address handed to the AI's tools points into the home network, also through a name that resolves there: refused.
 
+- Memory (M-09): the page in front goes last; the blocker's lists are packed once and read as they are at the next start.
+- A page that is opened shows itself as soon as it draws. Nothing stands in its place for longer than 0.7 s.
+- The app is opened with a new tab each time (a setting): not after a moment in another app, not while something plays, not over a link that was tapped, and not a second empty one.
+- A website on the home screen: goes to its open tab when there is one; an address of a private tab is not offered.
+
 ### Downloads page, player, subtitles, private folder (M-05)
+
+- A site hands a film over through a script (`get.php?id=…`): name and kind come from the answer and the first bytes, not from the address. A page in the place of the film is said to be one.
+- A film in pieces (HLS): joined without making it anew, sizes to choose from, encrypted pieces (AES-128), pieces that fail are asked for again, sound cut into single frames, protected films refused in words. **DASH with separate files and YouTube: not offered.**
+- Files moved into the private folder from the gallery: Android asks before the original goes; refused, both stay and it is said.
 
 - A film ends, is closed or left half way: it goes on there next time, but not in the last five seconds. Headphones pulled out, a call, another app's sound: it pauses, and goes on only after a short interruption.
 - After a film that lay across the screen the phone stands upright again, also when Android's sensor says nothing.

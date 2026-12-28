@@ -72,6 +72,35 @@ pub fn host_key(origin: &str) -> String {
     t.strip_prefix("www.").unwrap_or(t).to_string()
 }
 
+/// Whether two sites belong together: `accounts.example.com` and `www.example.com` do, two shops on
+/// `example.co.uk` and `example2.co.uk` or two people's pages on `github.io` don't.
+pub fn same_family(a: &str, b: &str) -> bool {
+    fn family(host: &str) -> Option<&str> {
+        let name =
+            host.contains('.') && !host.contains(':') && host.parse::<std::net::IpAddr>().is_err();
+        name.then(|| psl::domain_str(host)).flatten()
+    }
+    let (a, b) = (host_key(a), host_key(b));
+    a == b || family(&a).is_some_and(|f| Some(f) == family(&b))
+}
+
+/// The name of a saved login. No password: nothing is unlocked to list these.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedName {
+    pub id: String,
+    pub username: String,
+    /// Empty: saved on this very site. Otherwise the site of the same family it is from.
+    pub host: String,
+}
+
+/// What saving a login would do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    New,
+    /// The login with this id gets another password.
+    Password(String),
+}
+
 /// A saved login with its password decrypted. Never leaves Rust except into the page that the
 /// user clicked a login field on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -382,12 +411,44 @@ impl VaultStore {
         Ok(out)
     }
 
-    /// The saved login for this site and username, if there is one.
-    pub fn find_login(&self, host: &str, username: &str) -> Option<Credential> {
-        self.credentials_for_host(host)
-            .ok()?
-            .into_iter()
-            .find(|c| c.username == username)
+    /// The logins that can be offered on a page at `host`: its own, or if it has none, those of
+    /// the sites that belong with it.
+    pub fn names_for(&self, host: &str) -> Vec<SavedName> {
+        let key = host_key(host);
+        let named = |e: &VaultEntry| {
+            let from = host_key(&e.origin);
+            SavedName {
+                id: e.id.clone(),
+                username: e.username.clone(),
+                host: if from == key { String::new() } else { from },
+            }
+        };
+        let fits = |e: &&VaultEntry| same_family(&e.origin, &key);
+        let mut all: Vec<_> = self.entries.iter().filter(fits).map(named).collect();
+        if all.iter().any(|n| n.host.is_empty()) {
+            all.retain(|n| n.host.is_empty());
+        }
+        all.sort_by_key(|n| n.username.to_lowercase());
+        all
+    }
+
+    /// What it would change to save this login. `None`: it is known already.
+    pub fn change_by(&self, host: &str, username: &str, password: &str) -> Option<Change> {
+        let own = self.credentials_for_host(host).unwrap_or_default();
+        let same = |c: &&Credential| c.username.eq_ignore_ascii_case(username);
+        // Sites that ask for the password again don't always show the name.
+        if username.is_empty() && own.iter().any(|c| c.password == password) {
+            return None;
+        }
+        if let Some(c) = own.iter().find(same) {
+            return (c.password != password).then(|| Change::Password(c.id.clone()));
+        }
+        let known = self.entries.iter().any(|e| {
+            e.username.eq_ignore_ascii_case(username)
+                && same_family(&e.origin, host)
+                && self.get_credentials(&e.id).is_ok_and(|c| c.1 == password)
+        });
+        (!known).then_some(Change::New)
     }
 
     pub fn is_never(&self, host: &str) -> bool {
@@ -472,7 +533,9 @@ impl VaultStore {
                 summary.skipped += 1;
                 continue;
             }
-            if self.find_login(site, username).is_some() {
+            let key = host_key(site);
+            let there = |e: &VaultEntry| e.username == username && host_key(&e.origin) == key;
+            if self.entries.iter().any(there) {
                 summary.skipped += 1;
                 continue;
             }
@@ -688,16 +751,54 @@ mod tests {
         let c = s.credentials_for_host("https://github.com/").unwrap();
         assert_eq!(c.len(), 2);
         assert_eq!(c[0].username, "hubot");
+        assert_eq!(s.names_for("github.com").len(), 2);
+        assert!(s.names_for("https://hub.com").is_empty());
+        let id = c[1].id.clone();
+        assert_eq!(s.change_by("github.com", "Octocat", "pw1"), None);
         assert_eq!(
-            s.find_login("github.com", "octocat").unwrap().password,
-            "pw1"
+            s.change_by("github.com", "octocat", "new"),
+            Some(Change::Password(id))
         );
-        assert!(s.find_login("github.com", "nobody").is_none());
+        assert_eq!(
+            s.change_by("github.com", "nobody", "pw1"),
+            Some(Change::New)
+        );
+        assert_eq!(s.change_by("github.com", "", "pw2"), None);
         assert!(!s.is_never("github.com"));
         s.add_never("https://www.github.com/");
         assert!(s.is_never("github.com"));
         s.remove_never("github.com");
         assert!(!s.is_never("github.com"));
+    }
+
+    #[test]
+    fn sites_of_one_family_share_their_logins_but_neighbours_do_not() {
+        assert!(same_family("accounts.example.com", "www.example.com"));
+        assert!(same_family("a.example.co.uk", "https://example.co.uk/x"));
+        for (a, b) in [
+            ("one.co.uk", "two.co.uk"),
+            ("one.github.io", "two.github.io"),
+            ("127.0.0.1", "1.0.0.1"),
+            ("10.0.0.1:8080", "10.0.0.1:9090"),
+            ("localhost", "example.com"),
+            ("example.com:8443", "example.com"),
+            ("", ""),
+        ] {
+            assert!(a.is_empty() || !same_family(a, b), "{a} {b}");
+        }
+        let mut s = VaultStore::default();
+        s.add("accounts.example.com", "me", "pw").unwrap();
+        let there = s.names_for("shop.example.com");
+        assert_eq!(there[0].host, "accounts.example.com");
+        assert_eq!(s.change_by("shop.example.com", "me", "pw"), None);
+        assert_eq!(
+            s.change_by("shop.example.com", "me", "2"),
+            Some(Change::New)
+        );
+        // Its own logins come alone.
+        s.add("shop.example.com", "me too", "pw").unwrap();
+        let own = s.names_for("shop.example.com");
+        assert_eq!((own.len(), own[0].host.as_str()), (1, ""));
     }
 
     #[test]
@@ -724,9 +825,7 @@ mod tests {
             }
         );
         assert_eq!(
-            b.find_login("example.com", "me@example.com")
-                .unwrap()
-                .password,
+            b.credentials_for_host("example.com").unwrap()[0].password,
             "pa\"ss,word\nline2"
         );
         // importing again adds nothing
