@@ -127,7 +127,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A scanner that fails is not "clean", and an error is not a find. A clean scan doesn't take back the warning about the address.
 
 - A scanner that skips a file over its limits may still answer "clean": ask it to say so, and never pass that on as clean (`download_safety.py`).
-- Many downloads that end together: one scan at a time (`clamscan` loads its whole database, about 1 GB, for each). A file that is gone when its turn comes gets no message (`download_safety.py`, `downloads_race.py`).
+- Many downloads that end together: one scan at a time (`clamscan` loads its whole database, about 1 GB, for each), behind everything else that wants the processor. Files that wait share the next scan, each with its own answer; one whose answer is not clear is scanned alone. A file that is gone when its turn comes gets no message (`download_safety.py`, `downloads_race.py`).
 - While workers are caught through the DevTools pipe, every window a page opens starts held: let it go (`popup_with_panel.py`).
 - The engine, stopped while it is still giving its file the final name, does that all the same and then deletes it, with whatever has the name by now. On Windows nothing is to be seen under that name until then (Linux has an empty file there): stop it only once its file is there, and put ours there only once that is gone (`downloads_race.py`, segdl `the_engine_is_stopped_only_once_its_file_has_the_name`).
 
@@ -273,6 +273,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Nothing may ask again and again while nobody does anything: a pointer at rest, a minimised window. Wait for the event; where there is none, look seldom. The first movement after a rest must still count (`pill_returns.py`).
 - Bars that can share a corner (Helm at the left, floating trail) must not lie over each other at any interface size (`bars_apart.py`).
 - Round corners over a page (Q-52): a screen scale with half pixels, a window whose size is not whole pixels, a page that changes colour, something sliding, full screen, a split view, a card that sticks out of the page.
+- The window's last place: its screen is gone or smaller now, junk in `window.json`, closed while maximised (the place before that is kept), private windows (not kept): unit test in `engine-cef`, `window_start.py`.
 
 ## §13 Install and update
 
@@ -306,7 +307,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 ### Downloads page, player, subtitles, private folder (M-05)
 
-- A site hands a film over through a script (`get.php?id=…`): name and kind come from the answer and the first bytes, not from the address. A page in the place of the film is said to be one.
+- A site hands a film over through a script (`get.php?id=…`): name and kind come from the answer and the first bytes, not from the address. A page in the place of the film is said to be one. Sites that look at who asks (a cookie and the full address of the page, or "in parts" only) get the question as the page itself would ask it (`phone.py handed`).
+- An address that was copied in the last ten minutes is offered when the address bar is opened. It is read only when it is tapped (Android says so then), offered once, never when it is marked as secret, and not below Android 12 (`phone.py copied`).
+- The player's "Stop after": goes on counting when the next one plays, ends when the player is closed (`phone.py nap`).
 - A film in pieces (HLS): joined without making it anew, sizes to choose from, encrypted pieces (AES-128), pieces that fail are asked for again, sound cut into single frames, protected films refused in words. **DASH with separate files and YouTube: not offered.**
 - Files moved into the private folder from the gallery: Android asks before the original goes; refused, both stay and it is said.
 

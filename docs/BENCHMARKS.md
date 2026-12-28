@@ -145,3 +145,11 @@ Processor time with YouTube open was 35 % of a core in 0.0.7; the second run end
 What made the difference: the blocker's rules are packed once instead of read anew at each start, two whole pages instead of up to eight are kept for the way back, websites share a few processes except those you sign in to.
 
 Tried and left out: R8 (unused code removed). 12 MB smaller to download, 5 to 8 MB less memory, no faster start (median of 14: 682 ms without, 819 ms with it, noisy).
+
+## Virus scans of several files (Q-64, 28 Dec 2026, Linux)
+
+`clamscan` 1.5.5 with the full database, i7-13620H, files of 300 KB, one run: one file 15.4 s, ten files in one scan 14.0 s. So nearly all of it is loading the database. Ten downloads that end together therefore wait for two scans (about 30 s) instead of ten (about 150 s, calculated).
+
+## Tried and left out: connecting to a site while you type (M-10, 28 Dec 2026, phone)
+
+GeckoView 162 has `GeckoWebExecutor.speculativeConnect`. Called for the search engine while a search is typed, no connection showed up in the phone's list for 6 s, also with `network.http.speculative-parallel-limit` set to 6; the connection came after Enter. Cause unknown.

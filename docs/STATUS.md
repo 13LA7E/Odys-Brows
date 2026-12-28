@@ -12,7 +12,7 @@
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`. **v0.1.12 released 27 Dec 2026** (tag `v0.1.12` on `a046231`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.12. **Android 0.0.7** the same day (pre-release `android-v0.0.7` on `1098c2f`; 0.0.4 and later fetch it themselves). |
-| Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, Q-60, Q-61, Q-63) |
+| Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, M-10, Q-60, Q-61, Q-63, Q-64) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
 ## Gate 0 check (19 Nov 2026, autopilot)
@@ -73,7 +73,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ## Questions for the owner
 
 - **Q-58 (M-08):** A is chosen (27 Dec): the owner sends Google's form, what to fill in is in [PASSKEYS.md](PASSKEYS.md). Open: B, a store of our own? Q-57 belongs with it.
-- **Q-62 (M-09, Q-61):** is the look right: the phone's strip around the bar, the player's "Quality", Downloads on the desktop with small pictures, "Make private" and the private folder? And D-055: is it right that its key lies in the system's password store?
+- **Q-62 (M-09, Q-61):** the look: **"it looks fine" (28 Dec).** Open: D-055, is it right that the private folder's key lies in the system's password store?
+- **Q-65 (M-10, Q-64):** is the look right: the moon in the player ("Stop after") and "Open the address you copied" above the address bar (`out/phone/nap.png`, `nap-on.png`, `copied.png`)?
 - **Q-59 (M-07):** is the look of the widget right (`out/phone/widget.png`)?
 - **Q-57 (M-03e):** should passwords be synced as well? The review is in SYNC.md; without a yes they stay out.
 - **Q-56 (M-03a to M-03c):** are the two pages fine as they look (Settings > Devices on the computer, Your devices on the phone), and the tabs: the line under the phone's trail, its list, the card for a tab that arrived (both), "Send to …" in the menus? New since then: the switches Bookmarks and History, and the card that asks before many bookmarks are deleted. And in 0.0.6 the card with the bar while a new version is fetched (`out/phone/renew-half.png`).
@@ -105,11 +106,10 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **Linux, file dialog without a desktop portal:** in the GTK dialog Chromium then shows, Enter closes it with nothing chosen; the Open and Save buttons work. Cause **unverified** (we have no dialog code). With a portal (KDE, GNOME) the desktop's own dialog is used; that one is **untested** (the test session can't run a portal).
 - **Linux, no hardware video decoding** (VP8, VP9, AV1 all in software) on either GPU, although VA-API works on the Intel one; cause unknown (BENCHMARKS.md, GPU on Linux).
 - **Linux, not tried:** a real microphone, a real printer (no CUPS). IME was tried on 15 Dec (`linux_ime.py`, fcitx5 + Pinyin, 6/6).
-- **Refusing to open a download says nothing** (both OSes): a program or script just doesn't open; the reason only reaches the log. Needs a message in the downloads card (not designed).
 - **`tools/test_helm.py` fails at its last step** ("Navigation event was not fired"), with and without L-11. The input classification part passes. Not looked into.
 - **Only one private window at a time:** asking again brings the open one forward instead of opening a second (seen on Linux; older than AUDIT-45).
 - **Page edges ignore clicks (found in L-07, older than it):** the outer 4 px of a page window never reach the page, because CEF counts them as the border of a frameless window even when it can't be resized (`cef_window_view.cc`, `ShouldDescendIntoChildForEventHandling`). Seen on Linux; probably the same on Windows (**unverified**). It touches the scrollbar at the screen edge. Fixing it means building page windows differently.
-- **Window position and size are not remembered** on either OS, and CEF opens the window at the top-left corner.
+- **Tab switches by key:** duplicating and muting a tab have no shortcut (Q-64: a new default key could take over one you set yourself).
 - **Linux audit (13 Dec 2026), found in code, not yet run:** Reveal/Export skip verification (`auth.rs`); the keyring is read on the UI thread at every start (`load_ai_config`), so a locked KWallet would freeze start-up (fixed, L-10); the updater starts the file through `sh -c` with the path inside the string (fixed, L-12); `tools/installer/build_linux.sh` copies no CEF files, so its `.deb` cannot start; no URL argument is opened on either OS (needed for default-browser use).
 - **P0-01b — \* LINUX PENDING \*** Linux toolchain installation, versions and CEF build packages are not verified.
 - **P0-02:** single-instance hand-off not built (a second copy on the same profile exits with a message; the real app must forward its URL, P1 or later). Running from a path with spaces or a non-ASCII user name not tested. Sandbox off in the spike (decide with P0-08).
@@ -188,6 +188,21 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-28: Claude Code / Opus 5.6: M-10 (phone: the film instead of a `.php`, two conveniences), Q-64 (desktop: the window's place, shared scans), versions 0.1.13 and Android 0.0.8
+- The owner: a video played in our player on the phone and then downloaded came as a `.php`; "add more qol and performance optimising features ... on phone and on pc and then publosh both". The look of M-09 and Q-61: "it looks fine".
+- **Cause of the `.php` (two things):** many sites hand a video out through a script (`get.php?id=…`), and 0.0.7 named the file after the address. And some look at who asks: 0.0.7 asked without the page's full address (GeckoView shortens it to the site), so the site answered with a web page, and that was saved. Reproduced with 0.0.7 on the simulated phone. Which of the two the owner met is **not known**.
+- **Now (M-10):** a refused film is asked for again in parts, then the page itself starts the download (`video.js`, only within its own site). The name comes from the page, the kind from the first bytes. If a page comes all the same, the app says so and keeps nothing.
+- **Phone, new:** "Stop after" in the player (15 minutes to 2 hours); an address copied in the last ten minutes is offered above the address bar and read only when tapped.
+- **Desktop (Q-64):** `window.json` keeps the window's size and place (`engine-cef` `placed`, unit test); files that wait for `clamscan` share the next one, which runs behind other work (`libc` is a new direct dependency, it was built in already).
+- Tried and left out: connecting to a site while you type (BENCHMARKS); shortcuts to duplicate and mute a tab.
+- Verified (Linux): `tools/check.sh` passes; live: `window_start` 11/11, `download_safety` 13/13, `reload_stuck` 11/11, `downloads_race`, `downloads_page`, `films`, `tab_menu`, `shortcuts`, `downloads_card`, `general_settings`, `privacy_clear`, and `linux_folders` with internet: no failure. Scanner: one file 15.4 s, ten in one go 14.0 s.
+- Verified (simulated phone, Android 17, debug build): `script subs film stream file down pause safe player nap copied type bring handed tabs anew home` 115 of 118 in one go. The other three: which of picture and sound comes first in a file (the test's fault, corrected; `stream` 12/12 since), a film left over from an earlier test, and a swipe through a film that did nothing while the desktop checks ran beside it; `player` alone 19/19. Why that swipe was lost is **not known**. Unit tests and lint clean.
+- `reload_stuck` was 10/11 on Windows for `29b2b3f`: the check took for granted that a connection was free at that moment. Its pictures now take 0.4 s, so that there is one.
+- Edge cases: EDGE_CASES §5, §12, "The phone app". Handled and tested unless a line says otherwise.
+- **Not verified:** the owner's phone and the site they had the `.php` from; the window's place on a real desktop with several screens and on Windows; the clock of "Stop after" to its end (being waited for).
+- Decisions proposed: none.
+- Next: Windows live checks of this push, then release both (approved by the owner, 28 Dec). Needs testing on: Windows (`window_start`, `download_safety`, `reload_stuck`).
 
 ### 2026-12-28: Claude Code / Opus 5.6: Q-63 (one virus scan at a time), the full-screen check of `films`
 - **What happened:** at 02:39 `systemd-oomd` killed the owner's terminal, with memory and swap over 90 %, while `downloads_race` ran. Each finished download started a `clamscan` of its own, about 1 GB each; none waited for another. An older fault: the program before M-09 does the same. It is also why `downloads_race` was slow on this PC, which has had ClamAV's database since 25 Dec. A build in `/tmp` (memory here) added 5.6 GB that night.
