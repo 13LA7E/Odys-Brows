@@ -118,7 +118,9 @@ class Downloads(c: Context) {
         val types = MimeTypeMap.getSingleton()
         val name = Address.fileName(r.head("content-disposition"), r.uri, told, types::getExtensionFromMimeType).removeSuffix(end).let { n ->
             // A film is called what its page is called, unless the site names the file itself.
-            if (called.isBlank() || r.head("content-disposition")?.contains("filename", true) == true) n else titled(called) + "." + n.substringAfterLast('.', "mp4")
+            // (The engine itself puts the address's last part there when the page starts the download.)
+            val named = r.head("content-disposition")?.contains("filename", true) == true && n.substringBeforeLast('.') != Address.fileName(null, r.uri, told, types::getExtensionFromMimeType).substringBeforeLast('.')
+            if (called.isBlank() || named) n else titled(called) + "." + n.substringAfterLast('.', "mp4").let { if (it.lowercase() in Address.SCRIPTS || it == "bin") "mp4" else it }
         }
         return Job(next++, r.uri, name, -1, typeOf(name), page, private).also { learn(it, r) }
     }
@@ -136,7 +138,9 @@ class Downloads(c: Context) {
 
     // --- Starting and stopping ---
 
-    fun start(r: WebResponse, j: Job) { jobs.add(0, j); if (full() && Address.isWeb(j.url)) { runCatching { r.body?.close() }; report(j) } else run(j, r) }
+    /** `once`: only the page itself gets this answer, so it can't be fetched in parts or gone on with. */
+    fun start(r: WebResponse, j: Job, once: Boolean = false) { if (once) j.ranges = false; begin(r, j) }
+    private fun begin(r: WebResponse, j: Job) { jobs.add(0, j); if (full() && Address.isWeb(j.url)) { runCatching { r.body?.close() }; report(j) } else run(j, r) }
     /** A film in pieces, made into one file. */
     fun start(q: Stream.Quality, title: String, page: String, private: Boolean, locked: Boolean) {
         val j = Job(next++, q.url, titled(title) + ".mp4", -1, "video/mp4", page, private).apply { reel = q.url; sound = q.sound; this.locked = locked }
@@ -172,7 +176,15 @@ class Downloads(c: Context) {
         return web.fetch(q, (if (j?.private == true) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE)).poll(60_000) ?: throw IOException("no answer")
     }
     /** Asks for an address; `then` gets the answer, or null, on the main thread. */
-    fun ask(url: String, page: String, private: Boolean, then: (WebResponse?) -> Unit) = work.execute { val r = runCatching { fetch(url, Job(0, url, "", 0, "", page, private)) }.getOrNull(); main.post { then(r?.takeIf { it.statusCode in 200..299 && it.body != null }) } }
+    fun ask(url: String, page: String, private: Boolean, film: Boolean = false, then: (WebResponse?) -> Unit) = work.execute {
+        val who = Job(0, url, "", 0, "", page, private)
+        var r = runCatching { fetch(url, who) }.getOrNull()
+        // Some sites hand a film only to those who ask for a part of it, as players do, and send others a page.
+        if (film && (r == null || r.statusCode !in 200..299 || Address.isPage(r.head("content-type")))) runCatching { fetch(url, who, "Range" to "bytes=0-") }.getOrNull()?.let { n ->
+            if (n.statusCode == 200 && !Address.isPage(n.head("content-type")) || n.statusCode == 206 && n.head("content-range")?.startsWith("bytes 0-") == true) { runCatching { r?.body?.close() }; r = n } else runCatching { n.body?.close() }
+        }
+        main.post { then(r?.takeIf { it.statusCode in 200..299 && it.body != null }) }
+    }
 
     private fun run(j: Job, first: WebResponse?) {
         val mine = ++j.run
@@ -359,6 +371,8 @@ class Downloads(c: Context) {
         val found = files.openInputStream(f)?.use { Files.read(it) } ?: return
         j.hash = found.sha256
         Files.better(j.name, found.start)?.let { n -> rename(f, n)?.let { (to, now) -> j.file = to; j.name = now; j.type = typeOf(now) } }
+        // A page under the name of a film, whatever the site called it.
+        if (j.type.startsWith("video/") && Files.real(found.start) == "html") { j.file?.let(::remove); j.file = null; j.parts = emptyList(); throw Told("The site sent a page instead of the video") }
         val kind = Files.kind(found.start, j.name)
         var words = ""
         if (kind != null) { words = kind; j.harmful = true }

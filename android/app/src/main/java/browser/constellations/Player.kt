@@ -69,6 +69,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
     private val keep: View
     private val said = ui.text("", 17f, 0xFFFFFFFF.toInt(), 500, oneLine = false).apply { gravity = Gravity.CENTER; background = round(0xB3000000.toInt(), dp(8f)); setPadding(dp(12), dp(6), dp(12), dp(7)); visibility = GONE }
     private val rotate: View
+    private val sleep: ImageView
     private val unlock: View
     private val hint = LinearLayout(ui).apply { gravity = Gravity.CENTER_VERTICAL; background = round(0xCC000000.toInt(), dp(20f)); setPadding(dp(16), 0, dp(16), 0); alpha = 0f; visibility = INVISIBLE; tag = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     private val hintSign = ImageView(ui)
@@ -148,7 +149,8 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
         rotate = ui.button("Turn the picture", sign(Look.TURN, 20)) { ui.requestedOrientation = if (width > height) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; stay() }
         ears = ui.button("Only the sound, in the background", sign(Look.EARS, 20)) { onlySound() }
         small = ui.button("Small window", sign(Look.WINDOW, 20)) { ui.float() }
-        for (v in listOf(rotate, ears, small)) row.addView(v, size, size)
+        sleep = ui.button("Stop after a time", sign(Look.MOON, 20)) { sleeping() }
+        for (v in listOf(sleep, rotate, ears, small)) row.addView(v, size, size)
         lower.addView(row)
 
         unlock = ui.button("Unlock the buttons", sign(Look.LOCK, 22)) { lock(false) }.apply { background = ui.press(round(0xCC000000.toInt(), dp(24f)), dp(24f)); visibility = INVISIBLE }
@@ -279,6 +281,9 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
         words()
         before.visibility = if (p.hasPrevious || p.hasNext) VISIBLE else GONE; after.visibility = before.visibility
         before.alpha = if (p.hasPrevious) 1f else .35f; after.alpha = if (p.hasNext) 1f else .35f
+        // Upright, the row has no room for it beside the quality.
+        sleep.visibility = if (fine.visibility == VISIBLE && width < dp(420)) GONE else VISIBLE
+        if ((Now.until > 0) != sleep.isActivated) { sleep.isActivated = Now.until > 0; sleep.setImageDrawable(sign(Look.MOON, 20, if (Now.until > 0) Look.ACCENT else Look.TEXT)) }
         pace.put("${"%.2f".format(java.util.Locale.ROOT, p.speed).trimEnd('0').trimEnd('.')}×")
         if (cover.visibility == VISIBLE) { val b = p.cover; if (b != null) cover.setImageBitmap(b) else cover.setImageDrawable(InsetDrawable(Icon(ui, Look.MUSIC, 56, Look.ACCENT), dp(92))) }
         if (p.going) ui.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else ui.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -356,6 +361,11 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
     private fun speeds() {
         val p = film ?: return
         ui.choose("Speed", listOf("0.5", "0.75", "1", "1.25", "1.5", "1.75", "2", "3").map { it to if (it == "1") "Normal" else "$it×" }, pace.text.removeSuffix("×").toString()) { p.pace(it.toFloat()); stay() }
+    }
+
+    private fun left() = ((Now.until - android.os.SystemClock.uptimeMillis() + 59_999) / 60_000).coerceAtLeast(1)
+    private fun sleeping() = ui.choose("Stop after", listOf("0" to if (Now.until > 0) "Off (${left()} min left)" else "Off", "15" to "15 minutes", "30" to "30 minutes", "45" to "45 minutes", "60" to "1 hour", "120" to "2 hours"), if (Now.until > 0) "" else "0") {
+        Now.stopIn(it.toInt()); if (it != "0") say(Look.MOON, "Stops in $it min"); stay()
     }
 
     // --- The finger ---

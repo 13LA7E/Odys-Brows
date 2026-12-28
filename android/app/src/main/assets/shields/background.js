@@ -312,7 +312,7 @@ async function film(v, tab, frame) {
   // The part of the page that the video is in has to fill the page as well.
   if (v.raise) browser.tabs.sendMessage(tab, { player: 'raise', value: frame }).catch(() => {});
   if (v.on === false) browser.tabs.sendMessage(tab, { player: 'lower' }).catch(() => {});
-  if (['on', 'text', 'subs', 'sizes'].some((k) => k in v) && tab === await front()) app.postMessage({ video: v });
+  if (['on', 'text', 'subs', 'sizes', 'refused'].some((k) => k in v) && tab === await front()) app.postMessage({ video: v });
 }
 
 // --- The app ---
@@ -370,7 +370,7 @@ const asks = {
   async films() {
     const tab = await front();
     const v = await browser.tabs.sendMessage(tab, { player: 'source' }, { frameId: films.get(tab) ?? 0 }).catch(() => null);
-    return { list: [...(heard.get(tab)?.values() || [])].reverse(), source: v?.source || '', title: (await browser.tabs.get(tab)).title || v?.title || '', guarded: !!v?.guarded };
+    return { list: [...(heard.get(tab)?.values() || [])].reverse(), source: v?.source || '', page: v?.page || '', title: (await browser.tabs.get(tab)).title || v?.title || '', guarded: !!v?.guarded };
   },
   /** The icons that the page in front names, the largest first. */
   async icons() {

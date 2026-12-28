@@ -261,32 +261,44 @@ private fun MainActivity.held(j: Downloads.Job) {
 /** Fetches a file that no page is loading. */
 fun MainActivity.fetchFile(url: String, page: String, ask: Boolean = true, film: String = "") {
     val private = tabs.active.private
-    MainActivity.downloads!!.ask(url, page, private) { r ->
-        val kind = r?.headers?.entries?.find { it.key.equals("content-type", true) }?.value?.lowercase() ?: ""
+    MainActivity.downloads!!.ask(url, page, private, film.isNotEmpty()) { r ->
+        val kind = r?.headers?.entries?.find { it.key.equals("content-type", true) }?.value
         when {
-            r == null -> say("Nothing could be fetched there")
+            r == null -> if (film.isNotEmpty()) askPage(url, film) else say("Nothing could be fetched there")
             // Some sites answer anyone but their own player with a page.
-            film.isNotEmpty() && kind.startsWith("text/html") -> { runCatching { r.body?.close() }; say("The site sent a page instead of the video") }
+            film.isNotEmpty() && Address.isPage(kind) -> { runCatching { r.body?.close() }; askPage(url, film) }
             else -> offer(r, page, private, ask, called = film)
         }
     }
 }
+
+/** Some sites want to know which of their pages asks, and only the page can tell them: it starts the download itself. */
+private fun MainActivity.askPage(url: String, film: String) {
+    val a = Asked(film)
+    awaited = a
+    Engine.ask("player", "to" to "save", "value" to url) { }
+    root.postDelayed({ if (awaited === a) { awaited = null; say("The site didn’t hand out the video") } }, 15_000)
+}
+/** A film that the page was asked to download. */
+class Asked(val film: String)
 
 /** What the page in front plays, as files: which there are, and which of them to keep. */
 fun MainActivity.films(t: Tab) = Engine.ask("films", wait = 5000) { a ->
     val list = a.optJSONArray("list")?.let { l -> (0 until minOf(l.length(), 40)).mapNotNull(l::optJSONObject) } ?: emptyList()
     val title = a.optString("title").ifBlank { t.name }.take(200)
     val own = a.optString("source").takeIf(Address::isWeb)
+    // A player in a frame asks in the name of that frame's site.
+    val from = a.optString("page").takeIf(Address::isWeb) ?: t.url
     val files = (listOfNotNull(own) + list.filter { it.optString("kind") == "file" }.map { it.optString("url") }).filter(Address::isWeb).distinct()
     val lists = list.filter { it.optString("kind") == "list" }.map { it.optString("url") }.filter(Address::isWeb)
     val sizes = list.associate { it.optString("url") to it.optLong("size") }
     fun choose(streams: List<Stream.Quality>, why: String) {
         class Way(val name: String, val note: String, val go: () -> Unit)
         fun keep(q: Stream.Quality) {
-            fun go(safe: Boolean) { MainActivity.downloads!!.start(q, title, t.url, t.private, safe); say(if (safe) "Downloading privately" else "Downloading the video", "Show") { downloadsPage() } }
+            fun go(safe: Boolean) { MainActivity.downloads!!.start(q, title, from, t.private, safe); say(if (safe) "Downloading privately" else "Downloading the video", "Show") { downloadsPage() } }
             cards.question("Download the video?", "$title\n\n${q.name}, from ${Address.site(t.url)}. It comes in pieces and is saved as one MP4 file.", buttons = listOfNotNull("Cancel" to {}, if (vault.possible(this)) "Privately" to { go(true) } else null, "Download" to { go(false) }))
         }
-        val ways = files.map { u -> Way(if (u == own) "The video that plays" else u.substringBefore('?').substringAfterLast('/').take(60).ifEmpty { Address.site(u) }, (sizes[u] ?: 0).let { if (it > 0) Formatter.formatShortFileSize(this, it) else "MP4" }) { fetchFile(u, t.url, film = title) } } +
+        val ways = files.map { u -> Way(if (u == own) "The video that plays" else u.substringBefore('?').substringAfterLast('/').take(60).ifEmpty { Address.site(u) }, (sizes[u] ?: 0).let { if (it > 0) Formatter.formatShortFileSize(this, it) else "MP4" }) { fetchFile(u, from, film = title) } } +
             streams.map { q -> Way(q.name, "MP4") { keep(q) } }
         when {
             ways.isEmpty() -> say(why.ifEmpty { if (Address.host(t.url).endsWith("youtube.com")) "YouTube doesn’t hand out its videos as files" else if (a.optBoolean("guarded")) "This video is copy-protected and can’t be saved" else "No video that can be saved was found. Let it play for a moment, then try again" })
@@ -299,18 +311,18 @@ fun MainActivity.films(t: Tab) = Engine.ask("films", wait = 5000) { a ->
             }
         }
     }
-    if (lists.isEmpty()) choose(emptyList(), "") else MainActivity.downloads!!.qualities(lists, t.url, t.private, ::choose)
+    if (lists.isEmpty()) choose(emptyList(), "") else MainActivity.downloads!!.qualities(lists, from, t.private, ::choose)
 }
 
 /** The question before a download, after its address was looked up in the danger lists. */
-fun MainActivity.offer(r: WebResponse, page: String, private: Boolean, ask: Boolean = true, end: String = "", safe: Boolean = false, called: String = "") {
+fun MainActivity.offer(r: WebResponse, page: String, private: Boolean, ask: Boolean = true, end: String = "", safe: Boolean = false, called: String = "", once: Boolean = false) {
     val d = MainActivity.downloads!!
     val j = d.describe(r, page, private, end, called).also { it.locked = safe }
     val no = { runCatching { r.body?.close() }; Unit }
     val from = Address.site(r.uri).ifEmpty { Address.site(page) }
     fun go() {
         say("Downloading ${if (j.locked) "privately" else j.name}", "Show") { downloadsPage() }
-        d.start(r, j)
+        d.start(r, j, once)
         if (android.os.Build.VERSION.SDK_INT >= 33 && Prefs.note("notify").isEmpty()) { Prefs.note("notify", "asked"); askAndroid(listOf(android.Manifest.permission.POST_NOTIFICATIONS)) { } }
     }
     var told = false

@@ -215,6 +215,17 @@ object Now {
     private var session: MediaSession? = null
     val token get() = session?.sessionToken
 
+    /** When it stops by itself, by the phone's running clock; 0 for never. It goes on counting when the next one plays. */
+    var until = 0L; private set
+    private val clock = android.os.Handler(android.os.Looper.getMainLooper())
+    private val stop = Runnable { until = 0; playing?.let { it.pause(); changed(it) } }
+    fun stopIn(minutes: Int) {
+        clock.removeCallbacks(stop)
+        until = if (minutes > 0) android.os.SystemClock.uptimeMillis() + minutes * 60_000L else 0
+        if (until > 0) clock.postAtTime(stop, until)
+        watcher()
+    }
+
     fun begin(c: Context, p: Playing) {
         if (playing === p) return
         playing?.close()
@@ -241,6 +252,7 @@ object Now {
     fun end(p: Playing? = playing) {
         if (p == null || playing !== p) return
         playing = null
+        stopIn(0)
         p.close()
         session?.release(); session = null
         app?.let { it.stopService(Intent(it, Sound::class.java)) }

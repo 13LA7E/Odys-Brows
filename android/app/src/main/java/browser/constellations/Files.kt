@@ -56,8 +56,9 @@ object Files {
     /** The better name for a file whose name says nothing about what it is; null when it can stay. */
     fun better(name: String, start: ByteArray): String? {
         val end = name.substringAfterLast('.', "").lowercase()
-        if (end !in Address.SCRIPTS && end !in setOf("", "bin", "tmp", "part", "file", "download")) return null
         val real = real(start).takeIf { it.isNotEmpty() && it != "html" } ?: return null
+        // "mp4" is also what a film is called whose site doesn't say its kind.
+        if (end !in Address.SCRIPTS && end !in setOf("", "bin", "tmp", "part", "file", "download") && !(end == "mp4" && real in setOf("webm", "mkv", "flv", "avi", "ts"))) return null
         return (if (end.isEmpty()) name.trimEnd('.') else name.substringBeforeLast('.')).ifEmpty { "file" } + ".$real"
     }
 

@@ -616,6 +616,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         helm.begin(Helm.Mode.EDIT, tabs.active.url, HINT)
         shade(!tabs.active.isHome)
         if (tabs.active.isHome) home.animate().alpha(.35f).setDuration(Motion.CALM).start()
+        offerCopied()
     }
 
     private fun endTyping() {
@@ -651,6 +652,23 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     }
 
     private var asked = 0
+
+    /** An address that was copied a moment ago opens with one tap. It is only read then: Android says when an app reads it. */
+    private fun offerCopied() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        val board = getSystemService(ClipboardManager::class.java)
+        val d = board.primaryClipDescription ?: return
+        if (d.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true || System.currentTimeMillis() - d.timestamp > 600_000 || d.timestamp == copiedAt) return
+        if (d.classificationStatus != ClipDescription.CLASSIFICATION_COMPLETE || d.getConfidenceScore(android.view.textclassifier.TextClassifier.TYPE_URL) < .8f) return
+        val col = cards.column()
+        col.addView(cards.item(Icon(this, Look.COPY, 20, Look.SOFT), "Open the address you copied") {
+            copiedAt = d.timestamp
+            val t = board.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+            if (Address.of(t) != null) go(t) else { cancel(); say("That is not an address") }
+        })
+        cards.open(col, dim = !tabs.active.isHome, update = true) { if (helm.mode == Helm.Mode.EDIT) endTyping() }
+    }
+    private var copiedAt = 0L
 
     override fun typed(text: String) {
         val mine = ++asked
@@ -905,7 +923,16 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     // --- Downloads and other apps ---
 
+    /** Waiting for a film that the page itself downloads. */
+    internal var awaited: Asked? = null
+
     override fun download(tab: Tab, response: WebResponse) {
+        awaited?.takeIf { isShown(tab) }?.let { a ->
+            awaited = null
+            if (Address.isPage(response.headers.entries.find { it.key.equals("content-type", true) }?.value) || response.statusCode !in 200..299) { runCatching { response.body?.close() }; say("The site sent a page instead of the video") }
+            else offer(response, tab.url, tab.private, called = a.film, once = true)
+            return
+        }
         // A tab that was only opened for the file has nothing to show, and goes again.
         val empty = tab.parent != 0 && tab.state == null && tab.title.isEmpty()
         if (!isShown(tab) && !(empty && tab.parent == tabs.active.id)) { runCatching { response.body?.close() }; return }
@@ -1080,6 +1107,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             o.optBoolean("first") -> { val whole = full; if (!whole) fullscreen(t, true); val now = p ?: PagePlay(t); now.taken = true; player.open(now, whole); now.state(o) }
             o.has("subs") || o.has("text") || o.has("sizes") -> if (p?.taken == true) p.words(o)
             o.optBoolean("on") -> if (p?.taken == true) p.state(o)
+            o.optBoolean("refused") -> { awaited = null; say("The site sent a page instead of the video") }
             o.optBoolean("none") -> say("There is no video here that can be played")
             else -> player.lost()
         }

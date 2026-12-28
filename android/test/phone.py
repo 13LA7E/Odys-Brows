@@ -13,6 +13,7 @@ said, hits, results = [], [], []
 PAGES = {
     "/": "<h1>Start</h1><a id=a href=/two>two</a>",
     "/two": "<h1>Two</h1>",
+    "/copy": "<button style='width:100%;height:60vh;font-size:40px' onclick=\"navigator.clipboard.writeText(location.search?'some plain words':'https://example.com/two').then(()=>say('copied'),e=>say('no '+e))\">copy</button>",
     "/tall": "<body style='height:9000px;margin:0'><script>say('tall')</script><p style='padding-top:300px'>tall page</p>"
              "<button id=foot style='position:fixed;left:0;right:0;bottom:0;height:60px;width:100%' onclick=\"say('foot')\">foot</button>",
     "/ask": "<script>onclick=()=>{const c=confirm('Go on?');say('confirm='+c);const p=prompt('Name?','abc');say('prompt='+p);alert('Hello there');say('alert')}</script><h1>tap me</h1>",
@@ -80,6 +81,11 @@ FILES["/chart.pdf"] = (one_page(), "application/pdf")
 PAGES["/scripts"] = "".join("<a href=%s style='font-size:36px;display:block;padding:40px 20px'>%s</a>" % (u, n) for u, n in (("/get.php?id=7", "told what it is"), ("/down.php?id=7", "told nothing")))
 FILES["/get.php"] = FILES["/film.mp4"]
 FILES["/down.php"] = (FILES["/film.mp4"][0], "application/octet-stream")
+# Films whose address is a script, played on the page: one only for a visitor who came from there, one only for a player.
+FILES["/play.php"] = FILES["/once.php"] = FILES["/down.php"]
+FILES["/part.php"] = FILES["/down.php"]
+for _n in ("play", "part", "once"):
+    PAGES["/handed-" + _n] = "<script>document.cookie='seat=1;path=/'</script><video id=v playsinline style='width:60%%'></video><h1>handed</h1><script>v.src='/%s.php?id=7';onclick=()=>{v.play();v.requestFullscreen().then(()=>say('playing'))}</script>" % _n
 TEMP = tempfile.mkdtemp(prefix="phone-")
 
 
@@ -120,6 +126,9 @@ class Site(BaseHTTPRequestHandler):
             body, more = (HEAD % ("Page " + path.strip("/") or "start") + PAGES[path]).encode(), {"Content-Type": "text/html"}
         elif path == "/get":
             body, more = b"x" * 300000, {"Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="../test-file.bin"'}
+        elif path == "/play.php" and not ("seat=1" in (self.headers.get("Cookie") or "") and "/handed" in (self.headers.get("Referer") or "")) \
+                or path == "/part.php" and not self.headers.get("Range") or path == "/once.php" and self.headers.get("Sec-Fetch-Dest") != "video":
+            body, more = (HEAD % "Sign in" + "<h1>sign in</h1>").encode(), {"Content-Type": "text/html"}
         elif path in FILES:
             data, kind = FILES[path]
             fetched.append(path)
@@ -795,6 +804,37 @@ def t_player():
     sh("rm -f /sdcard/Download/film* /sdcard/Download/tone*")
 
 
+def t_nap():
+    """The player stops by itself. Fifteen minutes are the shortest: with NAP=1 they are waited for."""
+    sh("rm -f /sdcard/Download/tone*"); go("/files"); tap("a sound"); tap_exact("Download") if see("Download tone.mp3") else None
+    see("tone.mp3 is in Downloads", 10); tap("Page menu"); tap("Downloads"); time.sleep(1.5); tap("Music, "); time.sleep(1); tap("tone.mp3, "); time.sleep(2)
+    still(); check("the player offers to stop after a time", tap("Stop after a time", 4)); picture("nap")
+    n = [t[0] for t in names()]
+    check("... from 15 minutes to 2 hours, off at first", "15 minutes" in n and "2 hours" in n and any(x.startswith("Off") for x in n), n[:12])
+    tap("15 minutes"); time.sleep(1); picture("nap-on"); tap("Stop after a time", 4)
+    check("... and says how long is left", see("Off (15 min left)", 4), [t[0] for t in names()][:12])
+    if os.environ.get("NAP"):
+        back(); tap("Play", 3); start = time.time()
+        while time.time() - start < 1000 and film_state()[0] == 3: time.sleep(10)
+        check("it stops after 15 minutes", 860 < time.time() - start < 930, (time.time() - start, film_state()))
+    else: tap("Off (")
+    back(); time.sleep(1); leave(); sh("rm -f /sdcard/Download/tone*")
+
+
+def t_copied():
+    """An address that was just copied opens with one tap; other words are not offered."""
+    offer = "Open the address you copied"
+    go("/copy"); sh("input tap %d %d" % (W / 2, H * .25)); check("the page copied its address", heard("copied"))
+    time.sleep(1); go("/two"); tap("Address", 5); ok = see(offer, 5); picture("copied")
+    check("a copied address is offered", ok); said.clear(); hits.clear()
+    tap(offer, 1); time.sleep(3)
+    n = [x[0] for x in names()]; check("... and opens", any(x.startswith("Example") for x in n), n[:8])
+    go("/two"); tap("Address", 5); time.sleep(1.5)
+    check("... once", not any(x[0] == offer for x in names())); back(); time.sleep(.5); back()
+    go("/copy?words"); sh("input tap %d %d" % (W / 2, H * .25)); heard("copied"); time.sleep(1); go("/two"); tap("Address", 5); time.sleep(1.5)
+    check("copied words are not", not any(x[0] == offer for x in names())); back(); time.sleep(.5); back()
+
+
 def t_film():
     """The video of a page in our player."""
     go("/film"); time.sleep(1.5)
@@ -853,6 +893,28 @@ def t_script():
     back(); time.sleep(1); back(); time.sleep(.6); leave(); clean()
 
 
+def t_handed():
+    """The same from our player: play the page's video, then download it."""
+    clean = lambda: sh("rm -f /sdcard/Download/Page* /sdcard/Download/play* /sdcard/Download/once*"); clean()
+    want = hashlib.sha256(FILES["/film.mp4"][0]).hexdigest()
+    def keep(path):
+        go(path); time.sleep(1.5); sh("input tap %d %d" % (W / 2, H * .5)); heard("playing"); time.sleep(2); still()
+        if not tap("Download the video", 2):
+            back(); time.sleep(1); tap("Page menu"); tap("Download the video", 3)
+        end = time.time() + 12
+        while time.time() < end:  # the message stands for a few seconds only
+            for x in names():
+                if x[0].startswith("Download Page") or "a page instead" in x[0]: return x
+    for way, what in (("play", "a video that plays from play.php"), ("part", "one that is only given in parts")):
+        n = keep("/handed-" + way); check("%s is offered as an MP4" % what, n and n[0] == "Download Page handed-%s.mp4?" % way, n and n[0])
+        tap_exact("Download"); time.sleep(4); there = sh("ls /sdcard/Download")
+        check("... and saved as one, whole", sh("sha256sum '/sdcard/Download/Page handed-%s.mp4'" % way).split(" ")[0] == want and ".php" not in there, there)
+        back(); time.sleep(1); back() if see("Close the player", 0) else None
+    n = keep("/handed-once"); told = n and "a page instead" in n[0]; tap_exact("Download") if not told else None; time.sleep(2); there = sh("ls /sdcard/Download")
+    check("a page in the place of the video is said to be one, and not saved", told and "once" not in there, there)
+    back(); time.sleep(1); back() if see("Close the player", 0) else None; leave(); clean()
+
+
 def t_stream():
     """A video that comes in pieces (HLS), as on most video sites, is saved as one file."""
     if not streams():
@@ -864,6 +926,7 @@ def t_stream():
         name = "Page %s.mp4" % path[1:]; saved = see(name + " is in Downloads", 25)
         there = os.path.join(TEMP, "back.mp4"); adb("pull", "/sdcard/Download/" + name, there)
         got = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,height:format=duration", "-of", "csv=p=0", there], capture_output=True, text=True).stdout.split()
+        got = sorted(got[:-1], reverse=True) + got[-1:]  # which of the two comes first in the file doesn't matter
         check("... saved as one MP4 with picture and sound", saved and len(got) == 3 and got[0] == "h264,360" and got[1].startswith("aac") and 18 < float(got[2]) < 22, got)
         bad = subprocess.run(["ffmpeg", "-v", "error", "-i", there, "-f", "null", "-"], capture_output=True, text=True).stderr
         check("... with nothing broken in it", os.path.exists(there) and not bad, bad[:200])

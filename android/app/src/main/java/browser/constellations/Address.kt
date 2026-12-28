@@ -67,6 +67,8 @@ object Address {
         return if (at < 0 || after.substring(at) == "/") "" else after.substring(at)
     }
 
+    fun isPage(type: String?) = type?.substringBefore(';')?.trim()?.lowercase() in setOf("text/html", "application/xhtml+xml")
+
     /** Endings of programs on a web server. */
     val SCRIPTS = setOf("php", "php3", "php4", "php5", "php7", "phtml", "asp", "aspx", "ashx", "axd", "jsp", "jspx", "cgi", "fcgi", "cfm", "do", "action", "pl", "py", "rb")
     private val PLAYS = setOf("mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "3g2", "ts", "mts", "m2ts", "flv", "wmv", "mpg", "mpeg", "ogv", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "mid", "midi", "amr", "weba", "wma")

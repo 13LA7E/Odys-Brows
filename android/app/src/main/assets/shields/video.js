@@ -189,7 +189,9 @@
     sound: () => { if (video) { video.muted = false; if (!video.volume) video.volume = 1; } },
     subs: (id) => choose(String(id || '')),
     size: (q) => { if (/^\w{0,12}$/.test(q)) resize(q); },
-    source: () => { const v = video || best(document); return { source: source(v), title: document.title, guarded: !!v?.mediaKeys }; },
+    source: () => { const v = video || best(document); return { source: source(v), title: document.title, page: location.href, guarded: !!v?.mediaKeys }; },
+    // From the page itself, so that its site sees who asks. Only its own site: elsewhere the link would open in place of the page.
+    save: (url) => { if (!URL.canParse(url) || new URL(url).origin !== location.origin) { say({ refused: true }); return; } const a = document.createElement('a'); a.href = url; a.download = ''; a.click(); },
     raise: (id) => { for (const el of document.querySelectorAll('iframe')) if (browser.runtime.getFrameId(el) === id) { raise(el); if (window !== top) say({ raise: true }); } },
     lower: () => { if (!video) lower(); },
   };

@@ -97,6 +97,7 @@ c.ts
         assertEquals("get_file.mp4", Files.better("get_file.php", film))
         assertEquals("file.mp4", Files.better("file.bin", film))
         assertEquals("video.mp4", Files.better("video", film))
+        assertEquals("film.webm", Files.better("film.mp4", b(0x1A, 0x45, 0xDF, 0xA3, "....webm")))
         assertNull(Files.better("film.mp4", film)); assertNull(Files.better("notes.txt", film))
         assertNull(Files.better("page.php", b("<!DOCTYPE html><html>")))
         assertEquals("webm", Files.real(b(0x1A, 0x45, 0xDF, 0xA3, "....webm")))
