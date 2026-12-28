@@ -72,7 +72,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
-- **Q-58 (M-08):** A is chosen (27 Dec): the owner sends Google's form, what to fill in is in [PASSKEYS.md](PASSKEYS.md). Open: B, a store of our own? Q-57 belongs with it.
+- **Q-58 (M-08):** A is chosen (27 Dec). 28 Dec: the owner asked for a privacy policy, terms and the form's answers; drafts lie on the owner's PC in `out/google-form/` (not in the repository, not published). Before the form can be sent: who is named as responsible, a contact address, the owner's OK on publishing both pages and on sending. Google says under 10 business days. Open: B, a store of our own? Q-57 belongs with it.
 - **Q-62 (M-09, Q-61):** the look: **"it looks fine" (28 Dec).** Open: D-055, is it right that the private folder's key lies in the system's password store?
 - **Q-65 (M-10, Q-64):** is the look right: the moon in the player ("Stop after") and "Open the address you copied" above the address bar (`out/phone/nap.png`, `nap-on.png`, `copied.png`)?
 - **Q-59 (M-07):** is the look of the widget right (`out/phone/widget.png`)?

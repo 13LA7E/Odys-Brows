@@ -15,7 +15,7 @@ The laptop has KWallet, but no fingerprint service is installed and no known rea
 
 ## A. Google's list (passkeys that are already on the phone)
 
-Google Password Manager gives passkeys only to browsers Google has approved ([its page](https://developer.android.com/identity/sign-in/privileged-apps)). The owner sends the form linked there; what it asks and how long it takes is not known (it was not read). It needs the app's id and the fingerprint of its signing certificate, both public.
+Google Password Manager gives passkeys only to browsers Google has approved ([its page](https://developer.android.com/identity/sign-in/privileged-apps)). The owner sends the form linked there; it asks for the app, its package and key, name and contact of the organisation and of the person, **links to a privacy policy and terms**, the use, and how privacy and security are handled (read 28 Dec); Google says it usually answers in under 10 business days. It needs the app's id and the fingerprint of its signing certificate, both public.
 
 - **Gives:** the fingerprint on the phone, with the passkeys that are there already. The computer uses the same ones by scanning the code.
 - **Does not give:** anything stored on the laptop. The phone has to be near.
