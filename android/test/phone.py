@@ -806,6 +806,10 @@ def t_player():
 
 def t_nap():
     """The player stops by itself. Fifteen minutes are the shortest: with NAP=1 they are waited for."""
+    if os.environ.get("NAP"):  # the sound must be longer than the wait
+        long = os.path.join(TEMP, "long.mp3")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=220:duration=1020", "-b:a", "32k", long], check=True)
+        FILES["/tone.mp3"] = (open(long, "rb").read(),) + tuple(FILES["/tone.mp3"][1:])
     sh("rm -f /sdcard/Download/tone*"); go("/files"); tap("a sound"); tap_exact("Download") if see("Download tone.mp3") else None
     see("tone.mp3 is in Downloads", 10); tap("Page menu"); tap("Downloads"); time.sleep(1.5); tap("Music, "); time.sleep(1); tap("tone.mp3, "); time.sleep(2)
     still(); check("the player offers to stop after a time", tap("Stop after a time", 4)); picture("nap")
