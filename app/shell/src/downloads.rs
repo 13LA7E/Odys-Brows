@@ -103,6 +103,17 @@ impl Downloads {
         self.entries.iter().any(|e| e.path == path)
     }
 
+    /// Takes a file off the list, wherever it went. Says whether it was there.
+    pub fn forget(&mut self, path: &str) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|e| e.path != path);
+        let was = self.entries.len() != before;
+        if was {
+            self.save();
+        }
+        was
+    }
+
     /// Where a file came from that was away from the list for a time.
     pub fn came_from(&mut self, path: &str, url: &str) {
         if let Some(e) = self.entries.iter_mut().find(|e| e.path == path) {

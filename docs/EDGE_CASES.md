@@ -134,6 +134,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - The engine can't play a kind of film (H.264 in the stock one: Windows and development), or only its sound: it is said, with "Open with another program".
 - A website can neither read nor play what our Downloads page plays, not even with the right address.
 - A file moved in from elsewhere: on another disk it is copied, compared and only then deleted; nothing of the same name is replaced; what could not be deleted there, or not moved, is said.
+- A link is chosen in the place of a file: the file itself is moved. One of Downloads that goes into the private folder leaves no name in the list.
 - The private folder: the original goes only after the encrypted copy was read back and is the same; a damaged byte, a missing or swapped piece is noticed; a lost key is said and never replaced by a new one; not verified means nothing goes in either; leaving the page closes it, a film that plays from it too. **The key is only in the system's password store: with that lost, the files are lost.** That is written on the page.
 
 ## §5b Files our own pages work on (Pictures, PDF)

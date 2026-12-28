@@ -96,6 +96,11 @@ try:
     back = os.path.join(dl, 'second.webm')
     check('Move back gives it back, the same to the byte', os.path.exists(back) and hashlib.sha256(open(back, 'rb').read()).digest() == hashlib.sha256(FILM).digest() and len(folder()) == 1, (os.listdir(dl), said()))
 
+    choose(back); head('Add files'); wait(lambda: len(rows()) == 2 and 'Moving' not in said(), 10, 0.2); time.sleep(0.5)
+    kept = open(os.path.join(prof, 'Constellations', 'downloads.json')).read()
+    check('one of Downloads that goes in leaves the list there too', 'second.webm' not in kept and 'second.webm' not in json.dumps(V('window.__uiState.downloadList')), kept[:300])
+    press('second.webm', 'Move back'); wait(lambda: rows() == ['first film.webm'], 10, 0.2)
+
     bridge({'type': 'open', 'url': 'constellations://history'}); wait(lambda: ui("!document.querySelector('.downloads-page')"), 5, 0.2); time.sleep(0.5)
     status = ev(ui_ws(), "fetch(%s).then(r=>r.status)" % json.dumps(secret))
     check('leaving the page closes the folder: nothing can be read', V("window.__uiState.privateFolder===null") and status == 404, status)

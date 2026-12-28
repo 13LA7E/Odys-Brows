@@ -309,6 +309,8 @@ impl Folder {
     /// Moves a file in. The original goes only after the copy in here was read back and is the
     /// same. `Ok(false)`: it is in here, but the original could not be deleted.
     pub fn take(&self, from: &Path, about: &About) -> Result<bool, String> {
+        // Of a link, the file itself: it must not stay behind where the link pointed.
+        let from = &std::fs::canonicalize(from).map_err(say)?;
         let mut source = File::open(from).map_err(say)?;
         let meta = source.metadata().map_err(say)?;
         if !meta.is_file() {
@@ -433,11 +435,14 @@ pub fn move_into(from: &Path, dir: &Path) -> Result<(PathBuf, bool), String> {
     if !from.is_file() {
         return Err("That is not a file.".into());
     }
+    // A moved link would point nowhere: the file itself is moved, under the name that was chosen.
+    let real = std::fs::canonicalize(from).map_err(say)?;
     std::fs::create_dir_all(dir).map_err(say)?;
     let same = |a: &Path, b: &Path| matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b);
     if from.parent().is_some_and(|p| same(p, dir)) {
         return Ok((from.to_path_buf(), true));
     }
+    let from = real.as_path();
     let to = segdl::unique_path(dir, &name);
     if std::fs::rename(from, &to).is_ok() {
         return Ok((to, true));
@@ -590,6 +595,24 @@ mod tests {
         assert!(to.exists());
         assert!(move_into(&dir.join("out"), &dir).is_err());
         assert!(move_into(&dir.join("nothing"), &dir).is_err());
+        // A link: the file it points to is moved, and nothing of it stays there.
+        #[cfg(unix)]
+        {
+            let real = dir.join("real.mp4");
+            let link = dir.join("link.mp4");
+            std::fs::write(&real, "film").unwrap();
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            let (to, gone) = move_into(&link, &dir.join("out")).unwrap();
+            assert!(gone && !real.exists());
+            assert_eq!(to.file_name().unwrap(), "link.mp4");
+            assert!(!to.is_symlink() && std::fs::read(&to).unwrap() == b"film");
+            std::fs::remove_file(&link).unwrap();
+            std::fs::write(&real, "film").unwrap();
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            let folder = Folder::with_key(dir.join("in"), [7; 32]).unwrap();
+            assert_eq!(folder.take(&link, &about("link.mp4")), Ok(true));
+            assert!(!real.exists() && folder.list().0.len() == 1);
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

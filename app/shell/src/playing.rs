@@ -199,6 +199,13 @@ fn take_all(folder: &Folder, files: Vec<PathBuf>) {
             Ok(gone) => {
                 done += 1;
                 stayed += usize::from(!gone);
+                // One of Downloads: its name must not stay in the list there.
+                let path = path.to_string_lossy().into_owned();
+                on_shell(move |s| {
+                    if s.downloads.forget(&path) {
+                        s.send_downloads();
+                    }
+                });
             }
             Err(e) => failed.push(format!("{}: {e}", about.name)),
         }
