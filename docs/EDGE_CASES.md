@@ -371,3 +371,16 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - History cleared on closing, on either side, now or later: never clears the other's. Sites to be forgotten, private tabs, addresses with a password: neither told nor taken.
 - Switched off on one side only, one kind without the others.
 - The first time with a long history and hundreds of bookmarks; other kinds of addresses, endless texts, thousands of visits from a device that is not itself any more.
+
+## §14 The desktop: file search and other programs (Phase S, Linux)
+
+- `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.
+- Results that are gone, moved or no longer allowed by the time they are opened; names with line breaks, control characters, right-to-left text or bytes that are not UTF-8; folders; links that lead nowhere or to a program.
+- `:` alone, `: text`, `::`, a pasted text or address that begins with a colon, an address like `:8080`; the colon is deleted while results are arriving; Enter before any result is there.
+- Text that begins with a colon never leaves the computer: not by Enter, by the ask mode of the AI, by suggestions, or by being kept in history and synced.
+- Fast typing: only the answer to the newest text is shown, older ones are given up.
+- Private windows: no file search and no socket, also with a normal window beside them. A private window that is open is not mentioned.
+- The socket: left behind by a crash; `XDG_RUNTIME_DIR` missing, not ours or not writable; a second start; the browser closes while a call is being answered; another user, root, a page, an extension.
+- Messages that are too long, never end, come too often, or in pieces; a caller that does not read the answers; many connections.
+- `OpenUrl`: `file:`, `javascript:`, `data:`, our own pages, extension pages, user name and password in the address, line breaks, letters that look like others; while the browser is starting or closing, or a dialog is open.
+- A switch is turned off while a program is connected: it takes effect at the next call.

@@ -1,0 +1,81 @@
+# DRAFT, not built yet. Waits for the owner's approval (docs/DECISIONS.md, D-056; STATUS, Q-66).
+#
+# What other programs of the same user can ask the browser. Linux only.
+#
+# Socket: $XDG_RUNTIME_DIR/io.github.13LA7E.Firmament.Browser1, for this user only (mode 0600; the
+# user at the other end is checked as well). It exists while a normal window is open. A private
+# window is a program of its own that never opens it: if only a private window is open, everything
+# looks as if the browser was not running. Start the browser with the address then.
+#
+# Never given out: anything about private windows, cookies, passwords, what is on a page, keys,
+# files in the private folder.
+#
+# SearchTabs, SearchHistory and ListDownloads are off until the user switches each of them on in
+# Settings. While one is off, it answers with SwitchedOff, whatever was asked.
+#
+# Limits: 16 KiB for a message, 5 seconds to finish it, 8 connections, 10 calls in a second.
+#
+# The number at the end of the interface name is the version. Within a version, fields and methods
+# may be added, so ignore fields that you do not know.
+interface io.github.13LA7E.Firmament.Browser1
+
+type Page (
+  title: string,
+  # Only http and https. Without a user name, a password, and what follows "?" or "#": sites put
+  # sign-in codes and search words there.
+  address: string,
+  # Something was left out of the address, so it may lead to another page than the user saw.
+  shortened: bool
+)
+
+type Visit (
+  page: Page,
+  # Microseconds since 1970, UTC.
+  visited: int
+)
+
+type DownloadState (running, paused, done, failed, cancelled, harmful)
+
+type Download (
+  name: string,
+  # Where the file is, or will be. It may have been moved or deleted since.
+  path: string,
+  # The site it came from, like example.org. Not the whole address.
+  site: string,
+  # In bytes; -1 if not known.
+  size: int,
+  # Microseconds since 1970, UTC.
+  started: int,
+  # harmful: the virus scanner has found something. Do not open it.
+  state: DownloadState
+)
+
+# What this browser is, and what the user has switched on.
+method GetInfo() -> (
+  name: string,
+  version: string,
+  searchTabs: bool,
+  searchHistory: bool,
+  listDownloads: bool
+)
+
+# Opens an address in a new tab of the normal window and brings that window to the front. Only
+# complete http and https addresses without a user name or password, up to 8192 bytes. For anything
+# else: org.varlink.service.InvalidParameter. Nothing is said about whether the page has loaded.
+method OpenUrl(url: string) -> ()
+
+# Open tabs in all spaces whose title or address contains the text, without regard to case. The
+# text can not be empty. limit is 1 to 50, 20 if not given.
+method SearchTabs(text: string, limit: ?int) -> (tabs: []Page)
+
+# Visited pages in the same way, the last visited first, each address once.
+method SearchHistory(text: string, limit: ?int) -> (visits: []Visit)
+
+# The newest downloads first, as on the Downloads page. limit is 1 to 50, 20 if not given.
+method ListDownloads(limit: ?int) -> (downloads: []Download)
+
+# The user has not switched this on.
+error SwitchedOff ()
+
+# Too many calls. Wait a second.
+error TooManyCalls ()

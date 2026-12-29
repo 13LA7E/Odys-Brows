@@ -50,6 +50,7 @@ If your context window is small, read STATUS, then the one task, then only the s
 - Branch: `Constellations` only. Remote: `origin` = `https://github.com/13LA7E/Odys-Brows.git`.
 - Push after **every finished task** (all "Done when" lines true, the check passes, STATUS and PHASES updated in the same commit or the one before): `git push origin Constellations`.
 - Before pushing: `git fetch origin` and `git pull --rebase origin Constellations`. If the rebase has conflicts you can't resolve with certainty, stop and ask the owner. After a rebase, run the check again.
+- **Exception (owner, 29 Dec 2026, D-056):** the tasks of Phase S are built on the branch `firmament`, which starts from `Constellations`. Where these rules say "`Constellations` only", read `firmament` for those tasks. It is pushed for the first time only after the owner's yes, and merged into `Constellations` only with the owner's yes. Bring new commits over with `git merge Constellations`, never the other way round.
 - **Never** force-push, never rewrite commits that are already pushed, never push WIP commits, never push to `main`, never commit secrets (API keys, tokens, certificates, `.env`).
 - If the push fails because of authentication, stop and tell the owner. Don't create tokens, change credentials or switch the remote URL.
 - After pushing, write the pushed commit hash in the session log.
@@ -57,8 +58,8 @@ If your context window is small, read STATUS, then the one task, then only the s
 ## Hard rules
 
 - **Design is fixed.** Build what `design/png/*.png` shows, using the numbers in `docs/DESIGN.md`. Don't restyle, "improve", or add gradients, glows or glitter. Motion is allowed only as specified in D-024 (quiet transitions, cursor-linked stars); nothing beyond it. If something isn't designed (`DESIGN.md` §10), design it in the same language, keep it quiet, and get the owner's OK with a screenshot.
-- **Windows and Linux both.** Every feature must build and run on both. If you can only test one, say so in the session log and add a line to STATUS "Needs testing on: Linux" (or Windows).
-- **Web content never gets IPC.** Only our own UI talks to the native side. Never pass secrets (API keys, the Odysseus token, passwords) to the UI or to web pages.
+- **Windows and Linux both.** Every feature must build and run on both. (Phase S is for Linux only, D-056: on Windows it is hidden and everything still builds and runs.) If you can only test one, say so in the session log and add a line to STATUS "Needs testing on: Linux" (or Windows).
+- **Web content never gets IPC.** Only our own UI talks to the native side. One exception (D-056, Linux): other programs of the same user, through the one socket of Phase S. Web pages and extensions never reach it. Never pass secrets (API keys, the Odysseus token, passwords) to the UI or to web pages.
 - **Don't guess facts.** If you're not sure about an API, version or behaviour, look it up in the official docs or the source, and say in the log what you checked. If you can't check, write "unverified" next to it. The owner wants this.
 - **Don't delete or rewrite** `design/source/`, `design/png/` or `docs/DECISIONS.md` history. Mark a decision Superseded; don't erase it.
 - **No new dependencies** without a one-line reason in the commit message. Prefer well-maintained crates and packages.
