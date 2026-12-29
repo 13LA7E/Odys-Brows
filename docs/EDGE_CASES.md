@@ -273,6 +273,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Nothing may ask again and again while nobody does anything: a pointer at rest, a minimised window. Wait for the event; where there is none, look seldom. The first movement after a rest must still count (`pill_returns.py`).
 - Bars that can share a corner (Helm at the left, floating trail) must not lie over each other at any interface size (`bars_apart.py`).
 - Round corners over a page (Q-52): a screen scale with half pixels, a window whose size is not whole pixels, a page that changes colour, something sliding, full screen, a split view, a card that sticks out of the page.
+- A window tells its new size only a while after it was asked to change, and until then it can say something much smaller, also zero (Q-67). Whatever is worked out from it must stand sizes that are zero, negative, old or huge, and be done again when the new size arrives. A panic inside a CEF callback ends the whole browser.
 - The window's last place: its screen is gone or smaller now, junk in `window.json`, closed while maximised (the place before that is kept), private windows (not kept): unit test in `engine-cef`, `window_start.py`.
 
 ## §13 Install and update
@@ -381,6 +382,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Fast typing: only the answer to the newest text is shown, older ones are given up.
 - Private windows: no file search and no socket, also with a normal window beside them. A private window that is open is not mentioned.
 - The socket: left behind by a crash; `XDG_RUNTIME_DIR` missing, not ours or not writable; a second start; the browser closes while a call is being answered; another user, root, a page, an extension.
+- The socket's place can already belong to another copy when the browser closes (Q-68): only the file that this copy made may be removed, and before the lock is given up. In tests: a socket or lock that was closed is still open for an instant in programs that other threads start at that moment, so a crash is played by a program that is killed.
 - Messages that are too long, never end, come too often, or in pieces; a caller that does not read the answers; many connections.
 - `OpenUrl`: `file:`, `javascript:`, `data:`, our own pages, extension pages, user name and password in the address, line breaks, letters that look like others; while the browser is starting or closing, or a dialog is open.
 - A switch is turned off while a program is connected: it takes effect at the next call.
