@@ -25,6 +25,23 @@ impl Messages {
         }
     }
 
+    /// Waits for the other side to say something, however long that takes. False if it has closed
+    /// the connection.
+    pub fn wait(&mut self) -> io::Result<bool> {
+        if self.rest.is_empty() {
+            self.socket.set_read_timeout(None)?;
+            let mut buffer = [0; 1024];
+            let read = loop {
+                match self.socket.read(&mut buffer) {
+                    Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                    read => break read?,
+                }
+            };
+            self.rest.extend(&buffer[..read]);
+        }
+        Ok(!self.rest.is_empty())
+    }
+
     /// The next message, without the zero byte. `None` if the other side has closed the
     /// connection. Until `end`, or as long as `go_on` says so.
     pub fn read(&mut self, end: Instant, go_on: &dyn Fn() -> bool) -> io::Result<Option<Vec<u8>>> {

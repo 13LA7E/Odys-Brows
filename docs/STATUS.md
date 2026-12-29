@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, M-10, Q-60, Q-61, Q-63, Q-64) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built. Next: **S-03**. The branch is pushed (owner's yes, 29 Dec).
+**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 and S-04 wait for the owner's OK on the pictures**, and merging into `Constellations` for the owner's yes. Next is stage 9 in the `star-index` project, then testing both together. The branch is pushed (owner's yes, 29 Dec).
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
@@ -59,6 +59,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ## Awaiting Owner OK
 
 - **S-02, files in the Helm (branch `firmament`):** `out/for-owner/S-02-files.png` (the list) and `S-02-ask.png` (the question before a program or script) on the owner's PC; `tools/live_check/linux_files.py` makes them again.
+- **S-04, "Other programs on this computer" in Settings, Privacy (branch `firmament`):** `out/for-owner/S-04-settings.png`; `tools/live_check/linux_door.py` makes it again.
 
 - **P2-01 (Sky Drifting and Shooting Stars):** Drifting mode and occasional subtle comets (shooting stars) are built in `ui/sky.js`. Needs: Owner OK on the speed and visual subtlety.
 
@@ -193,6 +194,13 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-29: Claude Code / Opus 5.6: S-03 and S-04 (branch `firmament`)
+- **The browser's socket for other programs** (`$XDG_RUNTIME_DIR/io.github.13LA7E.Firmament.Browser1`): `GetInfo`, `OpenUrl`, `SearchTabs`, `SearchHistory`, `Show`, `ListDownloads`. The rules are in `app/desktop/src/door.rs` and `browser.rs`, the browser's answers in `app/shell/src/desktop_door.rs`. Three switches in Settings, Privacy, all off. In one commit, because the parts share all their code.
+- **Edge cases, tested** (`app/desktop/tests/door.rs`, 7 tests; `tools/live_check/linux_door.py`, 24 checks): another user (even where the file permissions would let them in; in a space with several users, so it prints NOT TESTED where the system forbids that, which may be so on GitHub); a page and an extension with every permission; `file:`, `javascript:`, `data:`, our own pages, names and passwords in addresses, line breaks, look-alike letters; messages that are broken, too long, in pieces or never end; 30 calls at once; too many connections; a caller that does not read; a browser that hangs; a crash; a second start; a private window alone and beside a normal one; settings from before this version; a switch turned off on an open connection; `varlinkctl` as the caller.
+- **Not tested:** an extension that brings its own helper program can reach the socket through it (known limit, D-056). `OpenUrl` while a system dialog is open: by design it waits 3 s, then the connection is closed and nothing opens later. Bringing the window to the front was tested in KWin's test session; with focus protection on, the desktop may only mark it in the taskbar.
+- **Checks:** `cargo test`, clippy, fmt, JS, tokens, visual check pass; live also `linux_relaunch`, `private_disk`, `privacy_options`, `linux_files`.
+- New dependency on Linux: `url` (already built in through `reqwest`), to see what an address from another program really is.
 
 ### 2026-12-29: Claude Code / Opus 5.6: S-02 (branch `firmament`)
 - **`:text` in the Helm finds files.** Enter opens the chosen one, Ctrl+Enter or "Show in folder" shows it in the file manager. At most 8 rows. `app/shell/src/file_results.rs`: the UI only gets names and row numbers, the paths stay in Rust.

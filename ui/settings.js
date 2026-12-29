@@ -57,6 +57,9 @@ export const DEFAULT_SETTINGS = {
   cometRate: 'Normal',
   lowPower: false,
   updateExtensions: true,
+  programsSeeTabs: false,
+  programsSeeHistory: false,
+  programsSeeDownloads: false,
   syncTabs: true,
   syncBookmarks: true,
   syncHistory: true,
@@ -1487,6 +1490,21 @@ export function renderSettings(container, state, onUpdate) {
     }
     rows.append(clearRow);
     if (!document.documentElement.classList.contains('fixture')) sitePermissionRows(rows, state);
+
+    // S-04: the socket for other programs is on Linux only.
+    if (state.live && !state.private && /Linux/.test(navigator.userAgent)) {
+      const others = el('div', 'other-programs', 'Other programs on this computer');
+      others.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:26px 0 2px 0;';
+      const about = el('div', null, 'Any program you run can ask for what is switched on here. Private windows are never included. '
+        + 'This doesn’t stop harmful programs: whatever runs under your name can already read this browser’s files.');
+      about.style.cssText = 'font-size:13px;color:var(--text-muted);margin-top:4px;line-height:1.45;';
+      rows.append(others, about);
+      for (const [key, label, desc] of [
+        ['programsSeeTabs', 'Search open tabs', 'By title or shortened address. They can also show a tab they found.'],
+        ['programsSeeHistory', 'Search browsing history', 'By title or shortened address. They can also open a page they found.'],
+        ['programsSeeDownloads', 'List downloads', 'The names, where the files are and which website they came from.'],
+      ]) rows.append(makeRow(label, desc, makeSwitch(settings[key] === true, toggle(key))));
+    }
 
     // Nothing to switch: this says what the engine already does. Not in the approved design, so
     // fixture mode leaves it out.

@@ -11,7 +11,8 @@
 # SearchTabs, SearchHistory and ListDownloads are off until the user switches each of them on in
 # Settings. While one is off, it answers with SwitchedOff, whatever was asked.
 #
-# Limits: 16 KiB for a message, 5 seconds to finish it, 8 connections, 10 calls in a second.
+# Limits: 16 KiB for a message, 5 seconds to finish it, 8 connections and 4 for each program, 10
+# calls in a second for each program. A connection that breaks a rule of the protocol is closed.
 #
 # The number at the end of the interface name is the version. Within a version, fields and methods
 # may be added, so ignore fields that you do not know.
@@ -64,8 +65,9 @@ method GetInfo() -> (
 # else: org.varlink.service.InvalidParameter. Nothing is said about whether the page has loaded.
 method OpenUrl(url: string) -> ()
 
-# Open tabs in all spaces whose title or address contains the text, without regard to case. The
-# text can not be empty. limit is 1 to 50, 20 if not given.
+# Open tabs in all spaces whose title or address contains the text, without regard to case. Only
+# what is given out is searched, so not what was left out of an address. The text has 1 to 1024
+# bytes. limit is 1 to 50, 20 if not given.
 method SearchTabs(text: string, limit: ?int) -> (tabs: []Page)
 
 # Visited pages in the same way, the last visited first, each address once.
@@ -73,7 +75,7 @@ method SearchHistory(text: string, limit: ?int) -> (visits: []Visit)
 
 # Shows a tab that SearchTabs found, or opens a page that SearchHistory found, with its whole
 # address, and brings the window to the front. The address itself is not told. If the tab is closed
-# or the number is not known (any more): NotThere.
+# or the number is not known (any more): NotThere. If its switch is off by now: SwitchedOff.
 method Show(id: int) -> ()
 
 # The newest downloads first, as on the Downloads page. limit is 1 to 50, 20 if not given.

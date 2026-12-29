@@ -3462,6 +3462,17 @@ impl CefEngine {
     }
 
     /// Whether our window is minimised: nothing of it is on the screen.
+    /// Brings the main window to the front, also from the taskbar.
+    pub fn to_front(&self) {
+        if let Some(window) = STATE.with(|s| s.borrow().main.clone()) {
+            if window.is_minimized() != 0 {
+                window.restore();
+            }
+            window.show();
+            window.activate();
+        }
+    }
+
     pub fn is_minimised(&self) -> bool {
         STATE
             .with(|s| s.borrow().main.clone())
@@ -4748,13 +4759,7 @@ wrap_browser_process_handler! {
                     directory: current_directory.map(CefString::to_string).unwrap_or_default(),
                 });
             }
-            if let Some(window) = STATE.with(|s| s.borrow().main.clone()) {
-                if window.is_minimized() != 0 {
-                    window.restore();
-                }
-                window.show();
-                window.activate();
-            }
+            CefEngine.to_front();
             1
         }
 

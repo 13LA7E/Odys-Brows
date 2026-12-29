@@ -13,6 +13,8 @@ mod bookmarks;
 mod brand;
 mod bridge;
 mod chats;
+#[cfg(target_os = "linux")]
+mod desktop_door;
 mod devices;
 mod dirs;
 mod downloads;
@@ -5949,6 +5951,10 @@ pub fn main() {
                     urls_file_arg,
                     start_addresses(),
                 );
+                #[cfg(target_os = "linux")]
+                if !is_private && !any_selftest {
+                    desktop_door::open();
+                }
                 if ipc_selftest {
                     selftest::ipc_timeout(engine);
                 }
@@ -5958,6 +5964,8 @@ pub fn main() {
     match result {
         Ok(engine_cef::Role::Helper(code)) => std::process::exit(code),
         Ok(engine_cef::Role::BrowserFinished) => {
+            #[cfg(target_os = "linux")]
+            desktop_door::close();
             finish_vault_work();
             segdl::close();
             if is_private {

@@ -498,6 +498,8 @@ The owner is planning a Linux desktop of their own (placeholder name "Firmament"
 - **Addresses are shortened:** no user name, password, `?…` or `#…`, because links for signing in and for new passwords carry their secret there. A shortened address may open another page, so `Show` opens what was found by a number, without telling the address.
 - **A crate of its own** (`app/desktop`) behind a small trait, with a stand-in for tests. The shell only knows the trait.
 
+**Added while building (29 Dec 2026):** a search only looks at what is given out, because otherwise a program could find out letter by letter what was left out of an address. A page without a title has its address as one; that is shortened too. The limits count for each program (by process), so connecting anew does not help. Of two copies of the browser the first has the socket, and the second takes over when the first ends.
+
 **What the switches can and can not do:** they decide what the browser gives to programs that ask. They do not protect from malware: a program that runs as the user can already read the browser's files on the disk. Settings has to say so.
 
 **Limits of the check:** the socket shows which user is calling, not which program. An extension that has its own helper program installed could reach the socket through that helper.

@@ -796,6 +796,7 @@ dependencies = [
  "base64 0.22.1",
  "rustix",
  "serde_json",
+ "url",
 ]
 
 [[package]]

@@ -500,6 +500,22 @@ fn fields() -> Vec<Field> {
             kind: Kind::Bool,
             default: || json!(true),
         },
+        // --- What other programs may ask (S-04). Never on by itself.
+        Field {
+            key: "programsSeeTabs",
+            kind: Kind::Bool,
+            default: || json!(false),
+        },
+        Field {
+            key: "programsSeeHistory",
+            kind: Kind::Bool,
+            default: || json!(false),
+        },
+        Field {
+            key: "programsSeeDownloads",
+            kind: Kind::Bool,
+            default: || json!(false),
+        },
         // --- Devices (M-03b): open tabs are shown on, and sent to, the paired ones.
         Field {
             key: "syncTabs",
@@ -809,6 +825,7 @@ mod tests {
             "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false,
             "accent": "Rose", "spaces": [{ "name": "Home", "accent": "", "theme": "" }, { "name": "Study", "accent": "Mint", "theme": "Ember" }, { "name": "Personal", "accent": "", "theme": "Default" }], "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
+            "programsSeeTabs": true, "programsSeeHistory": true, "programsSeeDownloads": true,
             "syncTabs": false, "syncBookmarks": false, "syncHistory": false,
             "startup": "New tab", "windowStart": "Normal size", "linkTarget": "Same tab", "connections": 16, "webpToJpg": false, "downloadFolder": "/data/files", "askWhereToSave": true, "sortDownloads": true, "downloadLimit": 2048, "downloadsAtOnce": 3,
             "sleepMinutes": 0, "globalPrivacyControl": false, "httpsOnly": true, "blockThirdPartyCookies": true, "cleanLinks": false, "hideLocalAddress": true, "fingerprintProtection": true, "secureDns": "Quad9", "shieldsEnabled": false, "warnDangerousSites": false, "hideCookieNotices": false, "clearHistoryOnExit": true,
