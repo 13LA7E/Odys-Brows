@@ -1,19 +1,19 @@
 {
-  "version": "0.1.13",
-  "notes": "Constellations 0.1.13, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version plays videos right in Downloads, adds a private folder, notices sign-ins on many more websites, and no longer fills the memory when many downloads end together. It also includes everything from 0.1.12 and earlier, listed below.",
-  "pub_date": "2026-12-28T08:50:17Z",
+  "version": "0.1.14",
+  "notes": "Constellations 0.1.14, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes a rare crash right after the start. It also includes everything from 0.1.13 and earlier, listed below.",
+  "pub_date": "2026-12-29T16:00:55Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.13/Constellations-Setup-0.1.13.exe",
-      "sha256": "7ccd0659ab2d8a851b926c93901a347663e97d883abb624572eccd17f7c4602f",
-      "size": 200431899,
-      "signature": "wlkAl0Xa6A/NEUSQvS/VeQriVKEzwmFzbbyUehhwUhYRJEJz+DmJ9nG4+P/+8Ox61UHvDGNdtmpK6HBJ4wSwBQ=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.14/Constellations-Setup-0.1.14.exe",
+      "sha256": "1021a2d0fd1b6a509ae2cd1be9118df8a17fd9b6547dcb090f191e6026d99961",
+      "size": 200433493,
+      "signature": "o702SdsHdcZbIRKljogeMdqmffakeSsu4C2dVUdmmZOhovb0QIL/ig1bGb9M+sPHvTAZPx0/ZaiXniGMpslxCA=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.13/Constellations-0.1.13-x86_64.AppImage",
-      "sha256": "be9d53d886aefcb4dc32ab4b3c8d7f92ef337d42588d75f24efcb052e8e3b161",
-      "size": 160246264,
-      "signature": "nsnJKqkeEBEurdeKC9S/AF8KxOQQM1HdWRBY9HzOTIUAjux6ecVNd3p0hlx/RZDprZFnSSK0YXln0gX+kxBmBQ=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.14/Constellations-0.1.14-x86_64.AppImage",
+      "sha256": "8739d18cb8794c118ad5d6f7f8b4e741909c838a004ddf43536539412c9b9441",
+      "size": 160238072,
+      "signature": "LUvImoMO3QYwL84DNF2cJJqd0NOx7cSdYHEGHeVd/+3ybrfGs31t2KxWu9gks3mOqoRZHN2cgd+PY4rei8NxCA=="
     }
   }
 }
