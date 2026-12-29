@@ -189,6 +189,11 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2026-12-29: Claude Code / Opus 5.6: Q-67, version 0.1.14
+- The owner asked for a release with nothing but the fix of the start-up crash: the two commits of Q-67 from the branch `firmament`, the version and these records. No file search, no merge.
+- **The crash:** a corner's picture (`app/engine-cef/src/corners.rs`) was cut to the size that the window reports. Right after a start that can still be 800x600, so the picture became 16 x -184 pixels and the browser ended with "capacity overflow" (since `cecf507`, in 0.1.11 to 0.1.13; about one start in 590 on the owner's laptop, never seen on Windows, where the code is the same). A corner without room is now left out, compared with where CEF really has it, and looked at again when the window or its contents report a new size.
+- **Shown on `firmament` with the same code:** with the wrong size forced, the old code ended in 12 of 12 starts, the new one in none of 12; 1,040 starts without a crash and with right corners. More in that branch's STATUS.
+
 ### 2026-12-28: Claude Code / Opus 5.6: M-10 (phone: the film instead of a `.php`, two conveniences), Q-64 (desktop: the window's place, shared scans), versions 0.1.13 and Android 0.0.8
 - The owner: a video played in our player on the phone and then downloaded came as a `.php`; "add more qol and performance optimising features ... on phone and on pc and then publosh both". The look of M-09 and Q-61: "it looks fine".
 - **Cause of the `.php` (two things):** many sites hand a video out through a script (`get.php?id=…`), and 0.0.7 named the file after the address. And some look at who asks: 0.0.7 asked without the page's full address (GeckoView shortens it to the site), so the site answered with a web page, and that was saved. Reproduced with 0.0.7 on the simulated phone. Which of the two the owner met is **not known**.

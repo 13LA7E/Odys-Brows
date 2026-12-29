@@ -273,6 +273,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Nothing may ask again and again while nobody does anything: a pointer at rest, a minimised window. Wait for the event; where there is none, look seldom. The first movement after a rest must still count (`pill_returns.py`).
 - Bars that can share a corner (Helm at the left, floating trail) must not lie over each other at any interface size (`bars_apart.py`).
 - Round corners over a page (Q-52): a screen scale with half pixels, a window whose size is not whole pixels, a page that changes colour, something sliding, full screen, a split view, a card that sticks out of the page.
+- A window tells its new size only a while after it was asked to change, and until then it can say something much smaller, also zero (Q-67). Whatever is worked out from it must stand sizes that are zero, negative, old or huge, and be done again when the new size arrives. A panic inside a CEF callback ends the whole browser.
 - The window's last place: its screen is gone or smaller now, junk in `window.json`, closed while maximised (the place before that is kept), private windows (not kept): unit test in `engine-cef`, `window_start.py`.
 
 ## §13 Install and update
