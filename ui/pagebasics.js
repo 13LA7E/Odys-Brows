@@ -227,6 +227,7 @@ export function renderPromptCard(prompt, onAnswer) {
     'vault-error': () => prompt.text,
     arrived: () => prompt.title || prompt.url,
     'many-deleted': () => `${prompt.count} bookmarks were deleted on ${prompt.name}. Delete them here too?`,
+    'run-file': () => `“${prompt.name}” can run code on this computer. Open it?`,
   };
   const title = el('div', null, heading[prompt.kind]());
   title.style.cssText = 'font-size:15.5px;line-height:1.5;color:var(--text);';
@@ -243,8 +244,8 @@ export function renderPromptCard(prompt, onAnswer) {
     body.style.cssText = 'font-size:13.5px;line-height:1.55;color:var(--text-muted);margin-top:8px;';
     card.append(body);
   }
-  if (prompt.kind === 'save-login' && prompt.username) {
-    const body = el('div', null, prompt.username);
+  if ((prompt.kind === 'save-login' && prompt.username) || prompt.kind === 'run-file') {
+    const body = el('div', null, prompt.kind === 'run-file' ? prompt.folder : prompt.username);
     body.style.cssText = 'font-size:13.5px;line-height:1.55;color:var(--text-muted);margin-top:6px;';
     card.append(body);
   }
@@ -263,6 +264,9 @@ export function renderPromptCard(prompt, onAnswer) {
     row.append(btn('Discard', false, 'discard'), btn('Keep in the trail', false, 'keep'), btn('Open now', true, 'open'));
   } else if (prompt.kind === 'many-deleted') {
     row.append(btn('Delete them', false, true), btn('Keep them everywhere', true, false));
+  } else if (prompt.kind === 'run-file') {
+    title.style.overflowWrap = 'anywhere';
+    row.append(btn('Open it', false, 'open'), btn('Show in folder', false, 'folder'), btn('Don’t open', true, 'no'));
   } else if (prompt.kind === 'permission') {
     row.append(btn('Block', false, false), btn('Allow', true, true));
   } else if (prompt.kind === 'agent-confirm') {

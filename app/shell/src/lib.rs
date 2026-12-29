@@ -20,6 +20,7 @@ mod edges;
 mod extensions;
 mod extensions_keep;
 mod extensions_update;
+mod file_results;
 mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
@@ -489,6 +490,8 @@ struct Shell {
     /// Questions to the user ("allow this click?") waiting for the answer.
     agent_confirms: HashMap<u64, tokio::sync::oneshot::Sender<String>>,
     agent_next: u64,
+    /// Files found for what is typed after a colon in the Helm (S-02).
+    found: file_results::FileResults,
     /// The extension popup that is open (a small window under the notch), if any.
     popup: Option<ViewId>,
     /// A newer, signed version that was found, and the downloaded file once it has been checked.
@@ -620,6 +623,7 @@ impl Default for Shell {
             reading: None,
             agent_confirms: HashMap::new(),
             agent_next: 0,
+            found: Default::default(),
             popup: None,
             update_available: None,
             update_file: None,
@@ -4196,6 +4200,9 @@ impl Shell {
                     })
                 });
             }
+            FromUi::SearchFiles { query } => self.search_files(query),
+            FromUi::OpenFound { list, row, folder } => self.open_found(list, row, folder),
+            FromUi::AnswerRunFile { request, action } => self.answer_run_file(request, &action),
             FromUi::Suggest { query } => {
                 // Pages you visited that match, best first: address starts with it, then the rest;
                 // one row per page. Private windows have no history, so no suggestions.

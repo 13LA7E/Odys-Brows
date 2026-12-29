@@ -2636,6 +2636,7 @@ version = "0.1.13"
 dependencies = [
  "ai",
  "base64 0.22.1",
+ "desktop",
  "ed25519-dalek",
  "embed-resource",
  "engine-api",

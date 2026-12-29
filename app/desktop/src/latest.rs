@@ -79,6 +79,13 @@ impl Latest {
     }
 }
 
+impl std::fmt::Debug for Latest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Not what was typed.
+        f.debug_struct("Latest").finish_non_exhaustive()
+    }
+}
+
 impl Drop for Latest {
     fn drop(&mut self) {
         self.shared.waiting().ended = true;

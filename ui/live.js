@@ -3,7 +3,7 @@ import { interfaceScale } from './interface.js';
 import { renderShell, requestRender, revealHelm, toggleAsk, wireAskEscape, edgeHover } from './shell.js';
 import { onMessage } from './bridge.js';
 import { focusHelm } from './pagebasics.js';
-import { helmRates, helmSuggestions, paintLoading } from './helm.js';
+import { helmFiles, helmRates, helmSuggestions, paintLoading } from './helm.js';
 import { initShortcuts, setShortcutTable } from './shortcuts.js';
 import { generateSky } from './sky.js';
 import { setWallpaper, wallpaperVersion } from './newtab.js';
@@ -257,12 +257,25 @@ export async function startLive() {
       edgeHover(msg.zone);
     } else if (msg.type === 'rates') {
       helmRates(msg);
+    } else if (msg.type === 'files-found') {
+      helmFiles(msg);
+    } else if (msg.type === 'run-file') {
+      state.prompts = (state.prompts || []).filter((p) => p.kind !== 'run-file');
+      state.prompts.push({ kind: 'run-file', request: msg.request, name: msg.name, folder: msg.folder });
+      renderShellLive();
     } else if (msg.type === 'suggestions') {
       helmSuggestions(msg.query, msg.items);
     } else if (msg.type === 'helm-focus') {
       revealHelm();
       focusHelm();
-      setTimeout(focusHelm, 150);
+      const given = document.querySelector('.helm-input')?.value;
+      // Again, in case the keyboard was not ours yet. What has been typed meanwhile must stay: selected,
+      // the next letter would replace it, and with it the colon that keeps it out of the web (S-02).
+      setTimeout(() => {
+        const input = document.querySelector('.helm-input');
+        if (!input || input.style.display === 'none' || input.value === given) focusHelm();
+        else input.focus();
+      }, 150);
     } else if (msg.type === 'find-in-page-prompt') {
       import('./pagebasics.js').then(({ toggleFindBar }) => {
         toggleFindBar(app, msg.view || state.activeTab);

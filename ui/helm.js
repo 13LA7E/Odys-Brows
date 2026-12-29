@@ -67,9 +67,21 @@ function searchUrlFor(q) {
   return `${SEARCH_URLS[searchEngine]}${enc}`;
 }
 
+/**
+ * What to look for among the files of this computer (S-02), if the text begins with a colon; null
+ * for everything else. Such text must never reach a website, a search engine or the AI, also when
+ * there is no file search, so everything that sends typed text on asks here first. Linux only.
+ */
+export function fileQuery(raw) {
+  if (!/Linux/.test(navigator.userAgent)) return null;
+  const text = String(raw || '').replace(/[\r\n]+/g, ' ').trim();
+  return /^[:：]/.test(text) ? text.slice(1).trim() : null;
+}
+
 export function classifyInput(raw) {
   const trimmed = (raw || '').trim().replace(/[\r\n]+/g, ' ');
   if (!trimmed) return null;
+  if (fileQuery(trimmed) !== null) return { kind: 'files' };
 
   // Block dangerous schemes
   const lower = trimmed.toLowerCase();
@@ -136,6 +148,22 @@ let onSuggestions = null;
 /** History matches for what is typed in the address bar (sent by the shell). */
 export function helmSuggestions(query, items) {
   if (onSuggestions) onSuggestions(query, items);
+}
+
+let onFiles = null;
+/** Files for what is typed after a colon (sent by the shell). */
+export function helmFiles(msg) {
+  onFiles?.(msg);
+}
+
+/** Write `text` into the address bar as if it had been typed. */
+function typeInHelm(text) {
+  window._focusHelm?.();
+  const input = document.querySelector('.helm-input');
+  if (!input) return;
+  input.value = text;
+  input.setSelectionRange(text.length, text.length);
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
 }
 
 // Exchange rates (Q-53): asked for when a currency is typed, and kept as long as Rust keeps them.
@@ -247,18 +275,24 @@ export function renderHelm(state, handlers = {}) {
     askBtn.append(askIco);
     h.append(askBtn);
 
+    const ask = () => {
+      const q = qInput.value.trim();
+      if (!q || !handlers.onAsk) return;
+      // Files are looked for in the address bar; the assistant never hears of it.
+      if (fileQuery(q) !== null) { handlers.onToggleAsk?.(); typeInHelm(q); return; }
+      qInput.value = '';
+      handlers.onAsk(q);
+    };
     qInput.addEventListener('keydown', (e) => {
       if (e.isComposing) return; // IME active
       if (e.key === 'Enter') {
-        if (qInput.value.trim() && handlers.onAsk) { const q = qInput.value.trim(); qInput.value = ''; handlers.onAsk(q); }
+        ask();
       } else if (e.key === 'Escape') {
         handlers.onToggleAsk?.();
       }
     });
 
-    askBtn.addEventListener('click', () => {
-      if (qInput.value.trim() && handlers.onAsk) { const q = qInput.value.trim(); qInput.value = ''; handlers.onAsk(q); }
-    });
+    askBtn.addEventListener('click', ask);
 
     return h;
   }
@@ -375,6 +409,7 @@ export function renderHelm(state, handlers = {}) {
     if (!sugItems.length) { closeSuggest(); return; }
     sugItems.forEach((it, i) => {
       if (it.answer) { sugBox.append(answerRow(it.answer, i === sugSel)); return; }
+      if (it.file || it.note) { sugBox.append(it.file ? fileRow(it, i === sugSel) : noteRow(it.note)); return; }
       const row = el('div', 'helm-suggest-row');
       row.setAttribute('role', 'option');
       row.style.cssText = `display:flex;gap:10px;align-items:baseline;padding:7px 12px;border-radius:var(--r-row);cursor:pointer;font-size:14px;white-space:nowrap;overflow:hidden;${i === sugSel ? 'background:var(--w-field);' : ''}`;
@@ -396,6 +431,68 @@ export function renderHelm(state, handlers = {}) {
     });
     if (!sugBox.parentNode) h.append(sugBox);
   }
+  /** A file (S-02): choosing it opens it; the words at the end show it in the file manager. */
+  function fileRow(it, selected) {
+    const { name, folder, kind } = it.file;
+    const row = el('div', 'helm-suggest-row helm-file');
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(selected));
+    row.title = `${folder === '/' ? '' : folder}/${name}`;
+    row.style.cssText = `display:flex;gap:10px;align-items:baseline;padding:7px 12px;border-radius:var(--r-row);cursor:pointer;font-size:14px;white-space:nowrap;overflow:hidden;${selected ? 'background:var(--w-field);' : ''}`;
+    const t = el('span', null, name);
+    t.style.cssText = 'color:var(--text);overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;max-width:65%;';
+    const f = el('span', null, `${kind ? `${kind}  ·  ` : ''}${folder}`);
+    f.style.cssText = 'color:var(--text-muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:0;';
+    row.append(t, f);
+    if (selected) {
+      const show = el('span', 'helm-file-show', 'Show in folder');
+      show.title = 'Ctrl+Enter';
+      show.style.cssText = 'color:var(--accent);font-size:12.5px;';
+      show.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        chooseFile(it, true);
+      });
+      row.append(show);
+    }
+    row.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      chooseFile(it, false);
+    });
+    return row;
+  }
+  function noteRow(text) {
+    const row = el('div', 'helm-suggest-row helm-note', text);
+    row.setAttribute('role', 'status');
+    row.style.cssText = 'padding:7px 12px;font-size:12.5px;color:var(--text-muted);';
+    row.addEventListener('mousedown', (e) => e.preventDefault());
+    return row;
+  }
+  function chooseFile(it, folder) {
+    window.odysseyBridge?.(JSON.stringify({ type: 'open-found', list: it.list, row: it.row, folder }));
+    deactivateInput();
+  }
+  /** Something beginning with a colon was typed. */
+  function lookForFiles(query) {
+    found = [];
+    if (query) {
+      // The rows on screen belong to older text: they stay to be seen, but Enter waits.
+      sugItems = sugItems.filter((it) => it.file || it.note);
+      window.odysseyBridge?.(JSON.stringify({ type: 'search-files', query }));
+    } else {
+      sugSel = -1;
+      sugItems = [{ note: 'Files on this computer: type a part of the name.' }];
+    }
+    paintSuggest();
+  }
+  onFiles = (msg) => {
+    // An answer to older text, or the colon is gone.
+    if (inputEl.style.display === 'none' || fileQuery(typed) !== msg.query) return;
+    sugItems = msg.items.map((file, row) => ({ file, list: msg.list, row, query: msg.query }));
+    sugSel = sugItems.length ? 0 : -1;
+    if (msg.note) sugItems.push({ note: msg.note });
+    paintSuggest();
+  };
   /** A sum, a length or an amount of money (Q-53): choosing it copies the number. */
   function answerRow(a, selected) {
     const row = el('div', 'helm-suggest-row helm-answer');
@@ -468,6 +565,9 @@ export function renderHelm(state, handlers = {}) {
     if (e.isComposing) return;
     typed = inputEl.value;
     if (!typed.trim()) { closeSuggest(); return; }
+    const query = fileQuery(typed);
+    if (query !== null) { lookForFiles(query); return; }
+    if (sugItems.some((it) => it.file || it.note)) closeSuggest(); // the colon was deleted
     const deleting = typeof e.inputType === 'string' && e.inputType.startsWith('delete');
     noInline = deleting;
     if (!deleting) inlineComplete();
@@ -490,10 +590,11 @@ export function renderHelm(state, handlers = {}) {
         e.preventDefault();
         // An answer that is still to come, or none, cannot be chosen.
         if (sugItems.length === 1 && sugItems[0].answer && !sugItems[0].answer.copy) return;
-        const n = sugItems.length;
+        const n = sugItems.filter((it) => !it.note).length;
+        if (!n) return;
         sugSel = e.key === 'ArrowDown' ? (sugSel + 1 >= n ? -1 : sugSel + 1) : (sugSel <= -1 ? n - 1 : sugSel - 1);
         const at = sugItems[sugSel];
-        inputEl.value = !at || at.answer ? typed : plainUrl(at.url);
+        inputEl.value = !at || at.answer || at.file ? typed : plainUrl(at.url);
         paintSuggest();
       }
     } else if (e.key === 'Tab' && inputEl.selectionStart !== inputEl.selectionEnd) {
@@ -502,6 +603,14 @@ export function renderHelm(state, handlers = {}) {
       typed = inputEl.value;
     } else if (e.key === 'Enter') {
       const picked = sugItems[sugSel];
+      const query = fileQuery(inputEl.value);
+      if (query !== null) {
+        e.preventDefault();
+        if (picked?.file && picked.query === query) chooseFile(picked, e.ctrlKey);
+        // A redraw has taken the list away, or the answer is still to come.
+        else { typed = inputEl.value; lookForFiles(query); }
+        return;
+      }
       if (picked?.answer?.copy) {
         e.preventDefault();
         copyAnswer(picked.answer);

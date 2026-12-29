@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, M-10, Q-60, Q-61, Q-63, Q-64) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) is done. Next: **S-02**. The branch is pushed (owner's yes, 29 Dec).
+**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built. Next: **S-03**. The branch is pushed (owner's yes, 29 Dec).
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
@@ -57,6 +57,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - Screenshots: use `PrintWindow` per window (spike `shot.ps1`/`shot-all.ps1`), never a screen copy (privacy).
 
 ## Awaiting Owner OK
+
+- **S-02, files in the Helm (branch `firmament`):** `out/for-owner/S-02-files.png` (the list) and `S-02-ask.png` (the question before a program or script) on the owner's PC; `tools/live_check/linux_files.py` makes them again.
 
 - **P2-01 (Sky Drifting and Shooting Stars):** Drifting mode and occasional subtle comets (shooting stars) are built in `ui/sky.js`. Needs: Owner OK on the speed and visual subtlety.
 
@@ -191,6 +193,14 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-29: Claude Code / Opus 5.6: S-02 (branch `firmament`)
+- **`:text` in the Helm finds files.** Enter opens the chosen one, Ctrl+Enter or "Show in folder" shows it in the file manager. At most 8 rows. `app/shell/src/file_results.rs`: the UI only gets names and row numbers, the paths stay in Rust.
+- **Text with a colon stays here:** `fileQuery` in `ui/helm.js` is asked first by everything that sends typed text on. In the box for the AI, such text moves to the address bar and finds files there. On Windows nothing changes.
+- **Two older mistakes found and fixed on the way:** (1) letters typed within 150 ms after Ctrl+L were lost, because the text was selected a second time; here it would have lost the colon and sent the rest to the search engine. (2) After choosing something in the Helm, the typed text could come back when the window was redrawn in the same moment.
+- **Edge cases, tested** (`tools/live_check/linux_files.py`, 29 checks, with a search engine and an AI server standing by that must not hear of it, and do hear of ordinary text): service missing; `:` alone, `: text `, `::`, `：`, `:8080`, `:https://…`, a line break; real keys right after Ctrl+L; a redraw while typing; Enter on rows of older text; fast typing against a slow service; colon deleted; not UTF-8; a name that turns the writing direction; script, folder, file gone; nothing in the profile; private window. Unit tests: links to programs, programs with a harmless name, a pipe, a link that leads nowhere, a row of an older list.
+- **Known limits:** a program is recognised by its name, by what a link leads to and by its first bytes (`#!`, ELF, MZ). A document with macros is a document. Files known as harmful in Downloads are refused here too (by path; not tested live).
+- **Checks:** `cargo test`, clippy, fmt, JS, tokens, visual check (7 boards pass); live: `address_draft`, `start_tab`, `shortcuts`, `linux_keys`, `answers`, `private_ai`, `tab_find`. `tab_find` failed once in six runs because the browser was not reachable (three were starting at the same time); the reason is **not found**, the log was overwritten.
 
 ### 2026-12-29: Claude Code / Opus 5.6: S-01 (branch `firmament`)
 - **New crate `app/desktop`:** `FileSearch` (the trait), `StarIndex` (the client), `StandIn` (for tests), `Latest` (answers only the newest text, on a thread of its own). Nothing in the browser uses it yet. `interfaces/io.github.13LA7E.Firmament.Index1.varlink` is a copy from the `star-index` project.
