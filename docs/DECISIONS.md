@@ -478,7 +478,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **Cost:** with the password store gone, the files are gone; they are not in the backup. A program running as you can read the store as well: the folder keeps others out, not malware. A deleted original can be found again on the disk with special tools.
 - **Instead of:** a password of its own (one more to forget, and it would have to be typed to put something in), a hidden folder without encryption (keeps nobody out).
 
-## D-056 The browser and the desktop talk over Varlink, on Linux only. Direction accepted (29 Dec 2026), interface and details Proposed
+## D-056 The browser and the desktop talk over Varlink, on Linux only. Accepted (29 Dec 2026, owner: "yea to all")
 
 The owner is planning a Linux desktop of their own (placeholder name "Firmament"), whose programs talk to each other over Varlink on Unix sockets. Its file search, `star-index`, is a project of its own.
 
@@ -490,12 +490,12 @@ The owner is planning a Linux desktop of their own (placeholder name "Firmament"
 - Built on the branch `firmament`.
 - `SearchTabs`, `SearchHistory` and `ListDownloads` are off as installed, each with a switch of its own.
 
-**Proposed:**
+**Details, accepted with it:**
 - **Varlink, not D-Bus.** One JSON object with a zero byte after it in each direction, over a socket that belongs to the user. Nothing in between that others could listen in on, and systemd's `varlinkctl` can test it. D-Bus and the portals stay for what every desktop expects.
 - **Our own small code, not the crate `zlink`**, as in star-index: its limits are fixed (16 MiB for a message) and it is still 0.x.
-- **The interface:** `interfaces/io.github.13LA7E.Firmament.Browser1.varlink`, a draft.
+- **The interface:** `interfaces/io.github.13LA7E.Firmament.Browser1.varlink`.
 - **Only the program with normal windows opens the socket.** A private window is a program of its own (`open_private_window`, `--private`), so it can not give anything away by mistake, not even that it is open.
-- **Addresses are shortened:** no user name, password, `?…` or `#…`, because links for signing in and for new passwords carry their secret there. Cost: a shortened address may open another page (Q-66).
+- **Addresses are shortened:** no user name, password, `?…` or `#…`, because links for signing in and for new passwords carry their secret there. A shortened address may open another page, so `Show` opens what was found by a number, without telling the address.
 - **A crate of its own** (`app/desktop`) behind a small trait, with a stand-in for tests. The shell only knows the trait.
 
 **What the switches can and can not do:** they decide what the browser gives to programs that ask. They do not protect from malware: a program that runs as the user can already read the browser's files on the disk. Settings has to say so.

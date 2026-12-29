@@ -50,7 +50,7 @@ If your context window is small, read STATUS, then the one task, then only the s
 - Branch: `Constellations` only. Remote: `origin` = `https://github.com/13LA7E/Odys-Brows.git`.
 - Push after **every finished task** (all "Done when" lines true, the check passes, STATUS and PHASES updated in the same commit or the one before): `git push origin Constellations`.
 - Before pushing: `git fetch origin` and `git pull --rebase origin Constellations`. If the rebase has conflicts you can't resolve with certainty, stop and ask the owner. After a rebase, run the check again.
-- **Exception (owner, 29 Dec 2026, D-056):** the tasks of Phase S are built on the branch `firmament`, which starts from `Constellations`. Where these rules say "`Constellations` only", read `firmament` for those tasks. It is pushed for the first time only after the owner's yes, and merged into `Constellations` only with the owner's yes. Bring new commits over with `git merge Constellations`, never the other way round.
+- **Exception (owner, 29 Dec 2026, D-056):** the tasks of Phase S are built on the branch `firmament`, which starts from `Constellations`. Where these rules say "`Constellations` only", read `firmament` for those tasks. It is pushed like `Constellations`, and merged into `Constellations` only with the owner's yes. Bring new commits over with `git merge Constellations`, never the other way round.
 - **Never** force-push, never rewrite commits that are already pushed, never push WIP commits, never push to `main`, never commit secrets (API keys, tokens, certificates, `.env`).
 - If the push fails because of authentication, stop and tell the owner. Don't create tokens, change credentials or switch the remote URL.
 - After pushing, write the pushed commit hash in the session log.

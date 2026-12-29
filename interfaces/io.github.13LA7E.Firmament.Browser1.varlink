@@ -1,5 +1,3 @@
-# DRAFT, not built yet. Waits for the owner's approval (docs/DECISIONS.md, D-056; STATUS, Q-66).
-#
 # What other programs of the same user can ask the browser. Linux only.
 #
 # Socket: $XDG_RUNTIME_DIR/io.github.13LA7E.Firmament.Browser1, for this user only (mode 0600; the
@@ -25,7 +23,9 @@ type Page (
   # sign-in codes and search words there.
   address: string,
   # Something was left out of the address, so it may lead to another page than the user saw.
-  shortened: bool
+  shortened: bool,
+  # For Show. Valid on this connection only, for the last 200 pages it was given.
+  id: int
 )
 
 type Visit (
@@ -71,11 +71,19 @@ method SearchTabs(text: string, limit: ?int) -> (tabs: []Page)
 # Visited pages in the same way, the last visited first, each address once.
 method SearchHistory(text: string, limit: ?int) -> (visits: []Visit)
 
+# Shows a tab that SearchTabs found, or opens a page that SearchHistory found, with its whole
+# address, and brings the window to the front. The address itself is not told. If the tab is closed
+# or the number is not known (any more): NotThere.
+method Show(id: int) -> ()
+
 # The newest downloads first, as on the Downloads page. limit is 1 to 50, 20 if not given.
 method ListDownloads(limit: ?int) -> (downloads: []Download)
 
 # The user has not switched this on.
 error SwitchedOff ()
+
+# There is nothing (any more) with this number.
+error NotThere ()
 
 # Too many calls. Wait a second.
 error TooManyCalls ()

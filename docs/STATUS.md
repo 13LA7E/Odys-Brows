@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, M-10, Q-60, Q-61, Q-63, Q-64) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** Records and a draft of the interface are written (D-056), nothing is built. Next: the owner's answer to Q-66, then **S-01**. The branch is not pushed yet; that needs the owner's yes.
+**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** Records and a draft of the interface are written (D-056), nothing is built. Next: **S-01**. The branch is pushed (owner's yes, 29 Dec).
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
@@ -74,10 +74,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
-- **Q-66 (D-056):** the draft `interfaces/io.github.13LA7E.Firmament.Browser1.varlink`: is it right as it is? Three things to decide:
-  1. Addresses of tabs and history without what follows `?` and `#` (proposed), or whole? Whole ones open the right page every time, but can hold sign-in codes.
-  2. Add a method that shows a tab or page that was found, by a number? Then shortened addresses cost nothing. It was not in the request, so it is not in the draft. Proposed: yes.
-  3. May the branch `firmament` be pushed? The repository is public, so the plan and the placeholder name can then be read by anyone.
+- ~~Q-66 (D-056)~~ **Answered (29 Dec): yes to all:** the interface, shortened addresses, `Show`, pushing the branch `firmament`. The owner also said to build all stages in one go, as recommended, and to look at the results later. Not covered by that, and so still to be asked: merging into `Constellations`, a release.
 - **Q-58 (M-08):** A is chosen (27 Dec). 28 Dec: the owner asked for a privacy policy, terms and the form's answers; drafts lie on the owner's PC in `out/google-form/` (not in the repository, not published). Before the form can be sent: who is named as responsible, a contact address, the owner's OK on publishing both pages and on sending. Google says under 10 business days. Open: B, a store of our own? Q-57 belongs with it.
 - **Q-62 (M-09, Q-61):** the look: **"it looks fine" (28 Dec).** Open: D-055, is it right that the private folder's key lies in the system's password store?
 - **Q-65 (M-10, Q-64):** is the look right: the moon in the player ("Stop after") and "Open the address you copied" above the address bar (`out/phone/nap.png`, `nap-on.png`, `copied.png`)?
