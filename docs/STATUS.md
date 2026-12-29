@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, M-10, Q-60, Q-61, Q-63, Q-64) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 and S-04 wait for the owner's OK on the pictures**, and merging into `Constellations` for the owner's yes. Next is stage 9 in the `star-index` project, then testing both together. The branch is pushed (owner's yes, 29 Dec).
+**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 and S-04 wait for the owner's OK on the pictures**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
@@ -194,6 +194,13 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-29: Claude Code / Opus 5.6: S-05 (branch `firmament`)
+- **Together with the real service** (`tools/live_check/linux_files_real.py`, 9 checks, 200,000 files): new, renamed, moved and deleted files show at once or within about 0.1 s; the service stopped and started again. **From the key to the rows on screen:** half within 6 to 12 ms, 95% within 13 to 14 ms.
+- **Fedora 45** (its official image, run with `tools/fedora.sh` of the `star-index` project, no sudo): builds, clippy clean, 370 tests pass. With a virtual screen and Chromium's sandbox on, both self-tests pass, the program starts, and its socket answers `varlinkctl`. No library is missing. `another_user` prints NOT TESTED there (no range of users inside the container).
+- **Packages to build on Fedora:** `rust cargo clippy rustfmt gcc gcc-c++ cmake ninja-build git nodejs openssl-devel pkgconf-pkg-config alsa-lib-devel libX11-devel libXcomposite-devel libXdamage-devel libXext-devel libXfixes-devel libXi-devel libXrandr-devel libXtst-devel pango-devel cairo-devel atk-devel gdk-pixbuf2-devel gtk3-devel nss-devel mesa-libgbm cups-libs xz bzip2 perl-FindBin perl-File-Compare` (this set works; not each one was checked for being needed).
+- **Fixed:** the test `another_user` hung for ever where the user has no entry in `/etc/subuid`.
+- **Needs a real Fedora or the owner's laptop:** Plasma on Wayland with real graphics; the browser's own installer on Fedora; opening files with Plasma's programs and showing them in Dolphin; bringing the window to the front with focus protection; both under a real login (`/run/user/<id>`); a packaged browser for Fedora does not exist yet.
 
 ### 2026-12-29: Claude Code / Opus 5.6: S-03 and S-04 (branch `firmament`)
 - **The browser's socket for other programs** (`$XDG_RUNTIME_DIR/io.github.13LA7E.Firmament.Browser1`): `GetInfo`, `OpenUrl`, `SearchTabs`, `SearchHistory`, `Show`, `ListDownloads`. The rules are in `app/desktop/src/door.rs` and `browser.rs`, the browser's answers in `app/shell/src/desktop_door.rs`. Three switches in Settings, Privacy, all off. In one commit, because the parts share all their code.

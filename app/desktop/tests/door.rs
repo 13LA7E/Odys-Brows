@@ -501,13 +501,25 @@ fn another_user() {
     let run = |args: &[&str]| {
         let mut command = Command::new("unshare");
         command.args(space).args(args).env("DOOR_INSIDE", "1");
-        command.output()
+        command
     };
-    if !run(&["true"]).is_ok_and(|done| done.status.success()) {
+    // Without a range of users for us, `unshare` fails, but leaves a process behind that keeps its
+    // output open. So that is looked at first, and nobody waits for the output of the attempt.
+    let name = Command::new("id").arg("-un").output().unwrap().stdout;
+    let name = String::from_utf8(name).unwrap();
+    let ranges = std::fs::read_to_string("/etc/subuid").unwrap_or_default();
+    let has_range = ranges
+        .lines()
+        .any(|line| line.split(':').next() == Some(name.trim()));
+    let quiet = || std::process::Stdio::null();
+    let works = || run(&["true"]).stdout(quiet()).stderr(quiet()).status();
+    if !(has_range && works().is_ok_and(|done| done.success())) {
         eprintln!("NOT TESTED: this system allows no users of our own");
         return;
     }
-    let done = run(&["sh", "-c", script, me.to_str().unwrap()]).unwrap();
+    let done = run(&["sh", "-c", script, me.to_str().unwrap()])
+        .output()
+        .unwrap();
     assert!(
         done.status.success(),
         "{}",
