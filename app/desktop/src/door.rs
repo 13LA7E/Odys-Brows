@@ -42,10 +42,17 @@ struct Shared {
     state: Mutex<State>,
 }
 
+/// The socket while it is open.
+struct Own {
+    /// Held as long as the socket is ours.
+    lock: File,
+    /// Which file it is: by now, another copy's could have its name.
+    file: (u64, u64),
+}
+
 #[derive(Default)]
 struct State {
-    /// Held as long as the socket is ours.
-    lock: Option<File>,
+    own: Option<Own>,
     closed: bool,
     /// Open connections for each process.
     connections: HashMap<i32, usize>,
@@ -93,8 +100,13 @@ impl Drop for Door {
     fn drop(&mut self) {
         let mut state = self.shared.state();
         state.closed = true;
-        if state.lock.take().is_some() {
-            let _ = fs::remove_file(&self.shared.path);
+        if let Some(own) = state.own.take() {
+            let path = &self.shared.path;
+            if file_number(path).is_ok_and(|there| there == own.file) {
+                let _ = fs::remove_file(path);
+            }
+            // Only now may another copy move in, or its socket would be the one that is removed.
+            drop(own.lock);
         }
     }
 }
@@ -120,9 +132,10 @@ impl Shared {
             let _ = fs::remove_file(&new);
             let listener = UnixListener::bind(&new)?;
             fs::set_permissions(&new, fs::Permissions::from_mode(0o600))?;
+            let file = file_number(&new)?;
             // Only now can it be found, with the right permissions.
             fs::rename(&new, &self.path)?;
-            state.lock = Some(lock);
+            state.own = Some(Own { lock, file });
             listener
         };
         loop {
@@ -201,6 +214,11 @@ impl Shared {
         }
         may
     }
+}
+
+/// A file's number, which it keeps when it is renamed.
+fn file_number(path: &Path) -> io::Result<(u64, u64)> {
+    fs::symlink_metadata(path).map(|meta| (meta.dev(), meta.ino()))
 }
 
 fn with_ending(path: &Path, ending: &str) -> PathBuf {

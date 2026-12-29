@@ -4,8 +4,8 @@
 use desktop::{Allowed, Browser, Door, Downloaded, OpenTab, Visited};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
-use std::os::unix::fs::{FileTypeExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -434,11 +434,27 @@ fn too_much() {
     assert!(again.ask("GetInfo", json!({})).get("error").is_none());
 }
 
+/// The first copy is a program of its own that is killed, as in a real crash. A socket of this
+/// program would not do: programs that other tests start at that moment inherit it for an instant,
+/// and it goes on answering after it was closed here.
 #[test]
 fn a_crash_and_a_second_copy() {
+    if let Some(path) = std::env::var_os("DOOR_TO_CRASH") {
+        let _door = Door::open(path.into(), Arc::new(StandIn::default())).unwrap();
+        loop {
+            thread::park();
+        }
+    }
     let path = folder("second");
-    // Left behind by a crash.
-    drop(UnixListener::bind(&path).unwrap());
+    let mut crashing = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "a_crash_and_a_second_copy"])
+        .env("DOOR_TO_CRASH", &path)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    wait("the first socket", || UnixStream::connect(&path).is_ok());
+    crashing.kill().unwrap();
+    crashing.wait().unwrap();
     assert!(path.exists() && UnixStream::connect(&path).is_err());
     let (one, two) = (Arc::new(StandIn::default()), Arc::new(StandIn::default()));
     let first = Door::open(path.clone(), one.clone()).unwrap();
@@ -455,6 +471,50 @@ fn a_crash_and_a_second_copy() {
     assert_eq!((one.done().len(), two.done().len()), (0, 1));
     drop(second);
     assert!(!path.exists());
+}
+
+/// The browser that closes may only take its own socket away, whoever has the place by then.
+#[test]
+fn closing_leaves_the_socket_of_another_copy() {
+    let (first, one, path) = door("others");
+    let number = || std::fs::symlink_metadata(&path).map_or(0, |meta| meta.ino());
+    let before = number();
+    // Without the file of the lock, a second copy does not know about the first and moves in.
+    std::fs::remove_file(path.with_file_name("socket.lock")).unwrap();
+    let two = Arc::new(StandIn::default());
+    let second = Door::open(path.clone(), two.clone()).unwrap();
+    wait("the second socket", || number() != before);
+    let after = number();
+    drop(first);
+    assert_eq!(
+        number(),
+        after,
+        "the first copy took the second one's socket"
+    );
+    let url = json!({ "url": "https://example.org" });
+    Client::new(&path).ask("OpenUrl", url);
+    assert_eq!((one.done().len(), two.done().len()), (0, 1));
+    drop(second);
+    assert!(!path.exists());
+}
+
+/// A waiting copy moves in as soon as the lock is free, so the old socket has to be gone by then:
+/// taken away any later, it could be the new one.
+#[test]
+fn the_socket_goes_before_the_lock() {
+    for round in 0..200 {
+        let (open, _, path) = door("order");
+        let lock = std::fs::File::open(path.with_file_name("socket.lock")).unwrap();
+        assert!(lock.try_lock().is_err(), "the lock is not held");
+        let waiting = thread::spawn(move || {
+            while lock.try_lock().is_err() {
+                std::hint::spin_loop();
+            }
+            path.exists()
+        });
+        drop(open);
+        assert!(!waiting.join().unwrap(), "round {round}");
+    }
 }
 
 /// Another user, who would even be allowed to open the socket. Needs several users, so it runs in a
