@@ -882,6 +882,14 @@ wrap_completion_callback! {
     }
 }
 
+/// A page window reports a new size, which it also does from inside [`place`], while the state is
+/// borrowed: its corners are looked at right after.
+fn corners_later(id: ViewId) {
+    let job: Job = Box::new(move || corners::resized(id));
+    let mut task = Later::new(std::rc::Rc::new(RefCell::new(Some(job))));
+    post_task(ThreadId::UI, Some(&mut task));
+}
+
 /// Move and size a page window.
 fn set_window_bounds(id: ViewId, win: &Window, rect: Rect) {
     #[cfg(target_os = "linux")]
@@ -1635,6 +1643,9 @@ wrap_window_delegate! {
                     .unwrap_or_default()
             })
         }
+        fn on_layout_changed(&self, _view: Option<&mut View>, _bounds: Option<&Rect>) {
+            corners_later(self.id);
+        }
     }
 
     impl PanelDelegate {}
@@ -1678,11 +1689,7 @@ wrap_window_delegate! {
                     height: c.height,
                 }));
                 w.layout();
-                // Later: this can be called from inside `place`, while the state is borrowed.
-                let (id, window) = (self.id, w.clone());
-                let job: Job = Box::new(move || corners::resized(id, &window));
-                let mut task = Later::new(std::rc::Rc::new(RefCell::new(Some(job))));
-                post_task(ThreadId::UI, Some(&mut task));
+                corners_later(self.id);
             }
         }
         fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: ::std::os::raw::c_int) {

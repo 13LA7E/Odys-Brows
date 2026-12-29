@@ -12,7 +12,6 @@ struct Slot {
     overlay: OverlayController,
     button: LabelButton,
     look: Option<Look>,
-    rect: Rect,
     shown: bool,
 }
 
@@ -25,13 +24,12 @@ struct Look {
     scale: f32,
 }
 
-/// What was last drawn in a page's window, and for which size of it.
-#[derive(Default)]
+/// What was last drawn in a page's window.
 struct Drawn {
+    window: Window,
     slots: Vec<Slot>,
     pieces: Vec<Piece>,
     scale: f32,
-    size: (i32, i32),
 }
 
 thread_local! {
@@ -114,19 +112,18 @@ fn new_slot(window: &Window) -> Option<Slot> {
         overlay,
         button,
         look: None,
-        rect: Rect::default(),
         shown: false,
     })
 }
 
 /// Draw these corners in the page's window, and no others.
 pub fn draw(id: ViewId, window: &Window, pieces: &[Piece], scale: f32) {
-    let size = size_of(window);
+    let size = window.bounds();
+    let size = (size.width, size.height);
     // Taken out while CEF works: it may call back into us.
     let mut slots = DRAWN
         .with(|d| d.borrow_mut().remove(&id))
-        .unwrap_or_default()
-        .slots;
+        .map_or_else(Vec::new, |d| d.slots);
     slots.retain(|s| s.overlay.is_valid() != 0);
     while slots.len() < pieces.len() {
         match new_slot(window) {
@@ -160,10 +157,11 @@ pub fn draw(id: ViewId, window: &Window, pieces: &[Piece], scale: f32) {
             }
             slot.look = Some(look);
         }
-        let r = &slot.rect;
+        // Where it really is: while the window's contents lag behind its size, CEF cuts a view off
+        // at their edge, without a word, and the lower corners are gone.
+        let r = slot.overlay.bounds();
         if (r.x, r.y, r.width, r.height) != (rect.x, rect.y, rect.width, rect.height) {
             slot.overlay.set_bounds(Some(&rect));
-            slot.rect = rect;
         }
         if !slot.shown {
             slot.overlay.set_visible(1);
@@ -171,30 +169,24 @@ pub fn draw(id: ViewId, window: &Window, pieces: &[Piece], scale: f32) {
         }
     }
     let drawn = Drawn {
+        window: window.clone(),
         slots,
         pieces: pieces.to_vec(),
         scale,
-        size,
     };
     DRAWN.with(|d| d.borrow_mut().insert(id, drawn));
 }
 
-fn size_of(window: &Window) -> (i32, i32) {
-    let bounds = window.bounds();
-    (bounds.width, bounds.height)
-}
-
-/// The page's window may have a new size: corners that were cut to the old one are drawn again.
-/// Not to be called while the engine's state is borrowed, like [`draw`].
-pub fn resized(id: ViewId, window: &Window) {
+/// The page's window or its contents may have a new size: corners that had no room or were cut off
+/// are put right. Not to be called while the engine's state is borrowed, like [`draw`].
+pub fn resized(id: ViewId) {
     let last = DRAWN.with(|d| {
         let d = d.borrow();
-        d.get(&id).map(|d| (d.pieces.clone(), d.scale, d.size))
+        d.get(&id)
+            .map(|d| (d.window.clone(), d.pieces.clone(), d.scale))
     });
-    if let Some((pieces, scale, size)) = last
-        && size != size_of(window)
-    {
-        draw(id, window, &pieces, scale);
+    if let Some((window, pieces, scale)) = last {
+        draw(id, &window, &pieces, scale);
     }
 }
 

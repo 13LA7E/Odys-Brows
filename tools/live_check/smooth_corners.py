@@ -33,9 +33,9 @@ def shot(name):
     return Image.open(f'{OUT}{name}-00.png').convert('RGB')
 
 
-def corner(im, box, radius, which, page, outside=False):
+def corner(im, box, radius, which, page, outside=False, first=0):
     """The pixels along one corner of a box (screen pixels), as (worst difference from the blended curve,
-    how many pixels are a mix). `which`: tl, tr, bl or br."""
+    how many pixels are a mix). `which`: tl, tr, bl or br. Rows above `first` are not on the screen."""
     x0, y0, x1, y1 = box
     n = int(radius + 0.999)
     ours = im.getpixel(((x0 + x1) // 2, y0 + 3)) if not outside else None
@@ -46,7 +46,7 @@ def corner(im, box, radius, which, page, outside=False):
             y = y0 + j if 't' in which else y1 - 1 - j
             d = ((radius - i - .5) ** 2 + (radius - j - .5) ** 2) ** .5
             share = max(0.0, min(1.0, radius + .5 - d))
-            if share in (0.0, 1.0) or y >= im.height: continue   # all theirs or all ours: there may be a button there
+            if share in (0.0, 1.0) or not first <= y < im.height: continue   # all theirs or all ours: there may be a button there
             if outside: share = 1 - share
             mine = ours or (0, 0, 0)
             got, want = im.getpixel((x, y)), [m * share + p * (1 - share) for m, p in zip(mine, page)]
@@ -95,6 +95,7 @@ try:
     ui("document.querySelector('.notch-shields').click(); 1"); time.sleep(3)
 
     # Q-67: the corners were cut to the size the window had a moment ago, which could end the browser.
+    # For scales up to 150%: at 175% a maximised window is 2 pixels off, at 200% the smallest one is taller than the screen.
     for i in range(24):
         bridge({'type': 'maximize-window'}); time.sleep((0.02, 0.15, 0.4)[i % 3])
     time.sleep(2)
@@ -102,8 +103,12 @@ try:
         check(f'the browser survives fast changes of size ({name})', p.poll() is None and bool(ui_ws()))
         s = V('devicePixelRatio'); im = shot('resized')
         left = px(V("parseFloat(getComputedStyle(document.querySelector('#app')).getPropertyValue('--rail'))") * s)
-        found = {c: corner(im, (left, 0, im.width, px(V('innerHeight') * s)), 16 * s, c, (255, 255, 255), outside=True) for c in ('tl', 'bl')}
-        check(f'and the page has its smooth corners again ({name})', all(d <= 40 and m >= 4 for d, m in found.values()), (im.size, found))
+        # Windows: a maximised window goes on past the edges of the screen, and the picture with it, black there.
+        frame = max(0, round((im.width - V('innerWidth') * s) / 2))
+        first = next((y for y in range(frame + 3) if im.getpixel((im.width // 2, y)) == (255, 255, 255)), 0)
+        box = (frame + left, frame, im.width - frame, frame + px(V('innerHeight') * s))
+        found = {c: corner(im, box, 16 * s, c, (255, 255, 255), outside=True, first=first) for c in ('tl', 'bl')}
+        check(f'and the page has its smooth corners again ({name})', all(d <= 40 and m >= 4 for d, m in found.values()), (im.size, box, first, found))
         bridge({'type': 'maximize-window'}); time.sleep(2)
 
     if not WINDOWS: over('.page'); 
