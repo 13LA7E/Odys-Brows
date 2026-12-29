@@ -94,6 +94,18 @@ try:
     check('a card has smooth corners too', good(found), found)
     ui("document.querySelector('.notch-shields').click(); 1"); time.sleep(3)
 
+    # Q-67: the corners were cut to the size the window had a moment ago, which could end the browser.
+    for i in range(24):
+        bridge({'type': 'maximize-window'}); time.sleep((0.02, 0.15, 0.4)[i % 3])
+    time.sleep(2)
+    for name in ('one size', 'the other size'):
+        check(f'the browser survives fast changes of size ({name})', p.poll() is None and bool(ui_ws()))
+        s = V('devicePixelRatio'); im = shot('resized')
+        left = px(V("parseFloat(getComputedStyle(document.querySelector('#app')).getPropertyValue('--rail'))") * s)
+        found = {c: corner(im, (left, 0, im.width, px(V('innerHeight') * s)), 16 * s, c, (255, 255, 255), outside=True) for c in ('tl', 'bl')}
+        check(f'and the page has its smooth corners again ({name})', all(d <= 40 and m >= 4 for d, m in found.values()), (im.size, found))
+        bridge({'type': 'maximize-window'}); time.sleep(2)
+
     if not WINDOWS: over('.page'); 
     else: mouse(500, 200)
     time.sleep(5)

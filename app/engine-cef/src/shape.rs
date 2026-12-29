@@ -105,6 +105,8 @@ pub fn visible(width: i32, height: i32, corner: Corner, cuts: &[Cut]) -> Vec<Ban
         let from_edge = mid.min(height as f32 - mid);
         let left = ((inset(corner.radius, from_edge, grown) - 0.5).ceil() as i32).max(0);
         let mut row = vec![(left, width)];
+        // A page narrower than its corners has rows with nothing in them.
+        row.retain(|(a, b)| b > a);
         for cut in cuts {
             let Some((from, to)) = span(cut, y) else {
                 continue;
@@ -138,6 +140,9 @@ pub fn pieces(width: i32, height: i32, corner: Corner, cuts: &[Cut]) -> Vec<Piec
     let mut out = Vec::new();
     let mut add = |x: f32, y: f32, radius: f32, right: bool, bottom: bool, colour, outside| {
         let size = radius.ceil() as i32;
+        if size > width.min(height) {
+            return;
+        }
         let x = x as i32 - if right { size } else { 0 };
         let y = y as i32 - if bottom { size } else { 0 };
         let fits = x >= 0 && y >= 0 && x + size <= width && y + size <= height;
@@ -286,6 +291,42 @@ mod tests {
         );
         assert!(visible(300, 200, steps(0.0), &[cut(-1.0, -1.0, 301.0, 201.0, 0.0)]).is_empty());
         assert!(visible(0, 0, steps(16.0), &[]).is_empty());
+    }
+
+    #[test]
+    fn a_page_smaller_than_its_corners_has_no_rectangle_without_a_size() {
+        for (width, height) in [
+            (1, 1),
+            (1, 900),
+            (9, 40),
+            (900, 1),
+            (0, 50),
+            (50, 0),
+            (-5, 40),
+        ] {
+            for cuts in [vec![], vec![cut(-300.0, 0.0, -76.0, 34.0, 14.0)]] {
+                let bands = visible(width, height, steps(16.0), &cuts);
+                assert!(
+                    bands.iter().all(|b| b.width > 0 && b.height > 0),
+                    "{width}x{height}: {bands:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_corner_larger_than_the_page_is_not_drawn() {
+        for radius in [201.0, 1e9, f32::INFINITY, f32::NAN] {
+            let hole = Cut {
+                colour: Some(1),
+                ..cut(5.0, 5.0, 60.0, 90.0, radius)
+            };
+            let page = Corner {
+                radius,
+                colour: Some(1),
+            };
+            assert_eq!(pieces(300, 200, page, &[hole]), [], "{radius}");
+        }
     }
 
     #[test]

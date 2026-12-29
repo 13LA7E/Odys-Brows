@@ -1678,6 +1678,11 @@ wrap_window_delegate! {
                     height: c.height,
                 }));
                 w.layout();
+                // Later: this can be called from inside `place`, while the state is borrowed.
+                let (id, window) = (self.id, w.clone());
+                let job: Job = Box::new(move || corners::resized(id, &window));
+                let mut task = Later::new(std::rc::Rc::new(RefCell::new(Some(job))));
+                post_task(ThreadId::UI, Some(&mut task));
             }
         }
         fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: ::std::os::raw::c_int) {
