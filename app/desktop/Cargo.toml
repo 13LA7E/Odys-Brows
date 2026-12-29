@@ -1,0 +1,19 @@
+[package]
+name = "desktop"
+description = "The browser and the owner's Linux desktop: file search, and what other programs may ask (D-056)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Reason: Varlink messages are JSON.
+serde_json.workspace = true
+# Reason: paths that are not UTF-8 come as base64.
+base64.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Reason: connects to a socket without waiting, and asks who is at the other end. Already built in.
+rustix = { version = "1", features = ["net"] }

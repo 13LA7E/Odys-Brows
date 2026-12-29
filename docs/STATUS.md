@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, M-10, Q-60, Q-61, Q-63, Q-64) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** Records and a draft of the interface are written (D-056), nothing is built. Next: **S-01**. The branch is pushed (owner's yes, 29 Dec).
+**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) is done. Next: **S-02**. The branch is pushed (owner's yes, 29 Dec).
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
@@ -191,6 +191,12 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-29: Claude Code / Opus 5.6: S-01 (branch `firmament`)
+- **New crate `app/desktop`:** `FileSearch` (the trait), `StarIndex` (the client), `StandIn` (for tests), `Latest` (answers only the newest text, on a thread of its own). Nothing in the browser uses it yet. `interfaces/io.github.13LA7E.Firmament.Index1.varlink` is a copy from the `star-index` project.
+- **Edge cases, tested** (`app/desktop/tests/star_index.rs`): missing, stopped after a crash (socket left behind), restarted between two searches, never answering, a byte now and then, a full queue, ending in the middle, 17 kinds of nonsense, more than 4 MB, another version, paths that are not UTF-8 or not absolute. The longest wait is 3 s, on its own thread; it ends within 20 ms when someone types on.
+- **Checked by hand:** the same test against the real service with 20,000 files (`STAR_INDEX=<socket> cargo test -p desktop`). `cargo check --target x86_64-pc-windows-gnu -p desktop` passes; Windows has no file search, and `file_search()` says so.
+- New dependency for Linux: `rustix` (was already built in through others), because the standard library can not connect to a socket without waiting.
 
 ### 2026-12-29: Claude Code / Opus 5.6: Phase S, the plan (branch `firmament`)
 - Did: D-056; Phase S with S-01 to S-04; EDGE_CASES §14; the exceptions in AGENTS.md that the owner agreed to; CI runs on `firmament` too; a draft of the browser's interface. No program code.
