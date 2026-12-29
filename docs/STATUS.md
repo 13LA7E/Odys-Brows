@@ -11,8 +11,8 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.13 released 28 Dec 2026** (tag `v0.1.13` on `b1784de`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.13. **Android 0.0.8** the same day (pre-release `android-v0.0.8` on `b1784de`; 0.0.4 and later fetch it themselves). |
-| Last agent | Claude Code / Opus 5.6 (28 Dec: M-09, M-10, Q-60, Q-61, Q-63, Q-64) |
+| Last pushed commit | See `git log`. **v0.1.14 released 29 Dec 2026** (tag `v0.1.14` on `1da31d2`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.14. **Android 0.0.8** on 28 Dec (pre-release `android-v0.0.8` on `b1784de`; 0.0.4 and later fetch it themselves). |
+| Last agent | Claude Code / Opus 5.6 (29 Dec: Q-67, release 0.1.14) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
 ## Gate 0 check (19 Nov 2026, autopilot)
@@ -193,6 +193,10 @@ Copy this template for each session:
 - The owner asked for a release with nothing but the fix of the start-up crash: the two commits of Q-67 from the branch `firmament`, the version and these records. No file search, no merge.
 - **The crash:** a corner's picture (`app/engine-cef/src/corners.rs`) was cut to the size that the window reports. Right after a start that can still be 800x600, so the picture became 16 x -184 pixels and the browser ended with "capacity overflow" (since `cecf507`, in 0.1.11 to 0.1.13; about one start in 590 on the owner's laptop, never seen on Windows, where the code is the same). A corner without room is now left out, compared with where CEF really has it, and looked at again when the window or its contents report a new size.
 - **Shown on `firmament` with the same code:** with the wrong size forced, the old code ended in 12 of 12 starts, the new one in none of 12; 1,040 starts without a crash and with right corners. More in that branch's STATUS.
+- **Before the tag, all on `1da31d2`:** CI 52551068468 (Linux and Windows), Windows live checks 52551068540 (85 of 85 rows PASS, none missing) and the installer rehearsal 52551068731.
+- **Released:** tag `v0.1.14`, run 52555709856, `releases/latest.json` in `6cdcd62`. The published setup and AppImage have the size and SHA-256 of that list; the .deb says version 0.1.14. `update_github.py` 2 of 2: an older copy is offered 0.1.14, downloads it from GitHub and accepts the signature. The program out of the published AppImage: 32 starts, no crash.
+- Not verified: a real Windows PC; the last step "Restart and install" with this version (in CI `update_flow` passes 17 of 17 against a local server); the .deb was not installed.
+- Next: nothing here without the owner. The merge of `firmament` waits for a yes.
 
 ### 2026-12-28: Claude Code / Opus 5.6: M-10 (phone: the film instead of a `.php`, two conveniences), Q-64 (desktop: the window's place, shared scans), versions 0.1.13 and Android 0.0.8
 - The owner: a video played in our player on the phone and then downloaded came as a `.php`; "add more qol and performance optimising features ... on phone and on pc and then publosh both". The look of M-09 and Q-61: "it looks fine".
