@@ -203,6 +203,8 @@ Copy this template for each session:
 - Known limit of `smooth_corners.py`: above 150% its new part measures 2 pixels off (175%), or the window does not fit the test screen (200%). The numbers at 175% are the same with the old code.
 - **Q-68, the socket.** First the socket is deleted, and only if it is still the file that this copy made; then the lock is given up. Both new tests fail with the old code (the one about the order in 2 of 5 runs, the other always).
 - **Q-68, the red test.** Its cause: a socket closed inside the test program is still open for an instant in programs that other tests start. Measured with four threads starting programs all the time: it still answered in 74990 of 1028814 tries. The first copy is now a program that is killed, as in a real crash: 0 of 11253.
+- **Final code (`187e92d`, pushed):** 1,040 starts, eight at a time, half at 100% and half at 125%: no crash, and both corners of the page right in every picture. CI green on both systems (run 52540974479); on Windows nine live checks pass, `smooth_corners.py` 10 of 10 (run 52540972962).
+- **Next:** the owner's go for the shared settings ("star-settings", stages 2 to 6). Open: a release 0.1.14 with only the two commits of Q-67 (`5966c25` and "a corner that was cut off ..."), which apply to `Constellations` without the rest; merging `firmament`.
 - Starts: 1,040 with the first commit, eight at a time: no crash, and every page filled its place. (With the fault, about one start in 590 crashed that day.)
 - `tools/check.sh` passes, also on `Constellations` with nothing but the commits of Q-67.
 
