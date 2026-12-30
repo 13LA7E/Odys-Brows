@@ -206,6 +206,7 @@ Copy this template for each session:
 - Seen, not changed (as before S-06): a space with a light colour of its own on a theme with a dark accent has white text on that colour.
 - Not verified: the service as systemd really starts it for a user (stage 6 of the owner's plan); a real Fedora.
 - Next: the owner's OK on the pictures.
+- **Pushed: `c4ebc97` on `star-settings-browser`. CI run 52791228968: Windows and Linux passed.** Windows live checks, run 52791227405: `system_look` 3/3 (no switch, a settings file that says it is on changes nothing, the rows can be used), `themes` 21/21, `space_looks` 10/10, `settings_fixes` 11/11, `private_disk` 6/6, `interface_options` 18/18.
 
 ### 2026-12-29: Claude Code / Opus 5.6: Q-67 and Q-68, the three faults fixed (branch `firmament`)
 - **Q-67, the crash at the start** (commit of its own; it applies to `Constellations` without the rest, tried in a worktree). A corner without room in the window is left out, and all corners are drawn again when the window reports another size. Seen in the log of a start: the window goes from 1224x800 back to 800x600 and up again. Also fixed, found on the way: `shape::visible` returned rectangles of negative width for a page narrower than its corners (X11 cuts them to nothing, the Windows code passed them on), and `shape::pieces` overflowed with a huge radius.
