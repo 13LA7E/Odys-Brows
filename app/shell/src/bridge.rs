@@ -874,6 +874,14 @@ pub enum ToUi {
     SettingsLoaded {
         settings: serde_json::Value,
     },
+    /// "Match my system": the look that all apps share, in our names and values, to be shown over
+    /// the user's own settings and never saved. Linux, not in private windows.
+    #[cfg(target_os = "linux")]
+    SystemLook {
+        look: Option<desktop::Look>,
+        /// The service can not be reached or makes no sense.
+        missing: bool,
+    },
     /// The version of the program itself, for Settings > About (the interface is separate files).
     ProgramVersion {
         version: String,

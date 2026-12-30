@@ -400,6 +400,9 @@ export async function startLive() {
     } else if (msg.type === 'settings-loaded') {
       state.settings = msg.settings;
       renderShellLive();
+    } else if (msg.type === 'system-look') {
+      state.systemLook = { look: msg.look, missing: msg.missing };
+      renderShellLive();
     } else if (msg.type === 'program-version') {
       state.programVersion = msg.version;
       renderShellLive();

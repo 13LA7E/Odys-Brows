@@ -17,6 +17,8 @@
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 and S-04 wait for the owner's OK on the pictures**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
+**On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Built and checked; it waits for the owner's OK on the pictures, and its merge into `firmament` for the owner's yes. Next for the owner's plan is stage 5 (the link to Plasma), which is in the other project.
+
 ## Gate 0 check (19 Nov 2026, autopilot)
 
 Gate 0 needs: D-003, D-007 and D-009 Accepted, D-015 with results, BENCHMARKS.md with a baseline.
@@ -58,6 +60,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Awaiting Owner OK
 
+- **S-06, "Match my system" in Settings, Appearance (branch `star-settings-browser`):** `out/for-owner/S-06-switch.png`, `S-06-settings.png`, `S-06-windows.png`, `S-06-missing.png` on the owner's PC; `tools/live_check/system_look.py` makes them again. To try it: `bash tools/try-system-look.sh`.
 - **S-02, files in the Helm (branch `firmament`):** `out/for-owner/S-02-files.png` (the list) and `S-02-ask.png` (the question before a program or script) on the owner's PC; `tools/live_check/linux_files.py` makes them again.
 - **S-04, "Other programs on this computer" in Settings, Privacy (branch `firmament`):** `out/for-owner/S-04-settings.png`; `tools/live_check/linux_door.py` makes it again.
 
@@ -194,6 +197,15 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-30: Claude Code / Opus 5.6: S-06 "Match my system" (branch `star-settings-browser`)
+- Did: `app/desktop/src/star_settings.rs` (follows the service), `app/shell/src/system_look.rs`, the message `system-look`, the setting `matchSystem` (off), `ui/systemlook.js` (the layer over the user's own settings), the switch in `ui/settings.js`, `tools/try-system-look.sh`. The rules are in D-057. `connect` and the check of `XDG_RUNTIME_DIR` moved to `varlink.rs`, used by all three.
+- Verified on Linux: `tools/check.sh`; `system_look.py` 41 of 41 with a stand-in and the real `star-settings`; also `themes`, `space_looks`, `settings_fixes`, `linux_door`. With a theme of one's own, a preset and none: the window's colours, the sky, the motion and the settings file are the same before and after, also after the service was gone and the browser had crashed. From the command to the new colour in the window: half within about 28 ms, the slowest of 60 took 45 to 50 ms, in four runs. Nothing changes: the thread is not woken up once in 10 s.
+- Six protections were removed on purpose, one at a time; each was noticed. The first try showed two weak checks (one waited for ever, one could miss a short flash); both are better now.
+- Edge cases: §14, "The shared look", handled and tested. Not handled: a theme editor that is open while a shared change arrives shows the saved theme until the next colour is tried.
+- Seen, not changed (as before S-06): a space with a light colour of its own on a theme with a dark accent has white text on that colour.
+- Not verified: the service as systemd really starts it for a user (stage 6 of the owner's plan); a real Fedora.
+- Next: the owner's OK on the pictures.
 
 ### 2026-12-29: Claude Code / Opus 5.6: Q-67 and Q-68, the three faults fixed (branch `firmament`)
 - **Q-67, the crash at the start** (commit of its own; it applies to `Constellations` without the rest, tried in a worktree). A corner without room in the window is left out, and all corners are drawn again when the window reports another size. Seen in the log of a start: the window goes from 1224x800 back to 800x600 and up again. Also fixed, found on the way: `shape::visible` returned rectangles of negative width for a page narrower than its corners (X11 cuts them to nothing, the Windows code passed them on), and `shape::pieces` overflowed with a huge radius.

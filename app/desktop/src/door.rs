@@ -2,7 +2,7 @@
 //! programs of the same user. Never opened by a private window, which is a program of its own.
 
 use crate::browser::{Browser, Downloaded, OpenTab, Shown, Visited, may_open, shown, site};
-use crate::varlink::Messages;
+use crate::varlink::{Messages, own_folder};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
@@ -66,13 +66,9 @@ impl Shared {
     }
 }
 
-/// Where the socket is: in the folder that systemd makes for the user, which is empty after every
-/// start of the computer and closed to others. `None` if there is no such folder.
+/// Where the socket is. `None` if there is no folder for it that is closed to others.
 pub fn socket_path() -> Option<PathBuf> {
-    let folder = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
-    let meta = fs::metadata(&folder).ok()?;
-    let ours = meta.uid() == rustix::process::geteuid().as_raw() && meta.mode() & 0o077 == 0;
-    (folder.is_absolute() && meta.is_dir() && ours).then(|| folder.join(INTERFACE))
+    own_folder().map(|folder| folder.join(INTERFACE))
 }
 
 impl Door {

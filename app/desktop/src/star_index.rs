@@ -1,16 +1,14 @@
 //! Asks `star-index`, a service of its own: `interfaces/io.github.13LA7E.Firmament.Index1.varlink`.
 
 use crate::files::{Failure, File, FileSearch, Found, Kind};
-use crate::varlink::Messages;
+use crate::varlink::{Messages, connect};
 use base64::Engine;
 use rustix::io::Errno;
-use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType, socket_with};
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStringExt;
-use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -63,16 +61,6 @@ impl StarIndex {
             complete: false,
         })
     }
-}
-
-/// Without waiting: `UnixStream::connect` would wait for ever for a service that is frozen.
-fn connect(path: &Path) -> Result<UnixStream, Errno> {
-    let how = SocketFlags::CLOEXEC | SocketFlags::NONBLOCK;
-    let socket = socket_with(AddressFamily::UNIX, SocketType::STREAM, how, None)?;
-    rustix::net::connect(&socket, &SocketAddrUnix::new(path)?)?;
-    let socket = UnixStream::from(socket);
-    socket.set_nonblocking(false).map_err(|_| Errno::IO)?;
-    Ok(socket)
 }
 
 impl FileSearch for StarIndex {

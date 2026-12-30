@@ -1,13 +1,36 @@
 //! The Varlink protocol, as far as we need it: JSON objects over a socket, each followed by a
 //! zero byte (<https://varlink.org>).
 
+use rustix::io::Errno;
+use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType, socket_with};
 use serde_json::Value;
 use std::io::{self, ErrorKind, Read, Write};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// How often a wait looks whether it should go on.
 const GLANCE: Duration = Duration::from_millis(20);
+
+/// The folder that systemd makes for the user, which is empty after every start of the computer
+/// and closed to others. `None` if there is no such folder.
+pub fn own_folder() -> Option<PathBuf> {
+    let folder = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    let meta = std::fs::metadata(&folder).ok()?;
+    let ours = meta.uid() == rustix::process::geteuid().as_raw() && meta.mode() & 0o077 == 0;
+    (folder.is_absolute() && meta.is_dir() && ours).then_some(folder)
+}
+
+/// Without waiting: `UnixStream::connect` would wait for ever for a service that is frozen.
+pub fn connect(path: &Path) -> Result<UnixStream, Errno> {
+    let how = SocketFlags::CLOEXEC | SocketFlags::NONBLOCK;
+    let socket = socket_with(AddressFamily::UNIX, SocketType::STREAM, how, None)?;
+    rustix::net::connect(&socket, &SocketAddrUnix::new(path)?)?;
+    let socket = UnixStream::from(socket);
+    socket.set_nonblocking(false).map_err(|_| Errno::IO)?;
+    Ok(socket)
+}
 
 pub struct Messages {
     socket: UnixStream,

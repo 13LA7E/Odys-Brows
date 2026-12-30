@@ -3,12 +3,14 @@
 
 import { renderDevices } from './devices.js';
 import { captureShortcut, cancelCapture } from './shortcuts.js';
+import { sharedLook, shownSettings } from './systemlook.js';
 import { buildThemeRows, spaceName, DEFAULT_THEME_NAME, SPACE_NAMES, THEME_PRESETS } from './themes.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
 export const DEFAULT_SETTINGS = {
   windowStart: 'Maximised',
+  matchSystem: false,
   stars: 'Still',
   shootingStars: false,
   starsFollowCursor: true,
@@ -581,11 +583,41 @@ export function renderSettings(container, state, onUpdate) {
     const rows = el('div');
     rows.style.cssText = 'margin-top:28px;';
 
+    // "Match my system": only where the native side has offered it (Linux, not in private windows).
+    // The rows that follow the system then show what is in use and can't be clicked; what you chose
+    // yourself stays in `settings`.
+    const shared = sharedLook(state) || {};
+    const shown = shownSettings(state);
+    const ownRow = (key, label, desc, control) => {
+      if (!(key in shared)) return makeRow(label, desc, control);
+      control.style.opacity = '.45';
+      for (const b of [control, ...control.querySelectorAll('button')]) {
+        if (b.tagName === 'BUTTON') { b.disabled = true; b.style.cursor = 'default'; }
+      }
+      return makeRow(label, 'Set by your system.', control);
+    };
+    if (state.systemLook && !state.private) {
+      const lost = settings.matchSystem && state.systemLook.missing;
+      rows.append(makeRow(
+        'Match my system',
+        lost
+          ? 'Your system\'s shared look can\'t be reached right now, so your own choices below are used.'
+          : 'Use the accent, stars, shooting stars and reduced motion you chose for all your apps. Your own choices are kept and come back when you turn this off.',
+        makeSwitch(settings.matchSystem === true, (val) => {
+          settings.matchSystem = val;
+          saveSettings(settings);
+          if (onUpdate) onUpdate('matchSystem', val);
+          renderSettings(container, state, onUpdate);
+        })
+      ));
+    }
+
     // 1. Stars (Off / Still / Drifting)
-    rows.append(makeRow(
+    rows.append(ownRow(
+      'stars',
       'Stars',
       'How the sky behaves behind the browser.',
-      makeSegmented(['Off', 'Still', 'Drifting'], settings.stars || 'Still', (opt) => {
+      makeSegmented(['Off', 'Still', 'Drifting'], shown.stars || 'Still', (opt) => {
         settings.stars = opt;
         saveSettings(settings);
         if (onUpdate) onUpdate('stars', opt);
@@ -594,10 +626,11 @@ export function renderSettings(container, state, onUpdate) {
     ));
 
     // 2. Shooting stars (Switch)
-    rows.append(makeRow(
+    rows.append(ownRow(
+      'shootingStars',
       'Shooting stars',
       'An occasional comet across the new tab.',
-      makeSwitch(settings.shootingStars, (val) => {
+      makeSwitch(shown.shootingStars, (val) => {
         settings.shootingStars = val;
         saveSettings(settings);
         if (onUpdate) onUpdate('shootingStars', val);
@@ -607,7 +640,7 @@ export function renderSettings(container, state, onUpdate) {
 
     // Sky options (AUDIT-36). Not in the approved design, so fixture mode leaves them out. Each one
     // only shows when it can do something: no stars, nothing to tune; no drifting, no speed.
-    if (!document.documentElement.classList.contains('fixture') && (settings.stars || 'Still') !== 'Off') {
+    if (!document.documentElement.classList.contains('fixture') && (shown.stars || 'Still') !== 'Off') {
       const pick = (key) => (v) => {
         settings[key] = v;
         saveSettings(settings);
@@ -615,10 +648,10 @@ export function renderSettings(container, state, onUpdate) {
         renderSettings(container, state, onUpdate);
       };
       rows.append(makeRow('Star density', 'How many stars are drawn.', makeSegmented(['25%', '50%', '75%', '100%'], settings.skyDensity || '100%', pick('skyDensity'))));
-      if (settings.stars === 'Drifting') {
+      if (shown.stars === 'Drifting') {
         rows.append(makeRow('Drift speed', 'How fast the stars move.', makeSegmented(['Slow', 'Normal', 'Fast'], settings.skySpeed || 'Normal', pick('skySpeed'))));
       }
-      if (settings.shootingStars) {
+      if (shown.shootingStars) {
         rows.append(makeRow('Shooting star rate', 'How often a comet crosses.', makeSegmented(['Rare', 'Normal', 'Often'], settings.cometRate || 'Normal', pick('cometRate'))));
       }
       rows.append(makeRow('Low power', 'A still sky: no drifting, comets or cursor lines. Saves battery.', makeSwitch(settings.lowPower === true, (val) => pick('lowPower')(val))));
@@ -640,7 +673,7 @@ export function renderSettings(container, state, onUpdate) {
       rows.append(group('Interface'));
       rows.append(makeRow('Window buttons', 'The look of minimise, maximise and close: ours, or as on Windows, KDE (Breeze) or coloured circles.', makeSegmented(['Default', 'Windows', 'Breeze', 'Circles'], settings.windowButtons || 'Default', set('windowButtons'))));
       rows.append(makeRow('Address bar position', 'Over a page, touch that edge to bring it back.', makeSegmented(['Bottom', 'Bottom left', 'Bottom right', 'Top', 'Top left'], settings.helmPosition || 'Bottom', set('helmPosition'))));
-      rows.append(makeRow('Reduce motion', 'Auto follows your system setting. On makes menus fade instead of slide and keeps the sky still.', makeSegmented(['Auto', 'On', 'Off'], settings.reduceMotion || 'Auto', set('reduceMotion'))));
+      rows.append(ownRow('reduceMotion', 'Reduce motion', 'Auto follows your system setting. On makes menus fade instead of slide and keeps the sky still.', makeSegmented(['Auto', 'On', 'Off'], shown.reduceMotion || 'Auto', set('reduceMotion'))));
       rows.append(makeRow('Corner roundness', 'How round cards, menus and buttons are.', makeSegmented(['Sharp', 'Default', 'Round'], settings.radius || 'Default', set('radius'))));
       rows.append(makeRow('Interface size', 'Makes everything bigger or smaller.', makeSegmented(['90%', '100%', '110%', '125%'], settings.uiScale || '100%', set('uiScale'))));
       rows.append(makeRow('Back and forward buttons', 'Show them in the Helm.', makeSwitch(settings.showNavButtons !== false, set('showNavButtons'))));
@@ -711,6 +744,7 @@ export function renderSettings(container, state, onUpdate) {
       el, makeRow, makeButton, settings,
       save: (st) => { saveSettings(st); if (onUpdate) onUpdate('theme', st.theme); },
       rerender: () => renderSettings(container, state, onUpdate),
+      restore: () => { if (onUpdate) onUpdate('restoreLook'); },
     })) rows.append(node);
 
     // 3. Accent (Swatches)
@@ -719,7 +753,7 @@ export function renderSettings(container, state, onUpdate) {
     Object.keys(ACCENTS).forEach((accName) => {
       const swBtn = el('button');
       swBtn.setAttribute('aria-label', accName);
-      const isSel = (settings.accent || 'Sea') === accName;
+      const isSel = (shown.accent || 'Sea') === accName;
       const varColor = `var(${ACCENTS[accName].varName})`;
       swBtn.style.cssText = isSel
         ? `border:0;background:none;color:inherit;font:inherit;padding:0;margin:0;cursor:pointer;width:22px;height:22px;border-radius:11px;background:${varColor};box-shadow:0 0 0 2px var(--panel-internal),0 0 0 4px ${varColor};`
@@ -733,7 +767,7 @@ export function renderSettings(container, state, onUpdate) {
       });
       swatchesBox.append(swBtn);
     });
-    rows.append(makeRow('Accent', settings.theme && settings.theme !== 'Default' ? 'Used for the active tab, progress and focus. A theme sets its own accent; pick Default to use these.' : 'Used for the active tab, progress and focus.', swatchesBox));
+    rows.append(ownRow('accent', 'Accent', settings.theme && settings.theme !== 'Default' ? 'Used for the active tab, progress and focus. A theme sets its own accent; pick Default to use these.' : 'Used for the active tab, progress and focus.', swatchesBox));
 
     // 4. Trail (Narrow / Wide)
     rows.append(makeRow(

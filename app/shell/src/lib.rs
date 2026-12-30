@@ -43,6 +43,8 @@ mod selftest;
 mod settings;
 mod shortcuts;
 mod side_panel;
+#[cfg(target_os = "linux")]
+mod system_look;
 mod translate;
 mod translate_language;
 mod translate_models;
@@ -3857,6 +3859,8 @@ impl Shell {
                     if let Err(e) = save_settings_atomic(&dir, &settings) {
                         eprintln!("Failed to save settings: {e}");
                     }
+                    #[cfg(target_os = "linux")]
+                    system_look::follow(settings["matchSystem"] == true);
                 }
             }
             FromUi::LoadSettings => {
@@ -3872,6 +3876,12 @@ impl Shell {
                 self.share_lists(&settings);
                 self.share_tabs(settings["syncTabs"] != false);
                 self.saving_power = battery_saver_on(&settings);
+                // Before the settings, so that the window is not drawn in the other look first.
+                #[cfg(target_os = "linux")]
+                if !self.is_private {
+                    system_look::follow(settings["matchSystem"] == true);
+                    engine.send_to_ui(&bridge::to_json(&system_look::message()));
+                }
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
                 engine.send_to_ui(&bridge::to_json(&ToUi::ProgramVersion {
                     version: updater::current_version(),
@@ -5954,6 +5964,9 @@ pub fn main() {
                 #[cfg(target_os = "linux")]
                 if !is_private && !any_selftest {
                     desktop_door::open();
+                    // Now already, so that the look is there when the UI asks for it.
+                    let settings = load_settings_or_default(&dirs::config());
+                    system_look::follow(settings["matchSystem"] == true);
                 }
                 if ipc_selftest {
                     selftest::ipc_timeout(engine);
@@ -5965,7 +5978,10 @@ pub fn main() {
         Ok(engine_cef::Role::Helper(code)) => std::process::exit(code),
         Ok(engine_cef::Role::BrowserFinished) => {
             #[cfg(target_os = "linux")]
-            desktop_door::close();
+            {
+                desktop_door::close();
+                system_look::close();
+            }
             finish_vault_work();
             segdl::close();
             if is_private {

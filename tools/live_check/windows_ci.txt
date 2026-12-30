@@ -84,3 +84,4 @@ loading_ring
 devices
 devices_tabs
 devices_sync
+system_look

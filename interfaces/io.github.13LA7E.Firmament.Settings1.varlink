@@ -1,0 +1,61 @@
+# The look that all apps of one user share.
+#
+# Socket: $XDG_RUNTIME_DIR/star-settings/socket. Only the same user may connect. There is one
+# service for each user.
+#
+# Names and values are always texts:
+#
+#   accent           sea (#5ad0f0), mint (#6ee7b7), lilac (#b6a8ff), amber (#f2c46d), rose (#ff8fa3)
+#   stars            off, still, drifting
+#   shooting-stars   off, on
+#   reduced-motion   system (do as the desktop says), off, on
+#
+# The first value of accent, still, off and system are used if nothing has been chosen.
+#
+# The number at the end of the interface name is the version. Within a version, settings, values,
+# fields and methods may be added. So an app ignores settings that it does not know, and keeps its
+# own look for a value that it does not know.
+interface io.github.13LA7E.Firmament.Settings1
+
+type Setting (
+  name: string,
+  # What is in use now.
+  value: string,
+  default: string,
+  # All that Set accepts.
+  choices: []string,
+  # What the file says, if this version of the service does not know it and uses the default
+  # instead. A newer version may have written it. It stays in the file until the next Set.
+  ignored: ?string
+)
+
+method Get(name: string) -> (value: string)
+
+# When the answer comes, the change is on the disk and the apps that watch have been told. If two
+# apps change a setting at the same time, the later one wins, and all apps are told the same.
+method Set(name: string, value: string) -> ()
+
+# others: settings in the file that this version does not know, for example from a newer one. They
+# are kept, but can not be read or changed with the other methods.
+# damagedCopies: files that could not be read and were put aside, the newest last. They can be
+# deleted.
+method List() -> (
+  settings: []Setting,
+  others: [string]string,
+  damagedCopies: []string
+)
+
+# Back to the default; without a name, all settings that this version knows.
+method Reset(name: ?string) -> ()
+
+# Must be called with "more". The first answer has all settings, each later one only what has
+# changed. Goes on until the connection is closed; the connection can not be used for other calls.
+#
+# If the connection ends, connect again: the first answer says what was missed. An app that does not
+# read its answers is disconnected after some hundred changes.
+method Watch() -> (values: [string]string)
+
+error UnknownSetting (name: string)
+error InvalidValue (name: string, choices: []string)
+# Nothing has changed. The reason is a sentence for people, in English.
+error NotSaved (reason: string)
