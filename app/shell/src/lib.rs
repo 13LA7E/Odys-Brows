@@ -533,6 +533,11 @@ struct Shell {
     /// Which of them each tab was on: the site, and the places (`https://host:port`) of it.
     forget_later: HashMap<ViewId, std::collections::HashSet<(String, String)>>,
     extensions: extensions::ExtensionsStore,
+    /// Extensions that are being started with the browser and have not answered yet. Until they have,
+    /// pages wait, or the extensions' scripts would be missing in them (Q-71).
+    starting: std::collections::HashSet<String>,
+    /// Tabs whose page waits for that. Their address is in `tab_urls`.
+    held: Vec<ViewId>,
     /// Store ids of extensions running in this browser right now (no restart needed for these).
     live_ext: std::collections::HashSet<String>,
     /// Owns the saved logins; all secure-store work runs on its thread.
@@ -651,6 +656,8 @@ impl Default for Shell {
             forget_later: HashMap::new(),
             next_closed_id: 1,
             extensions: extensions::ExtensionsStore::default(),
+            starting: Default::default(),
+            held: Vec::new(),
             live_ext: std::collections::HashSet::new(),
             vault,
             ai_client: Arc::new(ai::AiClient::new()),
@@ -1213,6 +1220,9 @@ impl Shell {
         res: Result<serde_json::Value, String>,
         download: Option<String>,
     ) {
+        if self.starting.remove(&key) && self.starting.is_empty() {
+            self.load_held(&mut CefEngine);
+        }
         let name = self
             .extensions
             .list()
@@ -2387,9 +2397,32 @@ impl Shell {
     }
 
     fn is_restore_pending(&self, view: ViewId) -> bool {
-        self.tabs
-            .iter()
-            .any(|t| t.view == view && t.restore_pending)
+        self.held.contains(&view)
+            || self
+                .tabs
+                .iter()
+                .any(|t| t.view == view && t.restore_pending)
+    }
+
+    /// A view for a web page. While extensions are being started it stays empty until
+    /// `load_held` (Q-71).
+    fn create_page(&mut self, engine: &mut CefEngine, url: &str) -> ViewId {
+        if self.starting.is_empty() || !url.starts_with("http") {
+            return engine.create_view(url);
+        }
+        let view = engine.create_view("");
+        self.held.push(view);
+        view
+    }
+
+    /// The extensions have answered, or took too long: the pages that waited load now.
+    fn load_held(&mut self, engine: &mut CefEngine) {
+        self.starting.clear();
+        for view in std::mem::take(&mut self.held) {
+            if let Some(url) = self.tab_urls.get(&view).filter(|_| self.contains(view)) {
+                engine.navigate(view, url);
+            }
+        }
     }
 
     fn is_sleeping(&self, view: ViewId) -> bool {
@@ -3070,7 +3103,11 @@ impl Shell {
                 u.starts_with("http://") || u.starts_with("https://") || u.starts_with("file:")
             });
         if let Some(url) = pending_url {
-            engine.navigate(view, &url);
+            if self.starting.is_empty() {
+                engine.navigate(view, &url);
+            } else if !self.held.contains(&view) {
+                self.held.push(view);
+            }
         }
         if let Some(tab) = self.tabs.iter_mut().find(|t| t.view == view) {
             let now = std::time::SystemTime::now()
@@ -3215,11 +3252,14 @@ impl Shell {
         opener: Option<ViewId>,
         background: bool,
     ) {
-        let view = engine.create_view(if url.starts_with("constellations://") {
-            ""
-        } else {
-            url
-        });
+        let view = self.create_page(
+            engine,
+            if url.starts_with("constellations://") {
+                ""
+            } else {
+                url
+            },
+        );
         self.tabs
             .push(Tab::with_details(view, opener, self.active_space, false));
         if let Some(panel) = self.panel_for_next_tab.take() {
@@ -3317,11 +3357,14 @@ impl Shell {
                         return;
                     }
                 }
-                let view = engine.create_view(if url.starts_with("constellations://") {
-                    ""
-                } else {
-                    &url
-                });
+                let view = self.create_page(
+                    engine,
+                    if url.starts_with("constellations://") {
+                        ""
+                    } else {
+                        &url
+                    },
+                );
                 self.tabs
                     .push(Tab::with_details(view, opener, self.active_space, false));
                 if !url.is_empty() {
@@ -3358,17 +3401,22 @@ impl Shell {
                             || url.is_empty()
                         {
                             // Replace the page so it stops running (audio, timers).
+                            self.held.retain(|h| *h != v);
                             engine.navigate(v, "about:blank");
                             engine.set_visible(v, false);
                             self.on_url_changed(v, &url);
                         } else {
-                            engine.navigate(v, &url);
+                            if self.starting.is_empty() {
+                                engine.navigate(v, &url);
+                            } else if !self.held.contains(&v) {
+                                self.held.push(v);
+                            }
                             self.show(engine, v);
                             self.on_url_changed(v, &url);
                         }
                     }
                 } else if !url.is_empty() {
-                    let new_view = engine.create_view(&url);
+                    let new_view = self.create_page(engine, &url);
                     self.tabs
                         .push(Tab::with_details(new_view, None, self.active_space, false));
                     self.tab_urls.insert(new_view, url.clone());
@@ -5190,6 +5238,9 @@ impl Shell {
     }
 }
 
+/// How long the first pages wait at most for the extensions (Q-71).
+const EXTENSIONS_MAY_TAKE_MS: i64 = 2000;
+
 fn connect(
     engine: CefEngine,
     is_private: bool,
@@ -5239,6 +5290,19 @@ fn connect(
         .borrow()
         .publish_shortcuts(&load_settings_or_default(&dirs::config()), &mut CefEngine);
 
+    // The enabled extensions, started further down: pages wait for them (Q-71).
+    let keys: Vec<String> = if any_selftest || is_private {
+        Vec::new()
+    } else {
+        shell.borrow_mut().apply_extension_updates();
+        let list = shell.borrow().extensions.list();
+        list.into_iter()
+            .filter(|e| e.enabled && e.path.is_some())
+            .map(|e| e.id)
+            .collect()
+    };
+    shell.borrow_mut().starting = keys.iter().cloned().collect();
+
     // A fresh start opens on an empty tab (owner, 16 Dec 2026), unless it was started with
     // addresses (those are what was asked for) or as a self-test.
     let start_tab = start_urls.is_empty() && urls_file.is_none() && !any_selftest;
@@ -5246,7 +5310,7 @@ fn connect(
         if let Ok(content) = std::fs::read_to_string(path) {
             let mut s = shell.borrow_mut();
             for u in content.lines().map(str::trim).filter(|l| !l.is_empty()) {
-                let view = CefEngine.create_view(u);
+                let view = s.create_page(&mut CefEngine, u);
                 s.tabs.push(Tab::new(view, None));
                 s.on_url_changed(view, u);
             }
@@ -5262,7 +5326,7 @@ fn connect(
             // Only the tab in front loads now; the others load when first shown (EDGE_CASES §6).
             let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
             let lazy = web && (start_tab || i != active_idx);
-            let view = CefEngine.create_view(if lazy || !web { "" } else { &tab.url });
+            let view = s.create_page(&mut CefEngine, if lazy || !web { "" } else { &tab.url });
             created_views.push(view);
             let mut t = Tab::with_details(view, None, tab.space, tab.pinned);
             t.restore_pending = lazy;
@@ -5302,7 +5366,7 @@ fn connect(
         let mut s = shell.borrow_mut();
         let mut first = None;
         for u in &start_urls {
-            let view = CefEngine.create_view(u);
+            let view = s.create_page(&mut CefEngine, u);
             let space = s.active_space;
             s.tabs.push(Tab::with_details(view, None, space, false));
             s.tab_urls.insert(view, u.clone());
@@ -5322,15 +5386,6 @@ fn connect(
     shell.borrow_mut().start_sync();
     // Start the enabled extensions (same way as adding one, so they can be removed while running).
     if !any_selftest && !is_private {
-        shell.borrow_mut().apply_extension_updates();
-        let keys: Vec<String> = shell
-            .borrow()
-            .extensions
-            .list()
-            .into_iter()
-            .filter(|e| e.enabled && e.path.is_some())
-            .map(|e| e.id)
-            .collect();
         let known: Vec<String> = shell
             .borrow()
             .extensions
@@ -5343,6 +5398,16 @@ fn connect(
         for k in keys {
             shell.borrow_mut().activate_extension(k, None);
         }
+        // One that is slow, or never answers, does not keep the pages waiting for ever.
+        CefEngine.after(EXTENSIONS_MAY_TAKE_MS, || {
+            SHELL_REF.with(|r| {
+                if let Some(sh) = r.borrow().as_ref()
+                    && let Ok(mut s) = sh.try_borrow_mut()
+                {
+                    s.load_held(&mut CefEngine);
+                }
+            });
+        });
     }
     // Newer versions of extensions: a first look soon after start, then every few hours.
     if !any_selftest && !is_private {

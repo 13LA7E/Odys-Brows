@@ -241,8 +241,10 @@ try:
 
     # Permission questions
     logged()
-    for button, words, word, want in [('geo', 'your location', 'Block', 'geo 1'),
-                                      ('mic', 'your microphone', 'Allow', 'mic ok')]:
+    # G-01: no place is given to any site on Linux yet, so nobody is asked, and the page hears it at once.
+    click('geo')
+    check('permission: a page asking for your location gets a clear no', wait(lambda: 'geo 1' in str(logged()), 6, 0.2) and not ui("document.querySelector('.permission-card')?.textContent||''"))
+    for button, words, word, want in [('mic', 'your microphone', 'Allow', 'mic ok')]:
         click(button)
         time.sleep(3)
         shown = card()

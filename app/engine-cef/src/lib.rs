@@ -5082,9 +5082,32 @@ wrap_app! {
                     Some(&CefString::from("disk-cache-size")),
                     Some(&CefString::from("1073741824")),
                 );
+                #[cfg(not(target_os = "linux"))]
+                let features = "IntensiveWakeUpThrottling,WebContentsDiscard";
+                // Linux: Chromium would find a place by sending the Wi-Fi networks around the computer
+                // to Google (G-01). Two locks. The first one leaves its Google part out for good:
+                // `PlatformOnly` has no way back to it. The second says no to every site, also to
+                // those that were allowed before, in every kind of window; what was allowed stays
+                // written down. Checked by `linux_location_leak.py`.
+                #[cfg(target_os = "linux")]
+                let features = "IntensiveWakeUpThrottling,WebContentsDiscard,\
+                    LocationProviderManager:LocationProviderManagerMode/PlatformOnly";
+                #[cfg(target_os = "linux")]
+                if is_browser {
+                    cmd.append_switch_with_value(
+                        Some(&CefString::from("force-fieldtrials")),
+                        Some(&CefString::from("PermissionsKillSwitch/Location")),
+                    );
+                    cmd.append_switch_with_value(
+                        Some(&CefString::from("force-fieldtrial-params")),
+                        Some(&CefString::from(
+                            "PermissionsKillSwitch.Location:Geolocation/blocked",
+                        )),
+                    );
+                }
                 cmd.append_switch_with_value(
                     Some(&CefString::from("enable-features")),
-                    Some(&CefString::from("IntensiveWakeUpThrottling,WebContentsDiscard")),
+                    Some(&CefString::from(features)),
                 );
                 // AUDIT-01: page views are separate top-level windows that cover our UI window.
                 // Chromium's native occlusion tracking would treat the UI as hidden and stop

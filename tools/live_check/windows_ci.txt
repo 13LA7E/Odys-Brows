@@ -93,3 +93,4 @@ ext_popup
 helm_typing
 interface_options
 settings_scroll
+ext_first_page
