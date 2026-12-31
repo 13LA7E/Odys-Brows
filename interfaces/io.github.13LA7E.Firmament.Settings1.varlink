@@ -9,6 +9,10 @@
 #   stars            off, still, drifting
 #   shooting-stars   off, on
 #   reduced-motion   system (do as the desktop says), off, on
+#   plasma-accent    off, on
+#
+# While plasma-accent is on, Plasma gets the accent too, shortly after the apps. Off gives Plasma the
+# accent back that it had before. Apps do not need this setting.
 #
 # The first value of accent, still, off and system are used if nothing has been chosen.
 #

@@ -320,6 +320,12 @@ fn cleanup_private_main(argument: &str) -> ! {
     std::process::exit(0)
 }
 
+/// For a browser that is only tried out beside the usual one: says so in the window and its title.
+/// Its private windows inherit the variable, and so the label.
+fn labelled_as_test() -> bool {
+    std::env::var_os("CONSTELLATIONS_TEST_LABEL").is_some_and(|value| value == "1")
+}
+
 fn profile_dir() -> PathBuf {
     dirs::data()
 }
@@ -5920,10 +5926,13 @@ pub fn main() {
             ui_dir: ui_dir(),
             ui_suffix: if ipc_selftest {
                 "#ipc-selftest".into()
-            } else if is_private {
-                "?private=1".into()
             } else {
-                String::new()
+                match (is_private, labelled_as_test()) {
+                    (false, false) => String::new(),
+                    (true, false) => "?private=1".into(),
+                    (false, true) => "?test=1".into(),
+                    (true, true) => "?private=1&test=1".into(),
+                }
             },
             // The self-tests measure a window of a known size.
             maximized: !any_selftest
@@ -5937,11 +5946,12 @@ pub fn main() {
             // Not passed as `--load-extension`: Chromium cannot remove those while running.
             // They are started through the private DevTools pipe right after launch instead.
             extension_paths: Vec::new(),
-            title: if is_private {
-                format!("{} (Private)", brand::NAME)
-            } else {
-                brand::NAME.to_string()
-            },
+            title: format!(
+                "{}{}{}",
+                if labelled_as_test() { "TEST - " } else { "" },
+                brand::NAME,
+                if is_private { " (Private)" } else { "" }
+            ),
         },
         move |engine| {
             if engine_selftest {

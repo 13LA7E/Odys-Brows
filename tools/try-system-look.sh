@@ -27,15 +27,23 @@ service=$!
 # By folder and not with --profile-dir, so that a private window opened from it is in there too.
 env XDG_CONFIG_HOME="$dir/browser" XDG_DATA_HOME="$dir/browser" XDG_CACHE_HOME="$dir/browser/cache" \
     XDG_DOWNLOAD_DIR="$dir/browser/downloads" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
-    CONSTELLATIONS_STAR_SETTINGS="$socket" setsid bash "$root/tools/run-dev.sh" --window=normal >"$dir/browser.log" 2>&1 &
+    CONSTELLATIONS_TEST_LABEL=1 CONSTELLATIONS_STAR_SETTINGS="$socket" setsid bash "$root/tools/run-dev.sh" --window=normal >"$dir/browser.log" 2>&1 &
 browser=$!
 # The browser and its private windows are a group of their own.
 trap 'kill -TERM -- -$browser 2>/dev/null || true; kill $service 2>/dev/null || true; rm -f "$socket"' EXIT
 
 cat <<'TEXT'
-A test browser opens. In it: Settings, Appearance, "Match my system". Then change the look here:
-  star-settings set accent mint
-Type "exit" to close both.
+A test browser opens. It says "Test browser" at the top and TEST at the left, in amber. Your own
+browser does not.
+
+1. In the test browser, open Settings (the lowest button at the left), then Appearance.
+2. "Match my system" is the very first switch, at the top of Appearance. Turn it on.
+3. Change the look here:
+     star-settings set accent mint
+     star-settings set stars drifting
+   (plasma-accent does nothing here. It has a script of its own: tools/try-plasma.sh in firmament.)
+
+Type "exit" to close the test browser and the service.
 TEXT
 XDG_RUNTIME_DIR=$dir/run XDG_CONFIG_HOME=$dir/config PATH=$settings:$PATH \
     bash --rcfile <(echo "PS1='(try) \$ '") -i || true

@@ -17,7 +17,7 @@
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 and S-04 wait for the owner's OK on the pictures**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
-**On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Built and checked; it waits for the owner's OK on the pictures, and its merge into `firmament` for the owner's yes. Next for the owner's plan is stage 5 (the link to Plasma), which is in the other project.
+**On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Done: the owner approved the pictures and tried it on the real desktop (31 Dec). Its merge into `firmament` waits for the owner's yes. Stage 5 of the owner's plan (Plasma's accent) is built in the other project; the browser needs nothing for it.
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
@@ -60,7 +60,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Awaiting Owner OK
 
-- **S-06, "Match my system" in Settings, Appearance (branch `star-settings-browser`):** `out/for-owner/S-06-switch.png`, `S-06-settings.png`, `S-06-windows.png`, `S-06-missing.png` on the owner's PC; `tools/live_check/system_look.py` makes them again. To try it: `bash tools/try-system-look.sh`.
+- **The label of the test browser (branch `star-settings-browser`):** `out/for-owner/S-06-test-label.png`; `tools/live_check/test_label.py` makes the pictures again.
 - **S-02, files in the Helm (branch `firmament`):** `out/for-owner/S-02-files.png` (the list) and `S-02-ask.png` (the question before a program or script) on the owner's PC; `tools/live_check/linux_files.py` makes them again.
 - **S-04, "Other programs on this computer" in Settings, Privacy (branch `firmament`):** `out/for-owner/S-04-settings.png`; `tools/live_check/linux_door.py` makes it again.
 
@@ -197,6 +197,14 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-31: Claude Code / Opus 5.6: S-06, a label for the test browser (branch `star-settings-browser`)
+- Owner: S-06 approved. The switch was easy to miss, and the test browser looked like the usual one.
+- Did: with `CONSTELLATIONS_TEST_LABEL=1` a window says TEST under the logo and "Test browser" at the top, in amber, and its title begins with "TEST - "; private windows opened from it too. Only `tools/try-system-look.sh` sets it. That script now says that the switch is the very first in Appearance, and how to get there. The copy of the interface has the new setting `plasma-accent`, which the browser ignores.
+- Verified on Linux: `tools/check.sh`; `test_label.py` 4 of 4 (new; also in the Windows live checks): both labels, in private windows too, and none without the variable; `system_look.py` 41 of 41 with the real `star-settings` that has the fifth setting; the script started as the owner does, on a display of its own: title "TEST - Constellations", nothing left running after `exit`.
+- Edge cases: over a web page the label at the top is covered, the one at the left stays. Not handled: a rail that hides itself takes nothing with it, so TEST then lies over the page's left edge or under it (not looked at).
+- Not verified: the label on Windows, beyond building it.
+- Next: the owner's OK on the label; then merging, if the owner wants.
 
 ### 2026-12-30: Claude Code / Opus 5.6: S-06 "Match my system" (branch `star-settings-browser`)
 - Did: `app/desktop/src/star_settings.rs` (follows the service), `app/shell/src/system_look.rs`, the message `system-look`, the setting `matchSystem` (off), `ui/systemlook.js` (the layer over the user's own settings), the switch in `ui/settings.js`, `tools/try-system-look.sh`. The rules are in D-057. `connect` and the check of `XDG_RUNTIME_DIR` moved to `varlink.rs`, used by all three.

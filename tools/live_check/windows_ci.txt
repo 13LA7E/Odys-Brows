@@ -85,3 +85,4 @@ devices
 devices_tabs
 devices_sync
 system_look
+test_label

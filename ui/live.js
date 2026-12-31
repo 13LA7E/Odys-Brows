@@ -18,6 +18,16 @@ export async function startLive() {
   const winW = window.innerWidth / interfaceScale() || 1280;
   const winH = window.innerHeight / interfaceScale() || 800;
   const isPrivate = new URLSearchParams(location.search).get('private') === '1';
+  if (new URLSearchParams(location.search).get('test') === '1') {
+    // Only for trying things out beside one's usual browser. Pages never cover the rail, so the
+    // short one can always be seen.
+    for (const [cls, text] of [['test-tag', 'TEST'], ['test-badge', 'Test browser']]) {
+      const label = document.createElement('div');
+      label.className = cls;
+      label.textContent = text;
+      document.body.append(label);
+    }
+  }
   const sky = generateSky(isPrivate ? 'private' : 'newtab', winW, winH);
 
   const state = {
