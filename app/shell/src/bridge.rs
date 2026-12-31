@@ -846,6 +846,10 @@ pub enum ToUi {
         #[serde(skip_serializing_if = "Option::is_none")]
         path: Option<String>,
     },
+    /// The page that covers the whole screen now, if one does.
+    PageFull {
+        view: Option<ViewId>,
+    },
     /// What sites were allowed or refused.
     SitePermissions {
         items: Vec<SitePermissionRow>,
@@ -955,6 +959,8 @@ pub enum ToUi {
     /// window, for the desktop's window previews, which draw our window only (Q-49).
     PageStill {
         view: ViewId,
+        /// Taken while the page covered the whole screen.
+        full: bool,
         data: String,
     },
     /// A pinned tab was closed (Q-46): it stays at `at` in the trail with its page let go, and has a

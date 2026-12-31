@@ -9,7 +9,7 @@ import { generateSky } from './sky.js';
 import { setWallpaper, wallpaperVersion } from './newtab.js';
 import { translateTexts } from './translator.js';
 import { turnPicture } from './turnpicture.js';
-import { keepStill, placeStill, stillSoon } from './still.js';
+import { fullPage, keepStill, placeStill, stillSoon } from './still.js';
 import { leaveDownloads, updateDownloadRow } from './downloads.js';
 import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
 
@@ -512,8 +512,10 @@ export async function startLive() {
         state.shieldsEnabled = msg.enabled;
         renderShellLive();
       }
+    } else if (msg.type === 'page-full') {
+      fullPage(state, msg.view);
     } else if (msg.type === 'page-still') {
-      keepStill(msg.view, msg.data);
+      keepStill(msg.view, msg.data, msg.full);
       placeStill(app, state);
     } else if (msg.type === 'pinned-put-away') {
       // A pinned tab was closed: it keeps its place, and loads again when chosen.

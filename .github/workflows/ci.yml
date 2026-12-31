@@ -7,6 +7,7 @@ on:
       - firmament
       - star-settings-browser
       - location
+      - one-window
 
 jobs:
   windows:

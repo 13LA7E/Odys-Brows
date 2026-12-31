@@ -79,11 +79,11 @@ def _private_sound(tmp):
     return to, started
 
 
-def enter_private_session(extra_config=None, desktop_keys=False):
+def enter_private_session(extra_config=None, desktop_keys=False, screens=1):
     """Linux: runs the current script again inside its own headless KWin, then exits with its
     result. `extra_config` adds KDE config files to that session, e.g. {'kdeglobals': '...'};
     a script that needs it calls this before importing `scenario`. `desktop_keys` turns on KWin's
-    own shortcuts (Alt+F4 and the like) in that session."""
+    own shortcuts (Alt+F4 and the like) in that session; `screens` are side by side."""
     if WINDOWS or PRIVATE:
         return
     for tool in ('kwin_wayland', 'dbus-run-session', 'xdotool', 'spectacle'):
@@ -117,7 +117,7 @@ def enter_private_session(extra_config=None, desktop_keys=False):
         with open(os.path.join(tmp, 'kwin.log'), 'w') as log:
             kwin = subprocess.Popen(
                 ['dbus-run-session', '--', 'kwin_wayland', '--virtual', '--xwayland',
-                 '--width', '1920', '--height', '1080', '--no-lockscreen',
+                 '--width', '1920', '--height', '1080', '--output-count', str(screens), '--no-lockscreen',
                  *([] if desktop_keys else ['--no-global-shortcuts']), '-s', f'constellations-check-{os.getpid()}', '--exit-with-session', runner],
                 env=env, stdout=log, stderr=log, start_new_session=True)
         seen = 0

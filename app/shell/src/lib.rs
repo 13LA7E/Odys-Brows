@@ -512,8 +512,11 @@ struct Shell {
     last_web: Option<ViewId>,
     /// Screenshots the UI asked for (to attach to a message): DevTools id -> (tab, UI request id).
     ui_captures: HashMap<u64, (ViewId, u64)>,
-    /// The still picture being taken of the page on screen: DevTools id, tab.
-    still: Option<(u64, ViewId)>,
+    /// The still picture being taken of the page on screen: DevTools id, tab, and whether that covers
+    /// the whole screen.
+    still: Option<(u64, ViewId, bool)>,
+    /// The page that covers the whole screen (a video).
+    full_page: Option<ViewId>,
     /// When the last one was asked for.
     still_at: Option<std::time::Instant>,
     /// Pages being saved as a picture: DevTools id -> tab.
@@ -645,6 +648,7 @@ impl Default for Shell {
             last_web: None,
             ui_captures: HashMap::new(),
             still: None,
+            full_page: None,
             still_at: None,
             pictures: HashMap::new(),
             shot_hidden: HashMap::new(),
@@ -1126,7 +1130,7 @@ impl Shell {
         }
         self.agent_next += 1;
         let id = self.agent_next & 0x7FFF_FFFF;
-        self.still = Some((id, view));
+        self.still = Some((id, view, self.full_page == Some(view)));
         self.still_at = Some(std::time::Instant::now());
         engine.capture_screenshot(view, id as i32, false, false);
     }
@@ -5549,6 +5553,10 @@ fn connect(
                     CefEngine.close_view(*view);
                 }
             }
+            engine_api::Event::PageFullScreen { view, on } => {
+                s.full_page = on.then_some(*view);
+                CefEngine.send_to_ui(&bridge::to_json(&ToUi::PageFull { view: s.full_page }));
+            }
             // You leave the browser: the picture for its preview is taken now.
             // Not each time while you go back and forth between the page and the address bar.
             engine_api::Event::PageDeactivated { view } => {
@@ -5572,13 +5580,16 @@ fn connect(
                 }
             }
             engine_api::Event::AgentResult { view, id, json } => {
-                if s.still.take_if(|(i, _)| i == id).is_some() {
+                if let Some((.., full)) = s.still.take_if(|(i, ..)| i == id) {
                     let data = serde_json::from_str::<serde_json::Value>(json)
                         .ok()
                         .and_then(|j| j["data"].as_str().map(str::to_string));
                     if let Some(data) = data.filter(|_| s.shown == Some(*view)) {
-                        CefEngine
-                            .send_to_ui(&bridge::to_json(&ToUi::PageStill { view: *view, data }));
+                        CefEngine.send_to_ui(&bridge::to_json(&ToUi::PageStill {
+                            view: *view,
+                            full,
+                            data,
+                        }));
                     }
                     return;
                 }
@@ -5736,6 +5747,7 @@ fn connect(
                 | engine_api::Event::AudioChanged { .. }
                 | engine_api::Event::Download(_)
                 | engine_api::Event::FormInputChanged { .. }
+                | engine_api::Event::PageFullScreen { .. }
                 | engine_api::Event::Login { .. }
                 | engine_api::Event::ShortcutQuit
                 | engine_api::Event::AppClosing

@@ -19,6 +19,8 @@
 
 **On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Done: the owner approved the pictures and tried it on the real desktop (31 Dec). **Merged into `firmament` on 31 Dec 2026** (owner's yes); `Constellations` does not have it. Stages 5 and 6 of the owner's plan (Plasma's accent, the Fedora package) are built in the other project; the browser needs nothing for them.
 
+**On the branch `one-window` (31 Dec 2026, made from the released 0.2.1): Q-74**, the browser was in KDE's Overview and Alt+Tab twice while a video was full screen. Built; merging into `Constellations` and a release wait for the owner's "go".
+
 ## Gate 0 check (19 Nov 2026, autopilot)
 
 Gate 0 needs: D-003, D-007 and D-009 Accepted, D-015 with results, BENCHMARKS.md with a baseline.
@@ -79,6 +81,9 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
+- **Q-74:** pictures `out/for-owner/Q-74-overview-*.png`. May `one-window` be merged into `Constellations`?
+- **Q-75, Q-76:** two older problems found on the way (the first Alt+Tab may stay on the same window; Ctrl+F does not give the find bar the keyboard). Fix them for the next version?
+- **F11:** the browser has no full screen key and never had. Wanted?
 - ~~Release 0.2.0 (G-00)~~ **Answered (31 Dec): skip 0.2.0, release 0.2.1 only**, if the Windows checks, the builds and the installer rehearsal pass on the exact release code, and if the one Windows failure of 0.2.0 (`translate_offline`, WinError 10048) is no fault of the browser. Q-72 is for the next version. Then G-02 and G-03 on a new branch, up to the pictures.
 - **D-058 (G-01):** no location for any site on Linux until G-03. Right like this?
 - ~~Release 0.2.0, Q-70, S-04, Q-71~~ **Answered (31 Dec):** go for the merge and the release; the page for a broken interface and "Other programs on this computer" are approved; Q-71 comes in 0.2.1. Then location on Linux: `docs/LOCATION.md`, Phase G.
@@ -199,6 +204,16 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-31: Claude Code / Opus 5.6: Q-74, one window in KDE's Overview (branch `one-window`)
+- **Cause**, asked of KWin 6.8.4 and read in its source: a page is a window of its own above ours (D-017), of the type *utility*, which Overview and Alt+Tab leave out. KWin only makes *normal* and *dialog* windows full screen, so the program made the page's window normal for that, and it stayed so for as long as the video was full screen: two entries. The taskbar never had two.
+- Did: `engine-cef/src/x11.rs`, `lib.rs`: the page's window is normal only until KWin has made it full screen, then a utility window again. On the way back the end is asked for first, or the picture flickers. A page that covers the screen gets the keyboard when the window is picked in Overview or Alt+Tab (Esc was dead there, partly in 0.2.1 too). `ui/still.js`, `shell/src/lib.rs`: a still picture of the page stands on our own window meanwhile, so that Overview shows the video and not the empty window. No change of the engine.
+- Verified (Linux, KDE in a session of its own): `linux_overview_once` 50/50 (0.2.1 fails the count in Overview and Alt+Tab), `linux_overview_two` 20/20 (two screens, two desktops, normal and private window), `linux_full_screen_flicker` 2/2 (leaving takes about 17 ms, 0.2.1: 15 to 20). Dropped pictures of the video: 0 (0.2.1: 4 and 12). `tools/check.sh` passes, all 137 Linux live checks pass on the committed code (508 s).
+- Edge cases: Esc, KDE's own full screen, another desktop meanwhile, a second screen, private windows, a video out of the split view, the desktop ending the full screen by itself: handled + tested. Overview's picture of a running video can be 30 s old: left so.
+- Not verified: other window managers (there it stays as it was), Windows until its run is in. F11 is not bound in the browser and never was; tested with KDE's own "full screen" instead.
+- Found, older than this, not changed: Q-75, Q-76.
+- Decisions proposed: none.
+- Next: the owner's look at `out/for-owner/Q-74-overview-*.png` and their "go" for the merge.
 
 ### 2026-12-31: Claude Code / Opus 5.6: release 0.2.1
 - Owner: skip 0.2.0, release 0.2.1 if everything passes on the exact code and the Windows failure of 0.2.0 is no fault of the browser.

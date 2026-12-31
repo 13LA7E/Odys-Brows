@@ -163,6 +163,8 @@ pub enum Event {
         page: LoginPage,
         what: LoginEvent,
     },
+    /// A page covers the whole screen (a video), or no longer does.
+    PageFullScreen { view: ViewId, on: bool },
     /// A page has text typed into a form field that hasn't been submitted (blocks tab sleeping).
     FormInputChanged { view: ViewId, has_input: bool },
     /// The page wants a new window or tab. The engine did *not* open it: the browser decides

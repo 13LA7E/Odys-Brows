@@ -664,6 +664,30 @@ fn shape_whole_page(win: &Window, width: i32, height: i32, click_through: bool) 
     }
 }
 
+/// Whether our window is full screen. CEF knows only what it did itself: on Linux the desktop can do it
+/// as well (its window menu, a key set there).
+fn is_full_screen(main: &Window) -> bool {
+    #[cfg(target_os = "linux")]
+    return is_full_screen_now(main);
+    #[cfg(not(target_os = "linux"))]
+    return main.is_fullscreen() != 0;
+}
+
+/// Full screen for our window, or its end. When the desktop has ended it, CEF still believes in it and
+/// would do nothing: it is told first.
+fn set_window_full(main: &Window, full: bool) {
+    #[cfg(target_os = "linux")]
+    if full && main.is_fullscreen() != 0 && !is_full_screen_now(main) {
+        main.set_fullscreen(0);
+    }
+    main.set_fullscreen(full as i32);
+}
+
+#[cfg(target_os = "linux")]
+fn is_full_screen_now(main: &Window) -> bool {
+    x11::is_fullscreen(get_xdisplay().cast(), main.window_handle())
+}
+
 /// A page asked for full screen, or gave it up: the window goes full screen and the page covers
 /// all of it, our UI included (EDGE_CASES §4). Esc is Chromium's and ends it.
 fn set_full_page(id: ViewId, on: bool) {
@@ -676,7 +700,7 @@ fn set_full_page(id: ViewId, on: bool) {
         let main = s.main.clone()?;
         if on && showing && s.full_page.is_none() {
             s.full_page = Some(id);
-            s.was_full_screen = main.is_fullscreen() != 0;
+            s.was_full_screen = is_full_screen(&main);
             Some((main, true))
         } else if !on && s.full_page == Some(id) {
             s.full_page = None;
@@ -688,12 +712,19 @@ fn set_full_page(id: ViewId, on: bool) {
     });
     // Outside the borrow: the window reports its new size from inside these calls.
     if let Some((main, full)) = change {
-        main.set_fullscreen(full as i32);
+        #[cfg(target_os = "linux")]
+        let page = STATE.with(|s| s.borrow().pages.get(&id).and_then(|p| p.window.clone()));
+        // Before anything moves, or the page is seen at its old size for a moment. Chromium has asked for
+        // it already, but KWin does not end it for a utility window.
+        #[cfg(target_os = "linux")]
+        if let Some(page) = page.as_ref().filter(|_| !on) {
+            x11::set_fullscreen(get_xdisplay().cast(), page.window_handle(), false);
+            utility_again(id, false, 0);
+        }
+        set_window_full(&main, full);
         // Linux: the window manager keeps an ordinary window out from under a desktop panel, so
         // the page window has to be full screen itself, or it starts below the panel and loses its
         // bottom edge (`linux_panel.py`). Windows places an owned window wherever it is asked.
-        #[cfg(target_os = "linux")]
-        let page = STATE.with(|s| s.borrow().pages.get(&id).and_then(|p| p.window.clone()));
         place(id);
         // The side panel hides for a page in full screen and comes back after.
         // So does the page beside it.
@@ -710,8 +741,11 @@ fn set_full_page(id: ViewId, on: bool) {
         // After `place`: the window has its full-screen size by now (CEF pins it to that size).
         #[cfg(target_os = "linux")]
         if let Some(page) = page {
-            x11::set_fullscreen(get_xdisplay().cast(), page.window_handle(), on);
-            if !on {
+            if on {
+                x11::set_fullscreen(get_xdisplay().cast(), page.window_handle(), true);
+                utility_again(id, true, 0);
+            } else {
+                CefEngine.after(300, move || end_full_screen_again(id));
                 // The window manager puts the old (full-screen) size back when it gets to the
                 // request, which is after `place` above: place it again once it has.
                 for delay_ms in [100, 500] {
@@ -719,7 +753,76 @@ fn set_full_page(id: ViewId, on: bool) {
                 }
             }
         }
+        emit(Event::PageFullScreen { view: id, on });
     }
+}
+
+/// A page window is a normal one only until the window manager has made it full screen, or has ended
+/// that: KDE's Overview and Alt+Tab list every normal window, so the browser was in there twice (Q-74).
+/// Other window managers are left as they were in full screen (none tried).
+#[cfg(target_os = "linux")]
+fn utility_again(id: ViewId, on: bool, tries: u32) {
+    // Changed its mind meanwhile: the later call sees to it.
+    let Some(window) = page_window_if(id, on) else {
+        return;
+    };
+    let display = get_xdisplay().cast();
+    if x11::is_fullscreen(display, window) == on {
+        if !on || x11::is_kwin(display) {
+            x11::make_utility_window(display, window);
+        }
+    } else if tries < 100 {
+        CefEngine.after(if tries < 20 { 5 } else { 50 }, move || {
+            utility_again(id, on, tries + 1)
+        });
+    }
+}
+
+/// Ended before the window manager had got to starting it: it does that only now. Asked once more then.
+#[cfg(target_os = "linux")]
+fn end_full_screen_again(id: ViewId) {
+    let display = get_xdisplay().cast();
+    if let Some(window) = page_window_if(id, false)
+        && x11::is_fullscreen(display, window)
+    {
+        x11::set_fullscreen(display, window, false);
+        utility_again(id, false, 0);
+        place_later(id, 100);
+    }
+}
+
+/// The page's window, if whether it covers the whole screen is still as it was meant to be.
+#[cfg(target_os = "linux")]
+fn page_window_if(id: ViewId, full: bool) -> Option<std::os::raw::c_ulong> {
+    let window = STATE.with(|s| {
+        let s = s.borrow();
+        let page = s
+            .pages
+            .get(&id)
+            .filter(|_| (s.full_page == Some(id)) == full)?;
+        page.window.clone()
+    })?;
+    Some(window.window_handle())
+}
+
+/// The page that covers the whole screen gets the keyboard, unless it stops doing that right now
+/// (Ctrl+F, the address bar).
+#[cfg(target_os = "linux")]
+fn keys_to_full_page(tries: u32) {
+    CefEngine.after(50, move || {
+        let (full, main) = STATE.with(|s| {
+            let s = s.borrow();
+            (s.full_page, s.main.clone())
+        });
+        if let Some((id, main)) = full.zip(main)
+            && main.is_active() != 0
+        {
+            CefEngine.focus_page(id);
+            if tries > 0 {
+                keys_to_full_page(tries - 1);
+            }
+        }
+    });
 }
 
 #[cfg(target_os = "linux")]
@@ -1262,6 +1365,16 @@ wrap_window_delegate! {
             place_all();
         }
 
+        /// A video covers the screen and the desktop brings the browser back (picked in the Overview,
+        /// Alt+Tab, another desktop and back): it gives the keyboard to this window, which is behind
+        /// the video. Esc and the keys of the video have to work.
+        #[cfg(target_os = "linux")]
+        fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: ::std::os::raw::c_int) {
+            if active != 0 {
+                keys_to_full_page(5);
+            }
+        }
+
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
             *self.ui.borrow_mut() = None;
             STATE.with(|s| s.borrow_mut().main = None);
@@ -1489,13 +1602,13 @@ wrap_display_handler! {
                 let mut s = s.borrow_mut();
                 let main = s.main.clone()?;
                 if fullscreen != 0 {
-                    s.was_full_screen = main.is_fullscreen() != 0;
+                    s.was_full_screen = is_full_screen(&main);
                 }
                 Some((main, fullscreen != 0 || s.was_full_screen))
             });
             // Outside the borrow, as in `set_full_page`.
             if let Some((main, full)) = change {
-                main.set_fullscreen(full as i32);
+                set_window_full(&main, full);
             }
         }
     }

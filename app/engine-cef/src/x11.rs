@@ -115,6 +115,21 @@ unsafe extern "C" {
         count: c_int,
     ) -> c_int;
     #[allow(clippy::too_many_arguments)]
+    fn XGetWindowProperty(
+        display: *mut Display,
+        window: c_ulong,
+        property: c_ulong,
+        offset: c_long,
+        length: c_long,
+        delete: c_int,
+        kind: c_ulong,
+        kind_there: *mut c_ulong,
+        format: *mut c_int,
+        count: *mut c_ulong,
+        left: *mut c_ulong,
+        data: *mut *mut u8,
+    ) -> c_int;
+    #[allow(clippy::too_many_arguments)]
     fn XQueryPointer(
         display: *mut Display,
         window: c_ulong,
@@ -401,21 +416,86 @@ pub fn set_shape(display: *mut Display, window: c_ulong, drawn: &[Band], pointer
     applied && wake != 0
 }
 
+/// A property of a window as its bytes; numbers of format 32 come as longs, as Xlib has them.
+fn property(display: *mut Display, window: c_ulong, name: &std::ffi::CStr) -> Vec<u8> {
+    if display.is_null() || window == 0 {
+        return Vec::new();
+    }
+    handle_errors_of(0, display);
+    let (mut kind, mut format, mut count, mut left) = (0, 0, 0, 0);
+    let mut data: *mut u8 = std::ptr::null_mut();
+    // SAFETY: CEF's display on the UI thread. Xlib fills in the numbers and gives a buffer of its own
+    // with `count` items, freed once. A window that is gone gives none.
+    unsafe {
+        let atom = XInternAtom(display, name.as_ptr(), 0);
+        XGetWindowProperty(
+            display,
+            window,
+            atom,
+            0,
+            256,
+            0,
+            0,
+            &mut kind,
+            &mut format,
+            &mut count,
+            &mut left,
+            &mut data,
+        );
+        if data.is_null() {
+            return Vec::new();
+        }
+        let size = match format {
+            32 => std::mem::size_of::<c_long>(),
+            16 => 2,
+            _ => 1,
+        };
+        let bytes = std::slice::from_raw_parts(data, count as usize * size).to_vec();
+        XFree(data.cast());
+        bytes
+    }
+}
+
+fn numbers(bytes: &[u8]) -> impl Iterator<Item = c_ulong> + '_ {
+    let (each, _) = bytes.as_chunks::<{ std::mem::size_of::<c_ulong>() }>();
+    each.iter().map(|b| c_ulong::from_ne_bytes(*b))
+}
+
+/// Whether the window manager has made this window full screen.
+pub fn is_fullscreen(display: *mut Display, window: c_ulong) -> bool {
+    let state = property(display, window, c"_NET_WM_STATE");
+    if state.is_empty() {
+        return false;
+    }
+    // SAFETY: CEF's display on the UI thread.
+    let full = unsafe { XInternAtom(display, c"_NET_WM_STATE_FULLSCREEN".as_ptr(), 0) };
+    numbers(&state).any(|a| a == full)
+}
+
+/// Whether the desktop's window manager is KDE's.
+pub fn is_kwin(display: *mut Display) -> bool {
+    if display.is_null() {
+        return false;
+    }
+    // SAFETY: CEF's display on the UI thread.
+    let root = unsafe { XDefaultRootWindow(display) };
+    let check = property(display, root, c"_NET_SUPPORTING_WM_CHECK");
+    numbers(&check)
+        .next()
+        .is_some_and(|w| property(display, w, c"_NET_WM_NAME") == b"KWin")
+}
+
 /// Ask the window manager to make a page window full screen, or to end it (`_NET_WM_STATE`, EWMH).
-/// CEF's own call does nothing for one, and the manager offers full screen to normal windows only,
-/// so it is one for as long as it is full screen. Returns false if the X server does not know it.
+/// CEF's own call does nothing for one, and the manager does either for normal windows only, so it is
+/// one until that is done: then call [`make_utility_window`]. Returns false if the X server does not
+/// know it.
 pub fn set_fullscreen(display: *mut Display, window: c_ulong, on: bool) -> bool {
     // Substructure redirect and notify: what a request to the window manager is sent with.
     const TO_WINDOW_MANAGER: c_long = (1 << 20) | (1 << 19);
     if display.is_null() || window == 0 {
         return false;
     }
-    let kind = if on {
-        c"_NET_WM_WINDOW_TYPE_NORMAL"
-    } else {
-        c"_NET_WM_WINDOW_TYPE_UTILITY"
-    };
-    if !set_window_type(display, window, kind) {
+    if !set_window_type(display, window, c"_NET_WM_WINDOW_TYPE_NORMAL") {
         return false;
     }
     let mut event = XEvent { words: [0; 24] };

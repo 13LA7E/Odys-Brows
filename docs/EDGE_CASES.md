@@ -81,6 +81,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Full-screen video and the Fullscreen API: rail, Helm and notch hide, and Esc restores them.
 - Anything of ours asked for while a page is full screen (find bar, address bar, permission card) ends full screen first; so do switching and closing the tab. A maximised window comes back maximised.
 - Full screen on a desktop with a panel (Linux): the window manager keeps an ordinary window out from under it, so test with one (`linux_panel.py`; a desktop with no panel hides the bug).
+- What the desktop lists (KDE's Overview, Alt+Tab, the taskbar): each window of ours once, with a picture of what is in it, in a window, with a video full screen, with the window itself full screen, on a second screen, private, moved to another desktop. KWin lists every *normal* window, whatever it belongs to (`linux_overview_once.py`, `linux_overview_two.py`).
+- Full screen and the keyboard (Linux): picked in the Overview, Alt+Tab, another desktop and back all give the keyboard to our main window, which is behind the video: Esc and the video's keys must work all the same. Full screen on and off faster than the desktop follows.
 - A tab switched to while it is being screenshotted in the background must show normally.
 - PDFs, print, file upload, dragging files onto the window, drag and drop between pages.
 - Permission prompts: allow once, allow always, deny, and remembering per site; camera and mic in use indicator.
