@@ -6,6 +6,7 @@ on:
       - Constellations
       - firmament
       - star-settings-browser
+      - location
 
 jobs:
   windows:

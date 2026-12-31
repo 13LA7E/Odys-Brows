@@ -62,7 +62,13 @@ def check(name, ok, info=''):
     results.append((name, ok, info)); print(('PASS ' if ok else 'FAIL ') + name + (' :: ' + str(info) if info else ''), flush=True)
 
 def targets():
-    return json.load(urllib.request.urlopen(f'http://127.0.0.1:{PORT}/json'))
+    for again in range(20):
+        try:
+            return json.load(urllib.request.urlopen(f'http://127.0.0.1:{PORT}/json'))
+        except urllib.error.URLError as e:
+            # Windows had no free port for the question just then: says nothing about the browser.
+            if getattr(e.reason, 'winerror', 0) != 10048 or again == 19: raise
+            time.sleep(0.5)
 def ui_ws():
     for t in targets():
         if 'odyssey-ui' in t.get('url', ''): return t['webSocketDebuggerUrl']
