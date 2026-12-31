@@ -79,9 +79,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
-- **Release 0.2.0 (31 Dec):** go for merging `firmament` into `Constellations` and releasing? The notes are drafted in `docs/RELEASE_NOTES-0.2.0.md`.
-- **Q-70 (31 Dec):** is the look of the page for a broken interface right (`out/for-owner/Q-70-broken.png`)?
-- **Q-71 (31 Dec):** a page opened in the first moment of a start can miss the extensions' scripts. Fix it before 0.2.0, or later?
+- ~~Release 0.2.0, Q-70, S-04, Q-71~~ **Answered (31 Dec):** go for the merge and the release; the page for a broken interface and "Other programs on this computer" are approved; Q-71 comes in 0.2.1. Then location on Linux: `docs/LOCATION.md`, Phase G.
 - ~~Q-66 (D-056)~~ **Answered (29 Dec): yes to all:** the interface, shortened addresses, `Show`, pushing the branch `firmament`. The owner also said to build all stages in one go, as recommended, and to look at the results later. Not covered by that, and so still to be asked: merging into `Constellations`, a release.
 - **Q-58 (M-08):** A is chosen (27 Dec). 28 Dec: the owner asked for a privacy policy, terms and the form's answers; drafts lie on the owner's PC in `out/google-form/` (not in the repository, not published). Before the form can be sent: who is named as responsible, a contact address, the owner's OK on publishing both pages and on sending. Google says under 10 business days. Open: B, a store of our own? Q-57 belongs with it.
 - **Q-62 (M-09, Q-61):** the look: **"it looks fine" (28 Dec).** Open: D-055, is it right that the private folder's key lies in the system's password store?
