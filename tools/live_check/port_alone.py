@@ -15,8 +15,11 @@ def serve(server, first):
         s.close()
 
 
-def ask(name, server_first, count):
-    server = socket.create_server(('127.0.0.1', 0), backlog=200)
+def ask(name, server_first, count, alone=False):
+    server = socket.socket()
+    if alone and hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):   # as Chromium does for its debug port
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    server.bind(('127.0.0.1', 0)); server.listen(200)
     turn = [0]
 
     def first():
@@ -38,8 +41,8 @@ def ask(name, server_first, count):
     print(f'no browser, {name}:', count, 'connections in', round(time.time() - start), 's; refused with 10048:', len(refused), '; first', refused[:5], '; by number so far', dict(by_number), '; other errors', dict(other), flush=True)
 
 
-# One after another they would share what is left over; each has a port of its own to ask, and Windows counts by both ends.
-ask('the server closes first', 1, 12000)
-ask('by turns', 2, 12000)
-ask('the client closes first', 0, 12000)
+for turn in range(2):
+    ask('exclusive, the server closes first', 1, 12000, True)
+    ask('exclusive, by turns', 2, 12000, True)
+    ask('exclusive, the client closes first', 0, 12000, True)
 print('SUMMARY 1 / 1')
