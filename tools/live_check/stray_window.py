@@ -17,17 +17,36 @@ V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
 # On Windows there is no file search: from our own bar such text goes to the search engine you chose,
 # which is another one than Chromium's.
 bad = lambda: [t['url'] for t in targets() if ('needle' in t['url'] and not WINDOWS) or 'google.' in t['url']]
+
+
+def where():
+    """Who has the keyboard: for a failure on a computer nobody can look at."""
+    out = {'ui': V("[document.hasFocus(), document.activeElement?.className || document.activeElement?.tagName, document.querySelector('.helm-input')?.value]"),
+           'tabs': V('window.__uiState.tabs.map(t=>[t.url, t.active])'), 'ours in front': host.has_focus()}
+    if WINDOWS:
+        import ctypes
+        u = ctypes.windll.user32; h = u.GetForegroundWindow(); name, title = (ctypes.create_unicode_buffer(200) for _ in 'ab')
+        u.GetClassNameW(h, name, 200); u.GetWindowTextW(h, title, 200)
+        out['front'] = [h, name.value, title.value, bool(u.IsWindowEnabled(h)), bool(u.IsWindowVisible(h))]
+    for t in targets():
+        if t.get('type') == 'page' and t['url'].startswith('http'):
+            out[t['url'][:40]] = ev(t['webSocketDebuggerUrl'], "JSON.stringify([document.readyState, document.hasFocus(), document.activeElement?.tagName, document.activeElement?.value])")
+    return out
+
+
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(2)
     bridge({'type': 'load-unpacked-extension', 'path': ext})
     check('the extension runs', wait(worker, 20))
     tabs = V('window.__uiState.tabs.length')
-    for what in ({'url': 'about:blank'}, {}, {'url': 'about:blank', 'focused': True, 'type': 'popup'}):
+    for what in ({'url': 'about:blank'}, {}, {'url': 'about:blank', 'focused': True, 'type': 'popup'}, {}):
         host.focus()
         made = ev(worker(), 'self.open(%s)' % json.dumps(what), True); time.sleep(1.5)
         print('     ', what, made, [w[1:] for w in host.windows()], [t['url'] for t in targets()])
-        host.key_now('ctrl+l'); time.sleep(0.4); host.type_now(':needle secret'); time.sleep(0.3)
+        before = where()
+        host.key_now('ctrl+l'); time.sleep(0.4); after = where(); host.type_now(':needle secret'); time.sleep(0.3)
         text = V("document.querySelector('.helm-input')?.value")
+        if text != ':needle secret': print('      before Ctrl+L', before, '\n      after it', after, '\n      typed', where())
         host.key_now('Return'); time.sleep(2)
         check(f'{what}: no search hears what is typed', not bad(), bad())
         check('...and it is in our own address bar', text == ':needle secret', text)

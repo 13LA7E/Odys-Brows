@@ -14,15 +14,17 @@ else:
     for f in glob.glob(os.path.splitext(host.EXE)[0] + '*'):
         if os.path.splitext(f)[1] in ('', '.exe', '.dll'): shutil.copy2(f, copy)
 # A development build also looks in the source folder. An installed one has none, so this copy gets a
-# name there that does not exist.
-source = os.path.join(ROOT, 'app', 'shell').encode()
+# name there that does not exist. The project's own folder is the part to change: Windows works out
+# `app\\shell\\..\\..\\ui` by the text alone, so a wrong name after it would still lead to the real one.
+source, nowhere = (os.path.join(root, 'app', 'shell').encode() for root in (ROOT, ROOT[:-1] + '_'))
 changed = 0
 for f in glob.glob(os.path.join(copy, 'constellations*')):
     data = open(f, 'rb').read()
-    if source in data: open(f, 'wb').write(data.replace(source, source[:-1] + b'_')); changed += 1
+    if source in data: open(f, 'wb').write(data.replace(source, nowhere)); changed += 1
 folder, away = os.path.join(copy, 'ui'), os.path.join(copy, 'ui.away')
 shutil.copytree(os.path.join(ROOT, 'ui'), away)
 host.EXE = os.path.join(copy, os.path.basename(host.EXE))
+if not changed: sys.exit('the name of the source folder is not in the program: this check would prove nothing')
 SECRET = 'needle secret'
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 open(os.path.join(prof, 'urls.txt'), 'w').write(f'http://127.0.0.1:{SRV}/b.html\n')
