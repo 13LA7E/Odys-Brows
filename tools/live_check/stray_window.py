@@ -14,7 +14,9 @@ prof = tempfile.mkdtemp(prefix='cons-prof-')
 p = launch([], prof)
 worker = lambda: next((t['webSocketDebuggerUrl'] for t in targets() if t.get('type') == 'service_worker' and t['url'].endswith('/w.js')), None)
 V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
-bad = lambda: [t['url'] for t in targets() if 'needle' in t['url'] or 'google.' in t['url']]
+# On Windows there is no file search: from our own bar such text goes to the search engine you chose,
+# which is another one than Chromium's.
+bad = lambda: [t['url'] for t in targets() if ('needle' in t['url'] and not WINDOWS) or 'google.' in t['url']]
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(2)
     bridge({'type': 'load-unpacked-extension', 'path': ext})

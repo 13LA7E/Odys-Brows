@@ -465,6 +465,10 @@ def resize(x, y, width, height):
     window = main_window()[0]
     if WINDOWS:
         u = _user32()
+        # GitHub's screen is 1024x768: all edges have to stay on it, above the taskbar.
+        wide, high = u.GetSystemMetrics(0), u.GetSystemMetrics(1) - 48
+        if x + width > wide or y + height > high:
+            x, y, width, height = 10, 10, min(width, wide - 20), min(height, high - 20)
         u.ShowWindow(_hwnd(window), 9)
         u.MoveWindow(_hwnd(window), x, y, width, height, True)
     else:

@@ -31,7 +31,8 @@ try:
     check('typing goes on where it was', bar()[2] == 'first half second', bar())
     # A person who types a search again and presses Enter, whatever has the keyboard now.
     host.key_now('ctrl+l'); time.sleep(0.4); host.type_now(':needle secret'); host.key_now('Return'); time.sleep(2)
-    seen = [t['url'] for t in targets() if 'needle' in t['url'] or 'omnibox' in t['url'] or 'google.' in t['url']]
+    # On Windows there is no file search: from our own bar it goes to the search engine you chose.
+    seen = [t['url'] for t in targets() if ('needle' in t['url'] and not WINDOWS) or 'omnibox' in t['url'] or 'google.' in t['url']]
     check("Chromium's own address bar has heard nothing", not seen, seen)
 finally:
     kill(p)
