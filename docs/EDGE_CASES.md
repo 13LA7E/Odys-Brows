@@ -33,6 +33,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Chromium's profile layout differs per OS (Linux has no `Default/Network/`): anything that deletes or reads profile files checks both, and the live check looks at what is really on disk.
 - Linux: the desktop animates dialog windows and takes size limits from the window, not from the program's last request. Anything that adds a window of ours checks it with desktop effects on (`tools/live_check/linux_windows.py`).
 - CEF helper processes (`--type=...`) run `main` too: anything that touches the profile must skip them. Tests and self-tests never use the real profile.
+- A window of Chromium's own, also an invisible one, has Chromium's address bar and can take the keyboard: what is typed there goes to its search engine (Q-69). A page we need for ourselves is a hidden target; a window an extension opens never gets the keyboard. `hidden_helpers.py`, `stray_window.py`.
+- Our interface does not load, or its process ends, also while a website is open: the page inside the program says so, over everything, and takes no text (Q-70, `ui_broken.py`). Text with a space in it must not press its button.
+- Hiding or showing a window can call back into the engine at once: never while its state is borrowed (the browser ended with "already borrowed").
 - Laptop sleep and resume; clock or time-zone change (anything with "today", "12 minutes ago" or 24-hour expiry).
 - Errors from the engine or OS: show a calm message in the interface's voice with what to do; log details for debugging; never a silent failure.
 

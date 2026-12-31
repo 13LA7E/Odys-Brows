@@ -54,12 +54,7 @@
     }
     // Never a blank screen without a word (EDGE_CASES section 1).
     try { sessionStorage.removeItem(KEY); } catch { /* nothing kept */ }
-    const app = document.getElementById('app');
-    app.style.cssText = 'display:grid;place-items:center;height:100vh;color:gray;font:15px system-ui';
-    app.textContent = 'The interface did not start. Press Ctrl+R to try again.';
-    addEventListener('keydown', (e) => {
-      if ((e.ctrlKey && e.key.toLowerCase() === 'r') || e.key === 'F5') location.reload();
-    });
+    location.replace('broken');   // a page inside the program, with a button to try again
   });
 })();
 </script>

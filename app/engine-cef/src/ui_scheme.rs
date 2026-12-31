@@ -17,6 +17,14 @@ pub fn prefix() -> String {
     format!("{SCHEME}://{HOST}/")
 }
 
+/// The page that says that our interface did not load, with a button to try again. In the program
+/// itself: it is needed when the files are not there.
+const BROKEN: &str = include_str!("broken.html");
+
+pub fn broken_address() -> String {
+    format!("{}broken", prefix())
+}
+
 /// Scheme options: standard URL rules, treated like https, only displayable from itself,
 /// may use fetch().
 pub fn options() -> i32 {
@@ -322,6 +330,8 @@ wrap_scheme_handler_factory! {
             let file = || resolve(&self.root, &url).or_else(|| model(MODELS.get()?, &url)).or_else(|| given(&url)).and_then(|p| std::fs::read(&p).ok().map(|d| (p, d)));
             let body = if let Some((source, mime)) = to_play(&url) {
                 Body::new(200, mime, source).only(&range)
+            } else if url == broken_address() {
+                Body::new(200, "text/html", Box::new(BROKEN.as_bytes().to_vec()))
             } else if let Some((path, data)) = file() {
                 Body::new(200, mime_for(&path), Box::new(data))
             } else {
@@ -452,6 +462,17 @@ mod tests {
         assert_eq!(data.read_at(99, &mut out), Ok(0));
         let b = Body::new(200, "video/mp4", Box::new(data)).only("bytes=2-4");
         assert_eq!((b.status, b.range.as_deref()), (206, Some("bytes 2-4/10")));
+    }
+
+    #[test]
+    fn the_page_for_a_broken_interface_needs_no_other_file() {
+        assert!(broken_address().starts_with(&prefix()));
+        for other in ["src=", "href=", "url(", "@import", "http:", "https:"] {
+            assert!(!BROKEN.contains(other), "{other}");
+        }
+        // Nothing to type into, and a way to try again.
+        assert!(!BROKEN.contains("<input") && !BROKEN.contains("<textarea"));
+        assert!(BROKEN.contains("id=\"reload\""));
     }
 
     #[test]

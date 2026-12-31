@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (29 Dec: Q-67, release 0.1.14) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 and S-04 wait for the owner's OK on the pictures**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
+**On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
 **On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Done: the owner approved the pictures and tried it on the real desktop (31 Dec). **Merged into `firmament` on 31 Dec 2026** (owner's yes); `Constellations` does not have it. Stages 5 and 6 of the owner's plan (Plasma's accent, the Fedora package) are built in the other project; the browser needs nothing for them.
 
@@ -60,7 +60,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Awaiting Owner OK
 
-- **S-02, files in the Helm (branch `firmament`):** `out/for-owner/S-02-files.png` (the list) and `S-02-ask.png` (the question before a program or script) on the owner's PC; `tools/live_check/linux_files.py` makes them again.
+- ~~S-02, files in the Helm~~ **Approved (31 Dec):** the owner tried it on real files with `tools/try-file-search.sh`, "it works".
 - **S-04, "Other programs on this computer" in Settings, Privacy (branch `firmament`):** `out/for-owner/S-04-settings.png`; `tools/live_check/linux_door.py` makes it again.
 
 - **P2-01 (Sky Drifting and Shooting Stars):** Drifting mode and occasional subtle comets (shooting stars) are built in `ui/sky.js`. Needs: Owner OK on the speed and visual subtlety.
@@ -79,7 +79,9 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
-- **Q-69 (31 Dec):** fix it? On the first start with a new profile a hidden window takes the focus for some seconds while you type (PHASES).
+- **Release 0.2.0 (31 Dec):** go for merging `firmament` into `Constellations` and releasing? The notes are drafted in `docs/RELEASE_NOTES-0.2.0.md`.
+- **Q-70 (31 Dec):** is the look of the page for a broken interface right (`out/for-owner/Q-70-broken.png`)?
+- **Q-71 (31 Dec):** a page opened in the first moment of a start can miss the extensions' scripts. Fix it before 0.2.0, or later?
 - ~~Q-66 (D-056)~~ **Answered (29 Dec): yes to all:** the interface, shortened addresses, `Show`, pushing the branch `firmament`. The owner also said to build all stages in one go, as recommended, and to look at the results later. Not covered by that, and so still to be asked: merging into `Constellations`, a release.
 - **Q-58 (M-08):** A is chosen (27 Dec). 28 Dec: the owner asked for a privacy policy, terms and the form's answers; drafts lie on the owner's PC in `out/google-form/` (not in the repository, not published). Before the form can be sent: who is named as responsible, a contact address, the owner's OK on publishing both pages and on sending. Google says under 10 business days. Open: B, a store of our own? Q-57 belongs with it.
 - **Q-62 (M-09, Q-61):** the look: **"it looks fine" (28 Dec).** Open: D-055, is it right that the private folder's key lies in the system's password store?
@@ -197,6 +199,18 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-31: Claude Code / Opus 5.6: ready for 0.2.0: Q-69, Q-70, the checks (branch `firmament`)
+- Owner: file search approved (S-02). Asked for: Q-69, an error page when our interface does not load, the crash fix of 0.1.14, four checks that ran nowhere, sound and microphone of the checks, notes for 0.2.0. No merge into `Constellations`, no release.
+- **Q-69 was worse than written.** The hidden window for Widevine is a whole window of Chromium's, with its address bar. With real keys, `:needle secret` and Enter opened `https://www.google.com/search?q=...` in it, while our interface was fine. The same with an extension that opens an empty window (it stayed for ever, with the keyboard), and the page for VPN extensions was opened the same way. The black window with Chromium's address bar, seen in the entry below, was this too.
+- Did, Q-69: both pages of our own are hidden targets now (`hidden: true`), so there is no window. Windows that Chromium opens itself get no keyboard (X11: `WM_HINTS`; Windows: disabled, and the window before comes back to the front), nothing can be opened from their address bar, and Chromium's search suggestions are off.
+- Did, Q-70: `broken.html`, built into the program, for: no interface folder, no start page, a script that never comes, its process ended. Page windows make way until our interface speaks again. Reload, Ctrl+R, F5, and a button to close.
+- Did, checks: `host.py` has windows, focus and real keys for Windows too; `ext_popup`, `helm_typing`, `interface_options`, `settings_scroll` run on both systems. Each private session on Linux has a sound server without hardware; before, films in the checks could be heard on the real speakers. Chromium's fake microphone everywhere. `linux_harness` no longer fails while the owner's browser is open.
+- Merged `Constellations` (`a2910e1`): only the version 0.1.14 and records; the crash fix came from here.
+- Verified: @@RESULTS@@
+- Edge cases (section 1): keys while no interface is there, typed text with spaces, files that come back, a website open meanwhile, nothing of the text in the profile's files: tested. A process that crashes while the system writes its core dump is noticed only after that (seen: more than 90 s with the 280 MB debug build): not handled, it is the system's; no text got out meanwhile.
+- Found, not fixed: Q-71.
+- Next: the owner's go for merging and 0.2.0.
 
 ### 2026-12-31: Claude Code / Opus 5.6: S-07, a script for trying the file search; merge of `star-settings-browser` (branch `firmament`)
 - Did: `star-settings-browser` merged into `firmament` (`682cf20`, owner's yes). New `tools/try-file-search.sh`: starts the real `star-index` on the owner's drives and the labelled test browser with a profile of its own (`target/try-files`). It says what the password is for before it asks. `star-index` runs as a service of systemd with the limits of its package, with `--memory-only` (new over there), without swap and crash reports; it ends when the script does, also when that is killed. File names are not printed or logged, except results. What is opened from the test browser gets the owner's own settings and stays open. At the end: files, time of the first scan, memory, search speed.

@@ -67,7 +67,7 @@ fn make_last(id: &str) -> Result<(), String> {
     let target = ask(
         None,
         "Target.createTarget",
-        json!({ "url": "chrome://extensions" }),
+        json!({ "url": "chrome://extensions", "hidden": true }),
     )?;
     let target = target["targetId"].as_str().unwrap_or_default().to_string();
     let done = reload_from(&target, id);

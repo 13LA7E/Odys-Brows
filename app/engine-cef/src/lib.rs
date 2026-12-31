@@ -224,6 +224,11 @@ struct State {
     own_addresses: std::collections::HashSet<String>,
     /// URL prefix of our UI folder; only frames under it get the bridge (P1-03).
     ui_prefix: String,
+    /// Our interface did not load, and the page that says so is up (`broken.html`). No page window
+    /// is shown over it.
+    ui_broken: bool,
+    /// How often in a row the start page itself did not come.
+    ui_failures: u32,
     /// Permission prompts waiting for the user's answer, by prompt id.
     perm_callbacks: HashMap<u64, PermissionPromptCallback>,
     /// Certificate errors waiting for the user's answer, by our own id.
@@ -451,6 +456,9 @@ mod win32 {
         pub fn GetClientRect(h: isize, r: *mut Rect) -> i32;
         pub fn WindowFromPoint(p: Point) -> isize;
         pub fn GetWindowThreadProcessId(h: isize, pid: *mut u32) -> u32;
+        pub fn EnableWindow(h: isize, enable: i32) -> i32;
+        pub fn GetForegroundWindow() -> isize;
+        pub fn SetForegroundWindow(h: isize) -> i32;
     }
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -902,6 +910,8 @@ fn set_window_bounds(id: ViewId, win: &Window, rect: Rect) {
 /// Put a page window where the shell wants it: client-area DIP → screen DIP.
 fn place(id: ViewId) {
     let mut corners = None;
+    // Hiding a window can call back into this file at once, so only after the state is let go.
+    let mut hide = None;
     STATE.with(|s| {
         let s = s.borrow();
         let (Some(main), Some(page)) = (s.main.as_ref(), s.pages.get(&id)) else {
@@ -910,6 +920,10 @@ fn place(id: ViewId) {
         let Some(win) = page.window.as_ref() else {
             return;
         };
+        if s.ui_broken {
+            hide = Some(win.clone());
+            return;
+        }
         let c = main.client_area_bounds_in_screen();
         if s.side_panel == Some(id) {
             set_window_bounds(
@@ -926,7 +940,7 @@ fn place(id: ViewId) {
             if page.visible && s.full_page.is_none() {
                 show_page_window(win);
             } else {
-                win.hide();
+                hide = Some(win.clone());
             }
             return;
         }
@@ -945,7 +959,7 @@ fn place(id: ViewId) {
             if page.visible {
                 show_page_window(win);
             } else {
-                win.hide();
+                hide = Some(win.clone());
             }
             return;
         }
@@ -993,9 +1007,12 @@ fn place(id: ViewId) {
             }
             show_page_window(win);
         } else {
-            win.hide();
+            hide = Some(win.clone());
         }
     });
+    if let Some(win) = hide {
+        win.hide();
+    }
     if let Some((win, (pieces, scale))) = corners {
         corners::draw(id, &win, &pieces, scale);
     }
@@ -1321,10 +1338,34 @@ wrap_load_handler! {
     struct UiLoad {}
 
     impl LoadHandler {
+        fn on_load_start(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
+            let Some(frame) = frame.filter(|f| f.is_main() != 0) else { return };
+            if CefString::from(&frame.url()).to_string() != ui_scheme::broken_address() {
+                return;
+            }
+            ui_is_broken(true);
+            // A page had the keyboard until now, and its window is hidden.
+            CefEngine.to_front();
+            if let Some(host) = browser.and_then(|b| b.host()) {
+                host.set_focus(1);
+            }
+        }
+
+        fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
+            let Some(frame) = frame.filter(|f| f.is_main() != 0) else { return };
+            if http_status_code == 200 {
+                STATE.with(|s| s.borrow_mut().ui_failures = 0);
+            } else if CefString::from(&frame.url()).to_string().starts_with(&ui_scheme::prefix()) {
+                // The start page is not there. (After an error Chromium's own page ends here too, with
+                // another address or none.)
+                show_broken();
+            }
+        }
+
         fn on_load_error(
             &self,
             _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
+            frame: Option<&mut Frame>,
             error_code: Errorcode,
             error_text: Option<&CefString>,
             failed_url: Option<&CefString>,
@@ -1336,6 +1377,64 @@ wrap_load_handler! {
                 error_text.map(CefString::to_string).unwrap_or_default(),
                 failed_url.map(CefString::to_string).unwrap_or_default()
             );
+            // ERR_ABORTED (-3): another page of ours took its place.
+            if frame.is_none_or(|f| f.is_main() == 0) || sys::cef_errorcode_t::from(error_code) as i32 == -3 {
+                return;
+            }
+            // The engine can drop a request in the first moments: ask again, then say so.
+            let failures = STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.ui_failures += 1;
+                s.ui_failures
+            });
+            if failures <= 20 {
+                let start = failures <= 5;
+                CefEngine.after(200, move || if start { load_ui("index.html") } else { show_broken() });
+            }
+        }
+    }
+}
+
+/// Loads a page of our own in the main window.
+fn load_ui(page: &str) {
+    let ui = STATE.with(|s| s.borrow().ui.clone());
+    if let Some(frame) = ui.and_then(|v| v.browser()).and_then(|b| b.main_frame()) {
+        frame.load_url(Some(&CefString::from(
+            format!("{}{page}", ui_scheme::prefix()).as_str(),
+        )));
+    }
+}
+
+/// Page windows make way for the page that says so, until our interface speaks again.
+fn ui_is_broken(broken: bool) {
+    if STATE.with(|s| std::mem::replace(&mut s.borrow_mut().ui_broken, broken)) != broken {
+        place_all();
+    }
+}
+
+/// Our interface did not load: say so, with a button to try again, and never leave a window in which
+/// Chromium's own address bar could be reached.
+fn show_broken() {
+    load_ui("broken");
+}
+
+wrap_request_handler! {
+    struct UiRequest {}
+
+    impl RequestHandler {
+        fn on_render_process_terminated(
+            &self,
+            _browser: Option<&mut Browser>,
+            _status: TerminationStatus,
+            error_code: ::std::os::raw::c_int,
+            error_string: Option<&CefString>,
+        ) {
+            eprintln!(
+                "The interface's process ended: {error_code} {}",
+                error_string.map(CefString::to_string).unwrap_or_default()
+            );
+            // Not from inside this call: the process is still being taken down.
+            CefEngine.after(100, show_broken);
         }
     }
 }
@@ -1420,6 +1519,9 @@ wrap_client! {
         fn load_handler(&self) -> Option<LoadHandler> {
             Some(UiLoad::new())
         }
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(UiRequest::new())
+        }
         // Only this client (our UI's browser) listens for bridge messages. Page views use
         // `PageClient`, which has no such handler, so a page can never reach Rust (P1-03).
         fn on_process_message_received(
@@ -1437,12 +1539,18 @@ wrap_client! {
             }
             // Defence in depth: the sending frame must be our UI's main frame.
             let prefix = STATE.with(|s| s.borrow().ui_prefix.clone());
-            let ok_frame = frame.is_some_and(|f| {
-                f.is_main() != 0 && CefString::from(&f.url()).to_string().starts_with(&prefix)
-            });
+            let from = frame
+                .filter(|f| f.is_main() != 0)
+                .map(|f| CefString::from(&f.url()).to_string())
+                .unwrap_or_default();
+            let ok_frame = from.starts_with(&prefix);
+            let on_broken_page = from == ui_scheme::broken_address();
             if !ok_frame || prefix.is_empty() {
                 eprintln!("bridge: ignored a message from a frame that is not our UI");
                 return 1;
+            }
+            if !on_broken_page {
+                ui_is_broken(false);
             }
             if let Some(args) = message.argument_list() {
                 deliver_ui_message(CefString::from(&args.string(0)).to_string());
@@ -3280,6 +3388,23 @@ wrap_display_handler! {
     }
 }
 
+/// Chromium brings a window it has just made to the front, also one that can't be used. If `stray`
+/// gets there, the window that was in front before is put there again.
+#[cfg(windows)]
+fn give_keyboard_back(stray: isize, before: isize) {
+    if before == 0 || before == stray {
+        return;
+    }
+    for delay_ms in [0, 20, 60, 150, 400, 1000, 2500] {
+        // SAFETY: plain calls; a handle that is no longer valid only makes them fail.
+        CefEngine.after(delay_ms, move || unsafe {
+            if win32::GetForegroundWindow() == stray {
+                win32::SetForegroundWindow(before);
+            }
+        });
+    }
+}
+
 wrap_life_span_handler! {
     struct StrayLife {}
 
@@ -3303,6 +3428,9 @@ wrap_life_span_handler! {
                     // Far off screen as well: even if Chromium shows it again, nobody sees it.
                     win32::SetWindowPos(root, 0, -32000, -32000, 0, 0, 0x0001 | 0x0004 | 0x0010);
                     win32::ShowWindow(root, 0);
+                    // Nor may it get the keyboard: it has Chromium's own address bar (Q-70).
+                    win32::EnableWindow(root, 0);
+                    give_keyboard_back(root, win32::GetForegroundWindow());
                 }
             }
             #[cfg(target_os = "linux")]
@@ -3315,10 +3443,58 @@ wrap_life_span_handler! {
     }
 }
 
+/// How a navigation came about, with its flags. Not `transition_type()`: that is a Rust enum, and
+/// Chromium joins several of its values in one number, which such an enum must never hold.
+fn transition(request: &Request) -> u32 {
+    let raw = request.get_raw();
+    // SAFETY: `raw` is a live request for as long as `request` is. The function returns a C enum,
+    // which is a 32 bit number on both systems; only the type it is read as is changed.
+    unsafe {
+        let Some(get) = (*raw).get_transition_type else {
+            return 0;
+        };
+        let get: unsafe extern "C" fn(*mut sys::_cef_request_t) -> u32 = std::mem::transmute(get);
+        get(raw)
+    }
+}
+
+/// Typed into Chromium's own address bar: an address, or words for its search engine. (`cef_types.h`:
+/// 5, 9 and 10 are searches; the flag is shared with addresses that the program loads itself, which
+/// it never does in such a window.)
+fn from_address_bar(transition: u32) -> bool {
+    const FROM_ADDRESS_BAR: u32 = 0x0200_0000;
+    matches!(transition & 0xFF, 5 | 9 | 10) || transition & FROM_ADDRESS_BAR != 0
+}
+
+// Such a window has Chromium's own address bar, invisible but with the keyboard until the window is
+// closed: what was typed there went to its search engine (Q-69). Nothing is opened from it.
+wrap_request_handler! {
+    struct StrayRequest {}
+
+    impl RequestHandler {
+        fn on_before_browse(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _user_gesture: i32,
+            _is_redirect: i32,
+        ) -> ::std::os::raw::c_int {
+            request.is_some_and(|r| {
+                // Its own new tab page comes this way too, and is taken over as an empty tab.
+                from_address_bar(transition(r)) && !CefString::from(&r.url()).to_string().starts_with("chrome:")
+            }) as i32
+        }
+    }
+}
+
 wrap_client! {
     struct StrayClient {}
 
     impl Client {
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(StrayRequest::new())
+        }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
             Some(StrayLife::new())
         }
@@ -4037,6 +4213,14 @@ impl CefEngine {
                 &mut refused,
                 "https_only_mode_enabled",
                 boolean(o.https_only),
+            );
+            // Chromium's address bar is not ours, and nobody should type in it (Q-70). If it happens,
+            // the letters do not go to its search engine one by one.
+            set_preference(
+                &pages,
+                &mut refused,
+                "search.suggest_enabled",
+                boolean(false),
             );
             // 1 blocks them everywhere, 0 leaves them (`CookieControlsMode`).
             set_preference(
@@ -4796,19 +4980,18 @@ wrap_browser_process_handler! {
                 let o = s.options.as_ref().expect("start options are set before CEF starts");
                 (o.ui_dir.clone(), o.ui_suffix.clone(), o.title.clone(), o.maximized, o.place)
             });
-            let url = match dir {
-                Some(root) => {
-                    let mut factory = ui_scheme::UiSchemeFactory::new(root);
-                    register_scheme_handler_factory(
-                        Some(&CefString::from(ui_scheme::SCHEME)),
-                        Some(&CefString::from(ui_scheme::HOST)),
-                        Some(&mut factory),
-                    );
-                    format!("{}index.html{suffix}", ui_scheme::prefix())
-                }
-                // Never a blank screen without a word (EDGE_CASES §1).
-                None => "data:text/html;charset=utf-8,<body style='background:#000;color:#aeb7bf;font:15px system-ui;padding:40px'>The browser's interface files are missing. Please reinstall.</body>".to_string(),
-            };
+            // Without the files too: then the page that says so comes from the program itself, and its
+            // button looks for them again.
+            let root = dir.unwrap_or_else(|| {
+                let program = std::env::current_exe().unwrap_or_default();
+                program.with_file_name("ui")
+            });
+            register_scheme_handler_factory(
+                Some(&CefString::from(ui_scheme::SCHEME)),
+                Some(&CefString::from(ui_scheme::HOST)),
+                Some(&mut ui_scheme::UiSchemeFactory::new(root)),
+            );
+            let url = format!("{}index.html{suffix}", ui_scheme::prefix());
             let mut client = UiClient::new();
             let mut delegate = UiView::new();
             let ui = browser_view_create(
@@ -5187,6 +5370,18 @@ mod permission_tests {
             ]
         );
         assert!(permissions_in(&serde_json::Value::Null).is_empty());
+    }
+
+    #[test]
+    fn what_was_typed_in_chromiums_address_bar_is_told_apart() {
+        // Numbers seen from Chromium 156 (31 Dec 2026): a search and an address from the bar, a window
+        // of an extension, and a link that began a chain.
+        for typed in [0x0200_0005, 0x0200_0001, 5, 9, 10, 0x1000_0009] {
+            assert!(from_address_bar(typed), "{typed:x}");
+        }
+        for other in [0, 6, 7, 8, 0x3000_0000, 0x4000_0000, 0x0100_0008] {
+            assert!(!from_address_bar(other), "{other:x}");
+        }
     }
 
     #[test]

@@ -19,7 +19,7 @@ OS-specific half is `host.py`.
 
 Ports 9333 and 8765 must be free. `private_ai.py` writes and deletes a Credential Manager entry
 named `ai-api-key.constellations-browser` (Windows).
-Not covered: real keyboard shortcuts (Ctrl+L, F6) and what is visible on screen (AUDIT-01).
+`host.py` has windows, focus, real keys and the pointer for both systems.
 
 ## Linux
 
@@ -49,8 +49,9 @@ session bus, so it cannot reach the system keyring. A check that saves passwords
 `host.fake_keyring()` to get `fake_secrets.py`, a test-only Secret Service on the private session's
 bus (needs `python-gobject` and `openssl`). No desktop shortcuts or panels exist in that session.
 
-Not ported: scripts that call `user32` directly (window regions, key presses:
-`helm_typing.py`, `prompts_overlays.py`,
-`settings_scroll.py`, `interface_options.py`, `ext_flash.py`, `ext_popup.py`; ported with L-06,
-L-09 and L-13), `evidence_motion.py` and `cpu_idle.py` (PowerShell; L-18), and the window count
+Sound goes to a second PipeWire that each script starts for itself, with a virtual speaker, a virtual
+silent microphone and no hardware (`pipewire`, `wireplumber` and `pipewire-pulse`; without them there is
+no sound). On both systems the browser gets Chromium's fake microphone and camera, never the real ones.
+
+Not ported: `prompts_overlays.py` and `ext_flash.py`, which call `user32` directly, `evidence_motion.py` and `cpu_idle.py` (PowerShell; L-18), and the window count
 in `ext_live.py`. `update_flow.py` waits for L-12, because Linux starts installers differently.
