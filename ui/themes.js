@@ -92,11 +92,12 @@ export function spaceName(settings, space) {
 }
 
 /** The look of a space: its own theme and accent where it has them, else the browser's (Q-48).
-    `ownAccent` is set only when the space chose one: it then also goes before a theme's accent. */
+    `ownAccent` is set only when the space chose one, or with "Match my system" (systemlook.js), where
+    the space's own still goes first: it then also goes before a theme's accent. */
 export function spaceLook(settings, space, isPrivate) {
   const own = (!isPrivate && settings?.spaces?.[space ?? 0]) || {};
   const theme = own.theme && (own.theme === DEFAULT_THEME_NAME || resolveTheme({ ...settings, theme: own.theme })) ? own.theme : settings?.theme;
-  return { ...settings, theme, accent: own.accent || settings?.accent, ownAccent: own.accent || '' };
+  return { ...settings, theme, accent: own.accent || settings?.accent, ownAccent: own.accent || settings?.sharedAccent || '' };
 }
 
 const VARS = ['--bg', '--surface', '--panel-internal', '--text', '--text-strong', '--text-soft', '--text-muted', '--accent', '--on-accent', '--star', '--toggle-knob'];
@@ -134,7 +135,12 @@ export function starColour(settings, isPrivate) {
 /** Applies the saved theme (called on every render; cheap when nothing changed). */
 let lastKey = '';
 export function applySavedTheme(settings, isPrivate) {
-  const t = resolveTheme(settings);
+  let t = resolveTheme(settings);
+  // What is written on the shared accent has to fit it, not the theme's.
+  if (t && settings.sharedAccent && settings.ownAccent === settings.sharedAccent) {
+    const accent = getComputedStyle(document.documentElement).getPropertyValue(`--accent-${settings.sharedAccent.toLowerCase()}`).trim();
+    if (HEX.test(accent)) t = { ...t, accent };
+  }
   const key = JSON.stringify([t, !!isPrivate, settings?.ownAccent || '']);
   if (key === lastKey) return;
   lastKey = key;
@@ -169,10 +175,11 @@ let transfer = ''; // text shown in the export / import box
 
 /**
  * Builds the Theme rows for Settings > Appearance.
- * ctx: { el, makeRow, makeButton, settings, save(settings), rerender() }
+ * ctx: { el, makeRow, makeButton, settings, save(settings), rerender(), restore() }; restore puts the
+ * saved look back on the window after colours were tried.
  */
 export function buildThemeRows(ctx) {
-  const { el, makeRow, makeButton, settings, save, rerender } = ctx;
+  const { el, makeRow, makeButton, settings, save, rerender, restore } = ctx;
   const out = [];
   const current = settings.theme || DEFAULT_THEME_NAME;
   const customs = settings.customThemes || {};
@@ -249,7 +256,7 @@ export function buildThemeRows(ctx) {
       rerender();
     }));
   }
-  actions.append(makeButton('Import', false, () => { transfer = ''; message = 'Paste theme text below, then press Import now.'; draft = null; importOpen = true; forgetAppliedTheme(); applySavedTheme(settings, false); rerender(); }));
+  actions.append(makeButton('Import', false, () => { transfer = ''; message = 'Paste theme text below, then press Import now.'; draft = null; importOpen = true; restore(); rerender(); }));
   out.push(actions);
 
   // --- import / export box
@@ -345,7 +352,7 @@ export function buildThemeRows(ctx) {
       save(settings);
       rerender();
     }));
-    btns.append(makeButton('Cancel', false, () => { draft = null; message = ''; forgetAppliedTheme(); applySavedTheme(settings, false); rerender(); }));
+    btns.append(makeButton('Cancel', false, () => { draft = null; message = ''; restore(); rerender(); }));
     ed.append(btns);
     out.push(ed);
   }

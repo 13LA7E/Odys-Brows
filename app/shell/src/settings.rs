@@ -182,6 +182,13 @@ fn fields() -> Vec<Field> {
             kind: Kind::Bool,
             default: || json!(true),
         },
+        // The look that all apps share goes over the four above and the accent, and is never
+        // saved here (`system_look`). Linux only; elsewhere this does nothing.
+        Field {
+            key: "matchSystem",
+            kind: Kind::Bool,
+            default: || json!(false),
+        },
         // --- Updates
         Field {
             key: "autoUpdateCheck",
@@ -822,7 +829,7 @@ mod tests {
     #[test]
     fn every_value_round_trips_through_save_and_reload() {
         let custom = json!({
-            "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false,
+            "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false, "matchSystem": true,
             "accent": "Rose", "spaces": [{ "name": "Home", "accent": "", "theme": "" }, { "name": "Study", "accent": "Mint", "theme": "Ember" }, { "name": "Personal", "accent": "", "theme": "Default" }], "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
             "programsSeeTabs": true, "programsSeeHistory": true, "programsSeeDownloads": true,

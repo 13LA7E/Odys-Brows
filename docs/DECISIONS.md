@@ -504,6 +504,21 @@ The owner is planning a Linux desktop of their own (placeholder name "Firmament"
 
 **Limits of the check:** the socket shows which user is calling, not which program. An extension that has its own helper program installed could reach the socket through that helper.
 
+## D-057 "Match my system": the shared look lies over the browser's own. Accepted (30 Dec 2026, owner)
+
+`star-settings` is a service in the owner's other project; its interface is copied to `interfaces/io.github.13LA7E.Firmament.Settings1.varlink`. The browser only listens (`app/desktop/src/star_settings.rs`), it never changes the shared look.
+
+**The owner's choices:** the switch is off as installed. While it is on, the shared accent goes before the accent of a theme; off brings the theme's own back exactly. Private windows always stay Lilac.
+
+**How it is built:**
+- **Two layers, never mixed.** `state.settings` are the user's own and the only thing that is saved. The shared values come in a message of their own (`system-look`) and are laid over them for drawing only (`shownSettings` in `ui/systemlook.js`). So there is nothing to restore, also after a crash. Never pass `shownSettings` to `saveSettings`.
+- What the browser does not know in the shared look is left out, and its own setting counts there.
+- A space with a colour of its own keeps it: it is the closer choice. Low power and the battery saver still calm the sky.
+- While following, the four rows show what is in use and can not be clicked.
+- The service is started again: the look stays for 2 s. Gone for longer: the browser's own look, and a line that says so. Then it tries again, at last every 10 s. Nothing is asked in between; the thread sleeps until something arrives.
+- Off: not connected at all. Private windows are programs of their own that do not start it, and their settings always say off.
+- Other than Linux: the message never comes, and without it the UI has no switch. The saved setting does nothing there.
+
 ## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, owner: "yea approved")
 
 - The whole plan is `docs/SYNC.md`. In short: the computer listens, the phone calls; TLS 1.3 with a certificate on each side, exchanged once through a QR code; changes with ids and times, deletions remembered; the phone carries changes between computers that are never on together.

@@ -17,6 +17,8 @@
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 and S-04 wait for the owner's OK on the pictures**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
+**On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Done: the owner approved the pictures and tried it on the real desktop (31 Dec). Its merge into `firmament` waits for the owner's yes. Stages 5 and 6 of the owner's plan (Plasma's accent, the Fedora package) are built in the other project; the browser needs nothing for them.
+
 ## Gate 0 check (19 Nov 2026, autopilot)
 
 Gate 0 needs: D-003, D-007 and D-009 Accepted, D-015 with results, BENCHMARKS.md with a baseline.
@@ -194,6 +196,25 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-31: Claude Code / Opus 5.6: S-06, a label for the test browser (branch `star-settings-browser`)
+- Owner: S-06 approved. The switch was easy to miss, and the test browser looked like the usual one.
+- Did: with `CONSTELLATIONS_TEST_LABEL=1` a window says TEST under the logo and "Test browser" at the top, in amber, and its title begins with "TEST - "; private windows opened from it too. Only `tools/try-system-look.sh` sets it. That script now says that the switch is the very first in Appearance, and how to get there. The copy of the interface has the new setting `plasma-accent`, which the browser ignores.
+- Verified on Linux: `tools/check.sh`; `test_label.py` 4 of 4 (new; also in the Windows live checks): both labels, in private windows too, and none without the variable; `system_look.py` 41 of 41 with the real `star-settings` that has the fifth setting; the script started as the owner does, on a display of its own: title "TEST - Constellations", nothing left running after `exit`.
+- Edge cases: over a web page the label at the top is covered, the one at the left stays. Not handled: a rail that hides itself takes nothing with it, so TEST then lies over the page's left edge or under it (not looked at).
+- Owner's OK on the label: 31 Dec.
+- Next: merging into `firmament`, if the owner wants.
+- **Pushed: `940b57a` on `star-settings-browser`. CI run 52870170793: Windows and Linux passed.** Windows live checks, run 52870250062: `test_label` 4/4, `system_look` 3/3, `private_disk` 6/6.
+
+### 2026-12-30: Claude Code / Opus 5.6: S-06 "Match my system" (branch `star-settings-browser`)
+- Did: `app/desktop/src/star_settings.rs` (follows the service), `app/shell/src/system_look.rs`, the message `system-look`, the setting `matchSystem` (off), `ui/systemlook.js` (the layer over the user's own settings), the switch in `ui/settings.js`, `tools/try-system-look.sh`. The rules are in D-057. `connect` and the check of `XDG_RUNTIME_DIR` moved to `varlink.rs`, used by all three.
+- Verified on Linux: `tools/check.sh`; `system_look.py` 41 of 41 with a stand-in and the real `star-settings`; also `themes`, `space_looks`, `settings_fixes`, `linux_door`. With a theme of one's own, a preset and none: the window's colours, the sky, the motion and the settings file are the same before and after, also after the service was gone and the browser had crashed. From the command to the new colour in the window: half within about 28 ms, the slowest of 60 took 45 to 50 ms, in four runs. Nothing changes: the thread is not woken up once in 10 s.
+- Six protections were removed on purpose, one at a time; each was noticed. The first try showed two weak checks (one waited for ever, one could miss a short flash); both are better now.
+- Edge cases: §14, "The shared look", handled and tested. Not handled: a theme editor that is open while a shared change arrives shows the saved theme until the next colour is tried.
+- Seen, not changed (as before S-06): a space with a light colour of its own on a theme with a dark accent has white text on that colour.
+- Not verified: the browser with the service as systemd really starts it for a user. The service itself was tested like that on 31 Dec, in a virtual machine with Fedora 45, in the other project; a real Fedora was not.
+- Next: the owner's OK on the pictures.
+- **Pushed: `c4ebc97` on `star-settings-browser`. CI run 52791228968: Windows and Linux passed.** Windows live checks, run 52791227405: `system_look` 3/3 (no switch, a settings file that says it is on changes nothing, the rows can be used), `themes` 21/21, `space_looks` 10/10, `settings_fixes` 11/11, `private_disk` 6/6, `interface_options` 18/18.
 
 ### 2026-12-29: Claude Code / Opus 5.6: Q-67 and Q-68, the three faults fixed (branch `firmament`)
 - **Q-67, the crash at the start** (commit of its own; it applies to `Constellations` without the rest, tried in a worktree). A corner without room in the window is left out, and all corners are drawn again when the window reports another size. Seen in the log of a start: the window goes from 1224x800 back to 800x600 and up again. Also fixed, found on the way: `shape::visible` returned rectangles of negative width for a page narrower than its corners (X11 cuts them to nothing, the Windows code passed them on), and `shape::pieces` overflowed with a huge radius.
