@@ -1,0 +1,40 @@
+"""Both OSes. Q-70: a window that Chromium opens by itself (here an extension's) is invisible, but has
+Chromium's own address bar. What is typed while it is there must not reach a search engine. Real keys;
+no network needed. The browser is started with an extension that opens an empty window, which has no
+address that could be taken over as a tab."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from scenario import *
+
+ext = tempfile.mkdtemp(prefix='cons-ext-')
+open(os.path.join(ext, 'manifest.json'), 'w').write(json.dumps({
+    'manifest_version': 3, 'name': 'Window Tool', 'version': '1.0', 'description': 'x', 'background': {'service_worker': 'w.js'}}))
+open(os.path.join(ext, 'w.js'), 'w').write("self.open = (o) => chrome.windows.create(o).then((w) => w.id, (e) => String(e));")
+prof = tempfile.mkdtemp(prefix='cons-prof-')
+p = launch([], prof)
+worker = lambda: next((t['webSocketDebuggerUrl'] for t in targets() if t.get('type') == 'service_worker' and t['url'].endswith('/w.js')), None)
+V = lambda e: json.loads(ui('JSON.stringify(%s)' % e))
+bad = lambda: [t['url'] for t in targets() if 'needle' in t['url'] or 'google.' in t['url']]
+try:
+    wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(2)
+    bridge({'type': 'load-unpacked-extension', 'path': ext})
+    check('the extension runs', wait(worker, 20))
+    tabs = V('window.__uiState.tabs.length')
+    for what in ({'url': 'about:blank'}, {}, {'url': 'about:blank', 'focused': True, 'type': 'popup'}):
+        host.focus()
+        made = ev(worker(), 'self.open(%s)' % json.dumps(what), True); time.sleep(1.5)
+        print('     ', what, made, [w[1:] for w in host.windows()], [t['url'] for t in targets()])
+        host.key_now('ctrl+l'); time.sleep(0.4); host.type_now(':needle secret'); time.sleep(0.3)
+        text = V("document.querySelector('.helm-input')?.value")
+        host.key_now('Return'); time.sleep(2)
+        check(f'{what}: no search hears what is typed', not bad(), bad())
+        check('...and it is in our own address bar', text == ':needle secret', text)
+        host.key_now('Escape'); time.sleep(0.3)
+    # what an extension really wants to show still comes as a tab
+    host.focus()
+    ev(worker(), "self.open({url: 'http://127.0.0.1:%d/c.html'})" % SRV, True)
+    check('a window with an address becomes a tab of ours', wait(lambda: any('/c.html' in (u or '') for u in V('window.__uiState.tabs.map(t=>t.url)')), 15))
+finally:
+    kill(p)
+print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))
+sys.exit(0 if all(r[1] for r in results) else 1)

@@ -9,7 +9,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ "${1:-}" == --inside ]]; then
     ip link set lo up && mount -t tmpfs -o mode=1777 tmpfs /tmp/.X11-unix || exit 1
     # The virtual screen's socket is named after its process number, which is the same in every space.
-    export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+    # The real sound server is out of reach too: host.py starts one for each check.
     mount -t tmpfs -o mode=0700 tmpfs /mnt && export XDG_RUNTIME_DIR=/mnt
     exec setpriv --inh-caps=-all --ambient-caps=-all python3 "$here/$2.py"
 fi

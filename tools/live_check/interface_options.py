@@ -1,6 +1,5 @@
 """AUDIT-39: corner roundness, interface size, Helm buttons and answer card options."""
-import os, sys, ctypes
-from ctypes import wintypes
+import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
 
@@ -55,16 +54,10 @@ try:
     r = V("(()=>{const e=document.querySelector('.helm, .helm-grip').getBoundingClientRect(); return {w:e.width,l:e.left,t:e.top,b:e.bottom,iw:innerWidth,ih:innerHeight,bw:document.documentElement.scrollWidth}})()")
     check('125%: the hole reported for the page window matches the Helm on screen', rects and any(abs(x['width'] - r['w']) <= 1 and abs(x['x'] - r['l']) <= 1 and abs(x['y'] - r['t']) <= 1 for x in rects), (rects, r))
     # the page window starts right of the rail as drawn (56 css px x 1.25 = 70 on screen)
-    u = ctypes.windll.user32
-    pid = wintypes.DWORD(); found = []
-    cb = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(lambda h, _l: (found.append(h) if u.IsWindowVisible(h) and u.GetWindow(h, 4) and u.GetWindowThreadProcessId(h, ctypes.byref(pid)) and pid.value == p.pid else None) or True)
-    u.EnumWindows(cb, 0)
-    parent = u.GetWindow(found[0], 4) if found else 0
-    pr, ur = wintypes.RECT(), wintypes.RECT()
-    if found:
-        u.GetWindowRect(found[0], ctypes.byref(pr)); u.GetWindowRect(parent, ctypes.byref(ur))
-    off = pr.left - ur.left
-    check('125%: the page window starts right of the scaled rail (70px)', found and 68 <= off <= 72, off)
+    shown = host.windows()
+    main, pages = shown[0], shown[1:]
+    off = round((pages[0][1] - main[1]) / ui('window.devicePixelRatio')) if pages else None
+    check('125%: the page window starts right of the scaled rail (70px)', off is not None and 68 <= off <= 72, off)
     save({'uiScale': '90%'})
     r = V("document.querySelector('.helm').getBoundingClientRect().width")
     check('90%: the Helm is 504px', abs(r - 504) < 1, r)
@@ -81,3 +74,4 @@ try:
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))
+sys.exit(0 if results and all(r[1] for r in results) else 1)

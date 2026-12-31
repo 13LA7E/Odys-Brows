@@ -1,32 +1,12 @@
 """Address bar: a new tab focuses it at once, history suggestions finish what you type, and in a
 normal (not full screen) window the real mouse at the top/bottom edge brings the notch and Helm back."""
-import os, sys, ctypes, ctypes.wintypes as wt
+import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
-u32 = ctypes.windll.user32; g32 = ctypes.windll.gdi32; u32.SetProcessDPIAware()
 
 S = lambda e: ui('JSON.stringify(%s)' % e)
 V = lambda e: json.loads(S(e))
 D = lambda n: ui("document.getElementById('app').dataset.%s" % n)
-
-
-def covered(x_dip, y_dip, dpi):
-    """True if a page window covers this main-window DIP point (no hole there)."""
-    pids = set(int(l.split(',')[1].strip('"')) for l in subprocess.run(['tasklist', '/FI', 'IMAGENAME eq constellations.exe', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout.splitlines() if l.strip())
-    res = []
-
-    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
-    def cb(h, l):
-        pid = wt.DWORD(); u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
-        if pid.value in pids and u32.IsWindowVisible(h):
-            rgn = g32.CreateRectRgn(0, 0, 0, 0)
-            if u32.GetWindowRgn(h, rgn) >= 2:
-                res.append(bool(g32.PtInRegion(rgn, int((x_dip - 56) * dpi), int(y_dip * dpi))))
-        return True
-    u32.EnumWindows(cb, 0)
-    return res[0] if res else None
-
-
 
 
 def cdp_call(method, params):
@@ -44,19 +24,6 @@ def type_text(t):
 def key(k, code):
     cdp_call('Input.dispatchKeyEvent', {'type': 'rawKeyDown', 'key': k, 'code': k, 'windowsVirtualKeyCode': code, 'commands': ['deleteBackward'] if k == 'Backspace' else []})
     cdp_call('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': k, 'code': k, 'windowsVirtualKeyCode': code})
-
-
-def main_hwnd(pid_set):
-    best = []
-    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
-    def cb(h, l):
-        pid = wt.DWORD(); u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
-        if pid.value in pid_set and u32.IsWindowVisible(h):
-            r = wt.RECT(); u32.GetWindowRect(h, ctypes.byref(r))
-            best.append(((r.right - r.left) * (r.bottom - r.top), h))
-        return True
-    u32.EnumWindows(cb, 0)
-    return max(best)[1] if best else None
 
 
 prof = tempfile.mkdtemp(prefix='cons-prof-')
@@ -107,17 +74,11 @@ try:
 
     dpi_ = ui('window.devicePixelRatio'); iw_ = ui('window.innerWidth'); ih_ = ui('window.innerHeight')
     # 3. a normal window: the real mouse on the top and bottom edge
-    pids = set(int(l.split(',')[1].strip('"')) for l in subprocess.run(['tasklist', '/FI', 'IMAGENAME eq constellations.exe', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout.splitlines() if l.strip())
-    hw = main_hwnd(pids)
-    u32.ShowWindow(hw, 9)   # restore: not maximised
-    u32.MoveWindow(hw, 120, 80, 1200, 800, True)
-    time.sleep(1.5)
+    host.resize(120, 80, 1200, 800)
     bridge({'type': 'navigate', 'view': V('window.__uiState.activeTab'), 'url': 'http://127.0.0.1:%d/a.html' % SRV}); time.sleep(2.5)
-    ui("document.activeElement.blur(); 1"); u32.SetCursorPos(hw and 400, 400); time.sleep(0.1); u32.SetCursorPos(402, 402)
+    ui("document.activeElement.blur(); 1"); host.pointer_to(500, 400); time.sleep(0.1); host.pointer_to(502, 402)
     wait(lambda: D('notch') == 'hidden' and D('helm') == 'hidden', 15, 0.2)
-    #print('DBG', ui("JSON.stringify({page:window.__uiState.page, ae:document.activeElement&&document.activeElement.className, grip:document.querySelector('.notch-grip')!==null, tabs:window.__uiState.tabs.length, prompts:(window.__uiState.prompts||[]).length, sh:window.__uiState.shieldsOpen, hov:[...document.querySelectorAll(':hover')].map(e=>e.className).join(',')})"))
     check('notch and Helm have slid away over the page', D('notch') == 'hidden' and D('helm') == 'hidden', (D('notch'), D('helm')))
-    r = wt.RECT(); u32.GetWindowRect(hw, ctypes.byref(r))
     real_cursor(500, 300); time.sleep(0.5)
     check('real mouse at the top-right corner of a normal window brings the notch back', (real_cursor(-30, 3), D('notch'))[1] == 'shown', D('notch'))
     real_cursor(500, 300); time.sleep(1.6)
@@ -133,3 +94,4 @@ try:
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))
+sys.exit(0 if results and all(r[1] for r in results) else 1)

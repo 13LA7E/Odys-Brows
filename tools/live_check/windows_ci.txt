@@ -86,3 +86,10 @@ devices_tabs
 devices_sync
 system_look
 test_label
+hidden_helpers
+ui_broken
+stray_window
+ext_popup
+helm_typing
+interface_options
+settings_scroll

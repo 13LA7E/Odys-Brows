@@ -56,21 +56,13 @@ try:
         title = ev(t[0]['webSocketDebuggerUrl'], 'document.title + "|" + document.getElementById("h").textContent')
         check('its page runs (title and script)', title == 'Popup OK|popup script ran', title)
         # it is a small window under the notch, not a full tab
-        import ctypes
-        from ctypes import wintypes
-        u = ctypes.windll.user32
-        found = []
-        pid = wintypes.DWORD()
-        cb = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(lambda h, _l: (found.append(h) if u.IsWindowVisible(h) and u.GetWindow(h, 4) and u.GetWindowThreadProcessId(h, ctypes.byref(pid)) and pid.value == p.pid else None) or True)
-        u.EnumWindows(cb, 0)
-        sizes = []
-        for h in found:
-            r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r)); sizes.append((r.right - r.left, r.bottom - r.top))
+        main, *others = host.windows()
+        ratio = ui('window.devicePixelRatio')
+        sizes = [(round(w[3] / ratio), round(w[4] / ratio)) for w in others]
         check('the popup is a small window (about 380 x 540)', any(300 < w < 700 and 400 < h < 900 for w, h in sizes), sizes)
         check('opening it did not add a tab', all('chrome-extension' not in (x or '') for x in V("window.__uiState.tabs.map(t=>t.url)")), V("window.__uiState.tabs.map(t=>t.url)"))
         # clicking elsewhere (the main window gets focus) closes it
-        bridge({'type': 'focus-window'}); ui("window.focus(); 1")
-        ctypes.windll.user32.SetForegroundWindow(found[-1] if False else ctypes.windll.user32.GetWindow(found[0], 4))
+        host.click_at(main[1] + 300 * ratio, main[2] + 420 * ratio)
         gone = wait(lambda: not popup_targets(), 8)
         check('clicking elsewhere closes the popup', bool(gone), [x['url'] for x in targets()])
     # a second click opens it again, and an extension without a popup opens the Extensions page
@@ -83,3 +75,4 @@ try:
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))
+sys.exit(0 if results and all(r[1] for r in results) else 1)
