@@ -79,7 +79,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
-- **Release 0.2.0 (G-00) is held.** Merged (`4f8ebc7`); CI 52975032489 and the installer rehearsal 52975032444 passed; Windows checks 52975032462: 93 of 94. `translate_offline` stopped after 19 passes because the test computer had no free network port for the script's own question (WinError 10048). Repeated on the same commit: run 52979174633. The owner said to stop if anything fails, so there is no tag: may it be released?
+- **Release 0.2.0 (G-00) is held.** Merged (`4f8ebc7`); CI 52975032489 and the installer rehearsal 52975032444 passed; Windows checks 52975032462: 93 of 94. `translate_offline` stopped after 19 passes because the test computer had no free network port for the script's own question (WinError 10048). Repeated on the same commit: run 52979174633, passed, 21 of 21. The owner said to stop if anything fails, so there is no tag: may it be released?
 - **D-058 (G-01):** no location for any site on Linux until G-03. Right like this?
 - ~~Release 0.2.0, Q-70, S-04, Q-71~~ **Answered (31 Dec):** go for the merge and the release; the page for a broken interface and "Other programs on this computer" are approved; Q-71 comes in 0.2.1. Then location on Linux: `docs/LOCATION.md`, Phase G.
 - ~~Q-66 (D-056)~~ **Answered (29 Dec): yes to all:** the interface, shortened addresses, `Show`, pushing the branch `firmament`. The owner also said to build all stages in one go, as recommended, and to look at the results later. Not covered by that, and so still to be asked: merging into `Constellations`, a release.
