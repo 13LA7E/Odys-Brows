@@ -9,6 +9,8 @@ Constellations 0.2.0, a desktop web browser with tabs drawn as a trail of stars 
 
 - **Important: typed text no longer ends up in a hidden window.** On the first start, about 20 seconds in, a hidden window could take the keyboard for some seconds. What you were typing disappeared, and if you pressed Enter it was sent to Google as a search, whatever search engine you had chosen. The same could happen with some extensions. Such windows can no longer take the keyboard.
 - **If the browser's own screens do not load, you now see a page that says so**, with a button to load them again. Before, the window stayed black.
+- **Letters typed right after Ctrl+L are no longer lost.**
+- **When an extension opens a tab, you can type in it at once.** On Windows the keyboard stayed with the page before it.
 
 **For Linux only**
 
@@ -17,7 +19,6 @@ Constellations 0.2.0, a desktop web browser with tabs drawn as a trail of stars 
 - **"Match my system"** (Settings > Appearance, at the very top). The browser takes its accent colour, stars and motion from the look you set for all apps. Off by default; switching it off brings your own colours back. Private windows always keep theirs.
   **Needs the program `star-settings`, installed.** Without it, the switch changes nothing.
 - **Other programs can ask the browser** for open tabs, history or downloads (Settings > Privacy). All three are off by default.
-- **Letters typed right after Ctrl+L are no longer lost.**
 
 ## To know
 
