@@ -418,6 +418,22 @@ pub enum FromUi {
     Suggest {
         query: String,
     },
+    /// Files of this computer, for what is typed after a colon in the Helm (S-02).
+    SearchFiles {
+        query: String,
+    },
+    /// Open a row of the list, or show it in the file manager.
+    OpenFound {
+        list: u64,
+        row: usize,
+        #[serde(default)]
+        folder: bool,
+    },
+    /// "This can run code. Open it?": `open`, `folder` or anything else for no.
+    AnswerRunFile {
+        request: u64,
+        action: String,
+    },
     /// Search history (P4-02).
     SearchHistory {
         query: String,
@@ -689,6 +705,15 @@ pub struct Suggestion {
     pub bookmark: bool,
 }
 
+/// One file for the Helm's list (S-02): only what is shown, never its exact path.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct FoundFile {
+    pub name: String,
+    pub folder: String,
+    /// "Folder", "Link", "Device", or nothing for a file.
+    pub kind: String,
+}
+
 /// One of the built-in translator's models: the kind and the name of each of its files.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TranslationModel {
@@ -752,6 +777,19 @@ pub enum ToUi {
     Suggestions {
         query: String,
         items: Vec<Suggestion>,
+    },
+    /// Files for what is typed after a colon (S-02). `note` is a line for the user, or empty.
+    FilesFound {
+        query: String,
+        list: u64,
+        items: Vec<FoundFile>,
+        note: String,
+    },
+    /// The file chosen in the Helm is a program or a script.
+    RunFile {
+        request: u64,
+        name: String,
+        folder: String,
     },
     /// Switch the Helm between the address bar and asking the assistant (Ctrl+J).
     ToggleAsk,
@@ -835,6 +873,14 @@ pub enum ToUi {
     },
     SettingsLoaded {
         settings: serde_json::Value,
+    },
+    /// "Match my system": the look that all apps share, in our names and values, to be shown over
+    /// the user's own settings and never saved. Linux, not in private windows.
+    #[cfg(target_os = "linux")]
+    SystemLook {
+        look: Option<desktop::Look>,
+        /// The service can not be reached or makes no sense.
+        missing: bool,
     },
     /// The version of the program itself, for Settings > About (the interface is separate files).
     ProgramVersion {

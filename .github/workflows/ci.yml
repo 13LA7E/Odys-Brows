@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - Constellations
+      - firmament
+      - star-settings-browser
 
 jobs:
   windows:

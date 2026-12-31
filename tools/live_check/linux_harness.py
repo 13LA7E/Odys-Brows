@@ -16,6 +16,13 @@ addEventListener('mousemove',e=>seen.moves.push([e.clientX,e.clientY]));
 addEventListener('mousedown',()=>seen.down++);
 addEventListener('keydown',e=>seen.keys.push((e.ctrlKey?'ctrl+':'')+e.key));</script>''')
 
+# The owner's own browser may be running: its lock is there, and has to stay as it is.
+LOCK = os.path.expanduser('~/.local/share/Constellations/running.lock')
+def own_lock():
+    try: return os.stat(LOCK).st_mtime_ns, open(LOCK).read()
+    except OSError: return None
+own_before = own_lock()
+
 prof = tempfile.mkdtemp(prefix='cons-prof-')
 open(os.path.join(prof, 'urls.txt'), 'w').write(f'http://127.0.0.1:{SRV}/input.html\n')
 p = launch([f'--urls-file={os.path.join(prof, "urls.txt")}'], prof)
@@ -43,6 +50,22 @@ try:
     check('a real click reaches the page', ev(pw, 'seen.down') == 1 and ev(pw, 'document.activeElement.id') == 'f',
           [ev(pw, 'seen.down'), ev(pw, 'document.activeElement.id')])
 
+    # Sound: into the session's own server, and nothing of ours at the real one.
+    ev(pw, "(()=>{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.start();window.tone=c;return c.resume()})()", True)
+    def players(server):
+        r = subprocess.run(['pactl', '--format=json', 'list', 'sink-inputs'], env=dict(os.environ, PULSE_SERVER=server), capture_output=True, text=True)
+        return [int(i['properties'].get('application.process.id', 0)) for i in json.loads(r.stdout or '[]')] if r.returncode == 0 else None
+    here = lambda: [n for n in players(os.environ['PULSE_SERVER']) or [] if n in host.app_pids()]
+    check('sound goes to the virtual speaker', wait(here, 10), players(os.environ['PULSE_SERVER']))
+    real = players(f'unix:/run/user/{os.getuid()}/pulse/native')
+    check('...and nothing of it to the real one', not [n for n in real or [] if n in host.app_pids()], real)
+    devices = subprocess.run(['pactl', 'list', 'short', 'sources'], capture_output=True, text=True).stdout.split('\n')
+    names = sorted(l.split('\t')[1] for l in devices if l)
+    check('no real microphone is in reach', names == ['check-microphone', 'check-speaker.monitor'], names)
+    heard = ui("navigator.mediaDevices.getUserMedia({audio: true}).then(s => s.getAudioTracks()[0].label, e => e.name)")
+    check("Chromium's own fake microphone is used", 'Fake' in str(heard), heard)
+    ev(pw, 'window.tone.close()')
+
     host.type_text('hello'); time.sleep(0.8)
     check('real typing reaches the page', ev(pw, 'document.getElementById("f").value') == 'hello',
           ev(pw, 'document.getElementById("f").value'))
@@ -60,7 +83,7 @@ finally:
     left = host.app_pids()
     check('nothing of ours is left running', not left, left)
     check('the default profile was not touched',
-          not os.path.exists(os.path.expanduser('~/.local/share/Constellations/running.lock')))
+          own_lock() == own_before)
     shutil.rmtree(prof, ignore_errors=True)
     srv.shutdown()
 

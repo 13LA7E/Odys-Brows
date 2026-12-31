@@ -8,7 +8,8 @@ import { renderCollapsedRail, renderExpandedRail, railPins, spaceMotion } from '
 import { paintLoading, renderHelm, renderDownloadsPopover, renderAnswerCard, setSearchEngine } from './helm.js';
 import { renderSettings, applyAccent, saveSettings } from './settings.js';
 import { placeStill, stillSoon } from './still.js';
-import { applySavedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
+import { sharedLook, shownSettings } from './systemlook.js';
+import { applySavedTheme, forgetAppliedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
 import { renderHistory, formatDayGroups } from './history.js';
 import { leaveDownloads, renderDownloadsPage, updateDownloadRow } from './downloads.js';
@@ -415,9 +416,10 @@ function panelSig(state) {
 
 /** Sky options from live state, falling back to the saved settings. */
 function skyOptions(state) {
-  const set = state.settings || {};
-  let mode = String(state.starsMode || set.stars || 'still').toLowerCase();
-  let comets = !!(state.shootingStars ?? set.shootingStars ?? false);
+  const set = shownSettings(state) || {};
+  const shared = sharedLook(state);
+  let mode = String(shared?.stars || state.starsMode || set.stars || 'still').toLowerCase();
+  let comets = !!(shared?.shootingStars ?? state.shootingStars ?? set.shootingStars ?? false);
   let cursor = set.starsFollowCursor !== false;
   // Low power (AUDIT-36): a still sky, no comets, no cursor links: nothing runs.
   // Reduce motion (AUDIT-42) does the same: a still sky, nothing runs. Auto follows the system.
@@ -429,8 +431,9 @@ function skyOptions(state) {
 function mountSky(state, add) {
   const first = state.sky && state.sky[0];
   const so = skyOptions(state);
+  const shown = shownSettings(state);
   const key = JSON.stringify([
-    so.mode, so.comets, so.cursor, state.settings?.reduceMotion || 'Auto', so.density, so.speed, so.cometRate, !!state.private, starColour(spaceLook(state.settings, state.activeSpace, !!state.private), !!state.private),
+    so.mode, so.comets, so.cursor, shown?.reduceMotion || 'Auto', so.density, so.speed, so.cometRate, !!state.private, starColour(spaceLook(shown, state.activeSpace, !!state.private), !!state.private),
     window.innerWidth, window.innerHeight, interfaceScale(), state.sky ? state.sky.length : 0,
     first ? [first.x, first.y] : 0,
   ]);
@@ -445,11 +448,12 @@ function mountSky(state, add) {
       density: so.density,
       speed: so.speed,
       cometRate: so.cometRate,
-      starColor: starColour(spaceLook(state.settings, state.activeSpace, !!state.private), !!state.private),
+      starColor: starColour(spaceLook(shown, state.activeSpace, !!state.private), !!state.private),
       private: state.private,
     });
     skyKey = key;
   }
+  skyHandle.recolour();
   window.__skyInfo = () => skyHandle?.info();
   add(skyHandle.canvas);
   // A web page covers the sky; don't animate what nobody can see (AUDIT-34).
@@ -461,6 +465,8 @@ let renderedTab = null; // the tab the window was last drawn for
 function captureFocus(root) {
   const a = document.activeElement;
   if (!a || !root.contains(a) || !(a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return null;
+  // The address field was just put away: it keeps the focus until the next frame.
+  if (a.classList.contains('helm-input') && a.style.display === 'none') return null;
   return {
     tag: a.tagName, cls: a.className, ph: a.placeholder, value: a.value,
     start: a.selectionStart, end: a.selectionEnd, page: a.dataset.page,
@@ -673,9 +679,10 @@ export function renderShell(root, state) {
   root.dataset.overPage = state.page === 'web' ? '1' : '0';
   syncNotch(root, state);
   setSearchEngine(state.settings);
-  const look = spaceLook(state.settings, state.activeSpace, !!state.private);
+  const shown = shownSettings(state);
+  const look = spaceLook(shown, state.activeSpace, !!state.private);
   applySavedTheme(look, !!state.private);
-  applyInterface(state.settings, root);
+  applyInterface(shown, root);
   // A theme sets its own accent; without one, or in a space with its own, the swatch applies.
   if (look.accent && (look.ownAccent || state.private || !resolveTheme(look))) applyAccent(look.accent);
   // Room for an extension's side panel: its width is in window units, our CSS may be scaled.
@@ -1064,6 +1071,8 @@ export function renderShell(root, state) {
             state.starsMode = val.toLowerCase();
           } else if (field === 'shootingStars') {
             state.shootingStars = val;
+          } else if (field === 'restoreLook') {
+            forgetAppliedTheme();
           } else if (field === 'trail') {
             state.rail = val === 'Wide' ? 'expanded' : 'collapsed';
           }
@@ -1162,7 +1171,7 @@ export function renderShell(root, state) {
   // Permission and certificate questions for the tab being shown (AUDIT-21).
   // The assistant's "allow this?" question shows whatever tab it is working in, and so does
   // "couldn't save your password" (it can arrive after you have moved on).
-  const prompt = (state.prompts || []).find((p) => p.view === state.activeTab || p.kind === 'agent-confirm' || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted');
+  const prompt = (state.prompts || []).find((p) => p.view === state.activeTab || p.kind === 'agent-confirm' || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted' || p.kind === 'run-file');
   if (prompt) {
     add(region('prompt', prompt, () => renderPromptCard(prompt, (answer) => {
       // The same error twice reuses the card on screen, so close every error card.
@@ -1177,6 +1186,7 @@ export function renderShell(root, state) {
           'agent-confirm': { type: 'agent-answer', request: prompt.request, allow: !!answer },
           arrived: { type: 'arrived-tab', id: prompt.id, what: answer },
           'many-deleted': { type: 'device-deletes', delete: !!answer },
+          'run-file': { type: 'answer-run-file', request: prompt.request, action: answer },
         };
         window.odysseyBridge(JSON.stringify(msgs[prompt.kind]));
       }
@@ -1454,7 +1464,7 @@ export function revealHelm() {
 function syncNotch(root, state) {
   shellRoot = root;
   const want = state.live === true && state.page === 'web' && !state.shieldsOpen
-    && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted');
+    && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted' || p.kind === 'run-file');
   helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen;
   const railWasBusy = railBusy;
   railBusy = !!state.tabMenu; // its menu is open

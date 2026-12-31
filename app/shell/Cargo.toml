@@ -21,6 +21,7 @@ shields.workspace = true
 ai.workspace = true
 vault.workspace = true
 sync.workspace = true
+desktop.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true

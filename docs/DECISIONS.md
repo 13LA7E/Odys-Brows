@@ -478,6 +478,47 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **Cost:** with the password store gone, the files are gone; they are not in the backup. A program running as you can read the store as well: the folder keeps others out, not malware. A deleted original can be found again on the disk with special tools.
 - **Instead of:** a password of its own (one more to forget, and it would have to be typed to put something in), a hidden folder without encryption (keeps nobody out).
 
+## D-056 The browser and the desktop talk over Varlink, on Linux only. Accepted (29 Dec 2026, owner: "yea to all")
+
+The owner is planning a Linux desktop of their own (placeholder name "Firmament"), whose programs talk to each other over Varlink on Unix sockets. Its file search, `star-index`, is a project of its own.
+
+**Accepted by the owner (29 Dec 2026):**
+- Linux only: hidden on Windows, which must still build and run. An exception to "both systems".
+- Other programs of the same user may talk to the browser through one socket. An exception to "only our own UI talks to the native side". Pages and extensions never reach it.
+- File results in the Helm begin with a colon: `:invoice`. Such text never goes to a website, a search engine or an AI, also when `star-index` is missing or off.
+- Opening a program or script from the file results asks first. Downloads keep refusing them.
+- Built on the branch `firmament`.
+- `SearchTabs`, `SearchHistory` and `ListDownloads` are off as installed, each with a switch of its own.
+
+**Details, accepted with it:**
+- **Varlink, not D-Bus.** One JSON object with a zero byte after it in each direction, over a socket that belongs to the user. Nothing in between that others could listen in on, and systemd's `varlinkctl` can test it. D-Bus and the portals stay for what every desktop expects.
+- **Our own small code, not the crate `zlink`**, as in star-index: its limits are fixed (16 MiB for a message) and it is still 0.x.
+- **The interface:** `interfaces/io.github.13LA7E.Firmament.Browser1.varlink`.
+- **Only the program with normal windows opens the socket.** A private window is a program of its own (`open_private_window`, `--private`), so it can not give anything away by mistake, not even that it is open.
+- **Addresses are shortened:** no user name, password, `?…` or `#…`, because links for signing in and for new passwords carry their secret there. A shortened address may open another page, so `Show` opens what was found by a number, without telling the address.
+- **A crate of its own** (`app/desktop`) behind a small trait, with a stand-in for tests. The shell only knows the trait.
+
+**Added while building (29 Dec 2026):** a search only looks at what is given out, because otherwise a program could find out letter by letter what was left out of an address. A page without a title has its address as one; that is shortened too. The limits count for each program (by process), so connecting anew does not help. Of two copies of the browser the first has the socket, and the second takes over when the first ends.
+
+**What the switches can and can not do:** they decide what the browser gives to programs that ask. They do not protect from malware: a program that runs as the user can already read the browser's files on the disk. Settings has to say so.
+
+**Limits of the check:** the socket shows which user is calling, not which program. An extension that has its own helper program installed could reach the socket through that helper.
+
+## D-057 "Match my system": the shared look lies over the browser's own. Accepted (30 Dec 2026, owner)
+
+`star-settings` is a service in the owner's other project; its interface is copied to `interfaces/io.github.13LA7E.Firmament.Settings1.varlink`. The browser only listens (`app/desktop/src/star_settings.rs`), it never changes the shared look.
+
+**The owner's choices:** the switch is off as installed. While it is on, the shared accent goes before the accent of a theme; off brings the theme's own back exactly. Private windows always stay Lilac.
+
+**How it is built:**
+- **Two layers, never mixed.** `state.settings` are the user's own and the only thing that is saved. The shared values come in a message of their own (`system-look`) and are laid over them for drawing only (`shownSettings` in `ui/systemlook.js`). So there is nothing to restore, also after a crash. Never pass `shownSettings` to `saveSettings`.
+- What the browser does not know in the shared look is left out, and its own setting counts there.
+- A space with a colour of its own keeps it: it is the closer choice. Low power and the battery saver still calm the sky.
+- While following, the four rows show what is in use and can not be clicked.
+- The service is started again: the look stays for 2 s. Gone for longer: the browser's own look, and a line that says so. Then it tries again, at last every 10 s. Nothing is asked in between; the thread sleeps until something arrives.
+- Off: not connected at all. Private windows are programs of their own that do not start it, and their settings always say off.
+- Other than Linux: the message never comes, and without it the UI has no switch. The saved setting does nothing there.
+
 ## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, owner: "yea approved")
 
 - The whole plan is `docs/SYNC.md`. In short: the computer listens, the phone calls; TLS 1.3 with a certificate on each side, exchanged once through a QR code; changes with ids and times, deletions remembered; the phone carries changes between computers that are never on together.

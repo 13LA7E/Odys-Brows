@@ -68,6 +68,32 @@ pub fn runs_code(path: &Path) -> bool {
     is_executable_name(path) || is_program_without_extension(path)
 }
 
+/// Scripts that `is_executable_name` lets through, because Downloads opens them in an editor.
+const SCRIPTS: &[&str] = &[
+    "py", "pyw", "pyc", "pl", "rb", "php", "lua", "tcl", "awk", "bash", "zsh", "fish", "ksh", "csh",
+];
+
+/// Whether opening this might run something: by its name, by the name of what a link leads to, or
+/// by what is in it. Only for ordinary files, since it reads the first bytes.
+pub fn may_run(path: &Path) -> bool {
+    use std::io::Read;
+    let by_name = |path: &Path| {
+        let ending = path.extension().and_then(|e| e.to_str());
+        is_executable_name(path)
+            || ending.is_some_and(|e| SCRIPTS.contains(&e.to_ascii_lowercase().as_str()))
+    };
+    let mut start = Vec::new();
+    // What can not be read can not be opened either; the system says so then.
+    if let Ok(file) = std::fs::File::open(path) {
+        let _ = file.take(4).read_to_end(&mut start);
+    }
+    by_name(path)
+        || path.canonicalize().is_ok_and(|real| by_name(&real))
+        || [&b"#!"[..], b"\x7fELF", b"MZ"]
+            .iter()
+            .any(|s| start.starts_with(s))
+}
+
 /// The program and argument used to open a file.
 pub fn open_command(path: &Path) -> (&'static str, OsString) {
     if cfg!(windows) {
@@ -119,6 +145,11 @@ pub fn open_file(path: &Path) -> Result<(), String> {
     if runs_code(path) {
         return Err("Programs aren't opened from Downloads. Use Show in folder instead.".into());
     }
+    open_with_system(path)
+}
+
+/// Whatever it is: the caller has asked the user where that is needed.
+pub fn open_with_system(path: &Path) -> Result<(), String> {
     let (program, arg) = open_command(path);
     let mut command = system_command(program);
     command.arg(arg);
@@ -130,6 +161,11 @@ pub fn show_in_folder(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Err("File does not exist".into());
     }
+    reveal(path)
+}
+
+/// The same, also for a link that leads nowhere.
+pub fn reveal(path: &Path) -> Result<(), String> {
     if cfg!(windows) {
         let mut command = Command::new("explorer");
         command.arg(format!("/select,{}", path.display()));

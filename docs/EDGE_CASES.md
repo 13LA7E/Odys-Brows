@@ -33,6 +33,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Chromium's profile layout differs per OS (Linux has no `Default/Network/`): anything that deletes or reads profile files checks both, and the live check looks at what is really on disk.
 - Linux: the desktop animates dialog windows and takes size limits from the window, not from the program's last request. Anything that adds a window of ours checks it with desktop effects on (`tools/live_check/linux_windows.py`).
 - CEF helper processes (`--type=...`) run `main` too: anything that touches the profile must skip them. Tests and self-tests never use the real profile.
+- A window of Chromium's own, also an invisible one, has Chromium's address bar and can take the keyboard: what is typed there goes to its search engine (Q-69). A page we need for ourselves is a hidden target; a window an extension opens never gets the keyboard. `hidden_helpers.py`, `stray_window.py`.
+- Our interface does not load, or its process ends, also while a website is open: the page inside the program says so, over everything, and takes no text (Q-70, `ui_broken.py`). Text with a space in it must not press its button.
+- Hiding or showing a window can call back into the engine at once: never while its state is borrowed (the browser ended with "already borrowed").
 - Laptop sleep and resume; clock or time-zone change (anything with "today", "12 minutes ago" or 24-hour expiry).
 - Errors from the engine or OS: show a calm message in the interface's voice with what to do; log details for debugging; never a silent failure.
 
@@ -372,3 +375,18 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - History cleared on closing, on either side, now or later: never clears the other's. Sites to be forgotten, private tabs, addresses with a password: neither told nor taken.
 - Switched off on one side only, one kind without the others.
 - The first time with a long history and hundreds of bookmarks; other kinds of addresses, endless texts, thousands of visits from a device that is not itself any more.
+
+## §14 The desktop: file search and other programs (Phase S, Linux)
+
+- `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.
+- Results that are gone, moved or no longer allowed by the time they are opened; names with line breaks, control characters, right-to-left text or bytes that are not UTF-8; folders; links that lead nowhere or to a program.
+- `:` alone, `: text`, `::`, a pasted text or address that begins with a colon, an address like `:8080`; the colon is deleted while results are arriving; Enter before any result is there.
+- Text that begins with a colon never leaves the computer: not by Enter, by the ask mode of the AI, by suggestions, or by being kept in history and synced.
+- Fast typing: only the answer to the newest text is shown, older ones are given up.
+- Private windows: no file search and no socket, also with a normal window beside them. A private window that is open is not mentioned.
+- The socket: left behind by a crash; `XDG_RUNTIME_DIR` missing, not ours or not writable; a second start; the browser closes while a call is being answered; another user, root, a page, an extension.
+- The socket's place can already belong to another copy when the browser closes (Q-68): only the file that this copy made may be removed, and before the lock is given up. In tests: a socket or lock that was closed is still open for an instant in programs that other threads start at that moment, so a crash is played by a program that is killed.
+- Messages that are too long, never end, come too often, or in pieces; a caller that does not read the answers; many connections.
+- `OpenUrl`: `file:`, `javascript:`, `data:`, our own pages, extension pages, user name and password in the address, line breaks, letters that look like others; while the browser is starting or closing, or a dialog is open.
+- A switch is turned off while a program is connected: it takes effect at the next call.
+- The shared look (S-06): the service is missing, silent, answers nonsense, keeps crashing, is started again, or knows values that we do not; the browser crashes or another setting is saved while it is on; the switch is flipped quickly; a theme with a dark accent, the theme editor, a space with its own colour; a private window beside it. The user's own settings in the file must be the same before, during and after.

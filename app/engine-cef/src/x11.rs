@@ -690,7 +690,7 @@ pub fn set_ghost(display: *mut Display, window: c_ulong, on: bool) -> bool {
 }
 
 /// Keep a window of Chromium's own from being seen (one an extension opened; it is closed again
-/// right away): fully transparent, clicks pass through it, and not in the task switcher. Returns
+/// right away): fully transparent, clicks and keys don't reach it, and not in the task switcher. Returns
 /// false if the X server refused.
 pub fn make_invisible(display: *mut Display, window: c_ulong) -> bool {
     if display.is_null() || window == 0 {
@@ -709,6 +709,8 @@ pub fn make_invisible(display: *mut Display, window: c_ulong) -> bool {
         ];
         let none: c_ulong = 0;
         checked(display, || {
+            // It has Chromium's own address bar: nobody should type in there unseen (Q-70).
+            accept_keyboard(display, window, false);
             XChangeProperty(
                 display,
                 window,

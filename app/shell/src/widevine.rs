@@ -4,7 +4,9 @@
 //! download. So the shell asks once, like "Check for update" on `chrome://components` does, when
 //! the module is not in the profile yet:
 //!
-//! 1. open `chrome://components` as a background target (no window appears),
+//! 1. open `chrome://components` as a hidden target. Without `hidden` it is a window of Chromium's own:
+//!    we made it invisible, but it took the keyboard, and what was typed went into its address bar
+//!    and from there to its search engine (Q-69),
 //! 2. run `chrome.send('checkUpdate', [<the module's id>])` in it,
 //! 3. wait for the files to appear, then close the target.
 //!
@@ -84,7 +86,7 @@ fn run(profile: PathBuf) {
     let target = match ask(
         None,
         "Target.createTarget",
-        json!({ "url": "chrome://components" }),
+        json!({ "url": "chrome://components", "hidden": true }),
     ) {
         Ok(v) => v["targetId"].as_str().unwrap_or_default().to_string(),
         Err(e) => return eprintln!("Widevine: {e}"),

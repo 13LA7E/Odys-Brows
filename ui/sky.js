@@ -104,7 +104,16 @@ export function createSky(container, options = {}) {
   const nearX = new Float32Array(9);
   const nearY = new Float32Array(9);
   const nearD = new Float32Array(9);
-  const accentColor = (getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#ffffff').trim();
+  let accentColor = '#ffffff';
+  let accentWas = null;
+  // The accent can change while the sky stays (as another setting, or with "Match my system").
+  function recolour() {
+    const now = document.documentElement.style.getPropertyValue('--accent');
+    if (now === accentWas) return;
+    accentWas = now;
+    accentColor = (getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#ffffff').trim();
+  }
+  recolour();
 
   let rafId = null;
   let lastTime = 0;
@@ -380,6 +389,7 @@ export function createSky(container, options = {}) {
     /** For automated checks: what this sky is showing. */
     info: () => ({ stars: stars.length, mode, comets: enableComets, cursor: cursorOpt, drift: driftScale, cometScale, comet: !!currentComet }),
     /** Pause while nothing can see the sky (a web page covers it); resume when shown (AUDIT-34). */
+    recolour,
     setPaused(p) {
       if (paused === p || isDestroyed) return;
       paused = p;

@@ -29,7 +29,7 @@ def without(name, seconds):
     try:
         ui("setTimeout(() => location.reload(), 50), 1")
         time.sleep(seconds)
-        return ui(UP), ui("sessionStorage.getItem('start-tries')"), ui("document.getElementById('app').textContent")
+        return ui(UP), ui("sessionStorage.getItem('start-tries')"), ui("document.querySelector('[role=alert]')?.textContent")
     finally:
         os.rename(path + '.away', path)
 
@@ -48,7 +48,7 @@ try:
         got = wait(lambda: ui('(window.__uiState.tabs||[]).length') == tabs, 10)
         check('...and the open tabs', got, (tabs, ui('(window.__uiState.tabs||[]).length')))
     up, tries, text = without('app.js', 20)
-    check('never there: it stops trying and says what to do', tries is None and 'Ctrl+R' in (text or ''), (tries, text))
+    check('never there: it stops trying and says what to do', tries is None and 'Reload' in (text or ''), (tries, text))
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

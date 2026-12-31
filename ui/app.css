@@ -188,3 +188,10 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .chat-streaming-caret::after { content: ''; }
 .chat-answer.streaming > p:last-child::after, .chat-answer.streaming > li:last-child::after { content: ' \258D'; color: var(--accent); animation: ody-think-label 1s var(--ease-in-out) infinite; }
 .page-internal:has(.settings-content) { overflow: hidden; scrollbar-width: none; }
+
+/* CONSTELLATIONS_TEST_LABEL: a browser that is only tried out. Always amber, whatever the accent is. */
+.test-tag, .test-badge {
+  position: fixed; z-index: 200; pointer-events: none; background: var(--accent-amber); color: var(--on-accent); font-weight: 700; text-align: center;
+}
+.test-tag { left: 9px; top: 46px; width: 38px; border-radius: 4px; font-size: 11px; line-height: 16px; letter-spacing: .4px; }
+.test-badge { left: 50%; top: 10px; transform: translateX(-50%); border-radius: 99px; padding: 0 14px; font-size: 13px; line-height: 26px; }

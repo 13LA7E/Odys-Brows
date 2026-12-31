@@ -10,10 +10,11 @@ members = [
     "app/vault",
     "app/ai",
     "app/sync",
+    "app/desktop",
 ]
 
 [workspace.package]
-version = "0.1.14"
+version = "0.2.0"
 edition = "2024"
 # Licence not decided yet (Q-05): keep the crates unpublished until it is.
 publish = false
@@ -35,6 +36,7 @@ adblock = { version = "0.13", default-features = false, features = ["embedded-do
 shields = { path = "app/shields" }
 ai = { path = "app/ai" }
 sync = { path = "app/sync" }
+desktop = { path = "app/desktop" }
 vault = { path = "app/vault" }
 base64 = "0.22"
 windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

@@ -4,7 +4,8 @@ Linux notes (L-04). Each script re-runs itself inside a private, headless KWin (
 manager as the desktop, on a virtual 1920x1080 screen with its own XWayland). Real input and
 screen capture only work there, so the checks never touch your pointer, keyboard focus or screen.
 The app runs under XWayland, so windows and input go through `xdotool`; pictures are taken with
-`spectacle` and cropped to the app's window.
+`spectacle` and cropped to the app's window. Sound goes to a sound server of the session's own,
+with a virtual speaker and a virtual, silent microphone and no hardware.
 """
 import atexit, os, shlex, shutil, signal, subprocess, sys, tempfile, time
 
@@ -36,6 +37,46 @@ def _integrated_gpu_env():
         return {}
     return {'__EGL_VENDOR_LIBRARY_FILENAMES': mesa, '__GLX_VENDOR_LIBRARY_NAME': 'mesa',
             'DRI_PRIME': 'pci-' + other[0][1].replace(':', '_').replace('.', '_')}
+
+
+# What the private sound server has: nothing that can be heard or that listens.
+_SOUND = """context.objects = [
+  { factory = adapter args = { factory.name = support.null-audio-sink node.name = check-speaker
+      media.class = Audio/Sink object.linger = true audio.position = [ FL FR ] } }
+  { factory = adapter args = { factory.name = support.null-audio-sink node.name = check-microphone
+      media.class = Audio/Source/Virtual object.linger = true audio.position = [ MONO ] } }
+]
+"""
+
+
+def _private_sound(tmp):
+    """Linux: starts a second PipeWire that knows no hardware, with its sockets in `tmp`. Returns
+    the variables that send programs there, and the processes. Without PipeWire the variables lead
+    nowhere: no sound at all, and never the real speakers or microphone."""
+    here = os.path.join(tmp, 'sound')
+    os.makedirs(os.path.join(here, 'pipewire', 'pipewire.conf.d'))
+    os.chmod(here, 0o700)
+    with open(os.path.join(here, 'pipewire', 'pipewire.conf.d', 'check.conf'), 'w') as f:
+        f.write(_SOUND)
+    socket = os.path.join(here, 'pulse', 'native')
+    to = {'PULSE_SERVER': 'unix:' + socket, 'PIPEWIRE_RUNTIME_DIR': here, 'PIPEWIRE_REMOTE': 'pipewire-0',
+          'SPEECHD_ADDRESS': 'unix_socket:' + os.path.join(here, 'speech')}
+    if not all(shutil.which(t) for t in ('pipewire', 'pipewire-pulse', 'wireplumber')):
+        print('No PipeWire here: the checks run without any sound.', flush=True)
+        return to, []
+    env = dict(os.environ, XDG_RUNTIME_DIR=here, XDG_CONFIG_HOME=here, XDG_STATE_HOME=here,
+               DBUS_SESSION_BUS_ADDRESS='unix:path=/nonexistent', **to)
+    started = []
+    with open(os.path.join(tmp, 'sound.log'), 'w') as log:
+        # `policy`: only joins programs and devices, and looks for no hardware.
+        for command, there in ((['pipewire'], os.path.join(here, 'pipewire-0')), (['wireplumber', '-p', 'policy'], None),
+                               (['pipewire-pulse'], socket)):
+            started.append(subprocess.Popen(command, env=env, stdout=log, stderr=log, start_new_session=True))
+            for _ in range(100):
+                if not there or os.path.exists(there):
+                    break
+                time.sleep(0.05)
+    return to, started
 
 
 def enter_private_session(extra_config=None, desktop_keys=False):
@@ -70,6 +111,8 @@ def enter_private_session(extra_config=None, desktop_keys=False):
                    KWIN_EFFECTS_FORCE_ANIMATIONS='1', CONSTELLATIONS_PRIVATE_SESSION='1')
         for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY'):   # never the real desktop's
             env.pop(name, None)
+        to, sound = _private_sound(tmp)
+        env.update(to)
         env.update(gpu)
         with open(os.path.join(tmp, 'kwin.log'), 'w') as log:
             kwin = subprocess.Popen(
@@ -94,6 +137,9 @@ def enter_private_session(extra_config=None, desktop_keys=False):
         finally:
             if kwin.poll() is None:
                 os.killpg(kwin.pid, signal.SIGKILL)
+            for server in reversed(sound):
+                server.kill()
+                server.wait()
         if not os.path.exists(status):
             raise SystemExit('The private KWin session did not run the check.')
         with open(status) as f:
@@ -110,7 +156,7 @@ def load_desktop_effects():
 
 
 def _private_only():
-    if not PRIVATE:
+    if not WINDOWS and not PRIVATE:
         raise RuntimeError('real input and screen capture are only used in the private session')
 
 
@@ -191,6 +237,9 @@ def launch(args, profile):
     # Nor the extension that comes with the browser (`CHECK_PLASMA=1` leaves this out).
     if not os.environ.get('CHECK_PLASMA'):
         args = ['--no-default-extensions'] + args
+    # Never the real microphone or camera: Chromium's own fake ones, on both systems.
+    if '--use-fake-device-for-media-stream' not in args:
+        args = ['--use-fake-device-for-media-stream'] + args
     # Many checks measure places in a window of a known size. `WINDOW=maximised` runs one the way the
     # program opens by itself; `WINDOW=` leaves it to the setting.
     size = os.environ.get('WINDOW', 'normal')
@@ -248,7 +297,42 @@ if not WINDOWS:
     atexit.register(kill_all)   # a check that fails half way must not leave the app running
 
 
-# ---- windows and real input (Linux; the Windows scripts still call user32 themselves) ------------
+# ---- windows and real input (older Windows scripts still call user32 themselves) -----------------
+
+def _user32():
+    import ctypes
+    u = ctypes.windll.user32
+    u.SetProcessDPIAware()
+    u.GetWindow.restype = u.GetForegroundWindow.restype = ctypes.c_void_p
+    for f in (u.GetWindow, u.GetWindowRect, u.IsWindowVisible, u.ShowWindow, u.SetForegroundWindow,
+              u.MoveWindow, u.GetWindowThreadProcessId, u.GetWindowRgn):
+        f.argtypes = None
+    return u
+
+
+def _hwnd(window):
+    import ctypes
+    return ctypes.c_void_p(window)
+
+
+def _windows_here():
+    """Windows: every visible top-level window of the app, as `windows` gives them."""
+    import ctypes
+    from ctypes import wintypes
+    u, pids, found = _user32(), app_pids(), []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(h, _l):
+        pid, r = wintypes.DWORD(), wintypes.RECT()
+        u.GetWindowThreadProcessId(_hwnd(h), ctypes.byref(pid))
+        if pid.value in pids and u.IsWindowVisible(_hwnd(h)):
+            u.GetWindowRect(_hwnd(h), ctypes.byref(r))
+            found.append((h, r.left, r.top, r.right - r.left, r.bottom - r.top))
+        return True
+
+    u.EnumWindows(each, 0)
+    return sorted(found, key=lambda w: -w[3] * w[4])
+
 
 def _x(*args):
     r = subprocess.run(['xdotool', *args], capture_output=True, text=True, timeout=30)
@@ -256,7 +340,9 @@ def _x(*args):
 
 
 def windows():
-    """Visible X11 windows of the app as (id, x, y, width, height), largest first."""
+    """Visible top-level windows of the app as (id, x, y, width, height), largest first."""
+    if WINDOWS:
+        return _windows_here()
     found = []
     for p in _launched:
         if p.poll() is not None:
@@ -276,12 +362,23 @@ def main_window():
 
 
 def has_focus():
+    if WINDOWS:
+        return any(w[0] == _user32().GetForegroundWindow() for w in windows())
     active = _x('getactivewindow')
     return bool(active) and any(w[0] == active for w in windows())
 
 
 def focus():
     """Brings the main window to the front. Raises if the desktop would not give it the focus."""
+    if WINDOWS:
+        for _ in range(10):
+            if has_focus():
+                return
+            u = _user32()
+            u.keybd_event(0x12, 0, 0, 0); u.keybd_event(0x12, 0, 2, 0)   # lets us take the foreground
+            u.SetForegroundWindow(_hwnd(main_window()[0]))
+            time.sleep(0.5)
+        raise RuntimeError('our window could not get the focus: not sending input')
     _private_only()
     if not has_focus():
         _x('windowactivate', '--sync', main_window()[0])
@@ -292,6 +389,9 @@ def focus():
 
 def pointer_to(x, y):
     """Moves the pointer to a screen position."""
+    if WINDOWS:
+        _user32().SetCursorPos(int(x), int(y))
+        return
     _private_only()
     _x('mousemove', '--sync', str(int(x)), str(int(y)))
 
@@ -299,6 +399,9 @@ def pointer_to(x, y):
 def click_at(x, y):
     focus()
     pointer_to(x, y)
+    if WINDOWS:
+        _user32().mouse_event(2, 0, 0, 0, 0); _user32().mouse_event(4, 0, 0, 0, 0)
+        return
     _x('click', '1')
 
 
@@ -306,13 +409,78 @@ def press(combo):
     """A real key press, in xdotool's notation: 'ctrl+l', 'F6', 'alt+F4'."""
     if not has_focus():
         focus()
-    _x('key', '--clearmodifiers', combo)
+    key_now(combo)
+
+
+def key_now(combo):
+    """`press` without making sure of the focus first: the keys go to whatever has the keyboard."""
+    _private_only()
+    if not WINDOWS:
+        _x('key', '--clearmodifiers', combo)
+        return
+    names = {'ctrl': 0x11, 'shift': 0x10, 'alt': 0x12, 'return': 0x0D, 'escape': 0x1B, 'space': 0x20,
+             'down': 0x28, 'colon': None}
+    u, keys = _user32(), []
+    for part in combo.split('+'):
+        low = part.lower()
+        if low in names:
+            keys.append(names[low])
+        elif low[0] == 'f' and low[1:].isdigit():
+            keys.append(0x6F + int(low[1:]))
+        else:
+            keys.append(ord(part.upper()))
+    for k in keys:
+        u.keybd_event(k, 0, 0, 0); time.sleep(0.03)
+    for k in reversed(keys):
+        u.keybd_event(k, 0, 2, 0); time.sleep(0.03)
+
+
+def type_now(text):
+    """`type_text` without making sure of the focus first."""
+    _private_only()
+    if not WINDOWS:
+        _x('type', '--delay', '30', text)
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class Key(ctypes.Structure):
+        _fields_ = [('vk', wintypes.WORD), ('scan', wintypes.WORD), ('flags', wintypes.DWORD),
+                    ('time', wintypes.DWORD), ('extra', ctypes.c_void_p)]
+
+    class Input(ctypes.Structure):   # an INPUT is as large as its largest kind, the mouse's
+        _fields_ = [('kind', wintypes.DWORD), ('key', Key), ('pad', ctypes.c_ubyte * 8)]
+
+    for c in text:
+        for up in (0, 2):
+            one = Input(1, Key(0, ord(c), 4 | up, 0, None))   # KEYEVENTF_UNICODE
+            if ctypes.windll.user32.SendInput(1, ctypes.byref(one), ctypes.sizeof(Input)) != 1:
+                raise RuntimeError('Windows did not take the key press')
+            time.sleep(0.015)
+
+
+def resize(x, y, width, height):
+    """Gives the main window a place and a size on the screen; no longer maximised."""
+    _private_only()
+    window = main_window()[0]
+    if WINDOWS:
+        u = _user32()
+        # GitHub's screen is 1024x768: all edges have to stay on it, above the taskbar.
+        wide, high = u.GetSystemMetrics(0), u.GetSystemMetrics(1) - 48
+        if x + width > wide or y + height > high:
+            x, y, width, height = 10, 10, min(width, wide - 20), min(height, high - 20)
+        u.ShowWindow(_hwnd(window), 9)
+        u.MoveWindow(_hwnd(window), x, y, width, height, True)
+    else:
+        _x('windowsize', '--sync', window, str(width), str(height))
+        _x('windowmove', '--sync', window, str(x), str(y))
+    time.sleep(1.5)
 
 
 def type_text(text):
     if not has_focus():
         focus()
-    _x('type', '--delay', '30', text)
+    type_now(text)
 
 
 def shape(window, kind=0):

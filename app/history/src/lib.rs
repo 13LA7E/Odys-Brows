@@ -274,6 +274,35 @@ impl HistoryStore {
         Ok(out)
     }
 
+    /// Up to `limit` visits, the last first, that are older than the one with this time and id.
+    pub fn older_than(
+        &self,
+        place: Option<(i64, i64)>,
+        limit: usize,
+    ) -> Result<Vec<Visit>, HistoryError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, url, title, host, timestamp, opener_id, came_back
+             FROM visits
+             WHERE timestamp <= ?1 AND (timestamp < ?1 OR id < ?2)
+             ORDER BY timestamp DESC, id DESC
+             LIMIT ?3",
+        )?;
+        let (time, id) = place.unwrap_or((i64::MAX, i64::MAX));
+        let rows = stmt.query_map(params![time, id, limit as i64], |row| {
+            Ok(Visit {
+                id: row.get(0)?,
+                url: row.get(1)?,
+                title: row.get(2)?,
+                host: row.get(3)?,
+                timestamp: row.get(4)?,
+                opener_id: row.get(5)?,
+                came_back: row.get::<_, i32>(6)? != 0,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// Search visits by title, URL or host (case-insensitive substring match).
     pub fn search(&self, query: &str) -> Result<Vec<Visit>, HistoryError> {
         let conn = self.conn.lock().unwrap();
@@ -700,6 +729,25 @@ mod tests {
         let v3 = store.query_recent(1).unwrap().into_iter().next().unwrap();
         assert_eq!(v3.id, id3);
         assert!(v3.came_back, "Re-visited URL must have came_back = true");
+    }
+
+    #[test]
+    fn going_back_in_steps_meets_every_visit_once() {
+        let store = HistoryStore::open_in_memory().unwrap();
+        // All within a second or two, so times alone do not tell them apart.
+        let mut all: Vec<_> = (0..25)
+            .map(|n| store.record(&format!("https://example.org/{n}"), "", None))
+            .map(Result::unwrap)
+            .collect();
+        all.reverse();
+        let (mut met, mut place) = (Vec::new(), None);
+        loop {
+            let some = store.older_than(place, 4).unwrap();
+            let Some(last) = some.last() else { break };
+            place = Some((last.timestamp, last.id));
+            met.extend(some.iter().map(|visit| visit.id));
+        }
+        assert_eq!(met, all);
     }
 
     #[test]

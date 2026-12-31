@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<!-- Shown in place of our interface when that does not load (Q-70). It is built into the program
+     (`include_str!` in `ui_scheme.rs`), so it needs no other file. Nothing can be typed here. -->
+<head>
+<meta charset="utf-8">
+<title>Constellations</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #000; color: #e8ecef; font: 15px/1.5 system-ui, sans-serif; }
+  body { -webkit-app-region: drag; display: grid; place-items: center; user-select: none; }
+  main { max-width: 440px; padding: 24px; }
+  h1 { font-size: 22px; font-weight: 500; margin: 0 0 10px; }
+  p { color: #aeb7bf; margin: 0 0 22px; }
+  button { -webkit-app-region: no-drag; border: 0; border-radius: 18px; padding: 9px 20px; margin-right: 8px;
+           font: inherit; cursor: pointer; background: rgba(255, 255, 255, .06); color: #e8ecef; }
+  #reload { background: #5ad0f0; color: #00131b; }
+  main:focus { outline: none; }
+  button:focus-visible { outline: 2px solid #5ad0f0; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main role="alert" tabindex="-1">
+  <h1>The browser's interface did not load</h1>
+  <p>Your open tabs are kept. If it still does not come up after a reload, close the browser and start it again, or install it again.</p>
+  <button id="reload">Reload</button><button id="close">Close the browser</button>
+</main>
+<script>
+  const reload = document.getElementById('reload');
+  const again = () => location.replace('index.html');
+  reload.onclick = again;
+  document.getElementById('close').onclick = () => window.odysseyBridge?.('{"type":"close-window"}');
+  addEventListener('keydown', (e) => {
+    if ((e.ctrlKey && e.key.toLowerCase() === 'r') || e.key === 'F5') again();
+  });
+  // Not on the button: a space in what somebody goes on typing would press it.
+  document.querySelector('main').focus();
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+# Finds files and folders on the local drives by name.
+#
+# Socket: /run/star-index/socket. Everybody may connect. A caller is told only about what that
+# user could list: every folder above a result can be read and entered by the user who called.
+# What is left out for that reason is not mentioned in any way.
+#
+# The number at the end of the interface name is the version. Within a version, fields and methods
+# may be added, so ignore fields that you do not know.
+interface io.github.13LA7E.Firmament.Index1
+
+type Kind (folder, file, link, other)
+
+type File (
+  # Readable. Bytes that are not UTF-8 are shown as U+FFFD.
+  name: string,
+  path: string,
+  # The exact path in base64. Only there if it is not UTF-8; then use this to open the file.
+  pathBytes: ?string,
+  kind: Kind,
+  # In bytes. 0 for folders.
+  size: int,
+  # Microseconds since 1970, UTC.
+  modified: int
+)
+
+# starting: the first look at the disks is not finished, so files may be missing.
+# updating: everything is there, and is being compared with the disks again.
+# ready: new files are found within a moment.
+type State (starting, updating, ready)
+
+# Looks for text as one piece in the names, without regard to case. Whole names come first, then
+# names that begin with it, then all others; among those, short names and recent files come first.
+#
+# All filters that are given must fit:
+#   kind             only this kind
+#   extensions       one of these endings, without the dot; at most 32
+#   folder           only in this folder, at any depth; an absolute path
+#   modifiedFrom     changed at this time or later, in microseconds since 1970
+#   modifiedBefore   changed before this time
+#
+# limit is 1 to 200, 50 if not given. If there may be more results, next is there: send the same
+# call again on the same connection with after set to it. The last 32 are remembered.
+method Search(
+  text: string,
+  kind: ?Kind,
+  extensions: ?[]string,
+  folder: ?string,
+  modifiedFrom: ?int,
+  modifiedBefore: ?int,
+  limit: ?int,
+  after: ?int
+) -> (files: []File, next: ?int)
+
+# The numbers are only given to administrators, because they would tell others about files that
+# are not theirs. unreadable counts folders that the service could not read.
+method Status() -> (
+  state: State,
+  version: string,
+  entries: ?int,
+  memoryBytes: ?int,
+  unreadable: ?int
+)
+
+# Compares everything with the disks again. Only for administrators: root and the group wheel.
+# Others get org.varlink.service.PermissionDenied. Does not wait until it is done.
+method Rescan() -> ()
