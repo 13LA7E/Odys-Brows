@@ -519,6 +519,18 @@ The owner is planning a Linux desktop of their own (placeholder name "Firmament"
 - Off: not connected at all. Private windows are programs of their own that do not start it, and their settings always say off.
 - Other than Linux: the message never comes, and without it the UI has no switch. The saved setting does nothing there.
 
+## D-058 Linux: no location for any site until the user has chosen a source. Proposed (31 Dec 2026)
+
+Found in Chromium's source (156.0.8078.149) and measured: on Linux its location comes from Google. As soon as a site may know the location, Chromium lists the Wi-Fi networks around the computer (from NetworkManager) and sends them to `www.googleapis.com/geolocation/v1/geolocate`.
+
+**Two locks, set at the start (`app/engine-cef/src/lib.rs`, Linux only):**
+- `LocationProviderManager` with the mode `PlatformOnly`: the Google part is not used, and there is no way back to it when the system has no answer. The source would be the location portal of the desktop.
+- Chromium's own kill switch for one permission (`PermissionsKillSwitch`, `Geolocation/blocked`): every site hears "denied" at once, also one that was allowed before, extensions and private windows. Nobody is asked. What was allowed or blocked before stays written down and counts again later.
+
+**Why not the portal at once:** behind it is GeoClue, which can itself ask a service on the internet (which one depends on its settings; unverified). The owner wants to switch that on after an explanation (G-03).
+
+**Cost:** until G-02 and G-03 no site gets a location on Linux. Before, it got one through Google. Windows is unchanged. CEF is not built anew.
+
 ## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, owner: "yea approved")
 
 - The whole plan is `docs/SYNC.md`. In short: the computer listens, the phone calls; TLS 1.3 with a certificate on each side, exchanged once through a QR code; changes with ids and times, deletions remembered; the phone carries changes between computers that are never on together.

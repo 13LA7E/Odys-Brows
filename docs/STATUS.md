@@ -79,6 +79,8 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
+- **Release 0.2.0 (G-00) is held.** Merged (`4f8ebc7`); CI 52975032489 and the installer rehearsal 52975032444 passed; Windows checks 52975032462: 93 of 94. `translate_offline` stopped after 19 passes because the test computer had no free network port for the script's own question (WinError 10048). Repeated on the same commit: run 52979174633. The owner said to stop if anything fails, so there is no tag: may it be released?
+- **D-058 (G-01):** no location for any site on Linux until G-03. Right like this?
 - ~~Release 0.2.0, Q-70, S-04, Q-71~~ **Answered (31 Dec):** go for the merge and the release; the page for a broken interface and "Other programs on this computer" are approved; Q-71 comes in 0.2.1. Then location on Linux: `docs/LOCATION.md`, Phase G.
 - ~~Q-66 (D-056)~~ **Answered (29 Dec): yes to all:** the interface, shortened addresses, `Show`, pushing the branch `firmament`. The owner also said to build all stages in one go, as recommended, and to look at the results later. Not covered by that, and so still to be asked: merging into `Constellations`, a release.
 - **Q-58 (M-08):** A is chosen (27 Dec). 28 Dec: the owner asked for a privacy policy, terms and the form's answers; drafts lie on the owner's PC in `out/google-form/` (not in the repository, not published). Before the form can be sent: who is named as responsible, a contact address, the owner's OK on publishing both pages and on sending. Google says under 10 business days. Open: B, a store of our own? Q-57 belongs with it.
@@ -197,6 +199,17 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-31: Claude Code / Opus 5.6: 0.2.0 merged but not tagged; G-01 and Q-71 (branch `location`)
+- Merged `firmament` into `Constellations` (`4f8ebc7`) and pushed. Not tagged: one Windows check of 94 failed (see the questions).
+- Did, Q-71 (`231a984`): the first pages wait for the extensions, 2 s at most (`create_page`, `load_held`).
+- Did, G-01 (`dc0b130`, D-058): two locks against Chromium's Google location on Linux. Read in Chromium's source: the location providers, the kill switch, the field trial switches.
+- Did, checks: they delete their temporary folders after a pass (`e327ef6`). 1,800 of them had filled `/tmp` (in memory), and `ui_broken` stopped for that in the sweep of 0.2.0. A question that finds no free port on Windows is asked again (`3ff8ccf`).
+- Verified: `linux_location_leak` 23 of 23, on the old code 10 of 23; `ext_first_page` 20 of 20 starts, on the old code 0 of 8; `extensions` 12 of 12 repeats, but once before that it failed under load ("enabled extension runs after restart", cause not found); `tools/check.sh`.
+- Sweep of 0.2.0 on Linux: 130 of 132; `extensions` (Q-71) and `ui_broken` (full `/tmp`; passed when run again, on the code of `location`).
+- Adjusted: `site_permissions`, `linux_holes`, `linux_page_basics` expect no question for a location on Linux.
+- Not verified: with a real Wi-Fi card and the real Google (on purpose: made-up networks only).
+- Next: the owner's answer about 0.2.0; the full runs for `location`; then 0.2.1 (version, notes) and the report of stage 1.
 
 ### 2026-12-31: Claude Code / Opus 5.6: ready for 0.2.0: Q-69, Q-70, the checks (branch `firmament`)
 - Owner: file search approved (S-02). Asked for: Q-69, an error page when our interface does not load, the crash fix of 0.1.14, four checks that ran nowhere, sound and microphone of the checks, notes for 0.2.0. No merge into `Constellations`, no release.

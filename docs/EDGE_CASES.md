@@ -233,6 +233,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 
 - We hold every service worker at its start to help an extension's side panel. A website has workers too, and its pages wait for them: tell them to go on, and let go of the session only a moment later (`site_worker.py`). A test with a clean profile, or without such an extension, never sees this.
 
+- The first pages of a start: several addresses at once, restored tabs, an extension whose folder is gone, one that never answers (2 s at most), another address typed meanwhile (Q-71, `ext_first_page.py`).
+
 ## §11 AI
 
 - No provider set: the Assistant button explains how to set one up. The browser is fully usable.
@@ -254,6 +256,13 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A page may say what it likes: which site a password belongs to is the address the engine itself loaded, for a frame its own. Another host of the same site is offered by name only, and a neighbour on a shared host (`a.github.io`, `b.github.io`) never (public suffix list).
 - Quitting right after Save still saves (up to 3 s for the keyring).
 - Nothing is decrypted before the user is verified; with no way to verify (Linux today), nothing is shown or exported.
+
+## §11c Location (Phase G)
+
+- Linux, nothing to Google (`linux_location_leak.py`, made-up networks and a stand-in for Google): at the start, a site that is allowed already, one that asks now, a page inside another, an extension with the permission, a private window.
+- Chromium keeps a Wi-Fi scan and its answer in memory: a second case in the same browser looks clean without being so. Every case needs a browser of its own.
+- The page has to hear something at once (error 1, "denied"), not wait for ever.
+- What was allowed before is not forgotten by being switched off for a time.
 
 ## §12 Window, notch and system
 
