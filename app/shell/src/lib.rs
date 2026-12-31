@@ -1375,7 +1375,14 @@ impl Shell {
     fn open_extension_tab(&mut self, engine: &mut CefEngine, url: &str) {
         let from = self.shown.filter(|v| self.contains(*v));
         self.panel_for_next_tab = from.and_then(|tab| self.tab_panels.get(&tab).cloned());
+        // The page makes way for the new one. If it had the keyboard, that goes along: Windows would
+        // leave it with the window that is hidden now, and what is typed would be lost (Q-70).
+        // Whoever types in the side panel or the address bar keeps it.
+        let had_keyboard = from.is_some_and(|tab| engine.page_is_active(tab));
         self.open_tab(engine, url, from, false);
+        if had_keyboard && let Some(new) = self.shown {
+            engine.focus_page(new);
+        }
     }
 
     /// Every option that protects the user, handed to the engine.

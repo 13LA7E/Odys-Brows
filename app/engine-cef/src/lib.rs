@@ -458,6 +458,7 @@ mod win32 {
         pub fn GetWindowThreadProcessId(h: isize, pid: *mut u32) -> u32;
         pub fn EnableWindow(h: isize, enable: i32) -> i32;
         pub fn GetForegroundWindow() -> isize;
+        pub fn IsWindowVisible(h: isize) -> i32;
         pub fn SetForegroundWindow(h: isize) -> i32;
     }
     #[link(name = "kernel32")]
@@ -3398,8 +3399,14 @@ fn give_keyboard_back(stray: isize, before: isize) {
     for delay_ms in [0, 20, 60, 150, 400, 1000, 2500] {
         // SAFETY: plain calls; a handle that is no longer valid only makes them fail.
         CefEngine.after(delay_ms, move || unsafe {
-            if win32::GetForegroundWindow() == stray {
+            if win32::GetForegroundWindow() != stray {
+                return;
+            }
+            // The page that was in front may have made way for a new tab meanwhile.
+            if win32::IsWindowVisible(before) != 0 {
                 win32::SetForegroundWindow(before);
+            } else {
+                CefEngine.focus_ui();
             }
         });
     }

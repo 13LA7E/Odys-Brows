@@ -55,6 +55,15 @@ try:
     host.focus()
     ev(worker(), "self.open({url: 'http://127.0.0.1:%d/c.html'})" % SRV, True)
     check('a window with an address becomes a tab of ours', wait(lambda: any('/c.html' in (u or '') for u in V('window.__uiState.tabs.map(t=>t.url)')), 15))
+    # ...and the keyboard goes along with it, from one page to the next
+    seen = lambda name: next((t for t in targets() if t.get('type') == 'page' and t['url'].endswith(name)), None)
+    has_keys = lambda name: wait(lambda: seen(name) and ev(seen(name)['webSocketDebuggerUrl'], 'document.hasFocus()') is True, 8) is True
+    bridge({'type': 'focus-window'}); host.focus()
+    x, y = (host.main_window()[1] + host.main_window()[3] // 2, host.main_window()[2] + host.main_window()[4] // 2)
+    host.click_at(x, y)
+    check('a click gives that page the keyboard', has_keys('/c.html'), '' if has_keys('/c.html') else where())
+    ev(worker(), "self.open({url: 'http://127.0.0.1:%d/a.html'})" % SRV, True)
+    check('the next one an extension opens has the keyboard at once', has_keys('/a.html'), '' if has_keys('/a.html') else where())
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))
