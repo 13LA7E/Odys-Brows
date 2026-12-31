@@ -17,7 +17,7 @@
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 and S-04 wait for the owner's OK on the pictures**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
-**On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Done: the owner approved the pictures and tried it on the real desktop (31 Dec). Its merge into `firmament` waits for the owner's yes. Stages 5 and 6 of the owner's plan (Plasma's accent, the Fedora package) are built in the other project; the browser needs nothing for them.
+**On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Done: the owner approved the pictures and tried it on the real desktop (31 Dec). **Merged into `firmament` on 31 Dec 2026** (owner's yes); `Constellations` does not have it. Stages 5 and 6 of the owner's plan (Plasma's accent, the Fedora package) are built in the other project; the browser needs nothing for them.
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
