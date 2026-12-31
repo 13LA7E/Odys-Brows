@@ -1,19 +1,19 @@
 {
-  "version": "0.1.14",
-  "notes": "Constellations 0.1.14, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes a rare crash right after the start. It also includes everything from 0.1.13 and earlier, listed below.",
-  "pub_date": "2026-12-29T16:00:55Z",
+  "version": "0.2.1",
+  "notes": "Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. **Two important fixes:** on Linux, the browser no longer sends details of nearby Wi-Fi networks to Google, and on both systems typed text can no longer end up at Google through a hidden window. New on Linux: find files from the address bar, and let the browser match your system's look; **each needs a separate program** (see below). There was no public version 0.2.0; everything planned for it is in this one. It also includes everything from 0.1.14 and earlier, listed below.",
+  "pub_date": "2026-12-31T15:47:09Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.14/Constellations-Setup-0.1.14.exe",
-      "sha256": "1021a2d0fd1b6a509ae2cd1be9118df8a17fd9b6547dcb090f191e6026d99961",
-      "size": 200433493,
-      "signature": "o702SdsHdcZbIRKljogeMdqmffakeSsu4C2dVUdmmZOhovb0QIL/ig1bGb9M+sPHvTAZPx0/ZaiXniGMpslxCA=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.2.1/Constellations-Setup-0.2.1.exe",
+      "sha256": "6e277ac2c13d6d183163b3d8b631f184ee9f7fa65918cff8eecb2ebeb8dae10d",
+      "size": 200462830,
+      "signature": "gNfL/LzSGNav83M13aMluHVCnJETrYblUwXKOtIrQTHB9bxpGRAZWsug8JxY0BNWP1ym9EXmVFxqKHbuitmEAg=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.1.14/Constellations-0.1.14-x86_64.AppImage",
-      "sha256": "8739d18cb8794c118ad5d6f7f8b4e741909c838a004ddf43536539412c9b9441",
-      "size": 160238072,
-      "signature": "LUvImoMO3QYwL84DNF2cJJqd0NOx7cSdYHEGHeVd/+3ybrfGs31t2KxWu9gks3mOqoRZHN2cgd+PY4rei8NxCA=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.2.1/Constellations-0.2.1-x86_64.AppImage",
+      "sha256": "2d4ee4c28b4b84c33818e8095a544a4402e490b86c4f12ad3afca0b4d13e743a",
+      "size": 160365048,
+      "signature": "005Wgw5hNRo5tMLsa1ISkd/ACTuOiV/AgBpZxgt7lR8Z+ksGa5oxlE/wu34ji4DRZ7zeiIwlddzE1JLSah0aDg=="
     }
   }
 }
