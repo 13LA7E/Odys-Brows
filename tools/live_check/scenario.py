@@ -66,8 +66,9 @@ def targets():
         try:
             return json.load(urllib.request.urlopen(f'http://127.0.0.1:{PORT}/json'))
         except urllib.error.URLError as e:
-            # Windows had no free port for the question just then: says nothing about the browser.
+            # Seen once on Windows, for this question of ours to the browser (`port_use.py` measures it).
             if getattr(e.reason, 'winerror', 0) != 10048 or again == 19: raise
+            print('  refused by Windows (10048), asked again', flush=True)
             time.sleep(0.5)
 def ui_ws():
     for t in targets():

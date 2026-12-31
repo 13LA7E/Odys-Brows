@@ -1,14 +1,8 @@
-Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. **On Linux, this version stops the browser from sending details of nearby Wi-Fi networks to Google.** On both systems, extensions now work from the first page on. It also includes everything from 0.2.0 and earlier, listed below.
+Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. **Two important fixes:** on Linux, the browser no longer sends details of nearby Wi-Fi networks to Google, and on both systems typed text can no longer end up at Google through a hidden window. New on Linux: find files from the address bar, and let the browser match your system's look; **each needs a separate program** (see below). There was no public version 0.2.0; everything planned for it is in this one. It also includes everything from 0.1.14 and earlier, listed below.
 
 **You have 0.1.8 or later?** It offers this version in Settings > About. Older versions need to be updated by hand, once (see "Install").
 
 ## New in 0.2.1
-
-- **Important on Linux: your location and nearby Wi-Fi networks no longer go to Google.** When you had allowed a website to know your location, the browser sent the hardware addresses and signal strengths of the Wi-Fi networks around you to Google, to find out where you are. This also happened in private windows. It no longer does, for any website.
-  **Until a later version, no website gets a location on Linux.** Websites are told so at once. What you allowed or blocked is kept. Nothing changes on Windows.
-- **Your extensions work on the first page too.** A page that opened together with the browser could load before the extensions were ready, and had to be reloaded.
-
-## New in 0.2.0
 
 **For Windows and Linux**
 
@@ -16,9 +10,12 @@ Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars 
 - **If the browser's own screens do not load, you now see a page that says so**, with a button to load them again. Before, the window stayed black.
 - **Letters typed right after Ctrl+L are no longer lost.**
 - **When an extension opens a tab, you can type in it at once.** On Windows the keyboard stayed with the page before it.
+- **Your extensions work on the first page too.** A page that opened together with the browser could load before the extensions were ready, and had to be reloaded.
 
 **For Linux only**
 
+- **Important on Linux: your location and nearby Wi-Fi networks no longer go to Google.** When you had allowed a website to know your location, the browser sent the hardware addresses and signal strengths of the Wi-Fi networks around you to Google, to find out where you are. This also happened in private windows. It no longer does, for any website.
+  **Location does not work on Linux yet:** until a later version, no website gets one. Websites are told so at once. What you allowed or blocked is kept. Nothing changes on Windows.
 - **Find files from the address bar.** Press Ctrl+L and type a colon and part of a name, such as `:invoice`. Enter opens the file, Ctrl+Enter shows it in its folder. The browser asks before it opens a program or a script. What you type after the colon never leaves your computer. It is off in private windows.
   **Needs the program `star-index`, installed and running.** Without it, the address bar tells you that file search isn't running.
 - **"Match my system"** (Settings > Appearance, at the very top). The browser takes its accent colour, stars and motion from the look you set for all apps. Off by default; switching it off brings your own colours back. Private windows always keep theirs.
@@ -161,7 +158,7 @@ Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars 
 
 - `star-index` and `star-settings` do not come with the browser, and there is no public download for them yet.
 - On Windows there is no file search: text that begins with a colon is an ordinary search there, as before.
-- Linux: no website gets your location yet.
+- Linux: location does not work yet. No website gets one, also not one you allowed.
 - An extension that needs more than two seconds to start can still be missing in the first page. Reload it then.
 - Linux: right after the window was moved and resized, a very fast movement over its top edge does not always bring back the buttons there. Reach for them again.
 - Translations come from small models: now and then a word is wrong. Between two languages other than English it is slower and less exact.
