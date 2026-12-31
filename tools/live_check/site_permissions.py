@@ -36,8 +36,11 @@ try:
     bridge({'type': 'show', 'view': web}); time.sleep(0.6)
 
     page(LOCATION)
-    check('the site asks for the location', wait(lambda: 'know your location' in card(), 6, 0.2), card())
-    press('Block')
+    if WINDOWS:
+        check('the site asks for the location', wait(lambda: 'know your location' in card(), 6, 0.2), card())
+        press('Block')
+    else:   # G-01: no place is given to any site on Linux yet, so nobody is asked
+        check('the site gets no location, and nobody is asked', wait(lambda: page('window.r') == 'error 1', 6, 0.2) and not card(), card())
     page("Notification.requestPermission().then(x=>window.n=x);1")
     asked_at = time.time()
     asked = wait(lambda: 'show notifications' in card(), 6, 0.2)
@@ -62,7 +65,7 @@ try:
 
     settings()
     listed = rows()
-    check('the list says what is allowed and what is blocked', any('Location: blocked' in r for r in listed) and any('Notifications: allowed' in r for r in listed) and all(r.startswith('http://localhost') for r in listed), listed)
+    check('the list says what is allowed and what is blocked', any('Location: blocked' in r for r in listed) == WINDOWS and any('Notifications: allowed' in r for r in listed) and all(r.startswith('http://localhost') for r in listed), listed)
     check('camera and microphone are there too', any('Camera: allowed' in r for r in listed) and any('Microphone: allowed' in r for r in listed), listed)
     if os.environ.get('SHOTS') and not WINDOWS:
         ui("document.querySelector('.site-permissions').scrollIntoView();1"); time.sleep(0.4)
@@ -73,8 +76,8 @@ try:
     check('removed, all of them', wait(lambda: rows() == [], 4, 0.2), rows())
     bridge({'type': 'show', 'view': web}); time.sleep(0.6)
     check('the site has lost the permission', page('Notification.permission') == 'default', page('Notification.permission'))
-    page(LOCATION)
-    check('and has to ask again', wait(lambda: 'know your location' in card(), 6, 0.2), (card(), page('window.r')))
+    page(LOCATION if WINDOWS else "Notification.requestPermission();1")
+    check('and has to ask again', wait(lambda: ('know your location' if WINDOWS else 'show notifications') in card(), 6, 0.2), (card(), page('window.r')))
 finally:
     kill(p)
     shutil.rmtree(prof, ignore_errors=True)

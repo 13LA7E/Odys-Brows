@@ -141,7 +141,7 @@ try:
     check('the shields card shows over the page', ok, card)
     click(shields[0][1], shields[0][2]); time.sleep(1)
 
-    ev(red, 'navigator.geolocation.getCurrentPosition(()=>{},()=>{}); 1', gesture=True)
+    ev(red, 'Notification.requestPermission(); 1', gesture=True)
     ok, card = shows('.permission-card', 'permission')
     check('a permission request shows over the page', ok, card)
     block = json.loads(ui("JSON.stringify([...document.querySelectorAll('.permission-card button')].map(b=>{const r=b.getBoundingClientRect();return [b.textContent,Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)]}))"))
