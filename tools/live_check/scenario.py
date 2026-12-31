@@ -1,10 +1,30 @@
-import json, os, subprocess, sys, time, threading, http.server, socketserver, urllib.request, shutil, tempfile
+import atexit, json, os, subprocess, sys, time, threading, http.server, socketserver, urllib.request, shutil, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cdp
 import host
 from host import ROOT, EXE, WINDOWS, downloads_dir
 
 host.enter_private_session()   # Linux only; returns at once on Windows
+
+# Everything a check puts into the temporary folder goes again when it has passed: on Linux that folder
+# often lies in memory, and 1,800 left behind filled it up (31 Dec 2026). After a failure they stay, to
+# be looked at.
+_made, _mkdtemp = [], tempfile.mkdtemp
+
+
+def _remember(*a, **k):
+    _made.append(_mkdtemp(*a, **k))
+    return _made[-1]
+
+
+def _tidy():
+    if results and all(r[1] for r in results):
+        for folder in _made:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+tempfile.mkdtemp = _remember
+atexit.register(_tidy)
 PORT = 9333
 SRV = 8765
 
