@@ -69,6 +69,31 @@ fn clean_custom_engine(v: &Value) -> Option<Value> {
     Some(json!({ "name": name.trim(), "url": url }))
 }
 
+/// The place for "Fixed place": `{ name, latitude, longitude, accuracy }`, degrees and metres. `{}` when
+/// there is none; one that can not be right is dropped as a whole.
+fn clean_place(v: &Value) -> Option<Value> {
+    let o = v.as_object()?;
+    let number = |key: &str, from: f64, to: f64| {
+        o.get(key)
+            .and_then(Value::as_f64)
+            .filter(|n| (from..=to).contains(n))
+    };
+    let name: String = o
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect();
+    Some(json!({
+        "name": name.trim(),
+        "latitude": number("latitude", -90.0, 90.0)?,
+        "longitude": number("longitude", -180.0, 180.0)?,
+        "accuracy": number("accuracy", 1.0, 100_000.0)?,
+    }))
+}
+
 /// Colours of a theme, in the order the editor shows them.
 pub const THEME_COLOURS: &[&str] = &["bg", "surface", "panel", "text", "accent", "star"];
 
@@ -188,6 +213,18 @@ fn fields() -> Vec<Field> {
             key: "matchSystem",
             kind: Kind::Bool,
             default: || json!(false),
+        },
+        // --- Location (G-02; Linux only, elsewhere Chromium asks the system's own service and
+        // this does nothing)
+        Field {
+            key: "locationSource",
+            kind: Kind::Choice(&["Off", "Automatic", "Fixed place"]),
+            default: || json!("Off"),
+        },
+        Field {
+            key: "locationPlace",
+            kind: Kind::Custom(clean_place),
+            default: || json!({}),
         },
         // --- Updates
         Field {
@@ -688,6 +725,8 @@ const SAME_IN_PRIVATE: &[&str] = &[
     "sortDownloads",
     "downloadLimit",
     "downloadsAtOnce",
+    "locationSource",
+    "locationPlace",
 ];
 
 /// A private window's settings: the defaults with the user's own protection and download options.
@@ -829,7 +868,7 @@ mod tests {
     #[test]
     fn every_value_round_trips_through_save_and_reload() {
         let custom = json!({
-            "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false, "matchSystem": true,
+            "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false, "matchSystem": true, "locationSource": "Fixed place", "locationPlace": { "name": "Harbour", "latitude": 10.5, "longitude": -20.25, "accuracy": 5000.0 },
             "accent": "Rose", "spaces": [{ "name": "Home", "accent": "", "theme": "" }, { "name": "Study", "accent": "Mint", "theme": "Ember" }, { "name": "Personal", "accent": "", "theme": "Default" }], "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
             "programsSeeTabs": true, "programsSeeHistory": true, "programsSeeDownloads": true,
@@ -980,6 +1019,29 @@ mod tests {
                     "{k}: UI default differs ({line})"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_fixed_place_is_right_or_there_is_none() {
+        let good = json!({ "name": " Harbour\n", "latitude": 10.5, "longitude": -20, "accuracy": 50, "more": 1 });
+        assert_eq!(
+            normalize(&json!({ "locationPlace": good }))["locationPlace"],
+            json!({ "name": "Harbour", "latitude": 10.5, "longitude": -20.0, "accuracy": 50.0 })
+        );
+        for (key, value) in [
+            ("latitude", json!(90.1)),
+            ("latitude", json!("10")),
+            ("longitude", json!(-181)),
+            ("accuracy", json!(0)),
+            ("accuracy", json!(null)),
+        ] {
+            let mut bad = good.clone();
+            bad[key] = value;
+            assert_eq!(
+                normalize(&json!({ "locationPlace": bad }))["locationPlace"],
+                json!({})
+            );
         }
     }
 }

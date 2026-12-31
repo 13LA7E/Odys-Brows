@@ -135,6 +135,9 @@ pub enum LoginEvent {
 /// Something that happened in a page view. Delivered on the UI thread, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
+    /// Tabs with a page that wants to know where the computer is and may (none: nobody any more), and
+    /// whether one of them asked for the exact place. Linux only.
+    LocationWanted { views: Vec<ViewId>, exact: bool },
     /// The main frame's URL changed (navigation, history, fragment).
     UrlChanged { view: ViewId, url: String },
     /// The page title changed. Empty when the page has none (show the host instead).

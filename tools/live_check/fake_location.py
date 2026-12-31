@@ -4,10 +4,13 @@ run on private buses, so no check can read the real networks or the real place. 
 
     python3 fake_location.py STATE_DIR      (DBUS_SYSTEM_BUS_ADDRESS and DBUS_SESSION_BUS_ADDRESS: private ones)
 
+STATE_DIR/place (JSON: Latitude, Longitude, Accuracy) is another place from then on. STATE_DIR/mood:
+`silent` (never answers) or `refuse`.
+
 STATE_DIR/calls gets one line for each time somebody asks. STATE_DIR/round (a number) names other
 networks: Chromium keeps the answer for a list it has seen.
 """
-import os, sys
+import json, os, sys
 
 from gi.repository import Gio, GLib
 
@@ -34,6 +37,17 @@ XML = '''<node>
   <signal name="LocationUpdated"><arg type="o"/><arg type="a{sv}"/></signal></interface>
 </node>'''
 INTERFACES = {i.name: i for i in Gio.DBusNodeInfo.new_for_xml(XML).interfaces}
+
+
+open_sessions = {}   # path -> the place it was last told
+living = set()
+
+
+def kept(name):
+    try:
+        return open(os.path.join(STATE, name)).read()
+    except OSError:
+        return ''
 
 
 def note(text):
@@ -64,24 +78,41 @@ def on_call(connection, sender, path, interface, method, args, invocation):
     if method == 'GetAccessPoints':
         note('networkmanager GetAccessPoints'); return reply('ao', list(NETWORKS))
     if method == 'Close':
-        note('portal Close'); return invocation.return_value(None)
+        note('portal Close'); living.discard(path); open_sessions.pop(path, None); return invocation.return_value(None)
     who = sender[1:].replace('.', '_')
     if method == 'CreateSession':
         options = args.unpack()[0]
         session = f'/org/freedesktop/portal/desktop/session/{who}/{options.get("session_handle_token", "t")}'
         note(f'portal CreateSession accuracy={options.get("accuracy")}')
         register(connection, session, 'org.freedesktop.portal.Session')
+        living.add(session)
+
+        def gone(_connection, _name):   # like the real one: a program that ends takes its sessions with it
+            if session in living: note('portal Close'); living.discard(session); open_sessions.pop(session, None)
+        Gio.bus_watch_name_on_connection(connection, sender, Gio.BusNameWatcherFlags.NONE, None, gone)
         return reply('o', session)
     if method == 'Start':
         session, _parent, options = args.unpack()
         request = f'/org/freedesktop/portal/desktop/request/{who}/{options.get("handle_token", "t")}'
         note('portal Start'); reply('o', request)
 
+        def respond(code):
+            connection.emit_signal(sender, request, 'org.freedesktop.portal.Request', 'Response', GLib.Variant('(ua{sv})', (code, {})))
+
         def answer():
-            connection.emit_signal(sender, request, 'org.freedesktop.portal.Request', 'Response', GLib.Variant('(ua{sv})', (0, {})))
-            place = {k: GLib.Variant('d', v) for k, v in PLACE.items()}
-            connection.emit_signal(sender, '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.Location',
-                                   'LocationUpdated', GLib.Variant('(oa{sv})', (session, place)))
+            if session not in open_sessions: return False
+            place = {**PLACE, **json.loads(kept('place') or '{}')}
+            if place != open_sessions[session]:
+                if open_sessions[session] is None: respond(0)
+                open_sessions[session] = place
+                connection.emit_signal(sender, '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.Location',
+                                       'LocationUpdated', GLib.Variant('(oa{sv})', (session, {k: GLib.Variant('d', float(v)) for k, v in place.items()})))
+            return True
+        mood = kept('mood')
+        if mood == 'silent': return
+        if mood == 'refuse':
+            GLib.timeout_add(50, lambda: respond(2)); return
+        open_sessions[session] = None
         GLib.timeout_add(50, answer)
 
 

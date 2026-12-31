@@ -12,6 +12,8 @@ mod door;
 mod files;
 mod latest;
 #[cfg(target_os = "linux")]
+mod location;
+#[cfg(target_os = "linux")]
 mod star_index;
 #[cfg(target_os = "linux")]
 mod star_settings;
@@ -24,6 +26,8 @@ pub use browser::{Allowed, Browser, Downloaded, OpenTab, Visited};
 pub use door::{Door, socket_path};
 pub use files::{Failure, File, FileSearch, Found, Kind, StandIn};
 pub use latest::Latest;
+#[cfg(target_os = "linux")]
+pub use location::{Locator, Position};
 #[cfg(target_os = "linux")]
 pub use star_index::StarIndex;
 #[cfg(target_os = "linux")]

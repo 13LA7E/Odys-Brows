@@ -19,3 +19,5 @@ base64.workspace = true
 rustix = { version = "1", features = ["net", "process"] }
 # Reason: tells what an address from another program really is. Already built in, through reqwest.
 url = "2"
+# Reason: asks the desktop's location portal (location.rs). Already built in, through keyring.
+dbus = "0.9"

@@ -1,7 +1,7 @@
 // Helm: floating bottom command bar (DESIGN.md §7).
 // Handles address display, input classification, navigation, back/forward/reload, and keyboard flow.
 
-import { STAR_PATH } from './rail.js';
+import { STAR_PATH, placeSign } from './rail.js';
 import { renderMarkdown } from './markdown.js';
 import { answerFor } from './calc.js';
 import { copyText } from './chat.js';
@@ -354,6 +354,13 @@ export function renderHelm(state, handlers = {}) {
       mark.append(svg('path', { d: 'M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z' }));
       mark.style.flex = 'none';
       displayBox.append(mark);
+    }
+    if (state.located) {
+      const sign = placeSign(14, '');
+      sign.removeAttribute('aria-hidden');
+      sign.setAttribute('role', 'img');
+      sign.setAttribute('aria-label', 'This page gets your location');
+      displayBox.append(sign);
     }
     displayBox.append(addrSpan);
   } else if (state.kind === 'address' && state.address.kind === 'internal') {

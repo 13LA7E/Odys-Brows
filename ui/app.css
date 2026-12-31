@@ -156,6 +156,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .history-actions { display: none; }
 .history-row:hover .history-actions, .history-row.is-hovered .history-actions { display: flex; }
 .history-row:hover { background: var(--w-hover-row); }
+.location-choice { background: none; }
+.location-choice:hover { background: var(--w-hover-row); }
 
 /* Rendered assistant text (markdown.js builds these elements; nothing from the model is markup). */
 .md p { margin: 0 0 10px; }

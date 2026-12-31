@@ -11,6 +11,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 export const DEFAULT_SETTINGS = {
   windowStart: 'Maximised',
   matchSystem: false,
+  locationSource: 'Off',
+  locationPlace: {},
   stars: 'Still',
   shootingStars: false,
   starsFollowCursor: true,
@@ -363,8 +365,137 @@ const PERMISSION_NAMES = {
 };
 let permissionsAsked = false;
 
+// Location (G-03). Here and not in the state, so a redraw does not lose them.
+let automaticAsked = false; // the explanation is open
+let placeTyped = '';
+let cities = null; // loaded the first time a place is typed
+
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+const inNumbers = (p) => `${p.latitude.toFixed(2)}, ${p.longitude.toFixed(2)}`;
+
+/** Places for what was typed: two numbers, or cities whose name begins like it, the largest first. */
+export async function findPlaces(typed) {
+  const n = typed.trim().match(/^([-+]?\d+(?:\.\d+)?)\s*[,;\s]\s*([-+]?\d+(?:\.\d+)?)$/);
+  if (n) {
+    const [latitude, longitude] = [Number(n[1]), Number(n[2])];
+    return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+      ? [{ name: '', latitude, longitude, accuracy: 100 }] : [];
+  }
+  const want = plain(typed);
+  if (want.length < 2) return [];
+  cities ??= (await import('./cities.js')).default.split('\n').map((line) => {
+    const [name, region, country, latitude, longitude, others] = line.split('\t');
+    // "berlin, germany" and "berlin germany" find it too.
+    const names = [name, ...(others ? others.split('|') : [])].map(plain);
+    return { name, region, country, latitude, longitude, keys: names.flatMap((k) => [`${k}, ${plain(region)}, ${plain(country)}`, `${k}, ${plain(country)}`, `${k} ${plain(country)}`]) };
+  });
+  return cities.filter((c) => c.keys.some((k) => k.startsWith(want))).slice(0, 6).map((c) => ({
+    name: [c.name, c.region !== c.name && c.region, c.country].filter(Boolean).join(', '),
+    latitude: Number(c.latitude), longitude: Number(c.longitude), accuracy: 10000,
+  }));
+}
+
+/** Where websites get your location from, and which may (Linux: Windows has its own service). */
+function locationRows(rows, state, settings, save) {
+  const group = el('div', 'location-settings', 'Location');
+  group.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:28px 0 2px 0;';
+  rows.append(group);
+  const source = settings.locationSource || 'Off';
+  // {} until one was chosen.
+  const place = typeof settings.locationPlace?.latitude === 'number' ? settings.locationPlace : null;
+  const about = {
+    Off: 'Websites that ask are told no, without a question.',
+    Automatic: state.locationTrouble
+      ? 'Your system had no location the last time a website asked. It needs GeoClue, and you to have logged in again since it was installed.'
+      : 'Your system\'s location service, only while a website you allowed asks.',
+    'Fixed place': place ? 'Websites you allow are always told the place below.' : 'Choose a place below. Until then websites are told no.',
+  };
+  const pick = (value) => {
+    automaticAsked = value === 'Automatic' && source !== 'Automatic';
+    if (!automaticAsked) settings.locationSource = value;
+    save();
+  };
+  rows.append(makeRow('Where it comes from', about[source], makeSegmented(['Off', 'Automatic', 'Fixed place'], automaticAsked ? 'Automatic' : source, pick)));
+
+  if (automaticAsked) {
+    const box = el('div', 'location-explained');
+    box.style.cssText = 'padding:16px 18px;border-radius:12px;background:var(--w-field);font-size:13.5px;line-height:1.55;color:var(--text-soft);';
+    const head = el('div', null, 'Who gets what');
+    head.style.cssText = 'font-size:14px;font-weight:600;color:var(--text-strong);margin-bottom:6px;';
+    box.append(head);
+    for (const text of [
+      'When a website you allowed asks, the browser asks GeoClue, the location service of your system.',
+      'To find you, GeoClue normally sends the hardware addresses and signal strengths of the Wi-Fi networks around you to BeaconDB, a public service on the internet, which also sees your internet address. It isn\'t told which website asked. Your system may be set to another service.',
+      'The website gets the place that was found and how exact it is. While no website asks, nothing is sent.',
+    ]) {
+      const p = el('p', null, text);
+      p.style.cssText = 'margin:0 0 8px;';
+      box.append(p);
+    }
+    const buttons = el('div');
+    buttons.style.cssText = 'display:flex;gap:10px;margin-top:14px;';
+    buttons.append(
+      makeButton('Turn on Automatic', true, () => { automaticAsked = false; settings.locationSource = 'Automatic'; save(); }),
+      makeButton('Cancel', false, () => { automaticAsked = false; save(); }),
+    );
+    box.append(buttons);
+    rows.append(box);
+  } else if (source === 'Fixed place') {
+    const found = el('div', 'location-found');
+    found.style.cssText = 'display:flex;flex-direction:column;gap:2px;margin:-8px 0 10px;';
+    let places = [];
+    const choose = (p) => { placeTyped = ''; settings.locationPlace = p; save(); };
+    const search = async (typed) => {
+      placeTyped = typed;
+      const now = await findPlaces(typed);
+      if (placeTyped !== typed) return; // more was typed meanwhile
+      places = now;
+      found.replaceChildren(...places.map((p) => {
+        const b = el('button', 'location-choice', p.name || `${p.latitude}, ${p.longitude}`);
+        b.style.cssText = 'border:0;font:inherit;font-size:13.5px;color:var(--text);text-align:left;padding:9px 12px;border-radius:var(--r-row);cursor:pointer;';
+        b.addEventListener('click', () => choose(p));
+        return b;
+      }));
+      if (!places.length && typed.trim().length > 1) {
+        const none = el('div', null, 'No city by that name in the list. Try a larger one nearby, or its latitude and longitude, like 48.21, 16.37.');
+        none.style.cssText = 'font-size:13px;color:var(--text-muted);padding:6px 0;';
+        found.append(none);
+      }
+    };
+    const input = makeTextInput(placeTyped, 'City, or 48.21, 16.37', false, search);
+    input.setAttribute('aria-label', 'City or coordinates');
+    input.classList.add('location-place');
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && places[0]) choose(places[0]); });
+    const exact = place && (place.accuracy >= 1000 ? `${Math.round(place.accuracy / 1000)} km` : `${Math.round(place.accuracy)} m`);
+    rows.append(makeRow(
+      place ? place.name || inNumbers(place) : 'No place chosen',
+      place ? `${place.name ? `${inNumbers(place)}. ` : ''}Websites are told it's right to about ${exact}. The search stays on this computer.` : 'The search stays on this computer.',
+      input,
+    ), found);
+    if (placeTyped) search(placeTyped);
+  }
+
+  const sites = (state.sitePermissions || []).filter((p) => p.kind === 'location');
+  const label = el('div', null, 'Websites with an answer');
+  label.style.cssText = 'font-size:15px;font-weight:500;color:var(--text);margin-top:14px;';
+  const none = el('div', null, sites.length ? 'Private windows ask every time and keep nothing.' : 'None yet. When a website asks, your answer is kept here. Private windows ask every time and keep nothing.');
+  none.style.cssText = 'font-size:13px;color:var(--text-muted);margin-top:4px;line-height:1.45;';
+  rows.append(label, none);
+  for (const item of sites) rows.append(permissionRow(item));
+}
+
+function permissionRow(item) {
+  const site = item.site.replace(/^https:\/\//, '');
+  const remove = makeButton('Remove', false, () => window.odysseyBridge?.(JSON.stringify({ type: 'forget-permission', site: item.site, kind: item.kind })));
+  remove.setAttribute('aria-label', `Remove: ${PERMISSION_NAMES[item.kind] || item.kind}, ${site}`);
+  const what = item.kind === 'close' ? 'Signed out and forgotten when its last tab closes; never in your history' : `${PERMISSION_NAMES[item.kind] || item.kind}: ${item.allowed ? 'allowed' : 'blocked'}`;
+  const row = makeRow(site, what, remove);
+  row.classList.add('site-permission');
+  return row;
+}
+
 /** What sites were allowed or refused, with a button to take it back (Q-10). */
-function sitePermissionRows(rows, state) {
+function sitePermissionRows(rows, state, withLocation) {
   // Asked for once each time the section is opened.
   if (!permissionsAsked) {
     permissionsAsked = true;
@@ -373,22 +504,14 @@ function sitePermissionRows(rows, state) {
   const group = el('div', 'site-permissions', 'Site permissions');
   group.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:28px 0 2px 0;';
   rows.append(group);
-  const items = state.sitePermissions || [];
+  const items = (state.sitePermissions || []).filter((p) => withLocation || p.kind !== 'location');
   if (!items.length) {
-    const none = el('p', null, 'No site may use your camera, microphone, location or notifications. When one asks, your answer is kept here.');
+    const none = el('p', null, `No site may use your camera, microphone${withLocation ? ', location' : ''} or notifications. When one asks, your answer is kept here.`);
     none.style.cssText = 'margin:8px 0 0;max-width:560px;font-size:13.5px;line-height:1.5;color:var(--text-muted);';
     rows.append(none);
     return;
   }
-  for (const item of items) {
-    const site = item.site.replace(/^https:\/\//, '');
-    const remove = makeButton('Remove', false, () => window.odysseyBridge?.(JSON.stringify({ type: 'forget-permission', site: item.site, kind: item.kind })));
-    remove.setAttribute('aria-label', `Remove: ${PERMISSION_NAMES[item.kind] || item.kind}, ${site}`);
-    const what = item.kind === 'close' ? 'Signed out and forgotten when its last tab closes; never in your history' : `${PERMISSION_NAMES[item.kind] || item.kind}: ${item.allowed ? 'allowed' : 'blocked'}`;
-    const row = makeRow(site, what, remove);
-    row.classList.add('site-permission');
-    rows.append(row);
-  }
+  for (const item of items) rows.append(permissionRow(item));
 }
 
 function makeButton(text, isAccent, onClick) {
@@ -410,7 +533,7 @@ export function renderSettings(container, state, onUpdate) {
 
   const settings = state.settings || DEFAULT_SETTINGS;
   const currentSection = state.settingsSection || 'Appearance';
-  if (currentSection !== 'Privacy') permissionsAsked = false;
+  if (currentSection !== 'Privacy') { permissionsAsked = false; automaticAsked = false; placeTyped = ''; }
 
   // Left nav: left 44, top 64, width 200, gap 2
   const nav = el('div', 'settings-nav');
@@ -1523,10 +1646,12 @@ export function renderSettings(container, state, onUpdate) {
       clearRow.append(st);
     }
     rows.append(clearRow);
-    if (!document.documentElement.classList.contains('fixture')) sitePermissionRows(rows, state);
+    const ownLinux = state.live && !state.private && /Linux/.test(navigator.userAgent);
+    if (ownLinux) locationRows(rows, state, settings, () => { saveSettings(settings); rerender(); });
+    if (!document.documentElement.classList.contains('fixture')) sitePermissionRows(rows, state, !ownLinux);
 
     // S-04: the socket for other programs is on Linux only.
-    if (state.live && !state.private && /Linux/.test(navigator.userAgent)) {
+    if (ownLinux) {
       const others = el('div', 'other-programs', 'Other programs on this computer');
       others.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:26px 0 2px 0;';
       const about = el('div', null, 'Any program you run can ask for what is switched on here. Private windows are never included. '

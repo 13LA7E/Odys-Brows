@@ -263,6 +263,13 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Chromium keeps a Wi-Fi scan and its answer in memory: a second case in the same browser looks clean without being so. Every case needs a browser of its own.
 - The page has to hear something at once (error 1, "denied"), not wait for ever.
 - What was allowed before is not forgotten by being switched off for a time.
+- Chromium 156's own way to the portal ends the whole browser: no page, frame, pop-up, extension or closing of DevTools may lead there (`linux_location_edges.py`).
+- A page in the background gets no place, and gets one when it is shown again. A page that asks once and is answered at once must still show the sign (`linux_location_settings.py`).
+- A site that is removed while its page is open, and allowed again there: the page must get places again.
+- "Fixed place" before a place is chosen (`locationPlace` is `{}`): the page is told no, never "then ask the system".
+- A window a page opens while a side-panel extension is in use is held by Chromium until we let it go. DevTools words of ours before that hold it for good: say them in `let_popup_go` (`popup_with_panel.py`).
+- The desktop refuses, is silent, ends, comes back. GeoClue without its agent says nothing for 25 seconds (D-059).
+- In a test machine with a fresh Plasma the browser can wait for the password store's first-start questions: that is not a fault of the location.
 
 ## §12 Window, notch and system
 

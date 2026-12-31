@@ -531,6 +531,32 @@ Found in Chromium's source (156.0.8078.149) and measured: on Linux its location 
 
 **Cost:** until G-02 and G-03 no site gets a location on Linux. Before, it got one through Google. Windows is unchanged: Chromium uses only the system's own location service there (`PlatformOnly`), but on Windows 10 before version 1903 it still uses Google (read in `device_features.cc`, not tried). CEF is not built anew.
 
+## D-059 Linux: the location comes from the desktop's portal, asked by our own code. Proposed (31 Dec 2026)
+
+Takes the place of the second lock of D-058 once the user has chosen a source; "Off" (the default) keeps it.
+
+**Portal or GeoClue directly?** Compared with the real GeoClue 2.8.2 and a made-up place, on a whole Plasma in a virtual machine (`tools/location_vm.sh`), Fedora 45 and CachyOS:
+
+| | portal | GeoClue directly |
+|---|---|---|
+| time to a place | 0.0 to 0.2 s (1.4 s once, the first after a start) | 0.0 to 0.1 s |
+| place and accuracy | the same | the same |
+| no GeoClue agent in the session | refused after 25 s | no word at all (given up after 30 s) |
+| works in a sandbox (Flatpak) later | yes | only with an extra permission (read, not tried) |
+
+The portal: as good, it says "no", and it is the way meant for programs. It gives programs outside a sandbox the exact place without a question of its own (read in xdg-desktop-portal 1.22.2), so the browser's question for each site is the only one.
+
+**GeoClue wants an agent in the session** (`geoclue-demo-agent`, started at login). It is part of the package `geoclue` on CachyOS, where it works after logging in again, not before, and of `geoclue2` on Fedora 45, which `xdg-desktop-portal` needs anyway: there it worked with nothing installed.
+
+**Why our own code:** Chromium 156 has a way to the portal, but it ends the whole browser: it uses the D-Bus connection of another thread (`location_provider_linux_portal.cc`, a check that ends the program). Fixed in Chromium's main branch, so a later CEF can make our part unnecessary. Until then:
+- Every page view gets a place through DevTools' `Emulation.setGeolocationOverride` from its first moment, "there is none" counts as one, and it is never taken away, so Chromium's own way never starts. Chromium keeps deciding who may have the place.
+- `location_page.js` runs before a site's scripts and says through the console only "wanted, exact or not" or "no longer". The browser checks for itself that a site in the tab is allowed. Pages get no bridge.
+- `app/desktop/src/location.rs` asks the portal only while a shown page wants it.
+
+**Known limit:** with DevTools open on a page, choosing "No override" under Sensors takes our place away; if the page then asks, the browser ends. An extension with the `debugger` permission could do the same. Goes away with a CEF that has the fix. Closing DevTools is handled.
+
+**Cities for a fixed place:** Natural Earth's populated places (7,342, public domain, names from Wikidata, CC0), `tools/make_cities.py`, 380 KB, loaded only when something is typed. A city counts as right to 10 km, typed numbers to 100 m.
+
 ## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, owner: "yea approved")
 
 - The whole plan is `docs/SYNC.md`. In short: the computer listens, the phone calls; TLS 1.3 with a certificate on each side, exchanged once through a QR code; changes with ids and times, deletions remembered; the phone carries changes between computers that are never on together.
