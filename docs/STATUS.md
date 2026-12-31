@@ -11,8 +11,8 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.1.14 released 29 Dec 2026** (tag `v0.1.14` on `1da31d2`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.1.14. **Android 0.0.8** on 28 Dec (pre-release `android-v0.0.8` on `b1784de`; 0.0.4 and later fetch it themselves). |
-| Last agent | Claude Code / Opus 5.6 (29 Dec: Q-67, release 0.1.14) |
+| Last pushed commit | See `git log`. **v0.2.1 released 31 Dec 2026** (tag `v0.2.1` on `8b2956e`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.2.1. There is no 0.2.0. **Android 0.0.8** on 28 Dec (pre-release `android-v0.0.8` on `b1784de`; 0.0.4 and later fetch it themselves). |
+| Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 begun on the branch `location-2`) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
@@ -199,6 +199,14 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-31: Claude Code / Opus 5.6: release 0.2.1
+- Owner: skip 0.2.0, release 0.2.1 if everything passes on the exact code and the Windows failure of 0.2.0 is no fault of the browser.
+- Merged `location` into `Constellations` (`8b2956e`), all checks there, then the tag on the same commit. Runs: PHASES G-00.
+- **The Windows failure (`translate_offline`, WinError 10048):** Windows refused one connection of the check itself (Python) to the browser's debug port, which only exists when a check asks for it. Not the browser: in the failed run the check had connected less than about 2 s before; measured in 9 runs on Windows (`port_use.py`), the check opens about 800 connections and the browser a few dozen, together 15% of the ports; once in 4,183 kept logs. **Why Windows refused it is not found:** not in those 9 runs, and not in about 336,000 connections without any browser (`port_alone.py` on the branch `location`). The checks ask again now, and say so.
+- Checked after publishing: size and SHA-256 of the setup and the AppImage equal `releases/latest.json`; the .deb says 0.2.1; `linux_real_update.py` (new, by hand): the published 0.1.14 updates itself from GitHub, starts again, keeps a setting and its tab, 12 of 12; the published program: 32 of 32 starts, `linux_location_leak` 23 of 23, `ext_first_page` 5 of 5.
+- Not verified: the update on a real Windows computer; nobody has tried 0.2.1 by hand.
+- Next: G-02 and G-03 on the branch `location-2`, up to the pictures. Q-72 is for the next version.
 
 ### 2026-12-31: Claude Code / Opus 5.6: 0.2.0 merged but not tagged; G-01 and Q-71 (branch `location`)
 - Merged `firmament` into `Constellations` (`4f8ebc7`) and pushed. Not tagged: one Windows check of 94 failed (see the questions).
