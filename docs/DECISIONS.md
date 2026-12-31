@@ -521,7 +521,7 @@ The owner is planning a Linux desktop of their own (placeholder name "Firmament"
 
 ## D-058 Linux: no location for any site until the user has chosen a source. Proposed (31 Dec 2026)
 
-Found in Chromium's source (156.0.8078.149) and measured: on Linux its location comes from Google. As soon as a site may know the location, Chromium lists the Wi-Fi networks around the computer (from NetworkManager) and sends them to `www.googleapis.com/geolocation/v1/geolocate`.
+Found in Chromium's source (156.0.8078.149) and measured: on Linux its location comes from Google. As soon as a site may know the location, Chromium lists the Wi-Fi networks around the computer (from NetworkManager) and sends their hardware addresses, signal strengths and channels (not their names) to `www.googleapis.com/geolocation/v1/geolocate`.
 
 **Two locks, set at the start (`app/engine-cef/src/lib.rs`, Linux only):**
 - `LocationProviderManager` with the mode `PlatformOnly`: the Google part is not used, and there is no way back to it when the system has no answer. The source would be the location portal of the desktop.
@@ -529,7 +529,7 @@ Found in Chromium's source (156.0.8078.149) and measured: on Linux its location 
 
 **Why not the portal at once:** behind it is GeoClue, which can itself ask a service on the internet (which one depends on its settings; unverified). The owner wants to switch that on after an explanation (G-03).
 
-**Cost:** until G-02 and G-03 no site gets a location on Linux. Before, it got one through Google. Windows is unchanged. CEF is not built anew.
+**Cost:** until G-02 and G-03 no site gets a location on Linux. Before, it got one through Google. Windows is unchanged: Chromium uses only the system's own location service there (`PlatformOnly`), but on Windows 10 before version 1903 it still uses Google (read in `device_features.cc`, not tried). CEF is not built anew.
 
 ## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, owner: "yea approved")
 

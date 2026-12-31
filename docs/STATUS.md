@@ -209,7 +209,9 @@ Copy this template for each session:
 - Sweep of 0.2.0 on Linux: 130 of 132; `extensions` (Q-71) and `ui_broken` (full `/tmp`; passed when run again, on the code of `location`).
 - Adjusted: `site_permissions`, `linux_holes`, `linux_page_basics` expect no question for a location on Linux.
 - Not verified: with a real Wi-Fi card and the real Google (on purpose: made-up networks only).
-- Next: the owner's answer about 0.2.0; the full runs for `location`; then 0.2.1 (version, notes) and the report of stage 1.
+- Full runs of `location`: Linux 133 of 134, Windows 95 of 95 (52977972120, on `dc0b130`), CI 52979261174 (on `3ff8ccf`). The one failure is Q-72, found to be older: 0.2.0 6 of 48, `location` 4 of 48.
+- Prepared 0.2.1: version, notes.
+- Next: the owner's answer about 0.2.0 and D-058; then the go for 0.2.1. After that G-02.
 
 ### 2026-12-31: Claude Code / Opus 5.6: ready for 0.2.0: Q-69, Q-70, the checks (branch `firmament`)
 - Owner: file search approved (S-02). Asked for: Q-69, an error page when our interface does not load, the crash fix of 0.1.14, four checks that ran nowhere, sound and microphone of the checks, notes for 0.2.0. No merge into `Constellations`, no release.
