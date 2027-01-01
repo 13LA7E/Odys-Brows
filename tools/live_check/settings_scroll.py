@@ -1,4 +1,4 @@
-"""Settings: a switch keeps your place on the page, and the page shows no scroll bar."""
+"""Settings: a switch keeps your place on the page, and only one part of it scrolls (its bar: own_pages.py)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
@@ -16,7 +16,7 @@ try:
     ui("document.querySelector('.settings-content [role=switch], .settings-content .switch, .settings-content button[aria-checked]').click(); 1"); time.sleep(0.8)
     after = V("document.querySelector('.settings-content').scrollTop")
     check('toggling a switch keeps the scroll position', before > 100 and abs(after - before) < 5, (before, after))
-    check('the settings page has no scroll bar', V("getComputedStyle(document.querySelector('.settings-content')).scrollbarWidth") == 'none' and V("getComputedStyle(document.querySelector('.page-internal')).overflowY") == 'hidden')
+    check('the frame around it does not scroll as well', V("getComputedStyle(document.querySelector('.page-internal')).overflowY") == 'hidden')
 finally:
     kill(p)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))
