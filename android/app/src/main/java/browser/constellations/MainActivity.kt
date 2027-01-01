@@ -131,6 +131,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
         when (i.action) {
             Widget.TAB -> { closeAll(); show(tabs.open.find { !it.private && it.id == i.getIntExtra("tab", 0) } ?: tabs.active) }
+            Widget.PAGE -> { closeAll(); when (i.getIntExtra("tab", 0)) { 0 -> marksPage(); 1 -> historyPage(); 2 -> downloadsPage(); else -> askPage() } }
             Widget.FRESH, Widget.HIDDEN -> {
                 closeAll()
                 val space = if (i.action == Widget.HIDDEN) PRIVATE else tabs.shown
