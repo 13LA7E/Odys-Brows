@@ -24,11 +24,11 @@ mod extensions_keep;
 mod extensions_update;
 mod file_results;
 mod files;
-#[cfg(target_os = "linux")]
 mod films;
 #[cfg(target_os = "linux")]
 mod gpu;
 mod live;
+#[cfg(target_os = "linux")]
 mod location;
 mod logins;
 mod made_files;
