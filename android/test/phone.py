@@ -415,6 +415,26 @@ def pinch(x, y, a, b):
     return True
 
 
+class Ear:
+    """Hears each thing the app writes on the screen the moment it does. Reading the screen waits until nothing moves, and a
+    message that stays for three seconds while a page loads is gone by then. The screen can't be read meanwhile."""
+    def __enter__(self):
+        self.heard, self.run = [], subprocess.Popen(["adb", "shell", "-tt", "uiautomator events"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True, errors="replace")
+        threading.Thread(target=lambda: [self.heard.append(l) for l in self.run.stdout], daemon=True).start()
+        time.sleep(1.5)
+        return self
+
+    def hears(self, words, wait):
+        end = time.time() + wait
+        while time.time() < end:
+            if any("PackageName: " + APP + ";" in l and words in l for l in list(self.heard)): return True
+            time.sleep(.2)
+        return False
+
+    def __exit__(self, *_):
+        self.run.terminate(); self.run.wait(); time.sleep(.7)
+
+
 def press(x, y):
     sh("input swipe %d %d %d %d 900" % (x, y, x, y)); time.sleep(1)
 
@@ -1488,7 +1508,9 @@ def renew(part):
         while version() == was and time.time() < end:
             time.sleep(1)
         check("the new version is installed without a question", version() == "0.0.9", version())
-        time.sleep(1.5); start(); check("it says so at its next start", see("Updated to version 0.0.9", 12)); check("... with the tabs that were open", wake() and see("Open the trail"))
+        time.sleep(1.5)
+        with Ear() as ear: start(); check("it says so at its next start", ear.hears("Updated to version 0.0.9", 12))
+        check("... with the tabs that were open", wake() and see("Open the trail"))
         check("... and the fetched file is gone", "apk" not in sh("run-as %s ls cache/update" % APP))
     if part == 2:
         # Asked for while it is on its way already, begun by itself. The server stops half way for a while.
@@ -1500,12 +1522,15 @@ def renew(part):
         half = "%d of %d MB" % ((len(new) // 2 + 500000) // 1000000, (len(new) + 500000) // 1000000)
         check("asked for while it is being fetched: it waits for that and says how far it is", going and asked and see("Fetching version 0.0.9", 8) and see(half, 4) and see("50 percent", 2), (going, asked, half, [n[0] for n in names()][:8]))
         picture("renew-half"); inside = False; end = time.time() + 90
-        while version() == was and time.time() < end:
-            inside = inside or any(n[0] == "Installing version 0.0.9" for n in names())
+        while not inside and version() == was and time.time() < end:
+            inside = any(n[0] == "Installing version 0.0.9" for n in names())
         check("... says that it is being installed", inside)
+        with Ear() as ear:
+            while version() == was and time.time() < end: time.sleep(.3)
+            opened = ear.hears("Updated to version 0.0.9", 12)
         check("... and installs it, fetched once", version() == "0.0.9" and fetched.count("/new.apk") == 1, (version(), fetched)); del FILES["/new.apk waits"]
         if int(sh("getprop ro.build.version.sdk")) >= 37:  # older ones leave it closed
-            check("Android opens the app again, and it says so", see("Updated to version 0.0.9", 12))
+            check("Android opens the app again, and it says so", opened)
         # Left while it is being fetched: a notification says when it is there.
         time.sleep(3); begin(); FILES["/new.apk waits"] = 40; by_hand(); tap("Install"); check("asked again, and left meanwhile", see("Fetching version 0.0.9", 8)); sh("input keyevent HOME")
         end = time.time() + 80
@@ -1513,7 +1538,11 @@ def renew(part):
             time.sleep(1)
         del FILES["/new.apk waits"]; time.sleep(3)
         check("... a notification says that it is there", told()); sh("cmd statusbar expand-notifications"); time.sleep(1.5); picture("renew-told")
-        tap("Version 0.0.9 is installed"); check("... and opens it", see("Updated to version 0.0.9", 12)); time.sleep(1); check("... and is gone then", not told()); sh("cmd statusbar collapse")
+        n = see("Version 0.0.9 is installed", 3)
+        with Ear() as ear:
+            if n: sh("input tap %d %d" % n[1:])
+            check("... and opens it", n and ear.hears("Updated to version 0.0.9", 12))
+        time.sleep(1); check("... and is gone then", not told()); sh("cmd statusbar collapse")
     if part == 3:
         # By itself.
         begin(); night(); time.sleep(12); check("nothing is installed while the app is in front", version() == was and "/new.apk" in hits, hits)
