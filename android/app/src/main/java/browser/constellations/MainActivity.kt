@@ -285,18 +285,16 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     private fun View.put(change: FrameLayout.LayoutParams.() -> Unit) { val p = layoutParams as FrameLayout.LayoutParams; p.change(); layoutParams = p }
 
-    /** From the bottom of the screen to the bar. It stands above a bar of the page's own. */
-    private fun under(keys: Int = keyboard) = max(keys + if (keys > 0) dp(12) else 0, max(max(dp(28), bottom + dp(8)), if (foot > 0) foot + dp(8) else 0))
-    /** The upper edge of the bar that the page itself keeps at its bottom; 0 when it has none. */
-    private val foot: Int get() = still ?: tabs.active.let { if (it.isHome || it.foot <= 0 || full) 0 else keys + it.foot.coerceAtMost(dp(160)) }
-    /** While the owner swipes from tab to tab the bar keeps its height for a moment, or the next swipe would miss it. */
-    private var still: Int? = null
-    private val unstill = Runnable { still = null; if (!isDestroyed) place() }
-
+    /** From the bottom of the screen to the bar. */
+    private fun under(keys: Int = keyboard) = max(keys + if (keys > 0) dp(12) else 0, max(dp(28), bottom + dp(8)))
     /** The pill stands as low as Android's own line or buttons let it. */
-    private val pillLow get() = if (foot > 0) foot else if (keys > 0) keys else max(dp(4), bottom - dp(12))
-    /** How much more of a page can be pulled up at its end, so that its last line does not stay behind the pill. What a page fixes to its bottom stands above that, unless it is a bar: then the pill makes room for it. */
-    private val spare get() = when { tabs.active.foot > 0 || tabs.active.foot == -1 -> 0; tabs.active.foot == -2 -> under(0) - keys + dp(56 + 8); else -> pillLow - keys + dp(44) }
+    private val pillLow get() = (if (keys > 0) keys else max(dp(4), bottom - dp(12))) + if (pill.live != null) dp(8) else 0
+    /** How much of the page's lower end lies under the bar, and under the pill alone. The engine keeps everything a page fixes to its bottom above that. */
+    private val barRoom get() = under(0) - keys + dp(56 + 8)
+    private val pillRoom get() = (pillLow - keys + pill.high.toInt() + dp(8)).coerceAtMost(barRoom)
+    /** A page laid out over the whole height ends above the pill: what stands at its bottom is not fixed there, so nobody would lift it. Above the bar for someone who keeps the bar. */
+    private val cut get() = if (tabs.active.isHome || tabs.active.foot != -1) 0 else if (listens) barRoom else pillRoom
+    private val listens get() = getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled
     private val typingInPage get() = keyboard > 0 && helm.mode == Helm.Mode.SHOW && !cards.isOpen && !trail.isOpen
 
     private fun place() {
@@ -305,7 +303,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val side = max(dp(12), (w - left - right - dp(560)) / 2)
         val under = under()
         val pageTop = if (full) 0 else top
-        web.put { topMargin = pageTop; bottomMargin = if (full) 0 else if (typingInPage) keyboard else keys; leftMargin = if (full) 0 else left; rightMargin = if (full) 0 else right }
+        web.put { topMargin = pageTop; bottomMargin = if (full) 0 else if (typingInPage) keyboard else keys + cut; leftMargin = if (full) 0 else left; rightMargin = if (full) 0 else right }
         stage.page.set(if (full) 0f else left.toFloat(), pageTop.toFloat(), (w - if (full) 0 else right).toFloat(), (root.height - if (full) 0 else keys).toFloat())
         stage.corners(if (full) 0f else dp(16f))
         corners.put { topMargin = pageTop; leftMargin = left; rightMargin = right }
@@ -318,7 +316,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         now.put { bottomMargin = over }
         player.room(left, top, right, bottom)
         sheets.room(left, top, right, max(keyboard, bottom) + dp(32))
-        pill.put { bottomMargin = pillLow + if (pill.live != null && foot == 0) dp(8) else 0 }
+        pill.put { bottomMargin = pillLow }
         trail.put { height = minOf(dp(716) + bottom, max(dp(280), root.height - top - dp(16))); leftMargin = left + if (side > dp(12)) side - dp(12) else 0; rightMargin = right + if (side > dp(12)) side - dp(12) else 0 }
         trail.room(under + dp(68))
         bars()
@@ -330,10 +328,9 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val pillNow = small && !tabs.active.isHome && !trail.isOpen && !cards.isOpen && helm.mode == Helm.Mode.SHOW
         hiddenNow = hidden
         helm.appear(!hidden, dp(16f))
-        val room = if (full || typingInPage || tabs.active.isHome) 0 else spare
-        chin.visibility = if (room > 0 && tabs.active.foot == -2) View.VISIBLE else View.INVISIBLE
-        if (chin.visibility == View.VISIBLE) { chin.setBackgroundColor(tabs.active.ground or 0xFF000000.toInt()); if (chin.layoutParams.height != room) chin.put { height = room; bottomMargin = keys } }
+        val room = if (full || typingInPage || tabs.active.isHome) 0 else barRoom - cut
         if (room != kept) { kept = room; web.setDynamicToolbarMaxHeight(room) }
+        lift()
         rest()
         if (pillNow != pilled) { pilled = pillNow; morph.run(if (pillNow) 1000f else 0f) } else if (!morph.isRunning) morph.put(morph.at)
         nowPlaying()
@@ -348,9 +345,22 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         helm.shrink(s, pill.wide, pill.high, lower)
         pill.alpha = ((s - .5f) * 2).coerceAtLeast(0f)
         pill.visibility = if (s > .5f && !hiddenNow) View.VISIBLE else View.INVISIBLE
+        lift()
     }
 
     private var kept = -1
+    private var lifted = 1
+
+    /** What the page fixes to its bottom goes up and down with the bar; the engine moves it without laying the page out anew. */
+    private fun lift() {
+        val s = (morph.at / 1000).coerceIn(0f, 1f)
+        val free = if (kept <= 0) 0 else (s * (barRoom - maxOf(pillRoom, cut))).toInt()
+        if (-free != lifted) { lifted = -free; web.setVerticalClipping(-free) }
+        // The ground under the pill goes on in the colour of what the page has there.
+        val high = if (kept < 0 || full || typingInPage || tabs.active.isHome) 0 else if (tabs.active.foot == -1) cut else if (tabs.active.foot == -2 && tabs.active.ground >= 0) kept - free else 0
+        chin.visibility = if (high > 0) View.VISIBLE else View.INVISIBLE
+        if (high > 0) { chin.setBackgroundColor(if (tabs.active.ground >= 0) tabs.active.ground or 0xFF000000.toInt() else Look.BG); chin.translationY = (barRoom - high).toFloat(); if (chin.layoutParams.height != barRoom || (chin.layoutParams as FrameLayout.LayoutParams).bottomMargin != keys) chin.put { height = barRoom; bottomMargin = keys } }
+    }
 
     /** While it fades, taps go to the page again. */
     private fun shade(on: Boolean) { dim.isClickable = on; dim.appear(on) }
@@ -362,7 +372,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private val calm: Runnable = Runnable {
         if (isDestroyed || small || tabs.active.isHome || hiddenNow || sliding || trail.isOpen || cards.isOpen || helm.mode != Helm.Mode.SHOW) return@Runnable // `bars` begins anew
         // It would slip away from someone who hears the screen instead of seeing it.
-        if (getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled) return@Runnable
+        if (listens) return@Runnable
         if (tabs.active.progress in 1..99) rest() else shrink(true)
     }
 
@@ -822,7 +832,6 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val made = fresh
         sliding = false; side = 0; next = null; fresh = false
         home.translationX = 0f; web.translationX = 0f; corners.translationX = 0f; chin.translationX = 0f; stage.translationX = 0f
-        if (there) { still = foot; root.removeCallbacks(unstill); root.postDelayed(unstill, 1200) }
         if (there && (made || t in tabs.open)) show(t ?: tabs.add(), if (toHome) Way.PLAIN else Way.HELD)
         else { if (toHome) home.visibility = View.INVISIBLE else stage.away(); changed(tabs.active) }
     }

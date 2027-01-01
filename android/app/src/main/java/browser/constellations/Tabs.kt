@@ -28,7 +28,7 @@ class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: Str
     var offers = 0L
     /** The film it is about, once that has played. */
     var film: Film? = null
-    /** How high the page's own bar at the lower edge is, in pixels; or one of `foot.js`'s signs below 0. And the colour there. */
+    /** What the page has at its lower edge, as `foot.js` says it (0: nothing of note), and the colour there. */
     var foot = 0
     var ground = 0
     /** Of the video that fills the screen. */

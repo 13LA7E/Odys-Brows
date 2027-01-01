@@ -1,2 +1,2 @@
 /* Room at the end of a page, so that its last line can be pulled up above the pill (foot.js). */
-html[data-constellations-room] { padding-bottom: 17vmin !important; }
+html[data-constellations-room] { padding-bottom: 100px !important; }

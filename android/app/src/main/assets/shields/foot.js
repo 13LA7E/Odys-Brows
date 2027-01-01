@@ -1,32 +1,42 @@
-// What the page itself keeps at the lower edge, so that the app's pill does not lie on it. Told only when that changes:
-// a bar (YouTube's, a shop's, the line to write in of a chat): how high it is; the pill stands above it.
-// WHOLE: a page laid out as an app, over the whole height; it is not given more room at its end.
-// SHEET: a notice with buttons down there; it stands above pill and bar, on ground of its own colour.
+// What the page keeps at the lower edge. The engine itself lifts everything a page fixes there above the app's pill and bar,
+// however much it is and wherever it stands; this only tells what the engine can't know:
+// BAR: something reaches from side to side down there; its colour goes on under the pill, so that it looks like one piece.
+// WHOLE: a page laid out over the whole height of the screen, or with something fixed by that height (100vh). The engine doesn't
+// lift that, so the page itself has to end above the pill.
 (() => {
   if (window !== top) return;
-  const HIGHEST = 140, WHOLE = -1, SHEET = -2;
+  const WHOLE = -1, BAR = -2;
   let last = null, timer = 0, whole = false;
+  /** The colour behind `el` that goes from side to side: not that of a button. */
   const colourOf = (el) => {
-    for (; el && el !== document.documentElement; el = el.parentElement) { const c = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.map(Number); if (c && (c.length < 4 || c[3] > .9)) return (c[0] << 16) | (c[1] << 8) | c[2]; }
+    for (; el; el = el.parentElement || el.getRootNode()?.host) { if (el.getBoundingClientRect().width < innerWidth * .95) continue; const c = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.map(Number); if (c && (c.length < 4 || c[3] > .9)) return (c[0] << 16) | (c[1] << 8) | c[2]; }
     return -1;
+  };
+  /** The part that stays where it is while the page moves, and that `el` belongs to. */
+  const fixed = (el) => {
+    for (; el && el !== document.documentElement; el = el.parentElement || el.getRootNode()?.host) { const at = getComputedStyle(el).position; if (at === 'fixed' || at === 'sticky') return el; }
+    return null;
   };
   const measure = () => {
     timer = 0;
     if (document.fullscreenElement || !document.body || (visualViewport && visualViewport.scale > 1.01)) return;
+    // `low`: down to there the engine keeps fixed things. 100vh is longer by the room of pill and bar.
     const low = document.documentElement.clientHeight || innerHeight, wide = innerWidth, long = document.scrollingElement?.scrollHeight ?? 0;
-    // A page as high as the screen is laid out as an app: what lies lowest in it stays there.
-    const still = long <= low + 70;
+    const still = long <= low + 130;
     whole = still && (whole || long > low + 2);
-    let foot = 0, stays = still, sheet = null, over = false;
-    for (let el = document.elementFromPoint(wide / 2, low - 4); el && el !== document.body && el !== document.documentElement; el = el.parentElement || el.getRootNode()?.host) {
-      const r = el.getBoundingClientRect(), at = getComputedStyle(el).position, down = r.bottom >= low - 6 && r.width >= wide * .6;
-      if (down && r.height <= HIGHEST) foot = Math.max(foot, low - r.top);
-      if (at === 'fixed' || at === 'sticky') { stays = true; if (down && r.height >= low * .9) over = true; else if (down && r.height > HIGHEST) sheet = el; break; }
+    let deep = false, bar = null;
+    for (const x of [.5, .12, .88]) {
+      for (const y of [low - 4, low + 12, low + 32, low + 52, low + 72, low + 92]) {
+        const f = fixed(document.elementFromPoint(wide * x, y)), r = f?.getBoundingClientRect();
+        if (!r || getComputedStyle(f).pointerEvents === 'none') continue;
+        if (r.bottom > low + 8) deep = true;
+        else if (r.bottom >= low - 6 && r.width >= wide * .95) bar ??= f;
+      }
     }
     // Only a page that is read from top to bottom gets it. Once there it stays: taking it away would make the page jump.
-    if (!still && !(stays && foot > 20)) document.documentElement.toggleAttribute('data-constellations-room', true);
-    const colour = sheet ? colourOf(sheet) : -1;
-    const now = colour >= 0 ? SHEET : stays && foot > 20 ? Math.round(foot * devicePixelRatio) : whole || over ? WHOLE : 0;
+    if (!still) document.documentElement.toggleAttribute('data-constellations-room', true);
+    const now = whole || deep ? WHOLE : bar ? BAR : 0;
+    const colour = now === WHOLE ? colourOf([92, 72, 52, 32, 12, -4].map((y) => document.elementFromPoint(wide / 2, low + y)).find((e) => e && e !== document.documentElement && e !== document.body) || document.body) : bar ? colourOf(bar) : -1;
     const key = `${now} ${colour}`;
     if (key !== last) { last = key; browser.runtime.sendMessage({ foot: now, colour }).catch(() => {}); }
   };

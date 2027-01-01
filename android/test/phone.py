@@ -90,10 +90,17 @@ PAGES["/site"] = STYLE % ("#0f0f0f", "#eee") + "<div id=player><video id=v plays
 for name, left in (("empty", ""), ("left", "/two")):
     PAGES["/site-" + name] = PAGES["/site"].replace("background:#000'></video></div>", "background:#000'><source src='%s' type='video/mp4'></video></div>" % left, 1)
 PAGES["/inline"] = STYLE % ("#fff", "#222") + "<video id=v playsinline src=/film.mp4 style='width:100%;aspect-ratio:16/9;background:#000'></video><h2>A film on a white page</h2>" + LONG + "<script>v.onclick=()=>v.paused?v.play().then(()=>say('playing')):v.pause()</script>"
-PAGES["/white"] = STYLE % ("#fff", "#222") + "<h2>White</h2>" + LONG + "<p id=end onclick=\"say('end')\" style='text-align:center;margin-bottom:0'>the very last line</p>"
+PAGES["/white"] = STYLE % ("#fff", "#222") + "<h2>White</h2>" + LONG + "<p id=end onclick=\"say('end')\" style='text-align:center;margin-bottom:0;background:#0f8'>the very last line</p>"
 PAGES["/shop"] = STYLE % ("#fff", "#222") + "<h2>Shop</h2>" + LONG + "<nav style='position:fixed;left:0;right:0;bottom:0;height:56px;background:#eee;display:flex;justify-content:space-around;align-items:center'><b onclick=\"say('one')\">Home</b><b id=mid onclick=\"say('mid')\">Search</b><b>Bag</b></nav>"
-PAGES["/chat"] = STYLE % ("#fff", "#222") + "<div style='height:100vh;display:flex;flex-direction:column'><div style='flex:1;overflow:auto'><h2>Chat</h2>" + LONG + "</div><div style='padding:10px;background:#ddd'><input id=i aria-label=Message placeholder=Message style='width:90%;font-size:18px;padding:8px'></div></div>"
-PAGES["/notice"] = STYLE % ("#fff", "#222") + "<h2>News</h2>" + LONG + "<div style='position:fixed;left:0;right:0;bottom:0;background:#333;color:#fff;padding:10px 0'><p>We value your privacy. " + TEXT * 2 + "</p><p><button style='width:100%;font-size:20px;padding:10px' onclick=\"say('fine')\">Fine</button></p></div>"
+PAGES["/chat"] = STYLE % ("#fff", "#222") + "<div style='height:100vh;display:flex;flex-direction:column'><div style='flex:1;overflow:auto'><h2>Chat</h2>" + LONG + "</div><div style='padding:10px;background:#ddd'><input id=i aria-label=Message placeholder=Message style='width:90%;font-size:18px;padding:8px;border:0;background:#8f0'></div></div>"
+LOW = "<button style='position:fixed;%s;height:44px;font-size:16px;z-index:9;border:0;color:#000;background:%s' onclick=\"event.stopPropagation();say('%s')\">%s</button>"
+# A bar over the whole width, and a box with its own button that stands on it: both have to be free.
+PAGES["/stack"] = STYLE % ("#fff", "#222") + "<h2>Stack</h2>" + LONG + "<div style='position:fixed;left:0;right:0;bottom:0;height:56px;background:#123456'></div>" + LOW % ("left:25%;width:50%;bottom:0;height:56px", "#f00", "tabs", "Tabs") \
+    + "<div style='position:fixed;right:20%;left:20%;bottom:56px;height:60px;background:#eee;z-index:8'>Manage</div>" + LOW % ("right:42%;width:60px;bottom:62px", "#0f0", "closed", "Close box")
+PAGES["/corner"] = STYLE % ("#fff", "#222") + "<h2>Corner</h2>" + LONG + LOW % ("right:12px;width:90px;bottom:12px", "#f0f", "help", "Help chat") + LOW % ("left:38%;width:90px;bottom:0", "#0ff", "middle", "Middle one")
+PAGES["/deep"] = STYLE % ("#fff", "#222") + "<h2>Deep</h2>" + LONG + LOW % ("left:30%;width:40%;top:calc(100vh - 44px)", "#ff0", "deep", "Deep one")
+PAGES["/app"] = STYLE % ("#fff", "#222") + "<style>html,body{margin:0;overflow:hidden}</style><div style='position:fixed;top:0;left:0;right:0;height:100vh;background:#203040'>" + LOW.replace("fixed", "absolute") % ("left:30%;width:40%;bottom:0", "#f80", "sent", "Send it") + "</div>"
+PAGES["/notice"] = STYLE % ("#fff", "#222") + "<h2>News</h2>" + LONG + "<div style='position:fixed;left:0;right:0;bottom:0;background:#333;color:#fff;padding:10px 0'><p>We value your privacy. " + TEXT * 2 + "</p><p><button style='width:100%;font-size:20px;padding:10px;border:0;background:#08f' onclick=\"say('fine')\">Fine</button></p></div>"
 FILES["/chart.pdf"] = (one_page(), "application/pdf")
 PAGES["/scripts"] = "".join("<a href=%s style='font-size:36px;display:block;padding:40px 20px'>%s</a>" % (u, n) for u, n in (("/get.php?id=7", "told what it is"), ("/down.php?id=7", "told nothing")))
 FILES["/get.php"] = FILES["/film.mp4"]
@@ -259,6 +266,13 @@ def pixel(x, y):
     return tuple(raw[i:i + 3])
 
 
+def spot(rgb):
+    """The middle of what has this colour on the screen, and its lower edge: the engine lifts what is fixed in a page without Android hearing of it."""
+    raw = adb("exec-out", "screencap", out="raw"); w = int.from_bytes(raw[:4], "little"); h = int.from_bytes(raw[4:8], "little"); raw = raw[len(raw) - w * h * 4:]; want = bytes(rgb)
+    at = [(x, y) for y in range(0, h, 4) for x in range(0, w, 8) if raw[(y * w + x) * 4:(y * w + x) * 4 + 3] == want]
+    return at and (sorted(x for x, _ in at)[len(at) // 2], sorted(y for _, y in at)[len(at) // 2], at[-1][1])
+
+
 def names():
     """[(name, x, y)] of what is on the screen."""
     found, nodes = [], []
@@ -370,13 +384,35 @@ def t_bottom():
     go("/white"); time.sleep(1); check("the page is seen beside the bar and below it", all(sum(px(4 * D, low - y * D)) > 700 for y in (4, 40, 90)), [px(4 * D, low - y * D) for y in (4, 40, 90)])
     time.sleep(4); n = see("Show the bar", 3); check("... and beside the pill", all(sum(px(4 * D, low - y * D)) > 700 for y in (4, 20, 40)))
     for _ in range(9): sh("input swipe %d %d %d %d 80" % (W / 2, H * .75, W / 2, H * .15))
-    time.sleep(1.5); e = see("the very last line", 3); check("its last line can be read above the pill", e and n and e[2] < n[2] - 20 * D, (e, n))
-    go("/chat"); time.sleep(5); n = see("Show the bar", 3)
-    check("the line of a chat is not under the pill", n and n[2] < low - 70 * D, n)
-    sh("input tap %d %d" % (W / 2, low - 25 * D)); time.sleep(2); sh("input text hello"); time.sleep(.7); check("... and can be written in", see("hello", 3)); back(); time.sleep(.5)
-    go("/notice"); time.sleep(2); tap("Page menu") ; time.sleep(.5); back(); time.sleep(.5); f, b = see("Fine", 3), see("Page menu", 3); check("the buttons of a notice stand above the bar", f and b and f[2] < b[2] - 40 * D, (f, b))
-    said.clear(); tap("Fine"); check("... and can be tapped", heard("fine"))
+    time.sleep(1.5); e = spot((0, 255, 136)); check("its last line can be read above the pill", e and n and e[2] < n[2] - 20 * D, (e, n))
+    wake(); time.sleep(.7); e, b = spot((0, 255, 136)), see("Page menu", 2); check("... and above the bar", e and b and e[2] < b[2] - 26 * D, (e, b))
+    go("/chat"); time.sleep(5); n, f = see("Show the bar", 3), spot((136, 255, 0))
+    check("the line of a chat is not under the pill", n and f and f[2] + 12 * D < n[2], (n, f))
+    f and sh("input tap %d %d" % f[:2]); time.sleep(2); f = spot((136, 255, 0)); check("with the keyboard open it stands above that", f and f[2] < H * .75, f); picture("bottom-keys")
+    sh("input text hello"); time.sleep(.7); check("... and can be written in", see("hello", 3)); back(); time.sleep(.5)
+    go("/notice"); time.sleep(2); tap("Page menu") ; time.sleep(.5); back(); time.sleep(.5); f, b = spot((0, 136, 255)), see("Page menu", 3); check("the buttons of a notice stand above the bar", f and b and f[2] < b[2] - 40 * D, (f, b))
+    said.clear(); f and sh("input tap %d %d" % f[:2]); check("... and can be tapped", heard("fine"))
     go("/two")
+
+
+def t_lifted():
+    """Whatever a page keeps at its bottom can be seen and tapped, beside the bar, beside the pill, at the page's end and sideways."""
+    RGB = {"tabs": (255, 0, 0), "closed": (0, 255, 0), "help": (255, 0, 255), "middle": (0, 255, 255), "deep": (255, 255, 0), "sent": (255, 136, 0)}
+    def free(hears, where, pill=None):
+        for h in hears:
+            said.clear(); p = spot(RGB[h])
+            if pill: check("%s stands above the pill %s" % (h, where), p and p[2] < pill[2] - 14 * D, (p, pill))
+            if p: sh("input tap %d %d" % p[:2])
+            check("%s can be tapped %s" % (h, where), p and heard(h, 3), p)
+    for path, hears in (("/stack", ("closed", "tabs")), ("/corner", ("help", "middle")), ("/deep", ("deep",)), ("/app", ("sent",))):
+        go(path); time.sleep(1.5); free(hears, "beside the bar on " + path); picture("bottom-bar-" + path[1:])
+        pill = see("Show the bar", 7); time.sleep(.6); free(hears, "beside the pill on " + path, pill); picture("bottom-pill-" + path[1:])
+        if path != "/app":
+            for _ in range(6): sh("input swipe %d %d %d %d 60" % (W * .9, H * .7, W * .9, H * .15))
+            time.sleep(1); free(hears, "at the end of " + path)
+    sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(2)
+    for path, hears in (("/stack", ("closed", "tabs")), ("/app", ("sent",))): go(path); time.sleep(6); free(hears, "sideways on " + path); picture("bottom-side-" + path[1:])
+    sh("settings put system user_rotation 0"); time.sleep(1)
 
 
 def finger():
