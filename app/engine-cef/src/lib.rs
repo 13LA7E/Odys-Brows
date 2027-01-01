@@ -1733,7 +1733,10 @@ wrap_render_process_handler! {
             let (Some(frame), Some(context)) = (frame, context) else { return };
             guard_page(context);
             #[cfg(target_os = "linux")]
-            location::guard(context);
+            {
+                location::guard(context);
+                location::guard_devtools(frame, context);
+            }
             // Netflix diagnostics: the kinds of protected video a netflix.com page asks for.
             let mut result = None;
             let mut exception = None;

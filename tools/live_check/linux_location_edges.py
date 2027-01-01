@@ -120,6 +120,15 @@ try:
     got = one(s)
     check('after DevTools that had given the page a place were closed', got == json.dumps(PLACE, separators=(',', ':')) and alive(), (got, p.poll()))
 
+    # "No override" under Sensors takes a page's place away: Chromium then looked for one itself, and the browser ended.
+    bridge({'type': 'open-dev-tools', 'view': V('window.__uiState.activeTab')})
+    tool = wait(lambda: next((t for t in targets() if t['url'].startswith('devtools')), None), 10, 0.3); time.sleep(1)
+    ev(tool['webSocketDebuggerUrl'], "import('./core/sdk/sdk.js').then((SDK) => SDK.TargetManager.TargetManager.instance().primaryPageTarget().emulationAgent().invoke_clearGeolocationOverride()).then((r) => window.cleared = JSON.stringify(r)); 1"); time.sleep(1)
+    print('      cleared in DevTools:', ev(tool['webSocketDebuggerUrl'], 'window.cleared'))
+    ev(s, "navigator.geolocation.getCurrentPosition((p) => window.after = 'a place', (e) => window.after = 'error ' + e.code); 1", True); time.sleep(3)
+    check('a page that asks after "No override" does no harm', alive(), p.poll())
+    if alive(): urllib.request.urlopen(f'http://127.0.0.1:9333/json/close/{tool["id"]}').read(); time.sleep(1)
+
     # An extension's page without a tab.
     bridge({'type': 'load-unpacked-extension', 'path': ext}); time.sleep(3)
     w = wait(lambda: next((t['webSocketDebuggerUrl'] for t in targets() if t['url'].endswith('/bg.js')), None), 10, 0.3) if alive() else None

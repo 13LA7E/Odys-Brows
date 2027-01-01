@@ -47,6 +47,9 @@ pub enum Source {
 pub(crate) const SAYS: &str = "__ody_place__:";
 pub(crate) const MESSAGE: &str = "constellations-location";
 const PAGE: &str = include_str!("location_page.js");
+/// DevTools' only way to the page is `DevToolsHost.sendMessageToEmbedder`, which its own scripts take
+/// over when they start; before that, what goes through it is put right.
+const DEVTOOLS: &str = include_str!("location_devtools.js");
 /// Frames of one tab that are listened to.
 const FRAMES: usize = 64;
 
@@ -308,6 +311,26 @@ pub(crate) fn guard(context: &mut V8Context) {
     if let Some(function) = result.filter(|f| f.is_function() != 0) {
         PAGES.with(|p| p.borrow_mut().push((context.clone(), function)));
     }
+}
+
+/// Page process: a window of DevTools. "No override" under Sensors would take the page's place away, and
+/// then Chromium looks for one itself and ends the whole browser (see above). It says "there is none"
+/// instead, which is as good as what this browser gives a page that has no place.
+pub(crate) fn guard_devtools(frame: &Frame, context: &mut V8Context) {
+    if !CefString::from(&frame.url())
+        .to_string()
+        .starts_with("devtools://")
+    {
+        return;
+    }
+    let (mut result, mut exception) = (None, None);
+    context.eval(
+        Some(&CefString::from(DEVTOOLS)),
+        Some(&CefString::from("constellations://location-devtools")),
+        1,
+        Some(&mut result),
+        Some(&mut exception),
+    );
 }
 
 /// Page process: the document is gone.
