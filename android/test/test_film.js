@@ -44,6 +44,14 @@ assert.deepEqual([urls(a.mine), urls(a.rest)], [['https://c.example/get?id=1'], 
 // Fed by a script, without a list: the largest of what the script loaded.
 a = files([banner, { ...whole, media: false }, { ...whole, url: 'https://c.example/little.mp4', size: 4e6, media: false }], { fed: true, frame: 0 });
 assert.deepEqual(urls(a.mine), [whole.url]);
+// Fed by a script, and an address stands in the page that is not what plays: the list. Only without anything else, the address.
+const left = 'https://c.example/watch?id=1';
+a = files([banner, list], { fed: true, source: left, frame: 0 });
+assert.deepEqual([urls(a.mine), a.mine[0].kind, urls(a.rest)], [[list.url], 'list', [banner.url]]);
+assert.deepEqual(urls(files([banner], { fed: true, source: left, frame: 0 }).mine), [left]);
+// The browser plays the list itself: that one, whatever else stands there.
+a = files([list], { stream: list.url, source: left, frame: 0 });
+assert.deepEqual([urls(a.mine), a.mine[0].kind], [[list.url], 'list']);
 // A page that says nothing about a video: everything is only "other".
 assert.equal(files([list], null).mine.length, 0); assert.equal(files([list], { frame: 0 }).rest.length, 1);
 console.log('film: all right');

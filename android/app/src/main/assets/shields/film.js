@@ -24,18 +24,21 @@
 
   /**
    * What was loaded (`list`: url, kind "file" or "list", size, frame, and whether a <video> itself asked for it), parted into
-   * what belongs to the film `v` and the rest. A film with an address of its own is that address. One that a script feeds
-   * (`fed`) was not asked for by any <video>: what a <video> asked for is then another one, a banner or a preview.
+   * what belongs to the film `v` and the rest. What plays counts: a list (`stream`), or the film's own address (`source`). One
+   * that a script feeds (`fed`) was not asked for by any <video>: what a <video> asked for is then another one, a banner or a
+   * preview. An address that stands in the page beside it may be left over and lead to a web page, so it is the last resort.
    */
   const files = (list, v) => {
     const part = (yes) => ({ mine: list.filter(yes), rest: list.filter((x) => !yes(x)) });
-    const own = v?.source || v?.stream;
-    if (own) { const { mine, rest } = part((x) => x.url === own || x.asked === own); return { mine: [{ size: mine[0]?.size || 0, url: own, kind: v.source ? 'file' : 'list' }], rest }; }
+    const as = (own, kind) => { const { mine, rest } = part((x) => x.url === own || x.asked === own); return { mine: [{ size: mine[0]?.size || 0, url: own, kind }], rest }; };
+    if (v?.stream) return as(v.stream, 'list');
+    if (v?.source && !v.fed) return as(v.source, 'file');
     if (!v?.fed) return { mine: [], rest: list };
     const fed = list.filter((x) => !x.media), here = fed.filter((x) => x.frame === v.frame), from = here.length ? here : fed;
     const lists = from.filter((x) => x.kind === 'list');
     // Without a list of pieces the largest file is the film.
     const mine = lists.length ? lists : from.filter((x) => x.kind === 'file').sort((a, b) => b.size - a.size).slice(0, 1);
+    if (!mine.length && v.source) return as(v.source, 'file');
     return { mine, rest: list.filter((x) => !mine.includes(x)) };
   };
 
