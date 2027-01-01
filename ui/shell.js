@@ -277,7 +277,7 @@ const PANEL_EXCLUDE = new Set([
   'sky', 'tabs', 'activeTab', 'closed', 'helm', 'savedHelm', 'answer', 'dimPage', 'downloads',
   'downloadsOpen', 'shields', 'shieldsOpen', 'shieldsEnabled', 'prompts', 'isLoading',
   'canGoBack', 'canGoForward', 'activeSpace', 'minute', 'tabCount',
-  'chat', 'chatList', 'chatStream', 'aiOrigin', 'helmChat', 'chatOpenId',
+  'places', 'chat', 'chatList', 'chatStream', 'aiOrigin', 'helmChat', 'chatOpenId',
 ]);
 /** Closes the answer and the question field, wherever the keyboard is. */
 function leaveAsk(root, state) {
@@ -724,6 +724,7 @@ export function renderShell(root, state) {
     head.append(name, close);
     add(head);
   }
+  const places = Object.keys(state.places || {}).map(Number);
   // The trail closes up when the window is too low for all tabs.
   const railHeight = Math.round(window.innerHeight / interfaceScale()) - (state.live && state.settings?.floatingRail ? 16 : 0);
   const railNode = region('rail', {
@@ -735,7 +736,7 @@ export function renderShell(root, state) {
     pins: railPins(state.live ? state.settings : null, state.rail === 'expanded'),
     siteIcons: state.settings?.tabIcons === 'Site icons',
     marks: (state.tabs || []).map((t) => [t.icon || '', !!t.pinned]),
-    beside,
+    beside, places,
   }, () => {
   const rail = el('nav', `rail rail-${state.rail}`);
   rail.setAttribute('aria-label', 'Trail');
@@ -746,6 +747,7 @@ export function renderShell(root, state) {
       siteIcons: state.settings?.tabIcons === 'Site icons',
       height: railHeight,
       beside,
+      places,
       onTabMenu: (id, x, y) => {
         state.tabMenu = { id, x, y };
         renderShell(root, state);
@@ -836,6 +838,7 @@ export function renderShell(root, state) {
       siteIcons: state.settings?.tabIcons === 'Site icons',
       height: railHeight,
       beside,
+      places,
       onTabMenu: (id, x, y) => {
         state.tabMenu = { id, x, y };
         renderShell(root, state);
@@ -1200,8 +1203,9 @@ export function renderShell(root, state) {
   // Live: the download button stays while there is something to see (running, or finished and not cleared yet).
   const shownDls = state.live ? (state.downloads || []).filter((d) => !d.dismissed) : (state.downloads || []);
   const keepBtn = state.live && shownDls.length > 0;
-  const helm = state.helm?.kind === 'address' && isBookmarked(state, state.helm.address?.url)
+  let helm = state.helm?.kind === 'address' && isBookmarked(state, state.helm.address?.url)
     ? { ...state.helm, bookmarked: true } : state.helm;
+  if (helm?.kind === 'address' && places.includes(state.activeTab)) helm = { ...helm, located: true };
   const helmState = (activeDl || recentlyDone || keepBtn) && helm?.kind === 'address'
     ? { ...helm, download: activeDl ? (activeDl.progress ?? 0) : 1, downloadDone: !activeDl && !!recentlyDone, downloadCount: shownDls.length }
     : (helm || { kind: 'empty' });

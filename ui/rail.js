@@ -63,6 +63,14 @@ function pinnedDot(css) {
   return dot;
 }
 
+/** The sign that a page gets your location: a map pin. */
+export function placeSign(size, css) {
+  const s = ico('M12 21c-4-4.5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6.5-6 11z', size, [svg('circle', { cx: 12, cy: 10, r: 2 })]);
+  s.setAttribute('class', 'place-sign');
+  s.style.cssText = `flex:none;color:var(--accent);${css}`;
+  return s;
+}
+
 function pinButton(pin, css, onOpen) {
   const icon = PIN_ICONS[pin.name];
   const b = el('button', 'rail-pin');
@@ -243,6 +251,7 @@ export function renderCollapsedRail(railEl, options = {}) {
     pins = railPins(null, false),
     siteIcons = false,
     beside = null, // the tab side by side with the active one
+    places = [], // tabs that get your location now
     onTabMenu,
     height = 800,
   } = options;
@@ -406,6 +415,10 @@ export function renderCollapsedRail(railEl, options = {}) {
     }
 
     if (tab.pinned) b.append(pinnedDot('right:3px;top:3px;'));
+    if (places.includes(tab.id)) {
+      b.append(placeSign(12, 'position:absolute;right:-4px;bottom:0;background:var(--bg);border-radius:6px;'));
+      b.title = `${tab.title || `Tab ${tabNum}`} (gets your location)`;
+    }
     if (tab.id === beside) {
       b.style.boxShadow = 'inset 0 0 0 1px var(--w-trail)';
       b.setAttribute('aria-label', `Tab ${tabNum}, beside this page`);
@@ -473,6 +486,7 @@ export function renderExpandedRail(railEl, options = {}) {
     pins = railPins(null, true),
     siteIcons = false,
     beside = null, // the tab side by side with the active one
+    places = [], // tabs that get your location now
     onTabMenu,
   } = options;
 
@@ -675,6 +689,11 @@ export function renderExpandedRail(railEl, options = {}) {
       b.append(icon);
     }
     if (r.tab.pinned) b.append(pinnedDot('right:10px;top:16px;'));
+    if (places.includes(r.tab.id)) {
+      b.title = `${b.textContent} (gets your location)`;
+      b.style.paddingRight = '40px';
+      b.append(placeSign(14, 'position:absolute;right:20px;top:11px;'));
+    }
     if (!b.title) b.title = b.textContent; // long names are cut off
     list.append(b);
   });

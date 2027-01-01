@@ -846,6 +846,12 @@ pub enum ToUi {
         #[serde(skip_serializing_if = "Option::is_none")]
         path: Option<String>,
     },
+    /// The tabs whose page gets the location now, and whether the last search found none.
+    #[cfg(target_os = "linux")]
+    LocationUse {
+        views: Vec<ViewId>,
+        trouble: bool,
+    },
     /// What sites were allowed or refused.
     SitePermissions {
         items: Vec<SitePermissionRow>,

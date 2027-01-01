@@ -26,6 +26,8 @@ mod file_results;
 mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
+#[cfg(target_os = "linux")]
+mod location;
 mod logins;
 mod made_files;
 mod office;
@@ -536,6 +538,9 @@ struct Shell {
     /// Extensions that are being started with the browser and have not answered yet. Until they have,
     /// pages wait, or the extensions' scripts would be missing in them (Q-71).
     starting: std::collections::HashSet<String>,
+    /// Where the location comes from, as the engine was last told.
+    #[cfg(target_os = "linux")]
+    location: location::Location,
     /// Tabs whose page waits for that. Their address is in `tab_urls`.
     held: Vec<ViewId>,
     /// Store ids of extensions running in this browser right now (no restart needed for these).
@@ -657,6 +662,8 @@ impl Default for Shell {
             next_closed_id: 1,
             extensions: extensions::ExtensionsStore::default(),
             starting: Default::default(),
+            #[cfg(target_os = "linux")]
+            location: Default::default(),
             held: Vec::new(),
             live_ext: std::collections::HashSet::new(),
             vault,
@@ -1234,6 +1241,8 @@ impl Shell {
             Ok(v) => {
                 self.live_ext.insert(key.clone());
                 if let Some(id) = v.get("id").and_then(|i| i.as_str()) {
+                    #[cfg(target_os = "linux")]
+                    CefEngine.no_location_for(id);
                     self.extensions.set_chrome_id(&key, id);
                 }
                 if let Some(e) = self.extensions.extensions.get_mut(&key) {
@@ -1411,6 +1420,38 @@ impl Shell {
             }
             self.privacy_applied = Some(wanted);
         }
+    }
+
+    /// Tells the engine where the location comes from, if that has changed. The first time, pages wait
+    /// until it is settled: a site that was allowed before must not get a place the user switched off.
+    #[cfg(target_os = "linux")]
+    fn apply_location(&mut self, settings: &serde_json::Value) {
+        let wanted = location::source_in(settings);
+        // The unit tests have no engine to tell.
+        if cfg!(test) || self.location.source == Some(wanted) {
+            return;
+        }
+        if self.location.source.is_none() {
+            self.starting.insert(LOCATION.to_string());
+        }
+        let extensions: Vec<String> = self
+            .extensions
+            .list()
+            .into_iter()
+            .filter(|e| e.enabled && !e.chrome_id.is_empty())
+            .map(|e| e.chrome_id)
+            .collect();
+        CefEngine.set_location(wanted, &extensions, |r| {
+            if let Err(e) = r {
+                eprintln!("Location: {e}");
+            }
+            on_shell(|s| {
+                if s.starting.remove(LOCATION) && s.starting.is_empty() {
+                    s.load_held(&mut CefEngine);
+                }
+            });
+        });
+        self.location.set_source(wanted);
     }
 
     fn shown_url(&self) -> String {
@@ -2407,7 +2448,7 @@ impl Shell {
     /// A view for a web page. While extensions are being started it stays empty until
     /// `load_held` (Q-71).
     fn create_page(&mut self, engine: &mut CefEngine, url: &str) -> ViewId {
-        if self.starting.is_empty() || !url.starts_with("http") {
+        if self.starting.is_empty() || url.is_empty() || url.starts_with("about:") {
             return engine.create_view(url);
         }
         let view = engine.create_view("");
@@ -3923,6 +3964,8 @@ impl Shell {
                     #[cfg(target_os = "linux")]
                     system_look::follow(settings["matchSystem"] == true);
                 }
+                #[cfg(target_os = "linux")]
+                self.apply_location(&settings);
             }
             FromUi::LoadSettings => {
                 let settings = if self.is_private {
@@ -5241,6 +5284,12 @@ impl Shell {
 /// How long the first pages wait at most for the extensions (Q-71).
 const EXTENSIONS_MAY_TAKE_MS: i64 = 2000;
 
+/// In `Shell::starting`: the pages also wait for the engine to know where the location comes from.
+#[cfg(target_os = "linux")]
+const LOCATION: &str = "location";
+#[cfg(not(target_os = "linux"))]
+const LOCATION: &str = "";
+
 fn connect(
     engine: CefEngine,
     is_private: bool,
@@ -5302,6 +5351,10 @@ fn connect(
             .collect()
     };
     shell.borrow_mut().starting = keys.iter().cloned().collect();
+    #[cfg(target_os = "linux")]
+    shell
+        .borrow_mut()
+        .apply_location(&load_settings_or_default(&dirs::config()));
 
     // A fresh start opens on an empty tab (owner, 16 Dec 2026), unless it was started with
     // addresses (those are what was asked for) or as a self-test.
@@ -5404,7 +5457,11 @@ fn connect(
                 if let Some(sh) = r.borrow().as_ref()
                     && let Ok(mut s) = sh.try_borrow_mut()
                 {
-                    s.load_held(&mut CefEngine);
+                    // But for the location: without that answer nobody knows what a page would get.
+                    s.starting.retain(|k| k == LOCATION);
+                    if s.starting.is_empty() {
+                        s.load_held(&mut CefEngine);
+                    }
                 }
             });
         });
@@ -5538,6 +5595,10 @@ fn connect(
                 }
             }
             engine_api::Event::Login { view, page, what } => s.on_login(*view, page, what),
+            #[cfg(target_os = "linux")]
+            engine_api::Event::LocationWanted { views, exact } => {
+                s.location.wanted(views.clone(), *exact);
+            }
             engine_api::Event::FormInputChanged { view, has_input } => {
                 if let Some(t) = s.tabs.iter_mut().find(|t| t.view == *view) {
                     t.has_form_input = *has_input;
@@ -5737,6 +5798,7 @@ fn connect(
                 | engine_api::Event::Download(_)
                 | engine_api::Event::FormInputChanged { .. }
                 | engine_api::Event::Login { .. }
+                | engine_api::Event::LocationWanted { .. }
                 | engine_api::Event::ShortcutQuit
                 | engine_api::Event::AppClosing
                 | engine_api::Event::AgentResult { .. }
@@ -5994,6 +6056,8 @@ pub fn main() {
                 profile_dir()
             },
             in_memory: is_private,
+            #[cfg(target_os = "linux")]
+            location: location::source_in(&load_settings_or_default(&dirs::config())),
             cache_dir: dirs::cache(),
             ui_dir: ui_dir(),
             ui_suffix: if ipc_selftest {

@@ -13,6 +13,29 @@ import { keepStill, placeStill, stillSoon } from './still.js';
 import { leaveDownloads, updateDownloadRow } from './downloads.js';
 import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
 
+/** Which tabs get your location. The sign stays for 5 seconds at least, so that a page that asks only
+ * once is seen too. */
+const PLACE_SHOWN_MS = 5000;
+function locationUse(state, views, redraw) {
+  const now = Date.now();
+  const before = state.places || {};
+  const places = {};
+  for (const v of views) places[v] = before[v] || now;
+  for (const [v, since] of Object.entries(before)) {
+    if (places[v] || now - since >= PLACE_SHOWN_MS) continue;
+    places[v] = since;
+    setTimeout(() => {
+      if (state.places[v] !== since || state.placesNow.includes(Number(v))) return;
+      const { [v]: gone, ...rest } = state.places;
+      state.places = rest;
+      redraw();
+    }, PLACE_SHOWN_MS - (now - since));
+  }
+  state.placesNow = views;
+  state.places = places;
+  if (views.includes(state.activeTab) && !before[state.activeTab]) revealHelm();
+}
+
 export async function startLive() {
   const app = document.getElementById('app');
   const winW = window.innerWidth / interfaceScale() || 1280;
@@ -623,6 +646,10 @@ export async function startLive() {
       renderShellLive();
     } else if (msg.type === 'site-permissions') {
       state.sitePermissions = msg.items;
+      renderShellLive();
+    } else if (msg.type === 'location-use') {
+      locationUse(state, msg.views, renderShellLive);
+      state.locationTrouble = msg.trouble;
       renderShellLive();
     } else if (msg.type === 'vault-reveal-denied') {
       state.revealedPassword = null;

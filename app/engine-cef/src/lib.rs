@@ -26,6 +26,8 @@ mod danger;
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
+#[cfg(target_os = "linux")]
+pub mod location;
 mod logins;
 mod page_guard;
 #[cfg(target_os = "linux")]
@@ -64,6 +66,9 @@ pub struct StartOptions {
     pub profile_dir: PathBuf,
     /// When true, use an in-memory profile: no cookies, cache or storage written to disk (P3-02).
     pub in_memory: bool,
+    /// Where the location comes from that a website gets.
+    #[cfg(target_os = "linux")]
+    pub location: location::Source,
     /// Folder for what can be fetched again: the web cache and filter lists. The profile folder
     /// itself on Windows; `XDG_CACHE_HOME` on Linux (L-11).
     pub cache_dir: PathBuf,
@@ -329,9 +334,18 @@ fn let_popup_go(view: ViewId) {
     if !dtpipe::watching() {
         return;
     }
+    #[cfg(target_os = "linux")]
+    let placed = std::rc::Rc::new(std::cell::Cell::new(false));
     for delay_ms in [0, 50, 200, 600, 1500, 4000] {
+        #[cfg(target_os = "linux")]
+        let placed = placed.clone();
         let job: Job = Box::new(move || {
             with_browser(view, |b| {
+                // Its place first, so that it is there when the page begins.
+                #[cfg(target_os = "linux")]
+                if !placed.get() {
+                    placed.set(location::new_page(b));
+                }
                 if let Some(host) = b.host() {
                     host.execute_dev_tools_method(
                         shields_page::next_id(),
@@ -1668,6 +1682,15 @@ wrap_render_process_handler! {
             message: Option<&mut ProcessMessage>,
         ) -> i32 {
             let Some(message) = message else { return 0 };
+            #[cfg(target_os = "linux")]
+            if source_process == ProcessId::BROWSER
+                && CefString::from(&message.name()).to_string() == location::MESSAGE
+            {
+                if let Some(frame) = frame {
+                    location::told(frame, message);
+                }
+                return 1;
+            }
             if source_process != ProcessId::BROWSER
                 || CefString::from(&message.name()).to_string() != page_guard::SWITCH
             {
@@ -1689,6 +1712,18 @@ wrap_render_process_handler! {
             1
         }
 
+        #[cfg(target_os = "linux")]
+        fn on_context_released(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            context: Option<&mut V8Context>,
+        ) {
+            if let Some(context) = context {
+                location::released(context);
+            }
+        }
+
         fn on_context_created(
             &self,
             _browser: Option<&mut Browser>,
@@ -1697,6 +1732,8 @@ wrap_render_process_handler! {
         ) {
             let (Some(frame), Some(context)) = (frame, context) else { return };
             guard_page(context);
+            #[cfg(target_os = "linux")]
+            location::guard(context);
             // Netflix diagnostics: the kinds of protected video a netflix.com page asks for.
             let mut result = None;
             let mut exception = None;
@@ -2104,6 +2141,11 @@ wrap_life_span_handler! {
                     p.browser = Some(b.clone());
                 }
             });
+            // Talking to a window that is held at its start would hold it for good: `let_popup_go`.
+            #[cfg(target_os = "linux")]
+            if !(b.is_popup() != 0 && dtpipe::watching()) {
+                location::new_page(b);
+            }
         }
 
         fn on_before_popup(
@@ -2178,6 +2220,8 @@ wrap_life_span_handler! {
             set_full_page(self.id, false);
             shields_page::forget(self.id);
             danger::forget(self.id);
+            #[cfg(target_os = "linux")]
+            location::left(self.id);
             let window = STATE.with(|s| s.borrow_mut().pages.remove(&self.id).and_then(|p| p.window));
             if let Some(w) = window {
                 w.close();
@@ -2261,6 +2305,11 @@ wrap_display_handler! {
             }
             if let Some(v) = text.strip_prefix("__ody_login__:") {
                 logins::heard(self.id, v);
+                return 1;
+            }
+            #[cfg(target_os = "linux")]
+            if let Some(v) = text.strip_prefix(location::SAYS) {
+                location::heard(self.id, v);
                 return 1;
             }
             if let Some(v) = text.strip_prefix("__ody_agent__:") {
@@ -2362,6 +2411,8 @@ wrap_load_handler! {
                 logins::at_start(self.id, f);
             }
             let Some(f) = frame.filter(|f| f.is_main() != 0) else { return };
+            #[cfg(target_os = "linux")]
+            location::left(self.id);
             shields_page::at_start(self.id, f);
             #[cfg(target_os = "linux")]
             {
@@ -3064,6 +3115,10 @@ wrap_permission_handler! {
         ) -> ::std::os::raw::c_int {
             let Some(cb) = callback else { return 0 };
             let cb = cb.clone();
+            #[cfg(target_os = "linux")]
+            if let Some(site) = &requesting_origin {
+                location::asked(self.id, &site.to_string(), requested_permissions);
+            }
             // Our card asks; a full-screen page would cover it.
             leave_full_page(self.id);
             STATE.with(|s| s.borrow_mut().perm_callbacks.insert(prompt_id, cb));
@@ -4740,7 +4795,11 @@ impl Engine for CefEngine {
                 if host.has_dev_tools() != 0 {
                     host.close_dev_tools();
                 } else {
-                    host.show_dev_tools(None, None, None, None);
+                    #[cfg(target_os = "linux")]
+                    let mut client = Some(location::DevTools::new(view));
+                    #[cfg(not(target_os = "linux"))]
+                    let mut client: Option<Client> = None;
+                    host.show_dev_tools(None, client.as_mut(), None, None);
                 }
             }
         });
@@ -5085,15 +5144,16 @@ wrap_app! {
                 #[cfg(not(target_os = "linux"))]
                 let features = "IntensiveWakeUpThrottling,WebContentsDiscard";
                 // Linux: Chromium would find a place by sending the Wi-Fi networks around the computer
-                // to Google (G-01). Two locks. The first one leaves its Google part out for good:
-                // `PlatformOnly` has no way back to it. The second says no to every site, also to
-                // those that were allowed before, in every kind of window; what was allowed stays
-                // written down. Checked by `linux_location_leak.py`.
+                // to Google (G-01). `PlatformOnly` leaves that part out for good, there is no way
+                // back to it. What a page gets comes from us (`location.rs`).
+                // Checked by `linux_location_leak.py`.
                 #[cfg(target_os = "linux")]
                 let features = "IntensiveWakeUpThrottling,WebContentsDiscard,\
                     LocationProviderManager:LocationProviderManagerMode/PlatformOnly";
+                // No location for any site, also not one that was allowed before (that stays written
+                // down). For a whole run; `set_location` does the same while the browser runs.
                 #[cfg(target_os = "linux")]
-                if is_browser {
+                if is_browser && location::shut() {
                     cmd.append_switch_with_value(
                         Some(&CefString::from("force-fieldtrials")),
                         Some(&CefString::from("PermissionsKillSwitch/Location")),
@@ -5244,6 +5304,8 @@ pub fn run(
         dtpipe::watch_workers();
     }
     PRIVATE_WINDOW.store(options.in_memory, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(target_os = "linux")]
+    location::begin(options.location);
     if !options.in_memory && options.cache_dir != options.profile_dir {
         let _ = DISK_CACHE_DIR.set(options.cache_dir.to_string_lossy().into_owned());
     }

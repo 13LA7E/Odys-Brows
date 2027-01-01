@@ -8,6 +8,7 @@ on:
       - phone-pill
       - star-settings-browser
       - location
+      - location-2
 
 jobs:
   windows:

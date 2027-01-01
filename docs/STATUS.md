@@ -12,7 +12,7 @@
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
 | Last pushed commit | See `git log`. **v0.2.1 released 31 Dec 2026** (tag `v0.2.1` on `8b2956e`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.2.1. There is no 0.2.0. **Android 0.0.8** on 28 Dec (pre-release `android-v0.0.8` on `b1784de`; 0.0.4 and later fetch it themselves). |
-| Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 begun on the branch `location-2`) |
+| Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 and G-03 on the branch `location-2`, stopped at the pictures as the owner asked) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
 **Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter, the first is `a-bugs`; all meet in `test-0101`. Nothing is published.
@@ -66,6 +66,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Awaiting Owner OK
 
+- **G-03, Location in Settings > Privacy, and the small sign (branch `location-2`):** `out/for-owner/G-03-*.png`; `SHOTS=<folder> tools/live_check/linux_location_settings.py` makes them again.
 - ~~S-02, files in the Helm~~ **Approved (31 Dec):** the owner tried it on real files with `tools/try-file-search.sh`, "it works".
 - **S-04, "Other programs on this computer" in Settings, Privacy (branch `firmament`):** `out/for-owner/S-04-settings.png`; `tools/live_check/linux_door.py` makes it again.
 
@@ -193,6 +194,17 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ---
 
 ## Session log (newest first)
+
+### 31 Dec 2026 · Claude Code / Opus 5.6 · G-02 and G-03: a real location on Linux, and its settings (branch `location-2`)
+- **G-02:** the place comes from the desktop's location portal, asked by our own code, because Chromium 156's own way ends the whole browser (D-059). Only while a shown page of an allowed site wants it.
+- **G-03:** Settings > Privacy > Location (Linux): Off (default), Automatic (after "Who gets what"), Fixed place (list of 7,342 cities in the program, or two numbers), the websites with an answer and Remove, a pin on the tab and in the address bar while a page gets the location (at least 5 seconds). Private windows have no such settings and ask every time.
+- **Found while building and fixed:** the page went blank with "Fixed place" and no place chosen; a site removed and allowed again on the same open page got no place any more; a page answered at once showed no sign; with a side-panel extension (like Claude's) in use, a window opened by a page stayed blank, because we spoke to it while Chromium held it (Q-44 again, never released; `popup_with_panel`).
+- **Verified:** `tools/check.sh`; Linux live checks: all 137 run, 131 passed the first time. `popup_with_panel` was the fault above, fixed; then all 26 checks about windows, extensions and DevTools again: 26 of 26. `loading_ring` and `passwords_forms` failed once with eleven checks at a time and passed in the five runs after. `reload_stuck`, `side_panel_worker` and `system_look` fail now and then, on the released 0.2.1 just the same (Q-73). On `4deb86b`: CI 53009449584 passed (Windows and Linux), Windows live checks 53009489420, 95 of 95.
+- **Real GeoClue 2.8.2, made-up place, whole Plasma in virtual machines without a network (`tools/location_vm.sh`):** Fedora 45 as installed: portal, GeoClue directly and the browser get the place. CachyOS: not before GeoClue is installed and one has logged in again; then all three. Agent stopped: the page hears error 2 after 25 seconds, the browser goes on.
+- **Not verified:** a real place from Wi-Fi (never tried, on purpose); what BeaconDB answers; GNOME; GeoClue crashing or slow (G-04). **Needs testing on:** Windows by hand (nothing changed there but shared code).
+- **Known gap:** DevTools > Sensors > "No override" (D-059).
+- `update_github` on Windows against the published 0.2.1: 2 of 2 (52993698642). Going back from 0.2.1 to 0.1.14 by putting the old program folder back: starts, settings and tabs kept (published programs, throwaway folder).
+- Next: the owner's OK on the pictures, then G-04. No merge and no release without a new go.
 
 Copy this template for each session:
 
