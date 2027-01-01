@@ -91,6 +91,16 @@ c.ts
         assertArrayEquals("stars".toByteArray(), Stream.open(shut, key, Stream.Piece("", 0, -1, Stream.Key("", null), 9, 1.0)))
     }
 
+    /** Of several streams on a page, the one that is as long as the film. */
+    @Test fun fitting() {
+        val all = listOf("ad" to 15.0, "film" to 1204.5, "clip" to 95.0, "unknown" to 0.0)
+        assertEquals("film", Stream.fitting(all, 1200.0))
+        assertEquals("ad", Stream.fitting(all, 14.0))
+        assertEquals("ad", Stream.fitting(all, 0.0)) // nobody knows how long it is: the first, as before
+        assertEquals("ad", Stream.fitting(all, 5000.0))
+        assertNull(Stream.fitting(emptyList<Pair<String, Double>>(), 10.0))
+    }
+
     @Test fun realNames() {
         fun b(vararg x: Any) = x.fold(ByteArray(0)) { a, v -> a + if (v is String) v.toByteArray(Charsets.ISO_8859_1) else byteArrayOf((v as Int).toByte()) }
         val film = b(0, 0, 0, 0x20, "ftypisom", 0, 0, 2, 0)

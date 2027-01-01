@@ -34,6 +34,7 @@ JDK 21, Gradle 9.9 and Google's Android SDK (`platforms/android-37.2`, `build-to
 gradle :app:testX64DebugUnitTest :app:lintArm64Release :app:assembleArm64Release   # for phones
 gradle :app:assembleX64Debug                                                       # for a simulated phone
 node test/test_match.js [list.txt ...]     # the ad blocker's rules; with lists, also its speed
+node test/test_film.js                     # which video a page is about, and which files are its
 python test/phone.py [name ...]            # uses the installed app over adb; needs the internet
 ```
 

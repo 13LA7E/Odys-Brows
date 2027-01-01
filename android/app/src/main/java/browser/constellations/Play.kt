@@ -70,6 +70,10 @@ class FilePlay(c: Context, private val list: List<Downloads.Job>, private var wh
     /** On its way to another place; until it is there the player still says the old one. */
     private var seeking = false
     val job get() = list[which]
+    val names get() = list.map { it.name.substringBeforeLast('.') }
+    val place get() = which
+    /** 0: each once, 1: this one again and again, 2: all of them from the beginning. */
+    var again = 0
     val isSound get() = Files.group(job.name, job.type) == "Music"
     override val title get() = job.name.substringBeforeLast('.')
     override val from get() = Address.site(job.page.ifEmpty { job.url })
@@ -103,7 +107,7 @@ class FilePlay(c: Context, private val list: List<Downloads.Job>, private var wh
         p.setOnPreparedListener { if (it === player) { ready = true; waits = false; length = it.duration.coerceAtLeast(0).toLong(); ahead = length; j.length = length; if (j.seen in 5000 until length - 5000) { it.seekTo(j.seen, MediaPlayer.SEEK_CLOSEST); at = j.seen }; if (wants) play() else told() } }
         p.setOnSeekCompleteListener { if (it === player) { seeking = false; told() } }
         p.setOnVideoSizeChangedListener { m, w, h -> if (m === player) { wide = w; high = h; told() } }
-        p.setOnCompletionListener { if (it === player && ready) { at = length; j.seen = 0; going = false; ended = true; if (isSound && hasNext) next() else told() } }
+        p.setOnCompletionListener { if (it === player && ready) { at = length; j.seen = 0; going = false; ended = true; if (again == 1) play() else if (again == 2) go(if (hasNext) which + 1 else 0) else if (isSound && hasNext) next() else told() } }
         p.setOnErrorListener { m, what, extra -> if (m === player) { android.util.Log.i("Constellations", "player: $what $extra"); fail() }; true }
         if (j.file == null) fail() else try { p.setDataSource(app, j.file!!); p.prepareAsync() } catch (_: Exception) { fail() }
         if (isSound) Thumbs.cover(app, j) { b -> if (j === job && b != null) { cover = b; told() } }
@@ -128,7 +132,7 @@ class FilePlay(c: Context, private val list: List<Downloads.Job>, private var wh
     override fun pace(x: Float) { speed = x; if (going) runCatching { player?.let { it.playbackParams = it.playbackParams.setSpeed(x) } }; told() }
     override fun next() = go(which + 1)
     override fun previous() { if (at > 4000 || !hasPrevious) seek(0) else go(which - 1) }
-    private fun go(to: Int) { if (to in list.indices) { keep(); which = to; wants = true; begin() } }
+    fun go(to: Int) { if (to in list.indices) { keep(); which = to; wants = true; begin() } }
     override fun look() { if (ready && !ended && !seeking) at = runCatching { player!!.currentPosition.toLong() }.getOrDefault(at) }
     private fun keep() { look(); if (length > 0) { job.seen = if (at > length - 5000) 0 else at; MainActivity.downloads?.save() } }
     override fun close() { if (ready) keep(); player?.release(); player = null; ready = false; going = false; sound.abandonAudioFocusRequest(focus); runCatching { app.unregisterReceiver(unplugged) } }
@@ -211,6 +215,8 @@ object Now {
     var playing: Playing? = null; private set
     /** The open player, told on the main thread. */
     var watcher: () -> Unit = {}
+    /** The app's window, for its pill. */
+    var told: () -> Unit = {}
     private var app: Context? = null
     private var session: MediaSession? = null
     val token get() = session?.sessionToken
@@ -245,7 +251,7 @@ object Now {
             setSessionActivity(PendingIntent.getActivity(app, 2, Intent(app, MainActivity::class.java).setAction(Sound.PLAYER), PendingIntent.FLAG_IMMUTABLE))
         }
         session!!.isActive = true
-        said = emptyList(); told = emptyList()
+        said = emptyList(); was = emptyList()
         changed(p)
     }
 
@@ -256,10 +262,11 @@ object Now {
         p.close()
         session?.release(); session = null
         app?.let { it.stopService(Intent(it, Sound::class.java)) }
+        told()
     }
 
     private var said: List<Any?> = emptyList()
-    private var told: List<Any?> = emptyList()
+    private var was: List<Any?> = emptyList()
     private var toldAt = 0L
     private var toldWhen = 0L
     fun changed(p: Playing) {
@@ -270,7 +277,7 @@ object Now {
         val state = listOf(p.going, p.waits, p.broken, p.speed, p.length > 0, p.hasNext, p.hasPrevious)
         val time = android.os.SystemClock.elapsedRealtime()
         val guess = toldAt + if (p.going && !p.waits) ((time - toldWhen) * p.speed).toLong() else 0
-        if (state != told || kotlin.math.abs(p.at - guess) > 1000) { told = state; toldAt = p.at; toldWhen = time; s.setPlaybackState(PlaybackState.Builder()
+        if (state != was || kotlin.math.abs(p.at - guess) > 1000) { was = state; toldAt = p.at; toldWhen = time; s.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or (if (p.length > 0) PlaybackState.ACTION_SEEK_TO else 0) or (if (p.hasNext) PlaybackState.ACTION_SKIP_TO_NEXT else 0) or (if (p.hasPrevious) PlaybackState.ACTION_SKIP_TO_PREVIOUS else 0))
             .setState(if (p.broken.isNotEmpty()) PlaybackState.STATE_ERROR else if (p.waits) PlaybackState.STATE_BUFFERING else if (p.going) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, p.at, if (p.going) p.speed else 0f).build()) }
         // What is private is nobody's business on the lock screen.
@@ -281,7 +288,7 @@ object Now {
                 .apply { if (p.length > 0) putLong(MediaMetadata.METADATA_KEY_DURATION, p.length); if (!p.hidden) p.cover?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }.build())
         }
         Sound.look()
-        watcher()
+        watcher(); told()
     }
 }
 

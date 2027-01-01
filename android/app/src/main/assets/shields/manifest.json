@@ -26,9 +26,14 @@
         "http://*/*",
         "https://*/*"
       ],
+      "css": [
+        "foot.css"
+      ],
       "js": [
         "page.js",
-        "video.js"
+        "film.js",
+        "video.js",
+        "foot.js"
       ],
       "run_at": "document_start",
       "all_frames": true,

@@ -5,7 +5,7 @@
   // Its player breaks off with an error when something else moves the video.
   if (/(^|\.)netflix\.com$/.test(location.hostname)) return;
   const EVENTS = ['timeupdate', 'play', 'playing', 'pause', 'seeked', 'seeking', 'waiting', 'ratechange', 'durationchange', 'volumechange', 'ended', 'resize', 'emptied'];
-  const MARK = 'data-constellations-film';
+  const MARK = 'data-constellations-film', FILL = 'data-constellations-fill';
   let styled = null, video = null, raised = new Map(), pulse = 0;
   const say = (video) => browser.runtime.sendMessage({ video }).catch(() => {});
 
@@ -15,10 +15,23 @@
     if (!found.length) for (const el of root.querySelectorAll('*')) { const s = el.openOrClosedShadowRoot; if (s) found.push(...videos(s)); }
     return found;
   };
+  // Where the owner's finger was last: a video that begins below it was wanted.
+  let finger = null;
+  const wanted = new WeakSet(), played = new WeakSet();
+  addEventListener('pointerup', (e) => { if (e.isTrusted) finger = { x: e.clientX, y: e.clientY, at: performance.now() }; }, true);
+  const under = (r) => finger && performance.now() - finger.at < 5000 && finger.x >= r.left && finger.x <= r.right && finger.y >= r.top && finger.y <= r.bottom;
+  const names = (v) => { const l = []; for (let el = v, i = 0; el && i < 8 && el !== document.body && el !== document.documentElement; i++, el = el.parentElement || el.getRootNode()?.host) l.push(`${el.id || ''} ${el.getAttribute?.('class') || ''}`); return l; };
+  const weight = (v) => {
+    const r = v.getBoundingClientRect();
+    return constellationsFilm.weigh({
+      w: r.width, h: r.height, screen: Math.min(screen.width, screen.height), length: v.duration, muted: v.muted || v.volume === 0, loop: v.loop,
+      controls: v.controls, going: !v.paused && !v.ended, touched: wanted.has(v), link: !!v.closest('a[href]'), names: names(v),
+    });
+  };
+  /** The video that the page is about, or a part of it: not the one that happens to play somewhere beside it. */
   const best = (root) => {
-    const size = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
     const list = root.localName === 'video' ? [root] : [...videos(root), ...(root.openOrClosedShadowRoot ? videos(root.openOrClosedShadowRoot) : [])];
-    return list.filter((v) => v.readyState > 0 || v.currentSrc).sort((a, b) => (a.paused - b.paused) || size(b) - size(a))[0];
+    return list.filter((v) => v.readyState > 0 || v.currentSrc).map((v) => [weight(v), v]).sort((a, b) => b[0] - a[0] || a[1].paused - b[1].paused)[0]?.[1];
   };
 
   const raise = (el) => {
@@ -136,6 +149,64 @@
     return all.find((u) => /\.mp4([?#]|$)/i.test(u)) || all[0] || '';
   };
 
+  // --- The film of the page, as the app shows it in its pill: told when something about it changes, not while it runs ---
+
+  let shown = null, last = '', later = 0;
+  const seconds = (x) => (Number.isFinite(x) ? x : 0);
+  const about = () => {
+    later = 0;
+    const v = video || best(document), weightNow = v ? Math.max(weight(v), video ? constellationsFilm.LEAST : 0) : 0;
+    if (v !== shown) { for (const n of TOLD) { shown?.removeEventListener(n, soonAbout); v?.addEventListener(n, soonAbout); } shown = v; }
+    const s = !v ? { weight: 0 } : {
+      weight: played.has(v) ? weightNow : 0, at: v.currentTime, length: seconds(v.duration), live: v.duration === Infinity, going: !v.paused && !v.ended, ended: v.ended,
+      muted: v.muted || v.volume === 0, rate: v.playbackRate, width: v.videoWidth, height: v.videoHeight, guarded: !!v.mediaKeys,
+    };
+    const key = JSON.stringify({ ...s, at: s.going ? Math.round(s.at - performance.now() / 1000 * s.rate) : Math.round(s.at || 0) });
+    if (key !== last) { last = key; say({ film: s }); }
+  };
+  const TOLD = ['play', 'playing', 'pause', 'ended', 'seeked', 'ratechange', 'durationchange', 'volumechange', 'emptied', 'resize'];
+  const soonAbout = (e) => {
+    const v = e?.target;
+    if (v?.localName === 'video' && (e.type === 'play' || e.type === 'playing')) { played.add(v); if (under(v.getBoundingClientRect())) wanted.add(v); }
+    later ||= setTimeout(about, 250);
+  };
+  for (const n of TOLD) document.addEventListener(n, (e) => { if (e.target.localName === 'video') soonAbout(e); }, true);
+  /** Asked for by the app when something plays that was not noticed here: in a part of the page that keeps to itself. */
+  const lookAround = () => { for (const v of videos(document)) if (!v.paused || v.currentTime > 0) played.add(v); last = ''; about(); };
+
+  // --- Held: the owner points at one video, whichever the page is about ---
+
+  let held = null;
+  /** The video below this point, also when its player's own buttons or a picture lie on it, but not what a notice covers. */
+  const at = (x, y) => {
+    const top = document.elementsFromPoint(x, y);
+    if (!top.length || top[0].closest('input, textarea, select, [contenteditable=""], [contenteditable=true]')) return null;
+    const size = (r) => r.width * r.height;
+    return videos(document).filter((v) => {
+      const r = v.getBoundingClientRect();
+      if (!(r.width > 40 && r.height > 40 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) || v.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === false) return false;
+      if (top.includes(v)) return true;
+      // The nearest part that holds both is hardly larger than the video: then what lies on it is its player's.
+      let el = v.parentElement || v.getRootNode()?.host;
+      while (el && !el.contains(top[0])) el = el.parentElement || el.getRootNode()?.host;
+      return !!el && el !== document.body && el !== document.documentElement && size(el.getBoundingClientRect()) <= size(r) * 2.5;
+    }).sort((a, b) => size(a.getBoundingClientRect()) - size(b.getBoundingClientRect()))[0] || null;
+  };
+  addEventListener('contextmenu', (e) => {
+    if (!e.isTrusted || video) return;
+    const v = at(e.clientX, e.clientY);
+    if (!v) return;
+    // Neither the page's own menu nor marked text: the app asks what to do with it.
+    e.preventDefault(); e.stopImmediatePropagation();
+    held = v;
+    const link = v.closest('a[href]') || e.target.closest?.('a[href]');
+    // A video in a list stands with its name in a part of its own.
+    let near = '';
+    for (let el = v.parentElement, i = 0; el && i < 5 && !near && el !== document.body && el.querySelectorAll('video').length === 1; i++, el = el.parentElement) { const s = (el.querySelector('h1, h2, h3, h4, [class*="title" i]')?.innerText || el.innerText || '').trim(); if (s.length > 2 && s.length < 160) near = s; }
+    const name = [v.title, v.getAttribute('aria-label'), link?.title, link?.getAttribute('aria-label'), link?.innerText, near].map((s) => String(s || '').replace(/\s+/g, ' ').trim()).find((s) => s.length > 2) || '';
+    say({ held: { name: name.slice(0, 200), link: /^https?:/i.test(link?.href || '') ? link.href : '', length: seconds(v.duration), live: v.duration === Infinity, going: !v.paused && !v.ended, guarded: !!v.mediaKeys } });
+  }, true);
+
   let told = 0, soon = 0, reading = 0;
   const tell = (e) => {
     if (!video) return;
@@ -165,6 +236,7 @@
     finish();
     for (const n of EVENTS) video.removeEventListener(n, tell);
     video = null;
+    document.documentElement.removeAttribute(FILL);
     lower();
     if (aloud) say({ on: false });
   };
@@ -175,21 +247,26 @@
     if (el.localName === 'iframe' || !best(el)) return;
     if (await browser.runtime.sendMessage({ video: { may: true } }).catch(() => false) && document.fullscreenElement) take(best(document.fullscreenElement));
   });
-  // So that the app knows which part of the page to ask for its video.
-  document.addEventListener('playing', (e) => { if (e.target.localName === 'video') say({ here: true }); }, true);
-  addEventListener('pagehide', () => leave());
+  addEventListener('pagehide', () => { leave(); if (last) { last = ''; say({ film: { weight: 0 } }); } });
+  addEventListener('pageshow', (e) => { if (e.persisted) lookAround(); });
 
   const DO = {
-    take: () => { if (!take(best(document))) say({ on: false, none: true }); },
+    take: (which) => { const v = which === 'held' ? held : best(document); if (!take(v)) say({ on: false, none: true }); else if (which === 'held') { played.add(v); wanted.add(v); v.play().catch(() => tell()); } },
     leave: () => leave(false),
-    play: () => video?.play().catch(() => tell()),
-    pause: () => video?.pause(),
-    to: (at) => { if (video && Number.isFinite(at)) video.currentTime = Math.max(0, at); },
-    rate: (r) => { if (video && r >= .25 && r <= 4) { video.preservesPitch = true; video.playbackRate = r; } },
+    play: () => (video || shown)?.play().catch(() => (video ? tell() : about())),
+    pause: () => (video || shown)?.pause(),
+    turn: () => { if (held) { if (held.paused) { played.add(held); wanted.add(held); held.play().catch(() => {}); } else held.pause(); } },
+    to: (at) => { const v = video || shown; if (v && Number.isFinite(at)) v.currentTime = Math.max(0, at); },
+    look: lookAround,
+    rate: (r) => { const video_ = video || shown; if (video_ && r >= .25 && r <= 4) { video_.preservesPitch = true; video_.playbackRate = r; } },
     sound: () => { if (video) { video.muted = false; if (!video.volume) video.volume = 1; } },
     subs: (id) => choose(String(id || '')),
     size: (q) => { if (/^\w{0,12}$/.test(q)) resize(q); },
-    source: () => { const v = video || best(document); return { source: source(v), title: document.title, page: location.href, guarded: !!v?.mediaKeys }; },
+    source: (which) => {
+      const v = which === 'held' ? held : video || best(document), at = v?.currentSrc || '';
+      return { source: source(v), stream: /^https?:.*\.m3u8([?#]|$)/i.test(at) ? at : '', fed: !!v && (at.startsWith('blob:') || !!v.srcObject), length: seconds(v?.duration), page: location.href, guarded: !!v?.mediaKeys };
+    },
+    fill: (on) => { document.documentElement.toggleAttribute(FILL, !!on); },
     // From the page itself, so that its site sees who asks. Only its own site: elsewhere the link would open in place of the page.
     save: (url) => { if (!URL.canParse(url) || new URL(url).origin !== location.origin) { say({ refused: true }); return; } const a = document.createElement('a'); a.href = url; a.download = ''; a.click(); },
     raise: (id) => { for (const el of document.querySelectorAll('iframe')) if (browser.runtime.getFrameId(el) === id) { raise(el); if (window !== top) say({ raise: true }); } },

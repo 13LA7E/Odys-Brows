@@ -60,6 +60,8 @@ class Downloads(c: Context) {
     val jobs = ArrayList<Job>()
     /** Told on the main thread when something about a job changes. */
     var watcher: (Job) -> Unit = {}
+    /** The app's window, for its pill: whatever else is watching. */
+    var also: () -> Unit = {}
     private val app = c.applicationContext
     private val files = app.contentResolver
     private val work = Executors.newCachedThreadPool()
@@ -148,14 +150,22 @@ class Downloads(c: Context) {
         if (full()) { j.state = State.WAITING; report(j) } else run(j, null)
     }
     /** What a list of pieces offers. `then` gets nothing when it is none. */
-    fun qualities(urls: List<String>, page: String, private: Boolean, then: (List<Stream.Quality>, String) -> Unit) = work.execute {
+    fun qualities(urls: List<String>, page: String, private: Boolean, long: Double, then: (List<Stream.Quality>, String) -> Unit) = work.execute {
         val who = Job(0, "", "", 0, "", page, private)
-        var why = ""
-        val lists = urls.mapNotNull { u -> runCatching { words(u, who) }.getOrNull()?.takeIf { Stream.isList(it.first) } }
+        val why = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        class Found(val sizes: List<Stream.Quality>, val all: Boolean, val seconds: Double)
+        fun look(u: String): Found? {
+            val (t, at) = runCatching { words(u, who) }.getOrNull()?.takeIf { Stream.isList(it.first) } ?: return null
+            val sizes = runCatching { Stream.choices(t, at) }.getOrNull() ?: emptyList()
+            if (sizes.isEmpty()) return runCatching { Stream.reel(t, at) }.onFailure { why += it.message ?: "" }.getOrNull()?.let { Found(listOf(Stream.Quality("As it plays", at, "", 0, 0)), false, it.seconds) }
+            // How long it is stands in the lists it names. Only asked for when there is a choice to be made.
+            return Found(sizes, true, if (urls.size < 2 || long <= 0) 0.0 else runCatching { words(sizes.last().url, who).let { (a, b) -> Stream.reel(a, b).seconds } }.getOrDefault(0.0))
+        }
+        val asked = urls.take(6).map { u -> java.util.concurrent.FutureTask { look(u) }.also { Thread(it, "lists").start() } }
+        val lists = asked.mapNotNull { runCatching { it.get() }.getOrNull() }
         // The list of all sizes says the most; without one, what the page plays now.
-        val found = lists.firstNotNullOfOrNull { (t, at) -> runCatching { Stream.choices(t, at) }.getOrNull()?.ifEmpty { null } }
-            ?: lists.firstNotNullOfOrNull { (t, at) -> runCatching { Stream.reel(t, at) }.onFailure { why = it.message ?: "" }.getOrNull()?.let { listOf(Stream.Quality("As it plays", at, "", 0, 0)) } }
-        main.post { then(found ?: emptyList(), why) }
+        val found = Stream.fitting(lists.sortedByDescending { it.all }.map { it to it.seconds }, long)
+        main.post { then(found?.sizes ?: emptyList(), why.firstOrNull { it.isNotEmpty() } ?: "") }
     }
     private fun words(url: String, j: Job): Pair<String, String> { val r = fetch(url, j); if (r.statusCode !in 200..299) throw Told("The site answered ${r.statusCode}"); return String((r.body ?: throw IOException("nothing in the answer")).use { it.readNBytesUpTo(8_000_000) }) to r.uri }
 
@@ -167,9 +177,9 @@ class Downloads(c: Context) {
     fun pause(j: Job) { if (j.running) { j.run++; j.state = State.PAUSED; report(j); turn() } }
     fun resume(j: Job) { if (!j.running && j.state != State.DONE) { j.why = ""; if (full()) { j.state = State.WAITING; report(j) } else run(j, null) } }
     /** Out of the list; what is not whole is deleted with it, and the file too when asked. */
-    fun drop(j: Job, withFile: Boolean) { j.run++; if (withFile || j.locked || j.state != State.DONE) j.file?.let { f -> work.execute { remove(f) } }; jobs.remove(j); save(); turn() }
+    fun drop(j: Job, withFile: Boolean) { j.run++; if (withFile || j.locked || j.state != State.DONE) j.file?.let { f -> work.execute { remove(f) } }; jobs.remove(j); save(); also(); turn() }
 
-    private fun report(j: Job) { save(); Keep.look(app); watcher(j) }
+    private fun report(j: Job) { save(); Keep.look(app); watcher(j); also() }
 
     private fun fetch(url: String, j: Job?, vararg heads: Pair<String, String>): WebResponse {
         val q = WebRequest.Builder(url).apply { for ((k, v) in heads) header(k, v); j?.page?.takeIf(Address::isWeb)?.let { referrer(it) } }.build()
