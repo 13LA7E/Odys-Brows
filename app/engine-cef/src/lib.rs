@@ -574,13 +574,26 @@ pub struct Hole {
 }
 
 /// What our UI shows over the pages.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Overlays {
     pub holes: Vec<Hole>,
     /// The colour around the page, if it is one plain colour.
     pub around: Option<u32>,
+    /// How large our UI is drawn (1.1 at 110%), the corners of the notch and of the page with it.
+    pub size: f32,
     /// Something is sliding. The corners' pictures would trail behind the holes, so there are none.
     pub moving: bool,
+}
+
+impl Default for Overlays {
+    fn default() -> Overlays {
+        Overlays {
+            holes: Vec::new(),
+            around: None,
+            size: 1.0,
+            moving: false,
+        }
+    }
 }
 
 /// A page window's shape is set by rectangles, of which Windows makes a region.
@@ -670,11 +683,11 @@ fn update_page_window_region(
     let shown = or(s.notch_height, 34.0);
     if shown > 0.05 && !span.full {
         cuts.push(shape::Cut {
-            left: w as f32 - px(or(s.notch_width, 224.0) - span.beyond as f32),
+            left: px((span.width + span.beyond) as f32 - or(s.notch_width, 224.0)),
             top: 0.0,
             right: w as f32 + px(span.beyond as f32),
             bottom: px(shown),
-            radius: [0.0, 0.0, 14.0 * scale, 0.0],
+            radius: [0.0, 0.0, 14.0 * s.overlays.size * scale, 0.0],
             colour: around,
         });
     }
@@ -694,7 +707,7 @@ fn update_page_window_region(
         radius: if span.x == 0 || span.full {
             0.0
         } else {
-            16.0 * scale
+            16.0 * s.overlays.size * scale
         },
         colour: around,
     };
@@ -4248,8 +4261,8 @@ impl CefEngine {
     pub fn set_notch_height(&self, height: f32, width: f32) {
         let changed = STATE.with(|s| {
             let mut s = s.borrow_mut();
-            let changed = (s.notch_height - height).abs() > 0.4
-                || (width > 0.0 && (s.notch_width - width).abs() > 0.4);
+            let changed = (s.notch_height - height).abs() > 0.005
+                || (width > 0.0 && (s.notch_width - width).abs() > 0.005);
             if changed {
                 s.notch_height = height;
                 if width > 0.0 {

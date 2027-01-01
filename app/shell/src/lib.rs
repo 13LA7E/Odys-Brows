@@ -3994,6 +3994,7 @@ impl Shell {
             FromUi::SetOverlayRects {
                 rects,
                 around,
+                size,
                 moving,
             } => {
                 let colour =
@@ -4015,6 +4016,7 @@ impl Shell {
                 engine.set_overlays(Overlays {
                     holes,
                     around: colour(around),
+                    size: size.clamp(0.5, 3.0) as f32,
                     moving,
                 });
             }

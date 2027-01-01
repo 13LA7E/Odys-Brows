@@ -39,6 +39,10 @@ where
 }
 
 /// One saved login offered for autofill (no password).
+fn one() -> f64 {
+    1.0
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct FillChoice {
     pub id: String,
@@ -171,6 +175,10 @@ pub enum FromUi {
         /// The colour around the page and in the notch.
         #[serde(default)]
         around: Option<[u8; 3]>,
+        /// How large the interface is drawn (1.1 at 110%): the notch's and the page's corners grow
+        /// with it.
+        #[serde(default = "one")]
+        size: f64,
         /// Something of it is sliding: this comes with every frame until it stops.
         #[serde(default)]
         moving: bool,

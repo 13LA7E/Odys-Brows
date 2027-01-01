@@ -708,7 +708,7 @@ export function renderShell(root, state) {
   if (look.accent && (look.ownAccent || state.private || !resolveTheme(look))) applyAccent(look.accent);
   // Room for an extension's side panel: its width is in window units, our CSS may be scaled.
   root.style.setProperty('--panel', `${(state.sidePanel?.width || 0) / interfaceScale()}px`);
-  const railCss = state.rail === 'expanded' ? 264 : 56;
+  const railCss = wholePixels((state.rail === 'expanded' ? 264 : 56) * interfaceScale()) / interfaceScale();
   // Floating trail (a setting): over a web page it takes no width and floats above the page.
   const floating = state.live === true && !!state.settings?.floatingRail;
   const floatNow = floating && state.page === 'web';
@@ -1660,9 +1660,11 @@ function reportOverlays(moving = false) {
   if (notch) {
     const bottom = notch.getBoundingClientRect().bottom;
     // Slid away: no hole at all (0.01 tells Rust). The line you can hover is its own tiny hole.
-    const h = bottom <= 1 ? 0.01 : Math.max(1, Math.round(bottom));
-    const w = Math.round(notch.getBoundingClientRect().width);
-    document.documentElement.style.setProperty('--notch-w', `${w}px`);
+    const h = bottom <= 1 ? 0.01 : fine(bottom);
+    const box = notch.getBoundingClientRect();
+    document.documentElement.style.setProperty('--notch-w', `${Math.round(box.width)}px`);
+    // From the window's right edge as Rust counts it, in whole units.
+    const w = fine(innerWidth - box.left);
     if (h !== lastNotchHeight || w !== lastNotchWidth) {
       lastNotchHeight = h;
       lastNotchWidth = w;
@@ -1671,10 +1673,19 @@ function reportOverlays(moving = false) {
     }
   }
   const app = document.getElementById('app');
-  const json = JSON.stringify({ rects, around: app && edgeColour(app), moving });
+  const json = JSON.stringify({ rects, around: app && edgeColour(app), size: interfaceScale(), moving });
   if (json === lastOverlayJson) return;
   lastOverlayJson = json;
   window.odysseyBridge(`{"type":"set-overlay-rects",${json.slice(1)}`);
+}
+
+/** The nearest length in whole window units that is whole pixels on a scaled screen too. Page windows
+    start only there, so our own side of the edge has to as well (F1). */
+function wholePixels(length) {
+  const near = Math.round(length);
+  const whole = (n) => Math.abs(n * devicePixelRatio - Math.round(n * devicePixelRatio)) < 0.01;
+  return [0, -1, 1, -2, 2].map((d) => near + d).filter(whole)
+    .sort((a, b) => Math.abs(a - length) - Math.abs(b - length))[0] ?? near;
 }
 
 /** After a change that isn't an animation; one that is running reports by itself. */
@@ -1689,9 +1700,10 @@ function trackOverlayAnimations() {
   trackingOverlays = true;
   let frames = 0;
   const tick = () => {
-    // The notch is tracked too: its hole height follows it while it slides.
+    // The notch is tracked too: its hole height follows it while it slides. The trail's width slides
+    // on #app itself (motion.css).
     const animating = frames < 120
-      && [...document.querySelectorAll(`${OVERLAY_SELECTOR}, .notch`)].some((e) => e.getAnimations().length > 0);
+      && [...document.querySelectorAll(`${OVERLAY_SELECTOR}, .notch, #app`)].some((e) => e.getAnimations().length > 0);
     if (animating) reportOverlays(true);
     frames += 1;
     if (animating) {
