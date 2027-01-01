@@ -137,7 +137,7 @@ function fill(list, items, query, callbacks, convert, live) {
 /** The private folder, open. It closes when the page is left. */
 function privatePage(page, folder, callbacks) {
   const head = el('div');
-  head.style.cssText = 'display:flex;align-items:baseline;gap:16px;';
+  head.style.cssText = 'display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;';
   const title = el('div', 'downloads-title', 'Private folder');
   title.style.cssText = 'flex:1;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
   const add = action('Add files', callbacks.onPrivateAdd, true);
@@ -222,11 +222,11 @@ function addressField(callbacks) {
 export function renderDownloadsPage(container, data, callbacks) {
   container.replaceChildren();
   const page = el('div', 'downloads-page');
-  page.style.cssText = 'position:absolute;left:120px;top:56px;width:760px;max-width:calc(100% - 160px);padding-bottom:140px;';
+  page.style.cssText = 'position:absolute;left:var(--page-left);top:56px;width:760px;max-width:calc(100% - var(--page-left) - 40px);padding-bottom:140px;';
   if (data.privateFolder) { privatePage(page, data.privateFolder, callbacks); container.append(page); return; }
 
   const head = el('div');
-  head.style.cssText = 'display:flex;align-items:baseline;gap:16px;';
+  head.style.cssText = 'display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;';
   const title = el('div', 'downloads-title', 'Downloads');
   title.style.cssText = 'flex:1;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
   const byAddress = action('From an address', () => {

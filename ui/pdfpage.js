@@ -501,7 +501,7 @@ const hit = (desk, page, g, x, y) => desk.marks.filter((m) => m.page === page.ke
 function pageView(desk, room) {
   const page = desk.pages[desk.at];
   const outer = el('div', 'pdf-stage');
-  outer.style.cssText = 'overflow-x:auto;margin-top:12px;scrollbar-width:thin;scrollbar-color:var(--w-trail) transparent;';
+  outer.style.cssText = 'overflow-x:auto;margin-top:12px;';
   const box = el('div', 'pdf-page-box');
   box.style.cssText = `position:relative;background:var(--w-field);border-radius:4px;width:${desk.stageSize?.[0] || Math.min(room, 720)}px;height:${desk.stageSize?.[1] || 600}px;`;
   outer.append(box);
@@ -856,7 +856,7 @@ export function renderPdfPage(container, { tab, tabs, given }, callbacks) {
   desk.scroller = container.closest('.page-internal');
 
   const page = el('div', 'pdf-page');
-  page.style.cssText = 'position:absolute;left:120px;top:56px;width:min(820px, calc(100% - 200px));padding-bottom:140px;';
+  page.style.cssText = 'position:absolute;left:var(--page-left);top:56px;width:min(820px, calc(100% - var(--page-left) - 60px));padding-bottom:140px;';
   container.replaceChildren(page);
 
   const picker = el('input', 'pdf-file');

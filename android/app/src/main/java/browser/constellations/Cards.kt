@@ -37,7 +37,7 @@ class Cards(c: Context, private val bar: Helm, behind: () -> Backdrop?, private 
         isClickable = true
         visibility = INVISIBLE
         alpha = 0f
-        scroll.isVerticalScrollBarEnabled = false
+        scroll.slimBar()
         addView(scroll, LayoutParams(-1, -2))
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (flow.isRunning) draw(flow.at / 1000) }
     }

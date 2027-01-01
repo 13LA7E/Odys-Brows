@@ -387,7 +387,7 @@ export function renderPicturesPage(container, { tab, tabs, given }, callbacks) {
   const desk = desks.get(tab);
 
   const page = el('div', 'pictures-page');
-  page.style.cssText = 'position:absolute;left:120px;top:56px;width:min(820px, calc(100% - 200px));padding-bottom:140px;';
+  page.style.cssText = 'position:absolute;left:var(--page-left);top:56px;width:min(820px, calc(100% - var(--page-left) - 60px));padding-bottom:140px;';
   container.replaceChildren(page);
 
   const picker = el('input', 'pictures-file');
@@ -441,7 +441,7 @@ export function renderPicturesPage(container, { tab, tabs, given }, callbacks) {
     const parts = [head];
     if (desk.items.length > 1) {
       const strip = el('div', 'pictures-strip');
-      strip.style.cssText = 'display:flex;gap:8px;overflow-x:auto;padding:4px 4px 14px;scrollbar-width:thin;scrollbar-color:var(--w-trail) transparent;';
+      strip.style.cssText = 'display:flex;gap:8px;overflow-x:auto;padding:4px 4px 14px;';
       desk.items.forEach((x, i) => {
         const b = el('button');
         b.setAttribute('aria-label', x.name);

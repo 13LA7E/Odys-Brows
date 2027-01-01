@@ -37,7 +37,7 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
     private fun put(l: Leaf, coming: Boolean) {
         val col = Sheet(ui, this).apply { orientation = LinearLayout.VERTICAL }
         l.view?.let(::removeView)
-        val s = ScrollView(context).apply { isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(pad.left, pad.top, pad.right, pad.bottom); isFillViewport = true }
+        val s = ScrollView(context).apply { slimBar(); clipToPadding = false; setPadding(pad.left, pad.top, pad.right, pad.bottom); isFillViewport = true }
         s.addView(col, ViewGroup.LayoutParams(-1, -2))
         l.view = s
         addView(s, LayoutParams(-1, -1))

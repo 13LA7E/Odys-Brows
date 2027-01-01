@@ -123,7 +123,7 @@ function fill(list, data, callbacks) {
 export function renderBookmarksPage(container, data, callbacks) {
   container.replaceChildren();
   const page = el('div', 'bookmarks-page');
-  page.style.cssText = 'position:absolute;left:120px;top:56px;width:660px;padding-bottom:140px;';
+  page.style.cssText = 'position:absolute;left:var(--page-left);top:56px;width:var(--page-w);padding-bottom:140px;';
 
   const title = el('div', 'bookmarks-title', 'Bookmarks');
   title.style.cssText = 'font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';

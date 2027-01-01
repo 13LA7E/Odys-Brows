@@ -73,7 +73,7 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
 
     private val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), 0) }
     private val heads = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(4), 0) }
-    private val scroll = ScrollView(c).apply { isVerticalScrollBarEnabled = false; clipToPadding = false; addView(list) }
+    private val scroll = ScrollView(c).apply { slimBar(); clipToPadding = false; addView(list) }
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
     var isOpen = false
         private set

@@ -537,8 +537,9 @@ export function renderSettings(container, state, onUpdate) {
   if (currentSection !== 'Privacy') { permissionsAsked = false; automaticAsked = false; placeTyped = ''; }
 
   // Left nav: left 44, top 64, width 200, gap 2
-  const nav = el('div', 'settings-nav');
-  nav.style.cssText = 'position:absolute;left:44px;top:64px;width:200px;display:flex;flex-direction:column;gap:2px;';
+  const navBox = el('div', 'settings-nav');
+  const nav = el('div');
+  navBox.append(nav);
 
   const heading = el('div', null, 'Settings');
   heading.style.cssText = 'font-size:15px;font-weight:600;padding:0 12px 14px;color:var(--text-strong);';
@@ -562,15 +563,14 @@ export function renderSettings(container, state, onUpdate) {
     });
     nav.append(item);
   });
-  container.append(nav);
 
-  // Content area: left 300, top 64, width 560
-  const content = el('div', 'settings-content');
+  // Content area: left 300, top 64, width 560 (app.css). The page scrolls as a whole, the menu stays put.
+  const scroller = el('div', 'settings-content');
+  const content = el('div', 'settings-column');
+  scroller.append(navBox, content);
   const sameSection = lastSection === currentSection;
   if (lastSection !== null && lastSection !== currentSection) content.classList.add('section-in');
   lastSection = currentSection;
-  // Its own scroll area, so a long page (Passwords) scrolls while the left menu stays put.
-  content.style.cssText = 'position:absolute;left:300px;top:0;bottom:0;width:590px;padding:64px 30px 120px 0;box-sizing:border-box;overflow-y:auto;scrollbar-width:none;';
 
   if (currentSection === 'General') {
     const title = el('h1', null, 'General');
@@ -1826,11 +1826,11 @@ export function renderSettings(container, state, onUpdate) {
     content.append(rows);
   }
 
-  container.append(content);
-  content.addEventListener('scroll', () => { savedScroll = content.scrollTop; });
+  container.append(scroller);
+  scroller.addEventListener('scroll', () => { savedScroll = scroller.scrollTop; });
   if (sameSection && prevScroll) {
     // The page may not be in the document yet: set it now and once it has been laid out
-    content.scrollTop = prevScroll;
-    requestAnimationFrame(() => { content.scrollTop = prevScroll; });
+    scroller.scrollTop = prevScroll;
+    requestAnimationFrame(() => { scroller.scrollTop = prevScroll; });
   }
 }

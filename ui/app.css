@@ -38,7 +38,28 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .page-web:not(:has(.page-site)) { background: var(--bg); }
 /* Q-49: behind the page's own window, seen only in the desktop's window previews. */
 [data-still="1"] .page-web:not(:has(.page-site)) { background: var(--page-still) top left / 100% auto no-repeat var(--bg); }
-.page-internal { background: var(--panel-internal); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--w-trail) transparent; }
+.page-internal { background: var(--panel-internal); overflow-y: auto; container: page / size; }
+/* What of a page must stay free of the Helm and the notch (F4). */
+#app { --clear-bottom: 104px; --clear-top: 42px; --helm-w: min(560px, 100% - var(--rail) - var(--panel, 0px) - 32px); }
+#app[data-rail-float="1"] { --helm-w: min(560px, 100% - var(--beside) - var(--panel, 0px) - 16px); }
+#app[data-helm-at^='top'] { --clear-bottom: 28px; --clear-top: 12px; }
+/* The left edge and the width of a page's column: less of both where there is little room. */
+.page-internal > * { --page-left: 120px; --page-w: min(660px, 100cqw - var(--page-left) - 40px); --page-side: 880px; --page-side-top: 236px; }
+@container page (max-width: 1190px) { .page-internal > * { --page-side: var(--page-left); --page-side-top: 200px; } .history-row ~ .history-side-panel { display: none; } }
+@container page (max-width: 900px) { .page-internal > * { --page-left: 44px; } }
+
+/* The scroll bar of our own pages (F3): a slim thumb at the far right that shows while something moves,
+   brightens under the pointer and goes when all is still (scrollbars.js). Websites keep theirs. */
+@property --thumb { syntax: '<color>'; inherits: false; initial-value: transparent; }
+:is(.page-internal, .page-internal *) { transition: --thumb var(--dur-slow) var(--ease-out); }
+:is(.page-internal, .page-internal *)[data-scrolling] { --thumb: var(--w-trail); transition-duration: var(--dur-fast); }
+:is(.page-internal, .page-internal *)::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+:is(.page-internal, .page-internal *)::-webkit-scrollbar-track { background: transparent; margin: 6px 0; }
+:is(.page-internal, .settings-content)::-webkit-scrollbar-track { margin: var(--clear-top) 0 10px; }
+:is(.page-internal, .page-internal *)::-webkit-scrollbar-thumb { background: var(--thumb) content-box; border: 3px solid transparent; border-radius: 5px; min-height: 44px; }
+:is(.page-internal, .page-internal *)::-webkit-scrollbar-thumb:hover { background-color: var(--text-muted); border-width: 2px; }
+:is(.page-internal, .page-internal *)::-webkit-scrollbar-thumb:active { background-color: var(--accent); border-width: 2px; }
+:is(.page-internal, .page-internal *)::-webkit-scrollbar-corner { background: transparent; }
 .page-site { position: absolute; inset: 0; }
 .page-dim { position: absolute; left: var(--rail); top: 0; right: 0; bottom: 0; border-radius: var(--r-page); background: var(--page-dim); }
 
@@ -247,7 +268,22 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .chat-send.busy { background: var(--w-field); color: var(--text); }
 .chat-streaming-caret::after { content: ''; }
 .chat-answer.streaming > p:last-child::after, .chat-answer.streaming > li:last-child::after { content: ' \258D'; color: var(--accent); animation: ody-think-label 1s var(--ease-in-out) infinite; }
-.page-internal:has(.settings-content) { overflow: hidden; scrollbar-width: none; }
+/* Settings: all of the page scrolls, the menu stays where it is (F2). */
+.page-internal:has(.settings-content) { overflow: hidden; }
+.settings-content { position: absolute; inset: 0; overflow-y: auto; box-sizing: border-box; padding: 64px 30px calc(var(--clear-bottom) + 16px) 300px; }
+.settings-column { max-width: 560px; }
+.settings-nav { position: sticky; top: 0; height: 0; z-index: 1; }
+.settings-nav > div { position: absolute; left: -256px; width: 200px; max-height: calc(100cqh - 64px - var(--clear-bottom)); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.settings-nav button { flex: none; }
+@container page (max-width: 820px) {
+  .settings-content { padding-left: 196px; padding-right: 24px; }
+  .settings-nav > div { left: -180px; width: 156px; }
+}
+@container page (max-width: 620px) {
+  .settings-content { padding: 52px 24px calc(var(--clear-bottom) + 16px); }
+  .settings-nav { position: static; height: auto; margin-bottom: 24px; }
+  .settings-nav > div { position: static; width: auto; max-height: none; flex-flow: row wrap; }
+}
 
 /* CONSTELLATIONS_TEST_LABEL: a browser that is only tried out. Always amber, whatever the accent is. */
 .test-tag, .test-badge {

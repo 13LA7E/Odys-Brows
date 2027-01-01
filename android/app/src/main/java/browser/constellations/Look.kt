@@ -206,3 +206,12 @@ fun Context.button(name: String, icon: Drawable, act: () -> Unit) = ImageView(th
     background = press(null, dp(24f))
     setOnClickListener { act() }
 }
+
+/** The scroll bar of our own pages: slim, in the page's own colours, gone when nothing moves (F3). */
+fun android.widget.ScrollView.slimBar() {
+    isVerticalScrollBarEnabled = true
+    isScrollbarFadingEnabled = true
+    scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
+    scrollBarSize = dp(4)
+    verticalScrollbarThumbDrawable = android.graphics.drawable.InsetDrawable(round(Look.SOFT and 0x00FFFFFF or 0x59000000, dp(2f)), 0, 0, dp(1), 0)
+}

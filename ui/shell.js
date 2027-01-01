@@ -12,6 +12,7 @@ import { placeStill, stillSoon } from './still.js';
 import { sharedLook, shownSettings } from './systemlook.js';
 import { applySavedTheme, forgetAppliedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
+import { watchScrollbars } from './scrollbars.js';
 import { flowIn, flowOn, flowOut, jelly, onSprings, springsMove, springy } from './spring.js';
 import { renderHistory, formatDayGroups } from './history.js';
 import { leaveDownloads, renderDownloadsPage, updateDownloadRow } from './downloads.js';
@@ -1727,6 +1728,7 @@ function watchOverlays(root, state) {
     overlayObserver.observe(root, { childList: true, subtree: true });
     onSprings(() => reportOverlays(springsMove()));
     jelly(root);
+    watchScrollbars(root);
     root.addEventListener('animationstart', trackOverlayAnimations, true);
     root.addEventListener('transitionrun', trackOverlayAnimations, true);
     window.addEventListener('resize', () => { clearTimeout(overlayTimer); overlayTimer = setTimeout(() => { settleOverlays(); if (helmSaid) helmOver(true); }, 60); });
