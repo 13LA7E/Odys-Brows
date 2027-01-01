@@ -9,6 +9,7 @@ on:
       - star-settings-browser
       - location
       - location-2
+      - test-0101
 
 jobs:
   windows:
