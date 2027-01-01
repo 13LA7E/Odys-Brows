@@ -21,7 +21,7 @@
 
 **Merged into `Constellations` on 1 Jan 2027 (owner's go): M-11, the phone app, as Android 0.0.9.** The page goes down to the screen's edge, the bar is a live pill, the page's film is told from banners, any video can be held, the player and the downloads have a new look. Tested on simulated phones only; the owner has not tried it on the real phone yet.
 
-**Android 0.0.10 (1 Jan 2027, owner's go): M-13**, downloads that gave a web page instead of the video. More for the pill (M-12) moves to 0.0.11.
+**Android 0.0.10, released on 1 Jan 2027 (owner's go): M-13**, downloads that gave a web page instead of the video. More for the pill (M-12) moves to 0.0.11.
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
@@ -209,7 +209,8 @@ Copy this template for each session:
 - Did: `film.js`, `video.js`: of a page's addresses the one that plays is saved; the page's own address never; one that only stands in the page is the last resort. New test `phone.py left` (pages with an empty and with a misleading `<source>`).
 - Did: `phone.py renew` hears "Updated to version" the moment it appears (`Ear`, `uiautomator events`); reading the screen came too late. Proved with an app that never says it: exactly the three checks for it fail.
 - Edge cases: an empty address, one that leads to a page, the film held or from the menu: handled + tested. A film without a list whose only address leads to a page: as before, the page is asked and the app says so (`handed`).
-- Verified: 37 unit tests, lint, `test_film.js`, `test_match.js`. Simulated Android 17, alone on the computer: `left which handed script subs film views` 59 of 59; on 0.0.9 `left` fails as reported (the page is offered as the video). From 0.0.9 to 0.0.10: `renew renew_bar renew_alone` 23 of 23. With two simulated phones at once and little memory free, Android 17 said twice that the app does not respond (its main thread waited in Android's drawing and event code); alone, not once.
+- Verified: 37 unit tests, lint, `test_film.js`, `test_match.js`. Simulated Android 17, alone on the computer: `left which handed script subs film views` 59 of 59; on 0.0.9 `left` fails as reported (the page is offered as the video). From 0.0.9 to 0.0.10: `renew renew_bar renew_alone` 23 of 23. With two simulated phones at once and little memory free, Android 17 said twice that the app does not respond (its main thread waited in Android's drawing and event code); alone, not once. `player stream` 34 of 34 there. Simulated Android 11: everything but two and three quick taps in the player, which 0.0.9 fails there in the same way.
+- **Released on 1 Jan 2027:** `android-v0.0.10` on `06eb56f` (CI green on Linux and Windows; it does not build the Android app), a pre-release; "latest" is still v0.2.1. `Constellations-android-0.0.10.apk`, 110874283 bytes, SHA-256 `32e69a407bde4a94033efb11f9ebf19d9188247c5b446dc7c20471e8b9054bc0`, signed with the owner's key; the file fetched from GitHub is the same. An app with the number 0.0.9 on a simulated phone finds it on GitHub ("Version 0.0.10 is there").
 - Not verified: the real sites of the report (not opened from here), a real phone.
 - Next: the owner tries 0.0.10 on the phone; then M-12 with their changes to the plan.
 
