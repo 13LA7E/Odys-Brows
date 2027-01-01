@@ -412,6 +412,12 @@ pub enum FromUi {
         #[serde(default)]
         helm: String,
     },
+    /// The Helm lies over the pages (left, top, right, bottom in the window), or no longer: what
+    /// they keep at their bottom goes up meanwhile.
+    HelmOver {
+        #[serde(default)]
+        room: Option<[f32; 4]>,
+    },
     /// A currency is being typed: the exchange rates, please (Q-53).
     GetRates,
     /// Address bar suggestions from history for what is being typed.

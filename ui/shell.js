@@ -1411,15 +1411,33 @@ let autoHideOn = false;
 let helmBusy = false;
 let hiderWired = false;
 let lastHelmUrlKey = '';
+let onWeb = false;
 let shellRoot = null;
 
 function setHidden(name, hidden) {
   const h = HIDERS[name];
   h.hidden = hidden;
   shellRoot.dataset[name] = hidden ? 'hidden' : 'shown';
+  if (name === 'helm') helmOver(!hidden);
   // With motion off nothing animates, so the hole has to be told here.
   clearTimeout(overlayTimer);
   overlayTimer = setTimeout(settleOverlays, 30);
+}
+
+let helmSaid = false;
+/** Pages lift what they keep at their bottom while the Helm lies there (page_lift.js). */
+function helmOver(on) {
+  const helm = shellRoot.querySelector('.helm');
+  let room = null;
+  if (on && onWeb && helm && !(shellRoot.dataset.helmAt || '').startsWith('top')) {
+    // Where it stands when it is there, not where it is on its way.
+    const r = helm.getBoundingClientRect();
+    const way = new DOMMatrixReadOnly(getComputedStyle(helm).transform);
+    room = [r.left - way.m41, r.top - way.m42, r.right - way.m41, r.bottom - way.m42].map(Math.round);
+  }
+  if (!room && !helmSaid) return;
+  helmSaid = !!room;
+  window.odysseyBridge?.(JSON.stringify({ type: 'helm-over', room }));
 }
 
 function scheduleHide(name, ms) {
@@ -1467,7 +1485,9 @@ export function revealHelm() {
 
 function syncNotch(root, state) {
   shellRoot = root;
-  const want = state.live === true && state.page === 'web' && !state.shieldsOpen
+  onWeb = state.live === true && state.page === 'web';
+  if (!onWeb && helmSaid) helmOver(false);
+  const want = onWeb && !state.shieldsOpen
     && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted' || p.kind === 'run-file');
   helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen;
   const railWasBusy = railBusy;
@@ -1654,7 +1674,7 @@ function watchOverlays(root, state) {
     overlayObserver.observe(root, { childList: true, subtree: true });
     root.addEventListener('animationstart', trackOverlayAnimations, true);
     root.addEventListener('transitionrun', trackOverlayAnimations, true);
-    window.addEventListener('resize', () => { clearTimeout(overlayTimer); overlayTimer = setTimeout(settleOverlays, 60); });
+    window.addEventListener('resize', () => { clearTimeout(overlayTimer); overlayTimer = setTimeout(() => { settleOverlays(); if (helmSaid) helmOver(true); }, 60); });
   }
   clearTimeout(overlayTimer);
   overlayTimer = setTimeout(settleOverlays, 30);

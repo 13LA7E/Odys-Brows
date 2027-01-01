@@ -4309,6 +4309,7 @@ impl Shell {
                     edge_again();
                 }
             }
+            FromUi::HelmOver { room } => CefEngine.set_helm_over(room),
             FromUi::GetRates => {
                 std::thread::spawn(|| {
                     to_ui(ToUi::Rates {

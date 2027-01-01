@@ -26,7 +26,7 @@ def _tidy():
 tempfile.mkdtemp = _remember
 atexit.register(_tidy)
 PORT = 9333
-SRV = 8765
+SRV = int(os.environ.get('LIVE_SRV', 8765))   # another one beside android/test/phone.py
 
 # ---- local site -------------------------------------------------------------------
 site = tempfile.mkdtemp(prefix='cons-site-')

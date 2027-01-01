@@ -250,12 +250,59 @@ struct State {
     notch_width: f32,
     /// Keyboard shortcuts for page windows: modifiers + key code -> command id.
     key_bindings: Vec<KeyBinding>,
+    /// Where the Helm lies over the pages, and the pages that were told so (`lift_page`).
+    helm_over: Option<[f32; 4]>,
+    lifted: std::collections::HashSet<ViewId>,
     /// Counts who got the keyboard: a page that is still to get it ([`CefEngine::focus_page_soon`])
     /// gives way to whatever you did since.
     focus_turn: u64,
     /// Screenshot requests in flight: DevTools message id -> its observer registration.
     /// Listeners for one DevTools answer (a screenshot, a page's name), by its message.
     shot_regs: HashMap<i32, Registration>,
+}
+
+/// The part of a page the Helm lies over: left, right and upper edge as shares of the page.
+fn helm_share(page: &ViewRect, helm: [f32; 4]) -> Option<[f32; 3]> {
+    let [left, top, right, bottom] = helm;
+    let (x, y, w, h) = (
+        page.x as f32,
+        page.y as f32,
+        page.width as f32,
+        page.height as f32,
+    );
+    let (l, r, t) = ((left - x) / w, (right - x) / w, (top - y) / h);
+    let over = w > 0.0 && h > 0.0 && l < 1.0 && r > 0.0 && t < 1.0 && bottom > y;
+    // Only what lies at the lower edge: a page this small has no room to move anything up.
+    (over && t > 0.5).then(|| [l.max(0.0), r.min(1.0), t])
+}
+
+/// What a page keeps at its lower edge stands above the Helm while that lies there. Only the page's
+/// own style changes; it can't tell what for.
+fn lift_page(id: ViewId) {
+    let (room, was) = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let helm = s.helm_over;
+        let page = s.pages.get(&id).filter(|p| p.visible && p.popup.is_none());
+        let room = page.and_then(|p| helm_share(&p.bounds, helm?));
+        let was = if room.is_some() {
+            !s.lifted.insert(id)
+        } else {
+            s.lifted.remove(&id)
+        };
+        (room, was)
+    });
+    if room.is_none() && !was {
+        return;
+    }
+    let source = include_str!("page_lift.js").trim_end();
+    let script = format!("{source}({});", serde_json::json!(room));
+    with_browser(id, |b| {
+        if let Some(f) = b.main_frame()
+            && CefString::from(&f.url()).to_string().starts_with("http")
+        {
+            f.execute_java_script(Some(&CefString::from(script.as_str())), None, 0);
+        }
+    });
 }
 
 type Sink = Box<dyn FnMut(Event)>;
@@ -2416,6 +2463,7 @@ wrap_load_handler! {
             let Some(f) = frame.filter(|f| f.is_main() != 0) else { return };
             #[cfg(target_os = "linux")]
             location::left(self.id);
+            lift_page(self.id);
             shields_page::at_start(self.id, f);
             #[cfg(target_os = "linux")]
             {
@@ -4443,6 +4491,22 @@ impl CefEngine {
     pub fn after(&self, delay_ms: i64, f: impl FnOnce() + 'static) {
         let mut task = Later::new(std::rc::Rc::new(RefCell::new(Some(Box::new(f)))));
         post_delayed_task(ThreadId::UI, Some(&mut task), delay_ms);
+    }
+
+    /// The Helm lies over the pages (left, top, right, bottom in the window, in DIP), or no longer.
+    pub fn set_helm_over(&self, room: Option<[f32; 4]>) {
+        let pages: Vec<ViewId> = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.helm_over = room;
+            let s = &*s;
+            let concerned = |(id, p): &(&ViewId, &Page)| s.lifted.contains(id) || p.visible;
+            s.pages
+                .iter()
+                .filter(concerned)
+                .map(|(id, _)| *id)
+                .collect()
+        });
+        pages.into_iter().for_each(lift_page);
     }
 
     /// A command to Chromium over the private DevTools pipe (browser-level, e.g. loading an
