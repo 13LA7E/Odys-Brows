@@ -145,7 +145,9 @@
   /** The file of the video, when there is one. Many sites send pieces instead, and protected films can't be kept. */
   const source = (v) => {
     if (!v || v.mediaKeys) return '';
-    const all = [v.currentSrc, ...[...v.querySelectorAll('source')].map((s) => s.src)].filter((u) => /^https?:/i.test(u) && !/\.(m3u8|mpd)([?#]|$)/i.test(u));
+    // An empty address in the page reads as that of the page itself.
+    const bare = (u) => u.split('#')[0], page = [location.href, document.baseURI].map(bare);
+    const all = [v.currentSrc, ...[...v.querySelectorAll('source')].map((s) => s.src)].filter((u) => /^https?:/i.test(u) && !/\.(m3u8|mpd)([?#]|$)/i.test(u) && !page.includes(bare(u)));
     return all.find((u) => /\.mp4([?#]|$)/i.test(u)) || all[0] || '';
   };
 

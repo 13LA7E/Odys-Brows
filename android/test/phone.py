@@ -86,6 +86,9 @@ PAGES["/site"] = STYLE % ("#0f0f0f", "#eee") + "<div id=player><video id=v plays
     "<script>const m=new MediaSource();v.src=URL.createObjectURL(m);m.onsourceopen=async()=>{await fetch('/stream/all.m3u8');const b=m.addSourceBuffer('video/mp4; codecs=\"avc1.42E01E,mp4a.40.2\"');" \
     "b.appendBuffer(await(await fetch('/fragments.mp4')).arrayBuffer());b.onupdateend=()=>{m.endOfStream();say('ready')}};" \
     "const go=()=>document.querySelectorAll('video[muted]').forEach(x=>x.play());setTimeout(go,500);player.onclick=()=>v.paused?v.play().then(()=>say('film')):v.pause()</script>"
+# The same player on pages where an address is left over that is not the film: none at all, and one that leads to a web page.
+for name, left in (("empty", ""), ("left", "/two")):
+    PAGES["/site-" + name] = PAGES["/site"].replace("background:#000'></video></div>", "background:#000'><source src='%s' type='video/mp4'></video></div>" % left, 1)
 PAGES["/inline"] = STYLE % ("#fff", "#222") + "<video id=v playsinline src=/film.mp4 style='width:100%;aspect-ratio:16/9;background:#000'></video><h2>A film on a white page</h2>" + LONG + "<script>v.onclick=()=>v.paused?v.play().then(()=>say('playing')):v.pause()</script>"
 PAGES["/white"] = STYLE % ("#fff", "#222") + "<h2>White</h2>" + LONG + "<p id=end onclick=\"say('end')\" style='text-align:center;margin-bottom:0'>the very last line</p>"
 PAGES["/shop"] = STYLE % ("#fff", "#222") + "<h2>Shop</h2>" + LONG + "<nav style='position:fixed;left:0;right:0;bottom:0;height:56px;background:#eee;display:flex;justify-content:space-around;align-items:center'><b onclick=\"say('one')\">Home</b><b id=mid onclick=\"say('mid')\">Search</b><b>Bag</b></nav>"
@@ -1093,6 +1096,20 @@ def t_handed():
     n = keep("/handed-once"); told = n and "a page instead" in n[0]; tap_exact("Download") if not told else None; time.sleep(2); there = sh("ls /sdcard/Download")
     check("a page in the place of the video is said to be one, and not saved", told and "once" not in there, there)
     back(); time.sleep(1); back() if see("Close the player", 0) else None; leave(); clean()
+
+
+def t_left():
+    """Players fed by a script, on pages where another address is left over: the stream that plays is saved, never a web page."""
+    if not streams(): return print("     left out: it needs ffmpeg on this computer")
+    clean = lambda: sh("rm -f '/sdcard/Download/'Page*"); clean()
+    for name in ("empty", "left"):
+        go("/site-" + name); time.sleep(1.5); sh("input tap %d %d" % (W / 2, H * .13)); check("%s: the film plays" % name, heard("film")); time.sleep(1.5)
+        tap("Page menu"); tap("Download the video", 3); n = see("360p", 8); check("... and is offered as the stream that it is", n, [x[0] for x in names()][:9])
+        if n: sh("input tap %d %d" % n[1:]); see("Download the video?", 4); tap_exact("Download")
+        check("... and saved as a video", n and see("Page site-%s.mp4 is in Downloads" % name, 25) and b"ftyp" in subprocess.run(["adb", "exec-out", "head", "-c", "12", "/sdcard/Download/Page site-%s.mp4" % name], capture_output=True).stdout, sh("ls /sdcard/Download"))
+        back() if not n else None; time.sleep(.6)
+        press(W / 2, H * .16); check("... held, the same", tap("Download this video", 2) and see("360p", 8), [x[0] for x in names()][:9]); back(); time.sleep(.6)
+    leave(); clean()
 
 
 def t_stream():
