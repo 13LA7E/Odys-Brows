@@ -260,6 +260,11 @@ fn fields() -> Vec<Field> {
             kind: Kind::Choice(&["Auto", "On", "Off"]),
             default: || json!("Auto"),
         },
+        Field {
+            key: "glass",
+            kind: Kind::Choice(&["Full", "Light", "Off"]),
+            default: || json!("Light"),
+        },
         // --- Interface options (AUDIT-39)
         Field {
             key: "radius",
@@ -875,7 +880,7 @@ mod tests {
             "syncTabs": false, "syncBookmarks": false, "syncHistory": false,
             "startup": "New tab", "windowStart": "Normal size", "linkTarget": "Same tab", "connections": 16, "webpToJpg": false, "downloadFolder": "/data/files", "askWhereToSave": true, "sortDownloads": true, "downloadLimit": 2048, "downloadsAtOnce": 3,
             "sleepMinutes": 0, "globalPrivacyControl": false, "httpsOnly": true, "blockThirdPartyCookies": true, "cleanLinks": false, "hideLocalAddress": true, "fingerprintProtection": true, "secureDns": "Quad9", "shieldsEnabled": false, "warnDangerousSites": false, "hideCookieNotices": false, "clearHistoryOnExit": true,
-            "clearSiteDataOnExit": true, "updateExtensions": false, "batterySaver": "Always", "memoryLimit": 2048, "cpuCores": 4, "showClock": false, "clockFormat": "12-hour", "showGreeting": false, "greetingName": "Sam", "showTrailHint": false, "wallpaperDim": "60%", "wallpaperBlur": "Light", "reduceMotion": "On", "pinnedExtensions": ["abc"], "autoUpdateCheck": false, "updateUrl": "https://example.com/latest.json", "aiTools": false, "aiControl": false, "radius": "Round", "uiScale": "110%", "showNavButtons": false, "showReload": false, "showGuideBar": false, "floatingRail": true, "answerFont": "Mono", "answerSize": "Large", "answerWidth": "Wide", "skyDensity": "50%", "skySpeed": "Fast", "cometRate": "Rare", "lowPower": true, "theme": "Void", "customThemes": { "mine": { "name": "Mine", "bg": "#000000", "surface": "#111111", "panel": "#0a0a0a", "text": "#eeeeee", "accent": "#ff8800", "star": "#ffffff" } }, "shortcuts": { "reload": ["Ctrl+K"] }, "offerSavePasswords": false, "autofillPasswords": false
+            "clearSiteDataOnExit": true, "updateExtensions": false, "batterySaver": "Always", "memoryLimit": 2048, "cpuCores": 4, "showClock": false, "clockFormat": "12-hour", "showGreeting": false, "greetingName": "Sam", "showTrailHint": false, "wallpaperDim": "60%", "wallpaperBlur": "Light", "reduceMotion": "On", "glass": "Full", "pinnedExtensions": ["abc"], "autoUpdateCheck": false, "updateUrl": "https://example.com/latest.json", "aiTools": false, "aiControl": false, "radius": "Round", "uiScale": "110%", "showNavButtons": false, "showReload": false, "showGuideBar": false, "floatingRail": true, "answerFont": "Mono", "answerSize": "Large", "answerWidth": "Wide", "skyDensity": "50%", "skySpeed": "Fast", "cometRate": "Rare", "lowPower": true, "theme": "Void", "customThemes": { "mine": { "name": "Mine", "bg": "#000000", "surface": "#111111", "panel": "#0a0a0a", "text": "#eeeeee", "accent": "#ff8800", "star": "#ffffff" } }, "shortcuts": { "reload": ["Ctrl+K"] }, "offerSavePasswords": false, "autofillPasswords": false
         });
         let once = normalize(&custom);
         assert_eq!(once, custom);

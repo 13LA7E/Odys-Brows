@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 and G-03 on the branch `location-2`, stopped at the pictures as the owner asked) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`). Now: B (`b-pill`), B6 first.
+**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`), B (`b-pill`), C (`c-look`). Next: D.
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
@@ -218,6 +218,37 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-01: Claude Code / Opus 5.6: C9, the widget for the home screen (branch `c-look`)
+- Did: `Widget.kt` and its layouts: glass with a hair of light at the edge, faint stars, each tab's site, the open tab on a soft ground, what plays (title, stop, next) while the app is away, and four ways when it is tall enough: Bookmarks, History, Downloads, Ask. It starts four by three cells large; the preview in the list of widgets matches.
+- Found on the way: a tinted outline is filled by Android, which washed the whole widget out. Seen in the picture, not by a test.
+- Verified on a simulated phone: test `widget` with `bottom` and `live` 39 of 40; the one was the test's own old words for the bar, mended. Unit tests pass. Pictures in `out/phone/widget-*.png`: home, playing, Glass off, a theme, made small.
+- Edge cases: EDGE_CASES §13e. **Needs testing on:** a real home screen (other makers arrange widgets differently).
+- Next: D (`d-security`).
+
+### 2027-01-01: Claude Code / Opus 5.6: B8, glass and springs (branch `b-pill`)
+- Did, PC: `ui/spring.js` (springs, a card flowing out of the Helm and back, the Helm giving way under the mouse), the glass in `ui/app.css`, `data-glass` and `data-springs` from `interface.js`, setting "Glass" (Appearance). The hole in the page follows each frame.
+- Did, phone: `Glass.kt` (`Backdrop` copies the strip under the glass when the page moves, `Pane` draws it, `Jelly`), `Spring` takes a stiffness and a swing and keeps its speed when it is turned round, `Cards` flow out of the bar or pill, light haptics.
+- **For the owner:** on the PC a website behind the Helm can't be blurred (its window lies above our interface; D-060). There it is tinted glass; real blur over our own pages.
+- Verified, PC: `tools/check.sh` passes, design boards unchanged, new live check `glass` (20), sweep of all offline checks: what failed was looked into (a card that lost its round corners: mended; `screen_helm` compared colours too strictly), 24 that touch the Helm and cards run again and pass. At rest with Glass off, light, full: no difference beyond noise (0.1 to 1.8 % of a core, 457 to 470 MB).
+- Verified, phone (simulated): new test `glass` (15: shines through over white, red, black; battery saver; no motion; each setting; 0 frames drawn while still), `GlassTest` (contrast).
+- Edge cases: EDGE_CASES §13d. **Needs testing on:** Windows; a real phone (smoothness, haptics); a 120 Hz screen.
+- Next: the full checks of B, `test-0101`, then C9.
+
+### 2027-01-01: Claude Code / Opus 5.6: B7, a page's video and private downloads on the PC (branch `b-pill`)
+- Did: `app/segdl/src/stream.rs` (lists, pieces, AES-128), `ts.rs` (H.264 and AAC out of transport streams), `mp4.rs` (one MP4 of it, the phone's `Fragments.kt`); `app/engine-cef/src/films.rs` (what a page loaded, the page's menu); `app/shell/src/films.rs` (which of it is the film, sizes, keeping); `playing.rs` (`a_place`, `arrived`: downloads for the private folder); the card in `ui/deck.js`.
+- Two crates named in `segdl`: `aes` and `cbc`, already in `Cargo.lock` on Linux.
+- Verified: 27 + 5 tests of `segdl` (films made and checked with ffmpeg), 2 of `films.rs`, live check `keep_film`, `films` and `deck` run again. Phone: `deck live which bottom renew` 65 of 65.
+- Edge cases: EDGE_CASES §13c. **Needs testing on:** Windows; real sites on the PC (only local ones were tried).
+- Next: B8.
+
+### 2027-01-01: Claude Code / Opus 5.6: B6, the pill and the Helm do more (branch `b-pill`)
+- Did, phone: the pill held opens a card (`Live.kt`, `Deck`): music with previous and next, 10 seconds back and on, the camera and the microphone with Stop, how far an article is read, translating; `capture.js` and `read.js` in pages; a sign at the top where neither pill nor bar is seen; said once how the card is opened; the pill's hold has a name for TalkBack.
+- Did, PC: the same in the Helm (`ui/deck.js`, `app/engine-cef/src/live.rs`, `live_page.js`, `page_script.rs`, `app/shell/src/live.rs`). `film.js` and `read.js` are the phone's own files. The camera sign is cut into the page window, in full screen too.
+- Found on the way: our script runs before some classes stand on `window`; the phone tests now put a simulated phone upright first.
+- Verified: PC `deck` 40 of 40, unit tests of `live.rs`; phone `deck` 31 of 32, the last one a page of the test that was too short (mended, run again with the next). Part A's sweep: 131 of 137 in a space without internet, 3 more with it (`devices`, `translate_offline`, `ui_broken`); `ext_flash` and `prompts_overlays` are for Windows, `update_flow` needs a Python module that is not here.
+- Edge cases: EDGE_CASES §13b. **Needs testing on:** Windows; a real phone with a real call; a real screen reader.
+- Next: B7.
 
 ### 2027-01-01: Claude Code / Opus 5.6: work list, part A (branch `a-bugs`)
 - Did, A1: pieces that are MP4 already are joined by our own code (`android/.../Fragments.kt`); Android's writer refuses some pictures, VP9 among them.

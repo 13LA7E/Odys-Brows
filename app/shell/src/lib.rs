@@ -25,8 +25,10 @@ mod extensions_update;
 mod file_results;
 mod files;
 #[cfg(target_os = "linux")]
-mod gpu;
+mod films;
 #[cfg(target_os = "linux")]
+mod gpu;
+mod live;
 mod location;
 mod logins;
 mod made_files;
@@ -63,7 +65,7 @@ use engine_cef::{CefEngine, Hole, Overlays};
 use history::HistoryStore;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -363,6 +365,10 @@ pub struct Tab {
     pub pinned: bool,
     pub sleeping: bool,
     pub has_audio: bool,
+    /// The documents in it that use the camera or the microphone right now.
+    pub captures: HashSet<String>,
+    /// The address of the picture of what plays there.
+    cover: String,
     pub has_form_input: bool,
     pub last_active: i64,
     /// Restored from the last session but not loaded yet; loads when first shown (lazy restore).
@@ -390,6 +396,8 @@ impl Tab {
             pinned,
             sleeping: false,
             has_audio: false,
+            captures: HashSet::new(),
+            cover: String::new(),
             has_form_input: false,
             last_active: now,
             restore_pending: false,
@@ -529,6 +537,10 @@ struct Shell {
     /// Whole-page captures that fell back to the visible part.
     shot_partial: std::collections::HashSet<u64>,
     tab_titles: HashMap<ViewId, String>,
+    /// "Download the video", from the question to the choice.
+    finding: films::Finding,
+    /// Films whose download has just begun, by its number.
+    films: HashMap<u32, segdl::Film>,
     /// Each tab's site icon as a `data:` URL (N-05), saved with the session.
     tab_icons: HashMap<ViewId, String>,
     closed_tabs: VecDeque<ClosedTabRecord>,
@@ -659,6 +671,8 @@ impl Default for Shell {
             shot_hidden: HashMap::new(),
             shot_partial: std::collections::HashSet::new(),
             tab_titles: HashMap::new(),
+            finding: films::Finding::default(),
+            films: HashMap::new(),
             tab_icons: HashMap::new(),
             closed_tabs: VecDeque::new(),
             forgotten: None,
@@ -920,6 +934,11 @@ impl Shell {
             }
             "history" => self.handle(engine, open("constellations://history")),
             "downloads" => self.handle(engine, open("constellations://downloads")),
+            "video" => {
+                if let Some(view) = v {
+                    self.find_film(view, "");
+                }
+            }
             "bookmark" => {
                 if let Some(view) = v {
                     self.handle(engine, FromUi::ToggleBookmark { view });
@@ -1494,6 +1513,8 @@ impl Shell {
                 name: info.file_name.clone(),
                 url: info.url.clone(),
                 when: u64::try_from(unix_now()).unwrap_or(0),
+                film: self.films.remove(&info.id),
+                private: info.private,
                 ..Default::default()
             })
         });
@@ -1504,8 +1525,10 @@ impl Shell {
         if !info.path.is_empty() {
             entry.path = info.path.clone();
         }
-        // The engine's first report can come before the name is known.
-        let name = std::path::Path::new(&entry.path).file_name().map_or_else(
+        // The engine's first report can come before the name is known. In the private folder the file's own
+        // name says nothing.
+        let named = std::path::Path::new(&entry.path).file_name();
+        let name = named.filter(|_| !info.private).map_or_else(
             || info.file_name.clone(),
             |n| n.to_string_lossy().into_owned(),
         );
@@ -1514,6 +1537,13 @@ impl Shell {
             entry.name = name;
         }
         entry.size = size.max(entry.size);
+        // A film's size is only a guess until it is there.
+        if info.complete
+            && entry.film.is_some()
+            && let Ok(m) = std::fs::metadata(&entry.path)
+        {
+            entry.size = m.len() as i64;
+        }
         if entry.state != State::Infected {
             entry.state = state;
         }
@@ -1667,6 +1697,27 @@ impl Shell {
                 ),
                 Err(office::Trouble::Failed(why)) => say(why, false),
             });
+        });
+    }
+
+    /// A download for the private folder is whole.
+    fn private_arrived(&mut self, info: &engine_api::DownloadInfo) {
+        let (id, path) = (info.id, PathBuf::from(&info.path));
+        let about = private_folder::About {
+            name: info.file_name.clone(),
+            url: info.url.clone(),
+            when: unix_now().max(0) as u64,
+        };
+        let from = path.clone();
+        playing::arrived(path, about, move |s, text, good| {
+            // What could not be taken in is not left lying about in the clear.
+            let _ = std::fs::remove_file(from);
+            s.download_paths.remove(&id);
+            if let Some(key) = s.download_keys.remove(&id) {
+                s.downloads.remove(key);
+                s.send_downloads();
+            }
+            note_on_download(id, text, !good, false);
         });
     }
 
@@ -3244,6 +3295,7 @@ impl Shell {
         !(self.on_screen(tab.view)
             || tab.pinned
             || tab.has_audio
+            || !tab.captures.is_empty()
             || tab.has_form_input
             || downloading.contains(&tab.view)
             || self.waits_for_a_popup(tab.view)
@@ -3538,6 +3590,16 @@ impl Shell {
                             opener: Some(view),
                         },
                     );
+                }
+            }
+            FromUi::LiveDo {
+                view,
+                press,
+                frame,
+                by,
+            } => {
+                if self.contains(view) {
+                    engine.tell_live(view, &live::word(press, &frame, by));
                 }
             }
             FromUi::MuteTab { view, muted } => {
@@ -3918,6 +3980,7 @@ impl Shell {
                         bottom: (r.y + r.height) as f32,
                         radius: r.radius as f32,
                         colour: colour(r.colour),
+                        always: r.always,
                     })
                     .collect();
                 engine.set_overlays(Overlays {
@@ -4229,13 +4292,22 @@ impl Shell {
                     self.resume_download(key);
                 }
             }
-            FromUi::DownloadAddress { url } => {
+            FromUi::DownloadAddress { url, private } => {
                 let web = url.starts_with("http://") || url.starts_with("https://");
                 let view = self.shown.or_else(|| self.tabs.first().map(|t| t.view));
-                if let Some(view) = view.filter(|_| web) {
-                    engine.start_download(view, &url);
+                match view.filter(|_| web) {
+                    Some(view) if private => self.keep_privately(view, url),
+                    Some(view) => engine.start_download(view, &url),
+                    None => {}
                 }
             }
+            FromUi::FilmFind { view, frame } => {
+                if self.contains(view) {
+                    self.find_film(view, &frame);
+                }
+            }
+            FromUi::FilmMore => self.more_films(String::new()),
+            FromUi::FilmKeep { n, way, private } => self.keep_film(n, way, private),
             FromUi::DownloadFolder { usual } => {
                 fn set(folder: String) {
                     let mut settings = load_settings_or_default(&dirs::config());
@@ -4261,14 +4333,17 @@ impl Shell {
             FromUi::RetryDownload { key, id } => {
                 // By the list's key, or the number of a download of this run.
                 let key = self.download_key(key, id);
-                let url = key
-                    .and_then(|k| self.downloads.get(k))
-                    .map(|e| e.url.clone());
-                if let Some(url) =
-                    url.filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+                let old = key.and_then(|k| self.downloads.get(k)).cloned();
+                let old =
+                    old.filter(|e| e.url.starts_with("http://") || e.url.starts_with("https://"));
+                if let Some(old) = old
                     && let Some(view) = self.shown.or_else(|| self.tabs.first().map(|t| t.view))
                 {
-                    engine.start_download(view, &url);
+                    match old.film {
+                        Some(film) => self.fetch_film(Some(view), old.name, film, old.private),
+                        None if old.private => self.keep_privately(view, old.url),
+                        None => engine.start_download(view, &old.url),
+                    }
                     // The new try takes the place of one that did not finish.
                     if let Some(k) = key
                         && self.downloads.get(k).is_some_and(|e| {
@@ -4562,6 +4637,7 @@ impl Shell {
                         && !on_screen
                         && !tab.pinned
                         && !tab.has_audio
+                        && tab.captures.is_empty()
                         && !tab.has_form_input
                     {
                         tab.sleeping = true;
@@ -5593,6 +5669,11 @@ fn connect(
                             s.offer_extension(info.id, CrxOffer::Address(info.url.clone()));
                         }
                     }
+                } else if info.private {
+                    if info.complete && !info.path.is_empty() && s.checked_downloads.insert(info.id)
+                    {
+                        s.private_arrived(info);
+                    }
                 } else if info.complete && info.path.to_lowercase().ends_with(".crx.zip") {
                     if s.crx_ids.insert(info.id) {
                         s.offer_extension(info.id, CrxOffer::File(info.path.clone()));
@@ -5615,6 +5696,10 @@ fn connect(
                     s.active_downloads.insert(info.id, info.view);
                 }
             }
+            engine_api::Event::KeepPressed { view, url } => match url {
+                Some(url) => s.keep_privately(*view, url.clone()),
+                None => s.find_film(*view, ""),
+            },
             engine_api::Event::Login { view, page, what } => s.on_login(*view, page, what),
             #[cfg(target_os = "linux")]
             engine_api::Event::LocationWanted { views, exact } => {
@@ -5734,6 +5819,38 @@ fn connect(
                     t.has_audio = *playing;
                 }
             }
+            engine_api::Event::PageLive { view, json } => {
+                let to = || {
+                    let settings = load_settings_or_default(&dirs::config());
+                    settings["translateTo"]
+                        .as_str()
+                        .unwrap_or("English")
+                        .to_string()
+                };
+                s.film_said(*view, json);
+                let Some(tab) = s.tabs.iter_mut().find(|t| t.view == *view) else {
+                    return;
+                };
+                if let Some((msg, art)) = live::read(*view, json, to) {
+                    CefEngine.send_to_ui(&bridge::to_json(&msg));
+                    match &msg {
+                        ToUi::LiveUses { frame, uses: 0, .. } => {
+                            tab.captures.remove(frame);
+                        }
+                        ToUi::LiveUses { frame, .. } if tab.captures.len() < 64 => {
+                            tab.captures.insert(frame.clone());
+                        }
+                        ToUi::LiveGone { .. } => tab.captures.clear(),
+                        _ => {}
+                    }
+                    if json.is_empty() || (art.is_none() && matches!(msg, ToUi::LiveMedia { .. })) {
+                        tab.cover.clear();
+                    } else if let Some(art) = art.filter(|a| *a != tab.cover) {
+                        CefEngine.fetch_cover(*view, &art);
+                        tab.cover = art;
+                    }
+                }
+            }
             engine_api::Event::AppClosing => {
                 if !s.quitting {
                     // Save the session as it is now, then ignore the pages closing after it.
@@ -5816,6 +5933,8 @@ fn connect(
                 | engine_api::Event::TitleChanged { .. }
                 | engine_api::Event::FaviconChanged { .. }
                 | engine_api::Event::AudioChanged { .. }
+                | engine_api::Event::PageLive { .. }
+                | engine_api::Event::KeepPressed { .. }
                 | engine_api::Event::Download(_)
                 | engine_api::Event::FormInputChanged { .. }
                 | engine_api::Event::Login { .. }
@@ -5854,6 +5973,8 @@ fn connect(
             | engine_api::Event::FaviconChanged { view, .. }
             | engine_api::Event::LoadingChanged { view, .. }
             | engine_api::Event::AudioChanged { view, .. }
+            | engine_api::Event::PageLive { view, .. }
+            | engine_api::Event::CoverChanged { view, .. }
             | engine_api::Event::FormInputChanged { view, .. }
             | engine_api::Event::ShieldsCountChanged { view, .. } => events_shell
                 .try_borrow()
@@ -6064,7 +6185,8 @@ pub fn main() {
         }
     }
     engine_cef::set_translation_models(translate_models::folder());
-    playing::start();
+    playing::start(is_private);
+    playing::clear_coming();
     let result = engine_cef::run(
         move || engine_cef::StartOptions {
             // Self-tests use a throwaway profile so they never touch real data.

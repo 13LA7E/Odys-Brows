@@ -89,7 +89,11 @@ fn open(name: &str) -> Option<(Box<dyn Source>, &'static str)> {
 }
 
 /// Before the UI is loaded.
-pub fn start() {
+/// This is a private window.
+static PRIVATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn start(private: bool) {
+    PRIVATE.store(private, std::sync::atomic::Ordering::Relaxed);
     let _ = ui_scheme::PLAY.set(Box::new(open));
 }
 
@@ -152,6 +156,81 @@ fn unlock(hwnd: isize) -> Result<Arc<Folder>, String> {
         }
     }
     Folder::unlock(place()).map(Arc::new)
+}
+
+/// The folder for something new. Only the first time the system asks who it is: by then it is known that
+/// the folder can be opened again.
+fn ready(hwnd: isize) -> Result<Arc<Folder>, String> {
+    let used = private_folder::used(&place());
+    match opened() {
+        Some(f) => Ok(f),
+        None if used => Folder::unlock(place()).map(Arc::new),
+        None => unlock(hwnd),
+    }
+}
+
+/// Files that are still coming in. Nobody else can look into it.
+fn coming() -> PathBuf {
+    if PRIVATE.load(std::sync::atomic::Ordering::Relaxed) {
+        dirs::private_session().join("coming")
+    } else {
+        place().join("coming")
+    }
+}
+
+/// Where a download for the private folder is until it is whole, under a name that says nothing.
+pub(crate) fn a_place(hwnd: isize) -> Result<PathBuf, String> {
+    ready(hwnd)?;
+    let dir = coming();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let name = private_folder::random_name().ok_or("This computer gives no random numbers.")?;
+    Ok(dir.join(name))
+}
+
+/// At the start: what a crash left of unfinished ones, in the clear.
+pub(crate) fn clear_coming() {
+    let _ = std::fs::remove_dir_all(coming());
+}
+
+/// A download for the private folder is whole: into it. `then` runs with what to say.
+pub(crate) fn arrived(
+    path: PathBuf,
+    about: About,
+    then: impl FnOnce(&mut Shell, String, bool) + Send + 'static,
+) {
+    let hwnd = CefEngine.main_window_handle();
+    std::thread::spawn(move || {
+        if !crate::scan::wait_for(&path) {
+            return;
+        }
+        let harmful = crate::scan::scan(&path);
+        let harmful = crate::scan::summary(&harmful, false).filter(|s| s.1);
+        let taken = match harmful {
+            Some((text, _)) => {
+                let _ = std::fs::remove_file(&path);
+                Err(format!("{}: {text} It was deleted.", about.name))
+            }
+            None => (ready(hwnd).and_then(|f| f.take(&path, &about))).map_err(|e| {
+                format!(
+                    "{} could not be put into the private folder: {e}",
+                    about.name
+                )
+            }),
+        };
+        let (text, good) = match taken {
+            Ok(_) => (format!("{} is in the private folder.", about.name), true),
+            Err(e) => (e, false),
+        };
+        on_shell(move |s| then(s, text, good));
+        if opened().is_some() {
+            show("", false);
+        }
+    });
 }
 
 /// What happened to several files, in a sentence.
@@ -299,8 +378,7 @@ impl Shell {
         }
     }
 
-    /// One of the list goes into the private folder. Only the first time that asks who it is: by
-    /// then it is known that the folder can be opened again.
+    /// One of the list goes into the private folder.
     fn make_private(&mut self, engine: &CefEngine, key: u64) {
         let Some(entry) = self
             .downloads
@@ -319,12 +397,7 @@ impl Shell {
             });
         };
         std::thread::spawn(move || {
-            let used = private_folder::used(&place());
-            let folder = match opened() {
-                Some(f) => Ok(f),
-                None if used => Folder::unlock(place()).map(Arc::new),
-                None => unlock(hwnd),
-            };
+            let folder = ready(hwnd);
             let about = About {
                 name: entry.name.clone(),
                 url: entry.url.clone(),

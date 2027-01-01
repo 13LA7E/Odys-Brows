@@ -95,6 +95,8 @@ pub struct DownloadInfo {
     pub kept: bool,
     /// Why it stopped, in words; empty when the engine doesn't say.
     pub error: String,
+    /// It goes into the private folder; `path` is only where it is until then.
+    pub private: bool,
 }
 
 /// A document that can hold a sign-in form: the page or a frame in it. The engine wrote the address
@@ -137,13 +139,25 @@ pub enum LoginEvent {
 pub enum Event {
     /// Tabs with a page that wants to know where the computer is and may (none: nobody any more), and
     /// whether one of them asked for the exact place. Linux only.
-    LocationWanted { views: Vec<ViewId>, exact: bool },
+    LocationWanted {
+        views: Vec<ViewId>,
+        exact: bool,
+    },
     /// The main frame's URL changed (navigation, history, fragment).
-    UrlChanged { view: ViewId, url: String },
+    UrlChanged {
+        view: ViewId,
+        url: String,
+    },
     /// The page title changed. Empty when the page has none (show the host instead).
-    TitleChanged { view: ViewId, title: String },
+    TitleChanged {
+        view: ViewId,
+        title: String,
+    },
     /// The page's icon, as a small `data:image/png` URL fetched by the engine (`None`: none).
-    FaviconChanged { view: ViewId, url: Option<String> },
+    FaviconChanged {
+        view: ViewId,
+        url: Option<String>,
+    },
     /// Loading started or stopped; also whether back/forward are possible now.
     LoadingChanged {
         view: ViewId,
@@ -159,7 +173,26 @@ pub enum Event {
         text: String,
     },
     /// The page started or stopped playing audio.
-    AudioChanged { view: ViewId, playing: bool },
+    AudioChanged {
+        view: ViewId,
+        playing: bool,
+    },
+    /// What goes on in a page, as its script says it (JSON, not to be trusted); empty: a new page began.
+    /// "Download the video" was chosen in a page's menu; or, with `url`, "Download privately" on a link
+    /// or a picture.
+    KeepPressed {
+        view: ViewId,
+        url: Option<String>,
+    },
+    PageLive {
+        view: ViewId,
+        json: String,
+    },
+    /// The picture of what plays there, as a small `data:image/png`.
+    CoverChanged {
+        view: ViewId,
+        url: Option<String>,
+    },
     /// Something about signing in, in a document of this view.
     Login {
         view: ViewId,
@@ -167,7 +200,10 @@ pub enum Event {
         what: LoginEvent,
     },
     /// A page has text typed into a form field that hasn't been submitted (blocks tab sleeping).
-    FormInputChanged { view: ViewId, has_input: bool },
+    FormInputChanged {
+        view: ViewId,
+        has_input: bool,
+    },
     /// The page wants a new window or tab. The engine did *not* open it: the browser decides
     /// (and keeps `opener` to draw the Trail's branch). `user_gesture` is false for pop-ups the
     /// user didn't ask for (EDGE_CASES §2).
@@ -188,7 +224,9 @@ pub enum Event {
     },
     /// An extension opened a tab (`chrome.tabs.create`, its welcome page). An empty `url` is an
     /// empty tab: ours is shown, not Chromium's.
-    ExtensionTab { url: String },
+    ExtensionTab {
+        url: String,
+    },
     /// The program was started again (from a menu, a link in another program, a terminal) while
     /// this copy runs. `arguments` are the words that were not switches, as given: the browser
     /// decides which are addresses it may open. `directory` is where that start was made.
@@ -213,23 +251,44 @@ pub enum Event {
         error: String,
     },
     /// The page's renderer process crashed or was killed.
-    Crashed { view: ViewId, reason: String },
+    Crashed {
+        view: ViewId,
+        reason: String,
+    },
     /// The view finished closing; its id is now invalid.
-    Closed { view: ViewId },
+    Closed {
+        view: ViewId,
+    },
     /// Count of ads and trackers blocked for this view changed (P5-01).
-    ShieldsCountChanged { view: ViewId, count: u64 },
+    ShieldsCountChanged {
+        view: ViewId,
+        count: u64,
+    },
     /// A keyboard shortcut the user pressed in a page window: the id of the command it is bound
     /// to (see the shell's `shortcuts.rs`). The bindings come from `set_key_bindings`.
-    Command { view: ViewId, id: String },
+    Command {
+        view: ViewId,
+        id: String,
+    },
     /// A page answered a script the assistant ran in it (see the shell's `agent`): the request id
     /// and the JSON text it produced. Page content is untrusted; the id only routes the answer.
-    AgentResult { view: ViewId, id: u64, json: String },
+    AgentResult {
+        view: ViewId,
+        id: u64,
+        json: String,
+    },
     /// An extension's popup window lost focus (the user clicked elsewhere): the shell closes it.
-    PopupDeactivated { view: ViewId },
+    PopupDeactivated {
+        view: ViewId,
+    },
     /// One of two pages side by side got the keyboard (you clicked in it).
-    PageActivated { view: ViewId },
+    PageActivated {
+        view: ViewId,
+    },
     /// A page's window is no longer the one you are in (it may still be on screen).
-    PageDeactivated { view: ViewId },
+    PageDeactivated {
+        view: ViewId,
+    },
     /// Alt+F4: close the whole browser (not rebindable).
     ShortcutQuit,
     /// The browser is closing (every route: the close button, Alt+F4, the taskbar). Sent once,

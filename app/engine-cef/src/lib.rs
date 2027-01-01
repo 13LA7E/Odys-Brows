@@ -24,12 +24,16 @@ mod corners;
 mod danger;
 #[cfg(any(windows, target_os = "linux"))]
 mod dtpipe;
+mod films;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
+pub use films::{Loaded, Saving};
+mod live;
 #[cfg(target_os = "linux")]
 pub mod location;
 mod logins;
 mod page_guard;
+mod page_script;
 #[cfg(target_os = "linux")]
 mod sandbox;
 mod shape;
@@ -226,7 +230,9 @@ struct State {
     /// Downloads whose place is being asked for.
     asked_where: HashMap<u32, Start>,
     /// Addresses the shell itself asked to download.
-    own_addresses: std::collections::HashSet<String>,
+    own_addresses: HashMap<String, Own>,
+    /// Downloads that go into the private folder, with their names.
+    private_downloads: HashMap<u32, String>,
     /// URL prefix of our UI folder; only frames under it get the bridge (P1-03).
     ui_prefix: String,
     /// Our interface did not load, and the page that says so is up (`broken.html`). No page window
@@ -563,6 +569,8 @@ pub struct Hole {
     pub radius: f32,
     /// Its colour at the edge (0xRRGGBB), if that is one plain colour: its corners are smooth then.
     pub colour: Option<u32>,
+    /// Seen over a page in full screen too: that the camera or the microphone is in use.
+    pub always: bool,
 }
 
 /// What our UI shows over the pages.
@@ -636,6 +644,8 @@ struct PageSpan {
     height: i32,
     /// How far the main window goes on to the right of this page: the notch is in its corner.
     beyond: i32,
+    /// In full screen: only what must never be covered shows through.
+    full: bool,
 }
 
 /// Cut everything of ours out of a page window. Returns the corners that are to be drawn on it
@@ -658,7 +668,7 @@ fn update_page_window_region(
     // its bottom left corner is rounded (--r-notch: 0 0 0 14px).
     let or = |n: f32, usual: f32| if n > 0.0 { n } else { usual };
     let shown = or(s.notch_height, 34.0);
-    if shown > 0.05 {
+    if shown > 0.05 && !span.full {
         cuts.push(shape::Cut {
             left: w as f32 - px(or(s.notch_width, 224.0) - span.beyond as f32),
             top: 0.0,
@@ -669,7 +679,8 @@ fn update_page_window_region(
         });
     }
     // Our UI's open overlays (Helm, popovers, cards, find bar), reported as they slide.
-    cuts.extend(s.overlays.holes.iter().map(|hole| shape::Cut {
+    let seen = s.overlays.holes.iter().filter(|h| h.always || !span.full);
+    cuts.extend(seen.map(|hole| shape::Cut {
         left: px(hole.left - span.x as f32),
         top: px(hole.top),
         right: px(hole.right - span.x as f32),
@@ -680,7 +691,11 @@ fn update_page_window_region(
     // Rounded left corners (DESIGN.md §4: 16 0 0 16), unless the page starts at the window's edge
     // (floating trail).
     let corner = shape::Corner {
-        radius: if span.x == 0 { 0.0 } else { 16.0 * scale },
+        radius: if span.x == 0 || span.full {
+            0.0
+        } else {
+            16.0 * scale
+        },
         colour: around,
     };
     let bands = shape::visible(w, h, corner, &cuts);
@@ -816,23 +831,27 @@ fn refresh_holes() {
         let Some(main) = s.main.as_ref() else { return };
         let c = main.client_area_bounds_in_screen();
         // Popups are whole little windows of their own, with nothing of ours showing through.
-        // A full-screen page has no holes, and a ghost is not seen at all: `place` shapes both.
-        let plain = |(id, p): &(&ViewId, &Page)| {
-            p.visible && p.popup.is_none() && !p.ghost && s.full_page != Some(**id)
-        };
+        // A ghost is not seen at all: `place` shapes it.
+        let plain = |(_, p): &(&ViewId, &Page)| p.visible && p.popup.is_none() && !p.ghost;
         for (id, page) in s.pages.iter().filter(plain) {
+            let full = s.full_page == Some(*id);
             let Some(win) = page.window.as_ref() else {
                 continue;
             };
             let b = page.bounds;
-            let (x, width) = page_span(&s, *id, b.x, c.width - b.x - side_inset(&s));
+            let (x, width) = if full {
+                (0, c.width.max(1))
+            } else {
+                page_span(&s, *id, b.x, c.width - b.x - side_inset(&s))
+            };
             let span = PageSpan {
                 x,
                 width,
                 height: c.height.max(1),
                 beyond: c.width - x - width,
+                full,
             };
-            let found = update_page_window_region(win, &span, &s, is_resizable(main));
+            let found = update_page_window_region(win, &span, &s, !full && is_resizable(main));
             corners.push((*id, win.clone(), found));
         }
     });
@@ -1054,7 +1073,7 @@ fn place(id: ViewId) {
         );
         // The page beside one in full screen makes way for it.
         if page.visible && (full || s.full_page.is_none()) {
-            if full || page.ghost {
+            if page.ghost || (full && !s.overlays.holes.iter().any(|h| h.always)) {
                 shape_whole_page(win, pw, ph, page.ghost);
                 corners = Some((win.clone(), (Vec::new(), 1.0)));
             } else {
@@ -1063,8 +1082,9 @@ fn place(id: ViewId) {
                     width: pw,
                     height: ph,
                     beyond: c.width - px - pw,
+                    full,
                 };
-                let found = update_page_window_region(win, &span, &s, is_resizable(main));
+                let found = update_page_window_region(win, &span, &s, !full && is_resizable(main));
                 corners = Some((win.clone(), found));
             }
             show_page_window(win);
@@ -1729,12 +1749,11 @@ wrap_render_process_handler! {
             message: Option<&mut ProcessMessage>,
         ) -> i32 {
             let Some(message) = message else { return 0 };
-            #[cfg(target_os = "linux")]
             if source_process == ProcessId::BROWSER
-                && CefString::from(&message.name()).to_string() == location::MESSAGE
+                && CefString::from(&message.name()).to_string() == page_script::MESSAGE
             {
                 if let Some(frame) = frame {
-                    location::told(frame, message);
+                    page_script::told(frame, message);
                 }
                 return 1;
             }
@@ -1767,7 +1786,7 @@ wrap_render_process_handler! {
             context: Option<&mut V8Context>,
         ) {
             if let Some(context) = context {
-                location::released(context);
+                page_script::released(context);
             }
         }
 
@@ -1779,6 +1798,7 @@ wrap_render_process_handler! {
         ) {
             let (Some(frame), Some(context)) = (frame, context) else { return };
             guard_page(context);
+            live::guard(context);
             #[cfg(target_os = "linux")]
             {
                 location::guard(context);
@@ -2270,6 +2290,7 @@ wrap_life_span_handler! {
             set_full_page(self.id, false);
             shields_page::forget(self.id);
             danger::forget(self.id);
+            films::forget(self.id);
             #[cfg(target_os = "linux")]
             location::left(self.id);
             let window = STATE.with(|s| s.borrow_mut().pages.remove(&self.id).and_then(|p| p.window));
@@ -2285,9 +2306,12 @@ wrap_life_span_handler! {
 /// The side of a site icon, and the largest picture kept (a 32 px PNG is a few KB).
 const ICON_PIXELS: u32 = 32;
 const ICON_MAX_BYTES: usize = 24 * 1024;
+/// The picture of what plays.
+const COVER_PIXELS: u32 = 160;
+const COVER_MAX_BYTES: usize = 160 * 1024;
 
 wrap_download_image_callback! {
-    struct PageIcon { id: ViewId }
+    struct PageIcon { id: ViewId, cover: bool }
 
     impl DownloadImageCallback {
         fn on_download_image_finished(&self, _image_url: Option<&CefString>, _status: ::std::os::raw::c_int, image: Option<&mut Image>) {
@@ -2295,13 +2319,13 @@ wrap_download_image_callback! {
             let png = image.and_then(|i| i.as_png(1.0, 1, Some(&mut width), Some(&mut height)));
             let url = png.and_then(|png| {
                 let mut bytes = vec![0; png.size()];
-                if bytes.is_empty() || bytes.len() > ICON_MAX_BYTES || png.data(Some(&mut bytes), 0) != bytes.len() {
+                if bytes.is_empty() || bytes.len() > (if self.cover { COVER_MAX_BYTES } else { ICON_MAX_BYTES }) || png.data(Some(&mut bytes), 0) != bytes.len() {
                     return None;
                 }
                 use base64::Engine as _;
                 Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
             });
-            emit(Event::FaviconChanged { view: self.id, url });
+            emit(if self.cover { Event::CoverChanged { view: self.id, url } } else { Event::FaviconChanged { view: self.id, url } });
         }
     }
 }
@@ -2334,7 +2358,7 @@ wrap_display_handler! {
                 emit(Event::FaviconChanged { view: self.id, url: None });
                 return;
             };
-            let mut callback = PageIcon::new(self.id);
+            let mut callback = PageIcon::new(self.id, false);
             host.download_image(Some(&CefString::from(url.as_str())), 1, ICON_PIXELS, 0, Some(&mut callback));
         }
 
@@ -2383,6 +2407,10 @@ wrap_display_handler! {
                         p.scroll_y = y;
                     }
                 });
+                return 1;
+            }
+            if let Some(v) = text.strip_prefix(live::SAYS) {
+                live::heard(self.id, v);
                 return 1;
             }
             if let Some(v) = text.strip_prefix("__ody_audio__:") {
@@ -2464,6 +2492,8 @@ wrap_load_handler! {
             #[cfg(target_os = "linux")]
             location::left(self.id);
             lift_page(self.id);
+            films::forget(self.id);
+            emit(Event::PageLive { view: self.id, json: String::new() });
             shields_page::at_start(self.id, f);
             #[cfg(target_os = "linux")]
             {
@@ -2559,15 +2589,48 @@ wrap_run_file_dialog_callback! {
     }
 }
 
+/// A download that was not begun by a page.
+#[derive(Clone, Debug, Default)]
+struct Own {
+    /// The site of the page is told where it comes from, as if the link had been followed.
+    from_page: bool,
+    /// Its place inside the private folder.
+    private: Option<PathBuf>,
+}
+
+fn begin_own(view: ViewId, url: &str, own: Own) {
+    STATE.with(|s| s.borrow_mut().own_addresses.insert(url.to_string(), own));
+    with_browser(view, |b| {
+        if let Some(host) = b.host() {
+            host.start_download(Some(&CefString::from(url)));
+        }
+    });
+}
+
+fn name_of(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
+/// What stays the same about a download of ours.
+struct Known {
+    id: u32,
+    view: Option<ViewId>,
+    url: String,
+    name: String,
+    path: PathBuf,
+    private: bool,
+}
+
 /// Passes what our own downloader says about one file on to the shell.
-fn own_reports(id: u32, view: Option<ViewId>, url: String, path: PathBuf) -> segdl::Emit {
-    let file_name = path.file_name().unwrap_or_default();
+fn own_reports(known: Known) -> segdl::Emit {
     let known = DownloadInfo {
-        id,
-        view,
-        url,
-        file_name: file_name.to_string_lossy().into_owned(),
-        path: path.to_string_lossy().into_owned(),
+        id: known.id,
+        view: known.view,
+        url: known.url,
+        file_name: known.name,
+        path: known.path.to_string_lossy().into_owned(),
+        private: known.private,
         ..Default::default()
     };
     Arc::new(move |report| {
@@ -2692,6 +2755,8 @@ struct Start {
     url: String,
     referer: Option<String>,
     total: i64,
+    /// Its name, when it goes into the private folder: there the file has another.
+    private: Option<String>,
 }
 
 impl Start {
@@ -2703,17 +2768,22 @@ impl Start {
             url,
             referer,
             total,
+            private,
         } = self;
         // Chromium gives its own file this name only later, on this thread's word.
         let replaces = target.exists();
-        let name = target.file_name().unwrap_or_default();
+        let name = private.clone().unwrap_or_else(|| name_of(&target));
+        if let Some(name) = &private {
+            STATE.with(|s| s.borrow_mut().private_downloads.insert(id, name.clone()));
+        }
         emit(Event::Download(DownloadInfo {
             id,
             view: Some(view),
             url: url.clone(),
-            file_name: name.to_string_lossy().into_owned(),
+            file_name: name.clone(),
             total_bytes: (total > 0).then_some(total),
             path: target.to_string_lossy().into_owned(),
+            private: private.is_some(),
             ..Default::default()
         }));
 
@@ -2724,7 +2794,14 @@ impl Start {
         if !large || !web || !segdl::enabled() || proxy_in_use() {
             return;
         }
-        let reports = own_reports(id, Some(view), url.clone(), target.clone());
+        let reports = own_reports(Known {
+            id,
+            view: Some(view),
+            url: url.clone(),
+            name,
+            path: target.clone(),
+            private: private.is_some(),
+        });
         let req = segdl::Request {
             referer,
             url: url.clone(),
@@ -2801,23 +2878,27 @@ wrap_download_handler! {
             } else {
                 name
             };
-            let target = segdl::place_for(&name);
+            let own = STATE.with(|s| s.borrow_mut().own_addresses.remove(&original));
+            let (ours, private) = own.map_or((false, None), |o| (!o.from_page, o.private));
+            let named = private.is_some().then(|| segdl::sanitize_filename(&name));
+            let asks = private.is_none();
+            let target = private.unwrap_or_else(|| segdl::place_for(&name));
             let target_str = target.to_string_lossy().to_string();
 
             let page = browser
                 .and_then(|b| b.main_frame())
                 .map(|f| CefString::from(&f.url()).to_string())
                 .unwrap_or_default();
-            // Started by us (an address typed in, another try): no page leads to it.
-            let ours = STATE.with(|s| s.borrow_mut().own_addresses.remove(&original));
+            // `ours`: started by us (an address typed in, another try), no page leads to it.
             let start = Start {
                 id,
                 view: self.id,
                 referer: referrer(&page, &url).filter(|_| !ours),
                 url,
                 total: item.total_bytes(),
+                private: named,
             };
-            let ask = ASK_WHERE.load(std::sync::atomic::Ordering::Relaxed);
+            let ask = asks && ASK_WHERE.load(std::sync::atomic::Ordering::Relaxed);
             callback.cont(Some(&CefString::from(target_str.as_str())), ask.into());
             if ask {
                 // The rest once the place is chosen (`on_download_updated`).
@@ -2892,10 +2973,9 @@ wrap_download_handler! {
             }
 
             let total = item.total_bytes();
-            let file_name = Path::new(&full_path)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
+            let private = STATE.with(|s| s.borrow().private_downloads.get(&id).cloned());
+            let is_private = private.is_some();
+            let file_name = private.unwrap_or_else(|| name_of(Path::new(&full_path)));
 
             emit(Event::Download(DownloadInfo {
                 id,
@@ -2909,6 +2989,7 @@ wrap_download_handler! {
                 cancelled,
                 interrupted,
                 path: full_path.clone(),
+                private: is_private,
                 ..Default::default()
             }));
         }
@@ -3299,6 +3380,32 @@ wrap_resource_request_handler! {
     struct PageResourceRequest { id: ViewId }
 
     impl ResourceRequestHandler {
+        fn on_resource_redirect(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _response: Option<&mut Response>,
+            _new_url: Option<&mut CefString>,
+        ) {
+            if let Some(r) = request {
+                films::sent_on(r);
+            }
+        }
+
+        fn on_resource_response(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            response: Option<&mut Response>,
+        ) -> ::std::os::raw::c_int {
+            if let (Some(q), Some(a)) = (request, response) {
+                films::answered(self.id, frame.map(|f| &*f), q, a);
+            }
+            0
+        }
+
         fn resource_handler(
             &self,
             _browser: Option<&mut Browser>,
@@ -3635,6 +3742,9 @@ wrap_client! {
         }
         fn download_handler(&self) -> Option<DownloadHandler> {
             Some(PageDownload::new(self.id))
+        }
+        fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
+            Some(films::PageMenu::new(self.id))
         }
         fn request_handler(&self) -> Option<RequestHandler> {
             Some(PageRequest::new(self.id))
@@ -4232,7 +4342,14 @@ impl CefEngine {
 
     /// Goes on with a download that stopped or was left when the browser closed, as number `id`.
     pub fn resume_download(&self, id: u32, state: segdl::Unfinished) {
-        let reports = own_reports(id, None, state.url.clone(), state.path.clone());
+        let reports = own_reports(Known {
+            id,
+            view: None,
+            url: state.url.clone(),
+            name: name_of(&state.path),
+            path: state.path.clone(),
+            private: false,
+        });
         if proxy_in_use() {
             return reports(segdl::Report::Failed {
                 error: "It can only go on without the VPN extension. Download it again, or turn that off first.".into(),
@@ -4926,12 +5043,7 @@ impl Engine for CefEngine {
     }
 
     fn start_download(&mut self, view: ViewId, url: &str) {
-        STATE.with(|s| s.borrow_mut().own_addresses.insert(url.to_string()));
-        with_browser(view, |b| {
-            if let Some(host) = b.host() {
-                host.start_download(Some(&CefString::from(url)));
-            }
-        });
+        begin_own(view, url, Own::default());
     }
 
     fn minimize_window(&mut self) {

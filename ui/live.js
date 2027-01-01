@@ -2,6 +2,7 @@
 import { interfaceScale } from './interface.js';
 import { renderShell, requestRender, revealHelm, toggleAsk, wireAskEscape, edgeHover } from './shell.js';
 import { onMessage } from './bridge.js';
+import { deckHears, deckHint } from './deck.js';
 import { focusHelm } from './pagebasics.js';
 import { helmFiles, helmRates, helmSuggestions, paintLoading } from './helm.js';
 import { initShortcuts, setShortcutTable } from './shortcuts.js';
@@ -126,13 +127,14 @@ export async function startLive() {
     }
     d.name = msg.file_name || d.name;
     if (msg.path) d.path = msg.path;
+    d.private = !!msg.private;
     // Our own downloader (it names a phase) begins at 0 again, whatever the engine had by then.
     if (msg.received > 0 || msg.phase) d.received = msg.received;
     if (msg.total != null) d.total = msg.total;
     d.speed = msg.speed || 0;
     d.cancellable = true;
     if (msg.complete) {
-      d.active = false; d.done = true; d.failed = false; if (!d.installed) d.detail = 'Done';
+      d.active = false; d.done = true; d.failed = false; if (!d.installed) d.detail = d.private ? 'Moving to the private folder…' : 'Done';
       if (wasActive) {
         // The ring stays for a moment at 100% and pulses once.
         state.dlDoneAt = Date.now();
@@ -159,6 +161,7 @@ export async function startLive() {
       if (msg.connections > 1) parts.push(`${msg.connections} connections`);
       if (d.paused) d.detail = `Paused, ${parts[0]}`;
       else d.detail = msg.phase === 'waiting' ? 'Waiting for the others' : parts.join(', ');
+      if (d.private) d.detail = `For the private folder, ${d.detail}`;
     }
     if (!d.active) d.paused = false;
     updateDownloadRow(d);
@@ -214,7 +217,10 @@ export async function startLive() {
 
   onMessage((msg) => {
     if (!msg || typeof msg !== 'object') return;
-    if (msg.type === 'view-opened') {
+    if (deckHears(state, msg)) {
+      renderShellLive();
+      deckHint(app, state);
+    } else if (msg.type === 'view-opened') {
       if (!state.tabs) state.tabs = [];
       let tab = state.tabs.find((t) => t.id === msg.view);
       if (!tab) {

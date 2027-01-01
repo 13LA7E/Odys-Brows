@@ -77,6 +77,11 @@ pub const COMMANDS: &[Command] = &[
         defaults: &["Ctrl+Shift+J"],
     },
     Command {
+        id: "video",
+        label: "Download the page's video",
+        defaults: &["Ctrl+Shift+Y"],
+    },
+    Command {
         id: "bookmark",
         label: "Bookmark this page",
         defaults: &["Ctrl+D"],

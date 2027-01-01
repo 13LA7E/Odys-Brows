@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS = {
   wallpaperDim: '40%',
   wallpaperBlur: 'Off',
   reduceMotion: 'Auto',
+  glass: 'Light',
   pinnedExtensions: [],
   aiTools: true,
   autoUpdateCheck: true,
@@ -797,6 +798,7 @@ export function renderSettings(container, state, onUpdate) {
       rows.append(makeRow('Window buttons', 'The look of minimise, maximise and close: ours, or as on Windows, KDE (Breeze) or coloured circles.', makeSegmented(['Default', 'Windows', 'Breeze', 'Circles'], settings.windowButtons || 'Default', set('windowButtons'))));
       rows.append(makeRow('Address bar position', 'Over a page, touch that edge to bring it back.', makeSegmented(['Bottom', 'Bottom left', 'Bottom right', 'Top', 'Top left'], settings.helmPosition || 'Bottom', set('helmPosition'))));
       rows.append(ownRow('reduceMotion', 'Reduce motion', 'Auto follows your system setting. On makes menus fade instead of slide and keeps the sky still.', makeSegmented(['Auto', 'On', 'Off'], shown.reduceMotion || 'Auto', set('reduceMotion'))));
+      rows.append(makeRow('Glass', 'The Helm, cards and menus as frosted glass. Plain while the battery is saved, or if your system asks for less transparency.', makeSegmented(['Full', 'Light', 'Off'], settings.glass || 'Light', set('glass'))));
       rows.append(makeRow('Corner roundness', 'How round cards, menus and buttons are.', makeSegmented(['Sharp', 'Default', 'Round'], settings.radius || 'Default', set('radius'))));
       rows.append(makeRow('Interface size', 'Makes everything bigger or smaller.', makeSegmented(['90%', '100%', '110%', '125%'], settings.uiScale || '100%', set('uiScale'))));
       rows.append(makeRow('Back and forward buttons', 'Show them in the Helm.', makeSwitch(settings.showNavButtons !== false, set('showNavButtons'))));

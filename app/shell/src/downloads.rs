@@ -44,6 +44,12 @@ pub struct Entry {
     /// Where our page can play or show it, if it can.
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub play: Option<String>,
+    /// A video of a page: how to fetch it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub film: Option<segdl::Film>,
+    /// It goes into the private folder. Never written down.
+    #[serde(default, skip_deserializing)]
+    pub private: bool,
 }
 
 #[derive(Debug, Default)]
@@ -63,6 +69,9 @@ impl Downloads {
             .unwrap_or_default();
         // What was still running when the browser closed did not finish; most of it can go on.
         for e in &mut entries {
+            if e.state == State::Active && e.film.is_some() {
+                segdl::forget_film(e.path.as_ref());
+            }
             if matches!(e.state, State::Active | State::Paused) {
                 let rest = segdl::unfinished(e.path.as_ref());
                 e.state = rest.map_or(State::Failed, |_| State::Paused);
@@ -71,9 +80,14 @@ impl Downloads {
         Self { entries, file }
     }
 
+    /// What may be written down.
+    fn kept(&self) -> Vec<&Entry> {
+        self.entries.iter().filter(|e| !e.private).collect()
+    }
+
     pub fn save(&self) {
         let Some(file) = &self.file else { return };
-        if let Ok(text) = serde_json::to_string(&self.entries) {
+        if let Ok(text) = serde_json::to_string(&self.kept()) {
             let part = file.with_extension("part");
             if std::fs::write(&part, text).is_ok() {
                 let _ = std::fs::rename(part, file);

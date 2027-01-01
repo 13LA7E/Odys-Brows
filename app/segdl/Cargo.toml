@@ -11,6 +11,9 @@ futures-util = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# Reason: videos in pieces are often locked with AES-128 (HLS). Both are in Cargo.lock already, through keyring.
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
 
 [lints]
 workspace = true

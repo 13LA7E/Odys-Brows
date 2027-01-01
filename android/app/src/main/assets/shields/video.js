@@ -22,6 +22,7 @@
   const under = (r) => finger && performance.now() - finger.at < 5000 && finger.x >= r.left && finger.x <= r.right && finger.y >= r.top && finger.y <= r.bottom;
   const names = (v) => { const l = []; for (let el = v, i = 0; el && i < 8 && el !== document.body && el !== document.documentElement; i++, el = el.parentElement || el.getRootNode()?.host) l.push(`${el.id || ''} ${el.getAttribute?.('class') || ''}`); return l; };
   const weight = (v) => {
+    if (v.srcObject) return 0; // a call, not a film
     const r = v.getBoundingClientRect();
     return constellationsFilm.weigh({
       w: r.width, h: r.height, screen: Math.min(screen.width, screen.height), length: v.duration, muted: v.muted || v.volume === 0, loop: v.loop,

@@ -519,6 +519,17 @@ The owner is planning a Linux desktop of their own (placeholder name "Firmament"
 - Off: not connected at all. Private windows are programs of their own that do not start it, and their settings always say off.
 - Other than Linux: the message never comes, and without it the UI has no switch. The saved setting does nothing there.
 
+## D-060 Glass and springs for what floats. Proposed (1 Jan 2027; the look was asked for by the owner, the numbers wait for the owner's eyes)
+
+Replaces, for the Helm, the pill, cards, menus and popovers only: the solid surface of DESIGN.md §3, "no glow" and the fixed times of D-024. Everything else keeps them.
+
+- **Glass:** what lies behind is blurred, darkened and mixed with the surface and a little of the accent (Light 4 %, Full 7 %); a hair of light around it, brighter at the top; a faint glow in the accent outside. Setting Glass: Full, Light (default), Off.
+- **Words stay readable over white:** at least 7 to 1, quiet words 4.5 to 1 (tested on both). Quiet words are a little lighter on glass for that.
+- **The PC over a website can't blur it.** A page lies in a window of its own above our interface, and CEF gives no live picture of it in this mode. There the same glass is closed (tinted, with its light and its edge); over our own pages it is real blur. Drawing pages off screen would allow it, at a high cost in speed and battery (D-009).
+- **The phone** copies the strip under the glass at a tenth of its size, only when the page has moved, and blurs it beside the main thread. What moves by itself behind a still bar (a film) is not followed.
+- **Springs** (`ui/spring.js`, `Motion.kt`): no fixed times; what moves starts from where it is at the speed it has, so it can be turned round half way. A card is one shape with the Helm or pill at first, lets go half way, and swings once.
+- **Plain and fading** with reduced motion, less transparency, a saved battery, or a weak device (2 cores or 2 GB on the PC; Android's low-RAM phones).
+
 ## D-058 Linux: no location for any site until the user has chosen a source. Proposed (31 Dec 2026)
 
 Found in Chromium's source (156.0.8078.149) and measured: on Linux its location comes from Google. As soon as a site may know the location, Chromium lists the Wi-Fi networks around the computer (from NetworkManager) and sends their hardware addresses, signal strengths and channels (not their names) to `www.googleapis.com/geolocation/v1/geolocate`.

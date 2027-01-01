@@ -36,6 +36,8 @@ object Look {
     var STRONG = 0; private set
     var SOFT = 0; private set
     var MUTED = 0; private set
+    /** Quiet words on glass, where a bright page can shine through. */
+    val QUIET get() = if (Glass.level == 0) MUTED else mix(MUTED, TEXT, if (Glass.level == 2) .54f else .44f)
     var NODE = 0; private set
     var CLOSED = 0; private set
     var ACCENT = 0; private set
@@ -48,6 +50,7 @@ object Look {
 
     init { wear("Default", "", false) }
 
+    fun blend(a: Int, b: Int, share: Float) = mix(a, b, share)
     private fun mix(a: Int, b: Int, share: Float) = android.graphics.Color.rgb(
         (Color.red(a) + (Color.red(b) - Color.red(a)) * share).toInt(), (Color.green(a) + (Color.green(b) - Color.green(a)) * share).toInt(), (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * share).toInt())
 
@@ -102,6 +105,9 @@ object Look {
     const val MOON = "M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"
     const val TUNE = "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
     const val BOOK = "M7 4h10v16l-5-4-5 4z"
+    const val CAMERA = "M4 7h11v10H4zM15 11l5-3v8l-5-3"
+    const val VOICE = "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM6 11a6 6 0 0 0 12 0M12 17v4"
+    const val HALT = "M7 7h10v10H7z"
     const val HOME = "M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 8.500v6M9 11.500h6"
     const val PAGE = "M7 3h7l4 4v14H7zM10 11h5M10 14.5h5M10 18h3"
     const val KEY = "M14.5 9.5a4 4 0 1 0-3.4 3.95L13 15.4h2v2h2v2h3v-3l-5.9-5.9c.3-.3.4-.7.4-1zM9.5 9.5h.01"

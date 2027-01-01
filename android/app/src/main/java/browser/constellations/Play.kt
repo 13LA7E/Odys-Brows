@@ -296,7 +296,7 @@ object Now {
 class Sound : Service() {
     override fun onBind(i: Intent?) = null
     override fun onCreate() { super.onCreate(); here = this }
-    override fun onDestroy() { here = null; super.onDestroy() }
+    override fun onDestroy() { here = null; Widget.plays(this, null); super.onDestroy() }
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         when (i?.action) { "turn" -> Now.playing?.turn(); "next" -> Now.playing?.next(); "previous" -> Now.playing?.previous() }
         // Android wants the sign at once, whatever the state is by now.
@@ -314,6 +314,7 @@ class Sound : Service() {
         val now = listOf(p, p.title, p.going, p.hasNext, p.hasPrevious, p.cover)
         if (now == shown) return
         shown = now
+        Widget.plays(this, p)
         if (p.going || p.waits) startForeground(2, sign(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else { getSystemService(NotificationManager::class.java).notify(2, sign()); stopForeground(STOP_FOREGROUND_DETACH) } // it may be wiped away now
     }

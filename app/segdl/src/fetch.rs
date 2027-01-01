@@ -204,31 +204,42 @@ pub fn discard(path: &Path) {
     }
 }
 
-const RUN: u8 = 0;
-const PAUSE: u8 = 1;
+pub(crate) const RUN: u8 = 0;
+pub(crate) const PAUSE: u8 = 1;
 const CANCEL: u8 = 2;
 
-struct Ctl {
-    state: AtomicU8,
+pub(crate) struct Ctl {
+    pub state: AtomicU8,
     /// It is this file's turn.
-    turn: AtomicBool,
+    pub turn: AtomicBool,
     /// What is missing is written down: it can go on after a restart.
-    kept: AtomicBool,
+    pub kept: AtomicBool,
 }
 
 impl Ctl {
-    fn cancelled(&self) -> bool {
+    pub fn cancelled(&self) -> bool {
         self.state.load(Ordering::SeqCst) == CANCEL
     }
 
-    fn running(&self) -> bool {
+    pub fn running(&self) -> bool {
         self.state.load(Ordering::SeqCst) == RUN && self.turn.load(Ordering::SeqCst)
     }
 }
 
-fn jobs() -> &'static Mutex<HashMap<String, Arc<Ctl>>> {
+pub(crate) fn jobs() -> &'static Mutex<HashMap<String, Arc<Ctl>>> {
     static J: OnceLock<Mutex<HashMap<String, Arc<Ctl>>>> = OnceLock::new();
     J.get_or_init(Default::default)
+}
+
+pub(crate) fn control_of() -> Arc<Ctl> {
+    Arc::new(Ctl {
+        state: AtomicU8::new(RUN),
+        turn: AtomicBool::new(false),
+        kept: AtomicBool::new(false),
+    })
+}
+pub(crate) fn at_once() -> usize {
+    AT_ONCE.load(Ordering::Relaxed)
 }
 
 /// Pause, resume or cancel one of our active downloads, by its path.
@@ -254,14 +265,14 @@ pub fn control(path: &str, action: &str) -> bool {
 
 /// Who may fetch now, when only some files do at the same time.
 #[derive(Default)]
-struct Turns {
+pub(crate) struct Turns {
     fetching: HashSet<String>,
     waiting: VecDeque<String>,
 }
 
 impl Turns {
     /// Whether `key` may fetch; if not, it stands in the line.
-    fn ask(&mut self, key: &str, most: usize) -> bool {
+    pub fn ask(&mut self, key: &str, most: usize) -> bool {
         if self.fetching.contains(key) {
             return true;
         }
@@ -277,19 +288,19 @@ impl Turns {
         false
     }
 
-    fn leave(&mut self, key: &str) {
+    pub fn leave(&mut self, key: &str) {
         self.fetching.remove(key);
         self.waiting.retain(|k| k != key);
     }
 }
 
-fn turns() -> std::sync::MutexGuard<'static, Turns> {
+pub(crate) fn turns() -> std::sync::MutexGuard<'static, Turns> {
     static T: OnceLock<Mutex<Turns>> = OnceLock::new();
     T.get_or_init(Default::default).lock().unwrap()
 }
 
 /// Waits until `n` more bytes fit under the speed limit.
-async fn allow(n: u64) {
+pub(crate) async fn allow(n: u64) {
     static NEXT: Mutex<Option<Instant>> = Mutex::new(None);
     let limit = SPEED_LIMIT.load(Ordering::Relaxed);
     if limit == 0 {
@@ -310,7 +321,7 @@ async fn allow(n: u64) {
     }
 }
 
-fn client() -> &'static reqwest::Client {
+pub(crate) fn client() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| {
         reqwest::Client::builder()
@@ -881,7 +892,7 @@ async fn fetch(
     result
 }
 
-fn runtime() -> &'static tokio::runtime::Runtime {
+pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
@@ -1024,11 +1035,7 @@ async fn carry_out(
     engine_stopped: Option<Instant>,
 ) {
     let key = path_key(&req.path.to_string_lossy());
-    let ctl = Arc::new(Ctl {
-        state: AtomicU8::new(RUN),
-        turn: AtomicBool::new(false),
-        kept: AtomicBool::new(false),
-    });
+    let ctl = control_of();
     jobs().lock().unwrap().insert(key.clone(), ctl.clone());
     let result = fetch(emit, req, source, left, &ctl, &key).await;
     turns().leave(&key);

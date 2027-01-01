@@ -43,9 +43,9 @@ pub enum Source {
     Fixed(Place),
 }
 
-/// What the script in each page (`location_page.js`) says in the console, and the message back to it.
+/// What the script in each page (`location_page.js`) says in the console, and its name for what it is told.
 pub(crate) const SAYS: &str = "__ody_place__:";
-pub(crate) const MESSAGE: &str = "constellations-location";
+const SCRIPT: &str = "location";
 const PAGE: &str = include_str!("location_page.js");
 /// DevTools' only way to the page is `DevToolsHost.sendMessageToEmbedder`, which its own scripts take
 /// over when they start; before that, what goes through it is put right.
@@ -69,8 +69,6 @@ thread_local! {
     static WANTED: RefCell<Wanted> = RefCell::default();
     /// Private windows: the sites a tab's page asked about. The answer is forgotten with the page.
     static ASKED: RefCell<HashMap<ViewId, Vec<String>>> = RefCell::default();
-    /// Page processes: the function `location_page.js` gave us, for each document.
-    static PAGES: RefCell<Vec<(V8Context, V8Value)>> = const { RefCell::new(Vec::new()) };
 }
 
 pub(crate) fn source() -> Source {
@@ -140,14 +138,6 @@ pub(crate) fn again(view: ViewId) {
     });
 }
 
-fn frames(browser: &Browser) -> Vec<Frame> {
-    let mut ids = CefStringList::new();
-    browser.frame_identifiers(Some(&mut ids));
-    ids.into_iter()
-        .filter_map(|id| browser.frame_by_identifier(Some(&CefString::from(id.as_str()))))
-        .collect()
-}
-
 /// Whether Chromium lets any site in this tab have the location. A page can say what it likes in the
 /// console; without this nobody asks the desktop.
 fn someone_may(browser: &Browser) -> bool {
@@ -157,7 +147,7 @@ fn someone_may(browser: &Browser) -> bool {
     let top = browser.main_frame().map(|f| CefString::from(&f.url()));
     let kind = sys::cef_content_setting_types_t::CEF_CONTENT_SETTING_TYPE_GEOLOCATION;
     let yes = sys::cef_content_setting_values_t::CEF_CONTENT_SETTING_VALUE_ALLOW;
-    frames(browser).iter().any(|f| {
+    page_script::frames(browser).iter().any(|f| {
         let url = CefString::from(&f.url());
         // A window or frame without an address of its own belongs to the page that made it. Which one
         // that was, only Chromium knows: any allowed site will do here.
@@ -171,14 +161,7 @@ fn someone_may(browser: &Browser) -> bool {
 
 /// To the documents of a tab: the desktop has no place, or has one again.
 fn send_lost(browser: &Browser, lost: bool) {
-    for frame in frames(browser) {
-        if let Some(mut message) = process_message_create(Some(&CefString::from(MESSAGE))) {
-            if let Some(args) = message.argument_list() {
-                args.set_bool(0, i32::from(lost));
-            }
-            frame.send_process_message(ProcessId::RENDERER, Some(&mut message));
-        }
-    }
+    page_script::tell(browser, SCRIPT, if lost { "lost" } else { "" });
 }
 
 /// `document:0` (not any more), `document:1` (roughly) or `document:2` (exactly).
@@ -300,17 +283,7 @@ fn tidy(view: ViewId) {
 
 /// Page process: puts `location_page.js` into a new document.
 pub(crate) fn guard(context: &mut V8Context) {
-    let (mut result, mut exception) = (None, None);
-    context.eval(
-        Some(&CefString::from(PAGE)),
-        Some(&CefString::from("constellations://location")),
-        1,
-        Some(&mut result),
-        Some(&mut exception),
-    );
-    if let Some(function) = result.filter(|f| f.is_function() != 0) {
-        PAGES.with(|p| p.borrow_mut().push((context.clone(), function)));
-    }
+    page_script::run(SCRIPT, PAGE, context);
 }
 
 /// Page process: a window of DevTools. "No override" under Sensors would take the page's place away, and
@@ -331,39 +304,6 @@ pub(crate) fn guard_devtools(frame: &Frame, context: &mut V8Context) {
         Some(&mut result),
         Some(&mut exception),
     );
-}
-
-/// Page process: the document is gone.
-pub(crate) fn released(context: &mut V8Context) {
-    PAGES.with(|p| {
-        p.borrow_mut()
-            .retain(|(c, _)| c.is_same(Some(&mut context.clone())) == 0);
-    });
-}
-
-/// Page process: what the browser says ([`MESSAGE`]).
-pub(crate) fn told(frame: &Frame, message: &ProcessMessage) {
-    let lost = message.argument_list().is_some_and(|a| a.bool(0) != 0);
-    let id = CefString::from(&frame.identifier()).to_string();
-    let here: Vec<(V8Context, V8Value)> = PAGES.with(|p| {
-        let of = |c: &V8Context| {
-            c.frame()
-                .map(|f| CefString::from(&f.identifier()).to_string())
-        };
-        p.borrow()
-            .iter()
-            .filter(|(c, _)| of(c).as_ref() == Some(&id))
-            .cloned()
-            .collect()
-    });
-    for (mut context, function) in here {
-        if context.enter() == 0 {
-            continue;
-        }
-        let value = v8_value_create_bool(i32::from(lost));
-        function.execute_function_with_context(Some(&mut context), None, Some(&[value]));
-        context.exit();
-    }
 }
 
 // DevTools can give a page a place of its own ("Sensors"), and with them goes what we had given it.

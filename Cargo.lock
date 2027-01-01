@@ -2516,6 +2516,8 @@ dependencies = [
 name = "segdl"
 version = "0.2.1"
 dependencies = [
+ "aes",
+ "cbc",
  "futures-util",
  "reqwest",
  "serde",

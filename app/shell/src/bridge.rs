@@ -59,6 +59,9 @@ pub struct OverlayRect {
     /// Its colour at the edge, if that is one plain colour: its corners are smooth then.
     #[serde(default)]
     pub colour: Option<[u8; 3]>,
+    /// Over a page in full screen too.
+    #[serde(default)]
+    pub always: bool,
 }
 
 /// Messages our UI sends to Rust.
@@ -202,6 +205,15 @@ pub enum FromUi {
     DuplicateTab {
         view: ViewId,
     },
+    /// A button of the Helm's card (live.rs).
+    LiveDo {
+        view: ViewId,
+        press: crate::live::Press,
+        #[serde(default)]
+        frame: String,
+        #[serde(default)]
+        by: i32,
+    },
     MuteTab {
         view: ViewId,
         muted: bool,
@@ -333,10 +345,26 @@ pub enum FromUi {
         #[serde(default)]
         id: Option<String>,
     },
+    /// "Download the video": what plays in `frame` of this tab, or the page's own film.
+    FilmFind {
+        view: ViewId,
+        #[serde(default)]
+        frame: String,
+    },
+    /// The other videos of the page.
+    FilmMore,
+    /// One of the ways that `ToUi::Films` offered under the number `n`.
+    FilmKeep {
+        n: u32,
+        way: usize,
+        private: bool,
+    },
     /// Download an address the person typed in.
     DownloadAddress {
         #[serde(deserialize_with = "deserialize_url")]
         url: String,
+        #[serde(default)]
+        private: bool,
     },
     /// Settings: choose the folder for downloads in the system's window, or go back to the usual one.
     DownloadFolder {
@@ -747,6 +775,12 @@ pub struct PrivateItem {
     pub play: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct FilmWay {
+    pub name: String,
+    pub note: String,
+}
+
 /// Messages Rust sends to our UI.
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -809,6 +843,40 @@ pub enum ToUi {
     Title {
         view: ViewId,
         title: String,
+    },
+    /// What goes on in a tab, for the Helm and its card (live.rs).
+    LiveMedia {
+        view: ViewId,
+        frame: String,
+        media: Option<crate::live::Media>,
+    },
+    LiveRead {
+        view: ViewId,
+        read: Option<f64>,
+        left: f64,
+    },
+    /// The page is in another language than the owner's.
+    LiveLanguage {
+        view: ViewId,
+        name: String,
+    },
+    /// It is read as it is.
+    LivePassed {
+        view: ViewId,
+    },
+    /// A new page began there.
+    LiveGone {
+        view: ViewId,
+    },
+    LiveCover {
+        view: ViewId,
+        cover: Option<String>,
+    },
+    /// 1: the camera, 2: the microphone, 3: both.
+    LiveUses {
+        view: ViewId,
+        frame: String,
+        uses: u8,
     },
     /// The tab's site icon (a small `data:image/png` URL), or none.
     Icon {
@@ -918,6 +986,7 @@ pub enum ToUi {
         cancelled: bool,
         interrupted: bool,
         path: String,
+        private: bool,
         /// It stopped, but can go on.
         kept: bool,
         /// "running", "paused" or "waiting" for our own downloader; empty for the engine's.
@@ -1028,6 +1097,16 @@ pub enum ToUi {
         url: String,
     },
     /// How a conversion goes (Q-21). `missing`: LibreOffice is not on this computer.
+    /// In which ways a page's video can be kept.
+    Films {
+        n: u32,
+        title: String,
+        time: String,
+        ways: Vec<FilmWay>,
+        more: bool,
+        note: String,
+        busy: bool,
+    },
     ConvertNote {
         key: Option<u64>,
         text: String,
@@ -1283,6 +1362,8 @@ pub fn event_to_ui(e: &Event) -> Option<ToUi> {
         Event::UrlChanged { view, url } => ToUi::Url { view, url },
         Event::TitleChanged { view, title } => ToUi::Title { view, title },
         Event::FaviconChanged { view, url } => ToUi::Icon { view, icon: url },
+        Event::CoverChanged { view, url } => ToUi::LiveCover { view, cover: url },
+
         Event::LoadingChanged {
             view,
             loading,
@@ -1354,7 +1435,13 @@ pub fn event_to_ui(e: &Event) -> Option<ToUi> {
             complete: info.complete,
             cancelled: info.cancelled,
             interrupted: info.interrupted,
-            path: info.path,
+            // In the private folder nothing is opened by its path.
+            path: if info.private {
+                String::new()
+            } else {
+                info.path
+            },
+            private: info.private,
             kept: info.kept,
             phase: match info.phase {
                 None => "",

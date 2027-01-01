@@ -107,6 +107,64 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .helm-address .host { color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .helm-address .muted { color: var(--text-muted); }
 
+/* What goes on (deck.js): in the Helm, its card, and the sign for the camera and the microphone */
+.helm-live { display: flex; align-items: center; gap: 2px; flex: none; }
+.helm-live-name {
+  border: 0; background: none; padding: 0 8px; height: 32px; max-width: 124px; border-radius: 16px; cursor: pointer; font: inherit; font-size: 13px;
+  color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.helm:has(.helm-input:focus) :is(.helm-live-name, .helm-live-side) { display: none; } /* room to type */
+.deck-btn {
+  border: 0; background: none; padding: 0; width: 36px; height: 36px; border-radius: 18px; flex: none; cursor: pointer; position: relative;
+  display: flex; align-items: center; justify-content: center; color: var(--text-soft);
+}
+.helm-live .deck-btn { width: 32px; height: 32px; }
+.deck .deck-ring, .helm-live .deck-ring { width: var(--size); height: var(--size); border-radius: 50%; color: var(--text); }
+.deck-ring.is-warn { color: var(--warn); }
+.deck-round { position: absolute; inset: 0; width: 100%; height: 100%; }
+.deck-round circle { fill: none; stroke: var(--w-ring-track); stroke-width: 2; }
+.deck-round .deck-share { stroke: var(--accent); stroke-linecap: round; }
+.deck {
+  position: absolute; left: calc(var(--helm-x) + var(--helm-w) / 2 - 180px); bottom: calc(var(--helm-bottom) + var(--helm-h) + 12px); width: 360px; box-sizing: border-box;
+  max-height: calc(100% - 140px); overflow-y: auto; scrollbar-width: none; border-radius: var(--r-answer); background: var(--surface); box-shadow: var(--shadow-popover); padding: 8px 0; z-index: 120;
+}
+#app[data-helm-at^='top'] .deck { top: calc(var(--helm-top) + var(--helm-h) + 12px); bottom: auto; }
+.deck-row { padding: 10px 18px; }
+.deck-row + .deck-row { border-top: 1px solid var(--w-progress-track); }
+.deck-head { display: flex; align-items: center; gap: 14px; min-height: 44px; }
+.deck-cover { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; flex: none; }
+.deck-sign { flex: none; color: var(--text-soft); }
+.is-uses .deck-sign, .deck-word.is-warn { color: var(--warn); }
+.deck-words { flex: 1; min-width: 0; }
+.deck-title { font-size: 14px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.deck-note { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deck-warn { font-size: 12.5px; color: var(--text-soft); margin-top: 6px; line-height: 1.4; }
+.deck-word { border: 0; background: var(--w-field); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; padding: 0 16px; height: 34px; border-radius: 17px; cursor: pointer; flex: none; }
+.deck-buttons { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; }
+.deck-buttons .deck-btn:not(.deck-ring) { width: 42px; height: 42px; border-radius: 21px; }
+.deck-line { height: 3px; border-radius: 1.5px; background: var(--w-progress-track); margin-top: 8px; overflow: hidden; }
+.deck-fill { height: 100%; width: 0; border-radius: 1.5px; background: var(--accent); }
+.deck-word.is-quiet { background: none; color: var(--text-soft); padding: 0 8px; }
+.deck-keep { margin-left: 6px; }
+.films-list { max-height: min(340px, 44vh); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--w-trail) transparent; }
+.films-more { display: block; width: 100%; border: 0; border-top: 1px solid var(--w-progress-track); background: none; color: var(--accent); font: inherit; font-size: 13.5px; padding: 14px 18px; text-align: left; cursor: pointer; }
+.deck-none { padding: 14px 18px; font-size: 13.5px; color: var(--text-muted); }
+.deck-hint {
+  position: absolute; left: calc(var(--helm-x) + var(--helm-w) / 2); transform: translateX(-50%); bottom: calc(var(--helm-bottom) + var(--helm-h) + 12px); z-index: 110; white-space: nowrap;
+  padding: 9px 16px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-popover); font-size: 13px; color: var(--text);
+}
+#app[data-helm-at^='top'] .deck-hint { top: calc(var(--helm-top) + var(--helm-h) + 12px); bottom: auto; }
+.helm-read { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
+.helm-read.on { opacity: .7; }
+.helm-read rect { x: 2px; y: 2px; width: calc(100% - 4px); height: calc(100% - 4px); rx: calc(var(--r-helm) - 2px); fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-linecap: round; transition: stroke-dasharray var(--dur-base) linear; }
+.live-sign {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 400; height: 28px; padding: 0 9px; border-radius: 14px; background: var(--surface); color: var(--warn);
+  display: flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap;
+}
+.live-sign-more { display: none; align-items: center; gap: 10px; color: var(--text-soft); }
+.live-sign:is(:hover, :focus-within, .is-open) .live-sign-more { display: flex; }
+.live-sign button { border: 0; background: none; font: inherit; font-weight: 600; color: var(--warn); cursor: pointer; padding: 0 6px; height: 28px; border-radius: 14px; }
+
 /* Notch (DESIGN.md §8) */
 .notch {
   position: absolute; top: 0; right: calc(var(--notch-shift) * -1); height: var(--notch-h); background: var(--bg);
@@ -197,3 +255,38 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 }
 .test-tag { left: 9px; top: 46px; width: 38px; border-radius: 4px; font-size: 11px; line-height: 16px; letter-spacing: .4px; }
 .test-badge { left: 50%; top: 10px; transform: translateX(-50%); border-radius: 99px; padding: 0 14px; font-size: 13px; line-height: 26px; }
+
+/* Glass (B8): the Helm, cards, menus and popovers. Over our own pages it is real frost; a web page lies
+   in a window of its own, which nothing here can see through, so over one it is the same glass closed. */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-glass='light'] { --glass-blur: 16px; --glass-body: 72%; --glass-dim: .5; --glass-quiet: 44%; --glass-tint: 4%; --glass-edge: 11%; --glass-glow: 10%; }
+  :root[data-glass='full'] { --glass-blur: 28px; --glass-body: 50%; --glass-dim: .35; --glass-quiet: 54%; --glass-tint: 7%; --glass-edge: 20%; --glass-glow: 22%; }
+  :root:is([data-glass='light'], [data-glass='full']) :is(.helm, .deck, .deck-hint, .live-sign, [style*='--shadow-popover']) {
+    --glass: color-mix(in srgb, var(--surface), var(--accent) var(--glass-tint));
+    /* The line first: the engine smooths the corners over a page with it (edgeColour). */
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, color-mix(in srgb, var(--accent) 45%, var(--white)) var(--glass-edge), transparent),
+      inset 0 1px 0 0 color-mix(in srgb, var(--white) var(--glass-edge), transparent),
+      0 0 26px -4px color-mix(in srgb, var(--accent) var(--glass-glow), transparent), var(--shadow-popover) !important;
+    background-color: var(--glass) !important;
+    --text-muted: color-mix(in srgb, var(--muted-plain), var(--text) var(--glass-quiet));
+  }
+  :root:is([data-glass='light'], [data-glass='full']) #app[data-over-page='0'] :is(.deck, .deck-hint, .live-sign, [style*='--shadow-popover']) {
+    background-color: color-mix(in srgb, var(--glass) var(--glass-body), transparent) !important;
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.7) brightness(var(--glass-dim));
+  }
+  /* The Helm's own frost is a layer behind it: its suggestions couldn't see past it otherwise. */
+  :root:is([data-glass='light'], [data-glass='full']) #app[data-over-page='0'] .helm { background-color: transparent !important; }
+  :root:is([data-glass='light'], [data-glass='full']) .helm::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(70% 130% at var(--light-x, 50%) 0, color-mix(in srgb, var(--accent) calc(var(--glass-glow) * .6), transparent), color-mix(in srgb, var(--accent) 0%, transparent));
+  }
+  :root:is([data-glass='light'], [data-glass='full']) #app[data-over-page='0'] .helm::before {
+    background-color: color-mix(in srgb, var(--glass) var(--glass-body), transparent);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.7) brightness(var(--glass-dim));
+  }
+}
+
+/* A card on its way out of the Helm or back into it (spring.js): one shape with it, so it lies behind. */
+.flows { transform-origin: 0 0; z-index: 99 !important; transition: none !important; animation: none !important; overflow: hidden !important; }
+.flows.leaving { opacity: 1; }
+.flows > * { opacity: var(--in, 1); }

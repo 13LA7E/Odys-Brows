@@ -27,6 +27,8 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         fun lost(tab: Tab)
         /** The page began to play something, or stopped. */
         fun heard(tab: Tab, on: Boolean)
+        /** It began to use the camera or the microphone, or stopped. */
+        fun uses(tab: Tab)
         /** The page is on the screen: `whole` with its content, else whatever it has. */
         fun painted(tab: Tab, whole: Boolean)
         fun pressed(tab: Tab, element: GeckoSession.ContentDelegate.ContextElement)
@@ -61,9 +63,9 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
     }
 
     /** Puts pages to sleep but for the `n` last used, the one in front and those that play. They come back where they were. */
-    fun rest(n: Int, front: Tab) = tabs.open.filter { it.session != null && it !== front && !it.playing }.sortedByDescending { it.used }.drop(n).forEach(::sleep)
+    fun rest(n: Int, front: Tab) = tabs.open.filter { it.session != null && it !== front && !it.playing && it.uses == 0 }.sortedByDescending { it.used }.drop(n).forEach(::sleep)
 
-    fun sleep(tab: Tab) { tab.session?.let { played(tab)?.let(Now::end); tab.session = null; tab.progress = 100; tab.playing = false; tab.media = null; tab.painted = false; tab.readable = false; tab.translated = false; it.close() } }
+    fun sleep(tab: Tab) { tab.session?.let { played(tab)?.let(Now::end); tab.session = null; tab.progress = 100; tab.playing = false; tab.media = null; tab.painted = false; tab.readable = false; tab.translated = false; tab.uses = 0; it.close() } }
 
     fun load(tab: Tab, url: String) {
         tab.url = url; tab.title = ""; tab.state = null; tab.progress = 5; tab.secure = false; tab.picture = null
@@ -94,6 +96,12 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         s.permissionDelegate = Permissions(tab)
         s.promptDelegate = Prompts(tab, ui as MainActivity)
         s.scrollDelegate = object : GeckoSession.ScrollDelegate { override fun onScrollChanged(session: GeckoSession, x: Int, y: Int) = ui.scrolled(tab, y) }
+        s.mediaDelegate = object : GeckoSession.MediaDelegate {
+            override fun onRecordingStatusChanged(session: GeckoSession, devices: Array<out GeckoSession.MediaDelegate.RecordingDevice>) {
+                tab.uses = devices.fold(0) { n, d -> n or if (d.type == GeckoSession.MediaDelegate.RecordingDevice.Type.CAMERA) 1 else 2 }
+                ui.uses(tab)
+            }
+        }
         s.mediaSessionDelegate = object : MediaSession.Delegate {
             override fun onPlay(session: GeckoSession, m: MediaSession) { tab.playing = true; tab.media = m; if (tab.muted) m.muteAudio(true); ui.heard(tab, true); ui.changed(tab) }
             override fun onPause(session: GeckoSession, m: MediaSession) { tab.playing = false; ui.heard(tab, false); ui.changed(tab) }
@@ -134,7 +142,7 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
         // The page's own process has ended: Android wanted the memory back, or it fell over.
         override fun onKill(session: GeckoSession) = gone(session)
         override fun onCrash(session: GeckoSession) = gone(session)
-        private fun gone(session: GeckoSession) { if (tab.session === session) { played(tab)?.let(Now::end); tab.session = null; tab.progress = 100; tab.playing = false; tab.painted = false; ui.lost(tab) } }
+        private fun gone(session: GeckoSession) { if (tab.session === session) { played(tab)?.let(Now::end); tab.session = null; tab.progress = 100; tab.playing = false; tab.painted = false; tab.uses = 0; ui.lost(tab) } }
     }
 
     private inner class Navigation(val tab: Tab) : GeckoSession.NavigationDelegate {
@@ -144,7 +152,7 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
             val warning = Engine.base.isNotEmpty() && url.startsWith(Engine.base)
             val at = if (warning) Uri.parse(url).getQueryParameter("u")?.takeIf(Address::isWeb) ?: return else url
             if (!hasUserGesture) Address.searchAgain(tab.url, at)?.let { again -> if (tab.sought != again) { tab.sought = again; session.loadUri(again); return } }
-            if (at != tab.url) { if (Address.host(at) != Address.host(tab.url)) tab.signs = emptyList(); tab.url = at; tab.title = ""; tab.foreign = null; tab.translated = false }
+            if (at != tab.url) { if (Address.host(at) != Address.host(tab.url)) tab.signs = emptyList(); tab.url = at; tab.title = ""; tab.foreign = null; tab.translated = false; tab.passed = false; tab.read = -1f }
             if (!warning) tabs.visited(tab)
             ui.changed(tab)
         }

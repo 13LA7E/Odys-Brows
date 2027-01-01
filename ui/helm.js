@@ -225,6 +225,9 @@ export function renderHelm(state, handlers = {}) {
     // Drawn again while loading (the address changes then), the light goes on where it was.
     ring.style.setProperty('--phase', `-${Math.round(performance.now()) % LAP}ms`);
     h.append(ring);
+    const read = svg('svg', { class: 'helm-read', 'aria-hidden': 'true' });
+    read.append(svg('rect', { pathLength: 100 }));
+    h.append(read);
   }
 
   if (state.kind === 'asking') {
@@ -669,6 +672,9 @@ export function renderHelm(state, handlers = {}) {
 
   h.append(addressBox);
 
+  // What goes on in the tabs (deck.js)
+  if (handlers.live) { const l = handlers.live(); if (l) h.append(l); }
+
   // Reload button
   const reloadBtn = el('button', 'helm-btn helm-reload');
   reloadBtn.setAttribute('aria-label', 'Reload');
@@ -846,7 +852,7 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
       openBtn.addEventListener('click', () => {
         onOpen?.(item.path || item.id);
       });
-      if (live && (item.installed || /\.crx(\.zip)?$/i.test(item.name || ''))) row.append(info, xBtn('Remove from the list', () => onDismiss?.(item.id)));
+      if (live && (item.installed || item.private || /\.crx(\.zip)?$/i.test(item.name || ''))) row.append(info, xBtn('Remove from the list', () => onDismiss?.(item.id)));
       else if (live) {
         // Its checksum, to compare with the one the publisher shows.
         const hash = el('button', 'dl-hash', 'SHA-256');

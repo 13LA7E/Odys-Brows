@@ -134,6 +134,12 @@ pub fn code_of(name: &str) -> Option<&'static str> {
     CODES.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
 }
 
+/// The name of a page's language when it is not the one to translate `to`, and we know a way.
+pub fn foreign(code: &str, to: &str) -> Option<String> {
+    let target = code_of(to).unwrap_or("en");
+    (code != target && models::way(code, target).is_some()).then(|| name_of(code).to_string())
+}
+
 fn name_of(code: &str) -> &str {
     CODES
         .iter()

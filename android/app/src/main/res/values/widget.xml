@@ -1,9 +1,14 @@
 <resources>
     <dimen name="widget_corner">24dp</dimen>
-    <string name="widget_about">Search from the home screen. Made taller, it shows your open tabs.</string>
+    <string name="widget_about">Search from the home screen. Made taller, it shows your open tabs, what plays, and your pages.</string>
     <string name="widget_hint">Search or enter an address</string>
     <string name="widget_open">Open Constellations</string>
     <string name="widget_private">New private tab</string>
+    <string name="widget_next">Next</string>
+    <string name="widget_marks">Bookmarks</string>
+    <string name="widget_past">History</string>
+    <string name="widget_loads">Downloads</string>
+    <string name="widget_asks">Ask</string>
     <string name="widget_one">Weather for the weekend</string>
     <string name="widget_two">Train times</string>
 </resources>

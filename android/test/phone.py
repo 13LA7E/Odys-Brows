@@ -13,6 +13,8 @@ said, hits, results = [], [], []
 PAGES = {
     "/": "<h1>Start</h1><a id=a href=/two>two</a>",
     "/two": "<h1>Two</h1>",
+    "/ground": "<body style='height:5000px;margin:0'><script>document.body.style.background='#'+location.search.slice(1)</script>",
+    "/bright": "<body style='margin:0;font-size:22px'>" + "".join("<div style='height:110px;background:%s'>A bright page with words on it, line %d</div>" % (c, i) for i, c in enumerate(("#fff", "#ffd34d", "#fff", "#ff5a5a", "#fff", "#48c6ff", "#fff", "#7be07b") * 8)),
     "/copy": "<button style='width:100%;height:60vh;font-size:40px' onclick=\"navigator.clipboard.writeText(location.search?'some plain words':'https://example.com/two').then(()=>say('copied'),e=>say('no '+e))\">copy</button>",
     "/tall": "<body style='height:9000px;margin:0'><script>say('tall')</script><p style='padding-top:300px'>tall page</p>"
              "<button id=foot style='position:fixed;left:0;right:0;bottom:0;height:60px;width:100%' onclick=\"say('foot')\">foot</button>",
@@ -372,20 +374,38 @@ def turn(side):
     time.sleep(1.5); check("the phone is turned" if side else "the phone is upright", ok)
 
 
+def t_glass():
+    """The pill as glass: the page shines through, plain when the battery is saved or someone wants it so; its card swings out of it, or is just there without motion; and nothing is drawn while all is still."""
+    under = lambda: (lambda n: pixel(n[1], n[2] - 13 * D))(see("Show the bar", 7)); far = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
+    def hold(): n = see("Show the bar", 7); sh("input swipe %d %d %d %d 700" % (n[1], n[2], n[1], n[2])); time.sleep(.9)
+    open = lambda: any(x[0].startswith("Nothing plays") for x in names())
+    def drawn(): sh("dumpsys gfxinfo %s reset" % APP); time.sleep(3); return int(re.search(r"Total frames rendered: (\d+)", sh("dumpsys gfxinfo " + APP)).group(1))
+    seen = {}
+    for c in ("ffffff", "ff0000", "000000"): go("/ground?" + c); time.sleep(5); seen[c] = under()
+    check("the page shines through the glass", seen["ffffff"][1] > 40 and seen["ff0000"][0] > seen["ff0000"][1] + 15 and max(seen["000000"]) < 38, seen); picture("glass-black")
+    check("... but never so bright that words are lost", max(max(x) for x in seen.values()) < 76, seen)
+    n = drawn(); check("nothing is drawn while all is still", n <= 2, n)
+    go("/ground?ffffff"); hold(); check("held, its card comes", open()); back(); time.sleep(.8); check("... and goes", not open())
+    sh("dumpsys battery unplug; cmd power set-mode 1"); time.sleep(1.5); go("/ground?ffffff"); time.sleep(5); a = under(); check("with the battery saved it is plain", max(a) < 38, a); hold(); check("... its card comes all the same", open()); back()
+    sh("cmd power set-mode 0; dumpsys battery reset"); time.sleep(1.5); go("/ground?ffffff"); time.sleep(5); a = under(); check("... and glass again after that", a[1] > 40, a)
+    sh("settings put global animator_duration_scale 0"); go("/ground?ffffff"); time.sleep(5); hold(); check("without motion the card is there", open()); back(); time.sleep(.5); check("... and gone", not open()); sh("settings put global animator_duration_scale 1")
+    for way, fine in (("Off", lambda a: max(a) < 32), ("Full", lambda a: a[1] > seen["ffffff"][1] + 6), ("Light", lambda a: abs(a[1] - seen["ffffff"][1]) < 4)):
+        open_page("Appearance"); scroll_to("Glass"); tap("Glass"); time.sleep(.5); tap(way, 2); time.sleep(.5); leave(); go("/ground?ffffff"); time.sleep(5); a = under(); check("set to %s" % way, fine(a), (a, seen["ffffff"]))
+    picture("glass-light")
+
+
 def t_scroll():
     go("/tall")
     check("a page loads", heard("tall"))
-    foot = see("foot")
-    check("a bar of the page's own is at the very bottom", foot and foot[2] > H - (88 if sh("settings get secure navigation_mode").strip() == "0" else 40) * D, foot)
-    n = see("Page menu"); check("... and ours stands above it", n and foot and n[2] < H - 60 * D - 28 * D, n)
+    foot, n = see("foot"), see("Page menu"); check("a bar of the page's own stands above ours (A4)", foot and n and foot[2] < n[2] - 40 * D, (foot, n))
     tap("foot")
     check("... and can be tapped", heard("foot"))
     sh("input swipe %d %d %d %d 250" % (W / 2, H * .6, W / 2, H * .25)); time.sleep(1)
     n = names()
     check("scrolling down: the bar becomes the site's name", any(t[0] == "Show the bar" for t in n) and not any(t[0] == "Page menu" for t in n))
     said.clear()
-    n = see("Show the bar", 1); check("... and stands above it as well", n and n[2] < H - 60 * D, n)
-    sh("input tap %d %d" % (foot[1], foot[2])); check("... which can be tapped where the pill would be", heard("foot", 2))
+    n, foot = see("Show the bar", 1), see("foot", 1); check("... and the page's bar above that too", n and foot and foot[2] < n[2] - 20 * D, (foot, n))
+    sh("input tap %d %d" % (foot[1], foot[2])); check("... which can still be tapped", heard("foot", 2))
     sh("input swipe %d %d %d %d 250" % (W / 2, H * .3, W / 2, H * .5)); time.sleep(.8)
     check("scrolling up: it stays small", any(t[0] == "Show the bar" for t in names()))
     tap("Show the bar")
@@ -510,6 +530,46 @@ def t_live():
     wake(); tap("Pause", 1); time.sleep(1); check("... and can be stopped from there", see("Play", 2))
     go("/files"); time.sleep(.5); tap("slow file", 2); tap_exact("Download") if see("Download slow", 4) else None; time.sleep(.5); wake(); check("a download under way is shown", see("Show the download", 4)); picture("live-download"); time.sleep(4.5); picture("live-download-pill")
     check("... in the pill as well", see("Show the bar", 2) and see("Show the download", 1)); tap("Show the download", 1); check("... and a tap shows the downloads", see("Search downloads", 3) or see("Private folder", 3)); leave(); sh("rm -f /sdcard/Download/slow*")
+
+
+PAGES["/tunes"] = "<title>Tunes</title><audio id=a src=/film.mp4 loop></audio><h1>Tunes</h1><script>const m=navigator.mediaSession,song=(n)=>{m.metadata=new MediaMetadata({title:'Song '+n,artist:'Nobody'})};let n=1;song(1);m.setActionHandler('nexttrack',()=>{song(++n);say('song='+n)});m.setActionHandler('previoustrack',()=>{song(--n);say('song='+n)});m.setActionHandler('seekto',(d)=>{a.currentTime=d.seekTime;say('at='+Math.round(d.seekTime))});onclick=()=>a.play().then(()=>say('tune'))</script>"
+PAGES["/call"] = "<title>A call</title><h1>A call</h1><textarea id=t>kept</textarea><p>call</p><script>let used=0;onclick=()=>{if(used++)return;navigator.mediaDevices.getUserMedia({audio:true,video:location.search!='?voice'}).then(s=>{window.s=s;s.getTracks().forEach(t=>t.onended=()=>say('ended='+t.kind));say('live='+s.getTracks().length)},e=>say('no='+e.name))};say('native='+navigator.mediaDevices.getUserMedia.toString().includes('[native code]'))</script>"
+PAGES["/stubborn"] = PAGES["/call"].replace("window.s=s;", "window.s=s;window.c=s.getTracks().map(t=>t.clone());")
+PAGES["/essay"] = STYLE % ("#fff", "#222") + "<title>An essay</title><article><h2>An essay</h2>" + LONG * 2 + "</article>"
+PAGES["/french"] = "<!doctype html><html lang=fr>" + STYLE % ("#fff", "#222") + "<title>Le ciel</title><article><h2>Le ciel</h2>" + "<p>Les étoiles brillent dans la nuit et le voyageur regarde le ciel en silence pendant que la ville dort encore sous la lune.</p>" * 40 + "</article>"
+
+
+def t_deck():
+    """What the pill can do: its card with every button, the camera and microphone, how far an article is read, and a page in another language."""
+    words = lambda: [x[0] for x in names()]
+    def hold(): see("Show the bar", 8); n = [x for x in names() if x[0] == "Show the bar"]; n and sh("input swipe %d %d %d %d 700" % (n[0][1:] * 2)); time.sleep(.9)
+    sh("pm grant %s android.permission.CAMERA; pm grant %s android.permission.RECORD_AUDIO" % (APP, APP))
+    sh("am force-stop " + APP); sh("run-as %s sed -i '/_deckhint/d' shared_prefs/settings.xml" % APP)
+    go("/tunes"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5)); check("the page plays", heard("tune")); said.clear()
+    see("Show the bar", 7); check("the first pill says how its card is opened", see("Hold this to see", 4)); time.sleep(3.5)
+    check("the pill has the song and the next one", "Song 1" in words() and "Next" in words(), words()); picture("deck-pill")
+    tap("Next", 1); check("... which works from the pill", heard("song=2")); hold(); w = words(); picture("deck-music")
+    check("held, it opens into its card", all(x in w for x in ("Previous", "Back 10 seconds", "Pause", "On 10 seconds", "Next", "Page menu", "Song 2")), w)
+    said.clear(); tap("Previous", 1); check("the one before", heard("song=1")); check("... and the card stays, with its name", see("Song 1", 3) and see("Page menu", 1))
+    said.clear(); tap("On 10 seconds", 1); a = heard("at="); check("10 seconds on", a and 9 <= int(a[3:]) <= 45, a); said.clear(); tap("Back 10 seconds", 1); b = heard("at="); check("... and back", b and int(b[3:]) < int(a[3:]), (a, b))
+    tap("Pause", 1); time.sleep(1); check("it stops and goes on from the card", see("Play", 2) and tap("Play", 1) and see("Pause", 3)); tap("Pause", 1)
+    tap("Page menu", 1); check("the page menu is one tap further", see("Reload", 3)); back(); time.sleep(.5)
+    go("/essay"); time.sleep(2); sh("input swipe %d %d %d %d 200" % (W / 2, H * .7, W / 2, H * .2)); time.sleep(4.2); picture("deck-read-1"); hold(); w = [x for x in words() if x.startswith(("Reading", "About"))]; check("how far the article is read", len(w) == 2 and 1 < int(re.search(r"\d+", w[0])[0]) < 60, w); picture("deck-read"); back(); time.sleep(.4)
+    for _ in range(14): sh("input swipe %d %d %d %d 60" % (W * .9, H * .7, W * .9, H * .15))
+    time.sleep(1); hold(); w = [x for x in words() if x.startswith("Read")]; check("... and when it is at its end", w and "Read to the end" in w, w); back(); time.sleep(.4)
+    go("/two"); time.sleep(5); hold(); w = words(); check("a page that is no article says nothing of it", not [x for x in w if x.startswith("Reading")] and "Page menu" in w, w); back(); time.sleep(.4)
+    said.clear(); go("/call"); check("the page sees the engine's own function", heard("native=true"), said); sh("input tap %d %d" % (W / 2, H * .5)); see("Allow", 4) and tap("Allow", 1)
+    check("a call has the camera and the microphone", heard("live=2"), said); check("... which is said at once", see("Camera and microphone in use", 4)); time.sleep(5); picture("deck-call"); check("... in the pill too, with Stop", see("Show the bar", 2) and see("Stop the camera and microphone", 1), words())
+    hold(); picture("deck-call-card"); check("... and in its card", see("Camera and microphone in use", 2)); tap("Stop the camera", 1); check("Stop ends both, and the page hears of it", heard("ended=audio") and heard("ended=video"), said); time.sleep(2.5)
+    check("... without loading the page again", "/call" not in hits[1:] and not see("Camera and microphone", 0), hits); back(); time.sleep(.5)
+    said.clear(); go("/call?voice"); sh("input tap %d %d" % (W / 2, H * .5)); see("Allow", 4) and tap("Allow", 1); check("only the microphone", heard("live=1") and see("Microphone in use", 4), said); go("/two"); time.sleep(1); check("... is said in another tab as well", see("Microphone in use", 3)); picture("deck-call-other")
+    wake(); tap("Open the trail", 2); time.sleep(1); check("... and while the trail is open", see("Microphone in use. Stop", 3), words()); picture("deck-call-trail"); back(); time.sleep(.8); wake(); tap("Stop the microphone", 2); check("... and can be stopped from there", heard("ended=audio"), said); time.sleep(2)
+    said.clear(); go("/stubborn"); sh("input tap %d %d" % (W / 2, H * .5)); see("Allow", 4) and tap("Allow", 1); heard("live="); wake(); tap("Stop the camera", 3); check("a page that holds on: it is asked before loading it again", see("This page lets go", 5), words()); picture("deck-stubborn"); hits.clear(); tap_exact("Load it again"); time.sleep(2.5); check("... and that ends it", "/stubborn" in hits and not see("Camera and", 0), hits)
+    go("/french"); n = see("Translate the page", 12); check("a page in another language: the pill offers to translate it", see("This page is in French", 1), words()); picture("deck-french"); hold(); check("... and its card", see("Translate the page", 2), words()); picture("deck-french-card"); back(); time.sleep(.4)
+    for _ in range(3): sh("input swipe %d %d %d %d 100" % (W * .9, H * .7, W * .9, H * .1))
+    time.sleep(1); check("... until it is read as it is", not see("This page is in French", 0), words())
+    see("Show the bar", 7); n = re.search(r'<node [^>]*content-desc="Show the bar"[^>]*>', adb("exec-out", "uiautomator dump /dev/tty", out=True)); check("the pill can be held without touching it, by TalkBack and by a keyboard", n and 'long-clickable="true"' in n[0] and 'focusable="true"' in n[0], n and n[0][:60])
+    leave()
 
 
 def t_which():
@@ -808,7 +868,7 @@ def small():
     n = see("New private tab"); x, y = W // 2, n[2]
     hold(x, y); edge = y + int(D * 36); picture("widget-held")
     sh("input swipe %d %d %d %d 900" % (x, edge, x, H * .06)); time.sleep(1); sh("input tap %d %d" % (x, H * .6)); time.sleep(1.5); picture("widget-small")
-    check("made small, only the bar is left", see("Search or enter", 3) and not any(t[0] == "Page two" for t in names()), [t[0] for t in names()][:12]); bare()
+    check("made small, only the bar is left", see("Ask or enter", 3) and not any(t[0] == "Page two" for t in names()), [t[0] for t in names()][:12]); bare()
 
 
 def t_widget():
@@ -820,13 +880,21 @@ def t_widget():
     if yes:
         sh("input tap %d %d" % yes[1:]); time.sleep(2)
     leave(); home(); picture("widget-home")
-    check("the widget is there with the open tabs", see("Page two", 5) and see("Search or enter", 2), [n[0] for n in names()][:20])
+    check("the widget is there with the open tabs", see("Page two", 5) and see("Ask or enter", 2), [n[0] for n in names()][:20])
+    check("... and ways to the app's pages", all(see(x, 1) for x in ("Bookmarks", "History", "Downloads", "Ask")))
+    tap("History"); time.sleep(2); check("... which open them", see("Search history", 4) or see("Today", 2), [n[0] for n in names()][:12]); leave(); home()
     tap("Page two"); time.sleep(2); check("a tab tapped there opens", see("Two", 5)); home()
-    tap("Search or enter"); time.sleep(2.5); picture("widget-typing"); check("the bar tapped: a new tab, ready to type", "mInputShown=true" in sh("dumpsys input_method | grep mInputShown") and see("Go", 3), [n[0] for n in names()][:12])
+    tap("Ask or enter"); time.sleep(2.5); picture("widget-typing"); check("the bar tapped: a new tab, ready to type", "mInputShown=true" in sh("dumpsys input_method | grep mInputShown") and see("Go", 3), [n[0] for n in names()][:12])
     back(); time.sleep(.5); back(); time.sleep(.5); home()
     tap("New private tab"); time.sleep(2.5); check("the moon: a private tab", see("Private voyage", 4) or "Private" in str(names()), [n[0] for n in names()][:12])
     back(); time.sleep(.5); home(); check("... which the widget does not show", not any("rivate tab" in n[0] and n[0] != "New private tab" for n in names()) and see("Page two", 3), [n[0] for n in names()][:20])
-    sh("am kill " + APP); time.sleep(1); check("still there when the app is not running", not sh("pidof " + APP).strip() and see("Page two", 3)); tap("Search or enter"); time.sleep(5); check("... and it starts the app ready to type", "mInputShown=true" in sh("dumpsys input_method | grep mInputShown")); back(); time.sleep(.5); back()
+    sh("am kill " + APP); time.sleep(1); check("still there when the app is not running", not sh("pidof " + APP).strip() and see("Page two", 3)); tap("Ask or enter"); time.sleep(5); check("... and it starts the app ready to type", "mInputShown=true" in sh("dumpsys input_method | grep mInputShown")); back(); time.sleep(.5); back()
+    go("/tunes"); time.sleep(1.5); sh("input tap %d %d" % (W / 2, H * .5)); heard("tune"); time.sleep(1); home(); time.sleep(1)
+    check("what plays is on it while the app is away", see("Song 1", 5), [n[0] for n in names()][:20]); picture("widget-plays")
+    said.clear(); tap("Next", 2); check("... with the next one", heard("song=2") and see("Song 2", 4)); tap("Pause", 2); check("... and stops from there", see("Play", 4))
+    leave() if APP in sh("dumpsys window | grep mCurrentFocus") else go("/two"); time.sleep(1)
+    open_page("Appearance"); scroll_to("Glass"); tap("Glass"); tap("Off"); time.sleep(.5); leave(); home(); picture("widget-plain"); check("without glass it is solid", see("Page two", 3))
+    open_page("Appearance"); scroll_to("Glass"); tap("Glass"); tap("Light"); time.sleep(.5); leave()
     open_page("Appearance"); scroll_to("Theme"); tap("Theme"); tap("Ember"); time.sleep(1); leave(); home(); picture("widget-theme")
     check("it wears the theme", colour("widget-theme", 0xFF8A3D) > 200, colour("widget-theme", 0xFF8A3D))
     open_page("Appearance"); scroll_to("Theme"); tap("Theme"); tap("Default"); time.sleep(1); leave(); home()
@@ -1672,6 +1740,7 @@ if __name__ == "__main__":
     if not REAL:  # a real phone's settings are left alone
         sh("settings put secure immersive_mode_confirmations confirmed")  # Android's own hint would lie on top
         sh("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)  # its question would lie on top as well
+        sh("cmd window user-rotation lock 0")  # a run that was cut off may have left it on its side
         sh("rm -f /sdcard/Download/*.part")
     sh("am force-stop %s; run-as %s rm -f files/tabs.json" % (APP, APP))  # an empty trail; only a debug build allows it
     go("/two")

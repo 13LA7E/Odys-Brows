@@ -405,6 +405,39 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Switched off on one side only, one kind without the others.
 - The first time with a long history and hundreds of bookmarks; other kinds of addresses, endless texts, thousands of visits from a device that is not itself any more.
 
+## §13b What goes on: the pill, the Helm and their card (B6)
+- Nothing plays; one thing; several in different tabs; what stands still; a silent banner; a call's own picture (it is no film); a sound of less than 6 seconds.
+- Music without "next", without a length (live), with its player outside the page (`new Audio()`), paused and gone on with from the card.
+- The camera and the microphone: only one of them; in another tab; in full screen; while the trail, a menu or the Helm is away; a private tab (not named); the page stops by itself, makes copies, or holds on to it; the sign can't be put away.
+- **Known limit (PC):** CEF does not tell of the camera when Chromium itself asks for the permission, so our script in the page says it. A page that was allowed the camera and goes out of its way to change the browser's own functions first could hide it. The phone hears it from the engine.
+- A page writes into the console what our script would: nonsense, too much, HTML in a title.
+- An article that grows, a short page, one without paragraphs; the page is left and come back to.
+- Another language: the page is scrolled on (the offer goes), translated, back to the original.
+- By keyboard and screen reader: the card opens, its buttons have names, the keyboard stays on the same button when "Pause" becomes "Play", Escape goes back to where it was.
+
+## §13c Keeping a page's video, and private downloads (B7)
+- The page has no video, only a banner or a preview, several films, one in a frame of another site; the film has not been played yet; the page is busy and answers late; it is left while it is asked.
+- Pieces: locked (AES-128), with a picture before them, in parts of one file, with their own sound, an insertion whose clock begins again, H.265 or other kinds (kept as they came), one missing, a damaged one, more than 2 GB.
+- Live broadcasts, copy protection, YouTube, a VPN extension (our downloader goes past it): each says why.
+- A list on the web that points at this computer or its network: refused.
+- Paused before the last piece (it must not finish by itself), cancelled while it is put together, the line is gone for long (it waits, paused), the browser is closed (nothing is left), the link has run out (open the page again).
+- Private: never in Downloads, in the list on the disk or under its name anywhere; the password store is locked or the question who it is was cancelled; harmful (deleted); a crash in between (cleared at the next start); a private window.
+
+## §13d Glass and springs (B8)
+
+- Behind it: white, black, one strong colour, words, a page that changes without scrolling, another tab (nothing of the page before may stay in the glass), a private tab, no page at all, the keyboard open.
+- Opened, closed and opened again within a moment; closed while it is still opening; its content changes on the way; the window is hidden on the way; the Helm is drawn anew on the way; a card with a shape of its own gets it back.
+- Reduced motion, less transparency, battery saver (switched on while the app is open), a weak device: plain, and everything still opens and closes.
+- Nothing is drawn or computed once all rests. The hole in the page follows the card in every frame (PC).
+
+## §13e The widget on the home screen (C9)
+
+- Every size, from the bar alone (48 dp high, 110 dp wide) to the full height; fewer rows before smaller ones. Turned sideways.
+- Over a white and a black wallpaper the words stay readable: Android lets no widget blur what is behind it, so the glass is darker than in the app. An outline must not be tinted: Android fills the whole shape then.
+- What plays shows its title only while the app is away, never from a private tab, and never when the app is hidden in the list of open apps. It goes when the sound ends or the app is stopped.
+- The app not running: every button still does its work.
+- Glass off, each theme, the accent of a space.
+
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 
 - `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.

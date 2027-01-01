@@ -28,6 +28,13 @@ class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: Str
     var offers = 0L
     /** The film it is about, once that has played. */
     var film: Film? = null
+    /** What of the phone it uses right now: 1 the camera, 2 the microphone, 3 both. */
+    var uses = 0
+    /** How much of its article is read, below 0 when it is none, and how many minutes are left. Never kept. */
+    var read = -1f
+    var left = 0
+    /** The offer to translate it was seen and passed by. */
+    var passed = false
     /** What the page has at its lower edge, as `foot.js` says it (0: nothing of note), and the colour there. */
     var foot = 0
     var ground = 0
