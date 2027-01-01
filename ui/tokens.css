@@ -17,6 +17,7 @@
   --text-strong: #f2f5f7;
   --text-soft: #aeb7bf;
   --text-muted: #7d868f;
+  --muted-plain: var(--text-muted);
   --pin: #8a949d;
   --node: #5b656f;
   --node-faded-text: #6b757e;
@@ -119,6 +120,8 @@
   --dur-lap-end: 650ms; /* closing the circle */
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+  --ease-spring: linear(0, 0.062, 0.202, 0.371, 0.538, 0.684, 0.801, 0.89, 0.953, 0.993, 1.017, 1.028, 1.032, 1.03, 1.025, 1.02, 1.015, 1.01, 1.006, 1.004, 1); /* the spring of spring.js, for what only comes and goes */
+  --dur-spring: 420ms;
   --rise: 8px;         /* cards rise this far while fading in */
   --rise-small: 6px;   /* popovers */
   --press-scale: .97;  /* round buttons while pressed */

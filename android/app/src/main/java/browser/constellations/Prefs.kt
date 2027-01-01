@@ -43,6 +43,7 @@ object Prefs {
     var accent by Kept("accent", "Sea", ACCENTS.keys.toList())
     var theme by Kept("theme", "Default", listOf("Default") + Look.THEMES.keys)
     var stars by Kept("stars", "Still", listOf("Off", "Still", "Drifting"))
+    var glass by Kept("glass", "Light", listOf("Full", "Light", "Off"))
     var pageColours by Kept("pageColours", "As the phone", listOf("As the phone", "Light", "Dark"))
     var showClock by Kept("showClock", true)
     var clock by Kept("clockFormat", "As the phone", listOf("As the phone", "24-hour", "12-hour"))

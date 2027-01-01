@@ -65,12 +65,12 @@ class Ring(c: Context, private val large: Int = 16) : View(c) {
 
 /** The same above the bar, with room for more: a row for each thing that goes on, two at most. */
 @SuppressLint("ViewConstructor")
-class LiveCard(c: Context, private val more: () -> Unit) : LinearLayout(c) {
+class LiveCard(c: Context, behind: () -> Backdrop?, private val more: () -> Unit) : LinearLayout(c) {
     private var shown: List<Any?> = emptyList()
     private val rings = ArrayList<Pair<Ring, Live>>()
 
     init {
-        orientation = VERTICAL; background = floating(dp(20f)); clipToOutline = true; elevation = dp(12f); isClickable = true
+        orientation = VERTICAL; background = Pane(this, dp(20f), behind); clipToOutline = true; elevation = dp(12f); isClickable = true
         visibility = INVISIBLE; alpha = 0f; tag = false
     }
 
@@ -79,6 +79,7 @@ class LiveCard(c: Context, private val more: () -> Unit) : LinearLayout(c) {
         if (now != shown) {
             shown = now; rings.clear(); removeAllViews()
             for (l in all) addView(row(l), LayoutParams(-1, dp(64)))
+            onGlass()
         } else for ((i, l) in all.withIndex()) rings[i] = rings[i].first to l
         tick()
     }

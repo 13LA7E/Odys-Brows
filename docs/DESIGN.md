@@ -213,6 +213,10 @@ There is no top toolbar and no tab strip. The page keeps the full window height.
   - Footer 18 below, 12.5: who answered on the left in muted ("Answered by your Odysseus server"), **Continue in Odysseus** (13, accent) on the right.
 - With the new AI providers, the footer names whichever provider answered. The sketch only shows the Odysseus case, so confirm the other wordings with the user.
 
+### 7b. Glass (D-060, since 1 Jan 2027)
+
+The Helm, cards, menus and popovers are glass now: numbers in `ui/app.css` ("Glass") and, for the phone, `Glass.kt`. With Glass off, and on the boards, they look as written here.
+
 ## 8. Notch. All boards
 
 - Top-right corner: height 34, `#000`, bottom-left radius 14, left padding 6.

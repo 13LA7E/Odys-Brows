@@ -5,6 +5,7 @@ The notch and the Helm auto-hide over web pages, so each is brought back with a 
 strip (over the debugging port), then the app window's own rectangle is copied from the screen
 (BitBlt with CAPTUREBLT, so page windows are included). The old PrintWindow checks cannot see this bug
 because they ignore how the windows are composited."""
+import re
 import os, sys, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
@@ -38,18 +39,18 @@ def shot(name):
 
 def drawn(im, selector):
     """How much of the element's place on the screen is its own background colour, and how many bright
-    pixels (text and icons) are in it. Brightness alone proves nothing: the page has bright pixels too."""
+    pixels (text and icons) are in it. The glass has a little light in it (B8), so near is enough. Brightness alone proves nothing: the page has bright pixels too."""
     x, y, w, h, view, colour = json.loads(ui(f"JSON.stringify((e=>(r=>[r.x,r.y,r.width,r.height,innerWidth,"
                                               f"getComputedStyle(e).backgroundColor])(e.getBoundingClientRect()))"
                                               f"(document.querySelector('{selector}')))"))
-    want = [int(v) for v in colour[colour.index('(') + 1:-1].split(',')[:3]]
+    want = [float(v) * (255 if colour.startswith('color(') else 1) for v in re.findall(r'[\d.]+', colour)[:3]]   # mixed colours come as color(srgb …)
     scale = im.width / view
     box = (max(0, int((x + 6) * scale)), max(0, int((y + 4) * scale)),
            min(im.width, int((x + w - 6) * scale)), min(im.height, int((y + h - 4) * scale)))
     if box[2] <= box[0] or box[3] <= box[1]:
         return 0.0, 0
     px = list(im.crop(box).getdata())
-    own = sum(1 for p in px if all(abs(a - b) <= 4 for a, b in zip(p, want))) / len(px)
+    own = sum(1 for p in px if all(abs(a - b) <= 24 for a, b in zip(p, want))) / len(px)
     return own, sum(1 for p in px if max(p) > 120)
 
 

@@ -13,6 +13,8 @@ said, hits, results = [], [], []
 PAGES = {
     "/": "<h1>Start</h1><a id=a href=/two>two</a>",
     "/two": "<h1>Two</h1>",
+    "/ground": "<body style='height:5000px;margin:0'><script>document.body.style.background='#'+location.search.slice(1)</script>",
+    "/bright": "<body style='margin:0;font-size:22px'>" + "".join("<div style='height:110px;background:%s'>A bright page with words on it, line %d</div>" % (c, i) for i, c in enumerate(("#fff", "#ffd34d", "#fff", "#ff5a5a", "#fff", "#48c6ff", "#fff", "#7be07b") * 8)),
     "/copy": "<button style='width:100%;height:60vh;font-size:40px' onclick=\"navigator.clipboard.writeText(location.search?'some plain words':'https://example.com/two').then(()=>say('copied'),e=>say('no '+e))\">copy</button>",
     "/tall": "<body style='height:9000px;margin:0'><script>say('tall')</script><p style='padding-top:300px'>tall page</p>"
              "<button id=foot style='position:fixed;left:0;right:0;bottom:0;height:60px;width:100%' onclick=\"say('foot')\">foot</button>",
@@ -372,20 +374,38 @@ def turn(side):
     time.sleep(1.5); check("the phone is turned" if side else "the phone is upright", ok)
 
 
+def t_glass():
+    """The pill as glass: the page shines through, plain when the battery is saved or someone wants it so; its card swings out of it, or is just there without motion; and nothing is drawn while all is still."""
+    under = lambda: (lambda n: pixel(n[1], n[2] - 13 * D))(see("Show the bar", 7)); far = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
+    def hold(): n = see("Show the bar", 7); sh("input swipe %d %d %d %d 700" % (n[1], n[2], n[1], n[2])); time.sleep(.9)
+    open = lambda: any(x[0].startswith("Nothing plays") for x in names())
+    def drawn(): sh("dumpsys gfxinfo %s reset" % APP); time.sleep(3); return int(re.search(r"Total frames rendered: (\d+)", sh("dumpsys gfxinfo " + APP)).group(1))
+    seen = {}
+    for c in ("ffffff", "ff0000", "000000"): go("/ground?" + c); time.sleep(5); seen[c] = under()
+    check("the page shines through the glass", seen["ffffff"][1] > 40 and seen["ff0000"][0] > seen["ff0000"][1] + 15 and max(seen["000000"]) < 38, seen); picture("glass-black")
+    check("... but never so bright that words are lost", max(max(x) for x in seen.values()) < 76, seen)
+    n = drawn(); check("nothing is drawn while all is still", n <= 2, n)
+    go("/ground?ffffff"); hold(); check("held, its card comes", open()); back(); time.sleep(.8); check("... and goes", not open())
+    sh("dumpsys battery unplug; cmd power set-mode 1"); time.sleep(1.5); go("/ground?ffffff"); time.sleep(5); a = under(); check("with the battery saved it is plain", max(a) < 38, a); hold(); check("... its card comes all the same", open()); back()
+    sh("cmd power set-mode 0; dumpsys battery reset"); time.sleep(1.5); go("/ground?ffffff"); time.sleep(5); a = under(); check("... and glass again after that", a[1] > 40, a)
+    sh("settings put global animator_duration_scale 0"); go("/ground?ffffff"); time.sleep(5); hold(); check("without motion the card is there", open()); back(); time.sleep(.5); check("... and gone", not open()); sh("settings put global animator_duration_scale 1")
+    for way, fine in (("Off", lambda a: max(a) < 32), ("Full", lambda a: a[1] > seen["ffffff"][1] + 6), ("Light", lambda a: abs(a[1] - seen["ffffff"][1]) < 4)):
+        open_page("Appearance"); scroll_to("Glass"); tap("Glass"); time.sleep(.5); tap(way, 2); time.sleep(.5); leave(); go("/ground?ffffff"); time.sleep(5); a = under(); check("set to %s" % way, fine(a), (a, seen["ffffff"]))
+    picture("glass-light")
+
+
 def t_scroll():
     go("/tall")
     check("a page loads", heard("tall"))
-    foot = see("foot")
-    check("a bar of the page's own is at the very bottom", foot and foot[2] > H - (88 if sh("settings get secure navigation_mode").strip() == "0" else 40) * D, foot)
-    n = see("Page menu"); check("... and ours stands above it", n and foot and n[2] < H - 60 * D - 28 * D, n)
+    foot, n = see("foot"), see("Page menu"); check("a bar of the page's own stands above ours (A4)", foot and n and foot[2] < n[2] - 40 * D, (foot, n))
     tap("foot")
     check("... and can be tapped", heard("foot"))
     sh("input swipe %d %d %d %d 250" % (W / 2, H * .6, W / 2, H * .25)); time.sleep(1)
     n = names()
     check("scrolling down: the bar becomes the site's name", any(t[0] == "Show the bar" for t in n) and not any(t[0] == "Page menu" for t in n))
     said.clear()
-    n = see("Show the bar", 1); check("... and stands above it as well", n and n[2] < H - 60 * D, n)
-    sh("input tap %d %d" % (foot[1], foot[2])); check("... which can be tapped where the pill would be", heard("foot", 2))
+    n, foot = see("Show the bar", 1), see("foot", 1); check("... and the page's bar above that too", n and foot and foot[2] < n[2] - 20 * D, (foot, n))
+    sh("input tap %d %d" % (foot[1], foot[2])); check("... which can still be tapped", heard("foot", 2))
     sh("input swipe %d %d %d %d 250" % (W / 2, H * .3, W / 2, H * .5)); time.sleep(.8)
     check("scrolling up: it stays small", any(t[0] == "Show the bar" for t in names()))
     tap("Show the bar")

@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 and G-03 on the branch `location-2`, stopped at the pictures as the owner asked) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`). Now: B (`b-pill`), B6 first.
+**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`), B (`b-pill`). Next: C.
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
@@ -218,6 +218,15 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-01: Claude Code / Opus 5.6: B8, glass and springs (branch `b-pill`)
+- Did, PC: `ui/spring.js` (springs, a card flowing out of the Helm and back, the Helm giving way under the mouse), the glass in `ui/app.css`, `data-glass` and `data-springs` from `interface.js`, setting "Glass" (Appearance). The hole in the page follows each frame.
+- Did, phone: `Glass.kt` (`Backdrop` copies the strip under the glass when the page moves, `Pane` draws it, `Jelly`), `Spring` takes a stiffness and a swing and keeps its speed when it is turned round, `Cards` flow out of the bar or pill, light haptics.
+- **For the owner:** on the PC a website behind the Helm can't be blurred (its window lies above our interface; D-060). There it is tinted glass; real blur over our own pages.
+- Verified, PC: `tools/check.sh` passes, design boards unchanged, new live check `glass` (20), sweep of all offline checks: what failed was looked into (a card that lost its round corners: mended; `screen_helm` compared colours too strictly), 24 that touch the Helm and cards run again and pass. At rest with Glass off, light, full: no difference beyond noise (0.1 to 1.8 % of a core, 457 to 470 MB).
+- Verified, phone (simulated): new test `glass` (15: shines through over white, red, black; battery saver; no motion; each setting; 0 frames drawn while still), `GlassTest` (contrast).
+- Edge cases: EDGE_CASES §13d. **Needs testing on:** Windows; a real phone (smoothness, haptics); a 120 Hz screen.
+- Next: the full checks of B, `test-0101`, then C9.
 
 ### 2027-01-01: Claude Code / Opus 5.6: B7, a page's video and private downloads on the PC (branch `b-pill`)
 - Did: `app/segdl/src/stream.rs` (lists, pieces, AES-128), `ts.rs` (H.264 and AAC out of transport streams), `mp4.rs` (one MP4 of it, the phone's `Fragments.kt`); `app/engine-cef/src/films.rs` (what a page loaded, the page's menu); `app/shell/src/films.rs` (which of it is the film, sizes, keeping); `playing.rs` (`a_place`, `arrived`: downloads for the private folder); the card in `ui/deck.js`.

@@ -19,6 +19,8 @@ class Web(c: Context, private val pulled: (down: Float, over: Boolean) -> Unit) 
     private var touch = 0
     /** A finger has been on this page since it came. */
     var used = false
+    /** A finger has left the page: it may look different now. */
+    var left: () -> Unit = {}
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -45,7 +47,7 @@ class Web(c: Context, private val pulled: (down: Float, over: Boolean) -> Unit) 
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                touch++
+                touch++; left()
                 if (pulling) { pulling = false; pulled(if (e.actionMasked == MotionEvent.ACTION_UP) (e.rawY - y0).coerceAtLeast(0f) else 0f, true); return true }
             }
         }

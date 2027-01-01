@@ -50,6 +50,7 @@ private fun MainActivity.appearance() = sheets.open("Appearance") {
     fun look(set: () -> Unit) { set(); restyle(); sheets.refresh() }
     colours("Accent", if (Prefs.theme == "Default") "For the open tab, progress and switches." else "A theme brings its own; pick Default to use these.", Prefs.ACCENTS, Prefs.accent) { look { Prefs.accent = it } }
     choice("Theme", "", listOf("Default") + Look.THEMES.keys, Prefs.theme) { look { Prefs.theme = it } }
+    choice("Glass", "The bar, cards and menus as frosted glass. Plain while the phone saves its battery.", listOf("Full", "Light", "Off"), Prefs.glass) { look { Prefs.glass = it } }
     choice("Stars", "How the sky behaves. Drifting uses a little more battery.", listOf("Off", "Still", "Drifting"), Prefs.stars) { Prefs.stars = it; again() }
     choice("Colours of web pages", "For sites that have a light and a dark version.", listOf("As the phone", "Light", "Dark"), Prefs.pageColours) { Prefs.pageColours = it; Engine.apply() }
     group("New tab")

@@ -255,3 +255,38 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 }
 .test-tag { left: 9px; top: 46px; width: 38px; border-radius: 4px; font-size: 11px; line-height: 16px; letter-spacing: .4px; }
 .test-badge { left: 50%; top: 10px; transform: translateX(-50%); border-radius: 99px; padding: 0 14px; font-size: 13px; line-height: 26px; }
+
+/* Glass (B8): the Helm, cards, menus and popovers. Over our own pages it is real frost; a web page lies
+   in a window of its own, which nothing here can see through, so over one it is the same glass closed. */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-glass='light'] { --glass-blur: 16px; --glass-body: 72%; --glass-dim: .5; --glass-quiet: 44%; --glass-tint: 4%; --glass-edge: 11%; --glass-glow: 10%; }
+  :root[data-glass='full'] { --glass-blur: 28px; --glass-body: 50%; --glass-dim: .35; --glass-quiet: 54%; --glass-tint: 7%; --glass-edge: 20%; --glass-glow: 22%; }
+  :root:is([data-glass='light'], [data-glass='full']) :is(.helm, .deck, .deck-hint, .live-sign, [style*='--shadow-popover']) {
+    --glass: color-mix(in srgb, var(--surface), var(--accent) var(--glass-tint));
+    /* The line first: the engine smooths the corners over a page with it (edgeColour). */
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, color-mix(in srgb, var(--accent) 45%, var(--white)) var(--glass-edge), transparent),
+      inset 0 1px 0 0 color-mix(in srgb, var(--white) var(--glass-edge), transparent),
+      0 0 26px -4px color-mix(in srgb, var(--accent) var(--glass-glow), transparent), var(--shadow-popover) !important;
+    background-color: var(--glass) !important;
+    --text-muted: color-mix(in srgb, var(--muted-plain), var(--text) var(--glass-quiet));
+  }
+  :root:is([data-glass='light'], [data-glass='full']) #app[data-over-page='0'] :is(.deck, .deck-hint, .live-sign, [style*='--shadow-popover']) {
+    background-color: color-mix(in srgb, var(--glass) var(--glass-body), transparent) !important;
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.7) brightness(var(--glass-dim));
+  }
+  /* The Helm's own frost is a layer behind it: its suggestions couldn't see past it otherwise. */
+  :root:is([data-glass='light'], [data-glass='full']) #app[data-over-page='0'] .helm { background-color: transparent !important; }
+  :root:is([data-glass='light'], [data-glass='full']) .helm::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(70% 130% at var(--light-x, 50%) 0, color-mix(in srgb, var(--accent) calc(var(--glass-glow) * .6), transparent), color-mix(in srgb, var(--accent) 0%, transparent));
+  }
+  :root:is([data-glass='light'], [data-glass='full']) #app[data-over-page='0'] .helm::before {
+    background-color: color-mix(in srgb, var(--glass) var(--glass-body), transparent);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.7) brightness(var(--glass-dim));
+  }
+}
+
+/* A card on its way out of the Helm or back into it (spring.js): one shape with it, so it lies behind. */
+.flows { transform-origin: 0 0; z-index: 99 !important; transition: none !important; animation: none !important; overflow: hidden !important; }
+.flows.leaving { opacity: 1; }
+.flows > * { opacity: var(--in, 1); }

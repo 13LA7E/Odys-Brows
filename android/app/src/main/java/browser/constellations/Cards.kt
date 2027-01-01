@@ -14,7 +14,8 @@ import android.widget.ScrollView
 
 /** The cards above the bar: page menu, suggestions, questions from pages. One at a time. */
 @SuppressLint("ViewConstructor")
-class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLayout(c) {
+class Cards(c: Context, private val bar: Helm, behind: () -> Backdrop?, private val shown: (Boolean, Boolean) -> Unit) : FrameLayout(c) {
+    private val pane = Pane(this, dp(20f), behind)
     private val scroll = object : ScrollView(c) {
         override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(h), MeasureSpec.AT_MOST))
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); if (low) scrollTo(0, ((getChildAt(0)?.height ?: 0) - height).coerceAtLeast(0)) }
@@ -26,18 +27,37 @@ class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLa
     private var gone: (() -> Unit)? = null
     var isOpen = false
         private set
-    private var size: android.animation.ValueAnimator? = null
+    private val size = Spring(420f, .8f) { h -> layoutParams = layoutParams.apply { height = if (h == goal) -2 else h.toInt() } }
+    private var goal = 0f
 
     init {
-        background = round(Look.SURFACE, dp(20f))
+        background = pane
         clipToOutline = true
-        elevation = dp(12f)
+        elevation = dp(9f) // behind the bar, which it comes out of
         isClickable = true
         visibility = INVISIBLE
         alpha = 0f
         scroll.isVerticalScrollBarEnabled = false
         addView(scroll, LayoutParams(-1, -2))
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (flow.isRunning) draw(flow.at / 1000) }
     }
+
+    /** Out of the bar and back into it. */
+    private val flow = Spring(340f, .74f) { draw(it / 1000) }
+    private fun draw(s: Float) {
+        if (s == 1f) { pane.whole(); scroll.alpha = 1f; invalidateOutline(); return }
+        // One shape with the bar at first; half way it lets go.
+        val q = bar.shape
+        val x = bar.left - left + q.centerX(); val y = (bar.top - top + q.centerY()).coerceAtLeast(height.toFloat())
+        val half = (q.width() / 2 - dp(14f)).coerceAtLeast(dp(20f))
+        val free = ((s - .45f) / .5f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+        val across = if (s < 1) 1 - (1 - (s * 1.25f).coerceIn(0f, 1f)).let { it * it } else 1 + (s - 1) * .25f
+        pane.shape((x - half) * (1 - across), y * (1 - s), x + half + (width - x - half) * across, y + (height - y) * free)
+        scroll.alpha = ((s - .4f) / .45f).coerceIn(0f, 1f)
+        invalidateOutline()
+    }
+    /** On its way back it answers to no finger any more. */
+    override fun onInterceptTouchEvent(e: android.view.MotionEvent) = !isOpen || super.onInterceptTouchEvent(e)
 
     fun column(pad: Int = 0) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
 
@@ -48,31 +68,30 @@ class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLa
         before?.invoke()
         val was = if (isOpen && isLaidOut) height else 0
         scroll.removeAllViews()
+        content.onGlass()
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
         scroll.scrollTo(0, 0)
         this.low = low
         isOpen = true
         grow(was)
-        appear(true, dp(16f))
+        if (!Motion.swings) { pane.whole(); scroll.alpha = 1f; appear(true, dp(16f)) }
+        else if (!update || visibility != VISIBLE) {
+            if (visibility != VISIBLE) { flow.put(0f); alpha = 1f; translationY = 0f; visibility = VISIBLE }
+            post { if (isOpen) flow.run(1000f) } // once it has its size
+        }
         shown(true, dim)
     }
 
     /** From the size it had to the size of what is in it now. */
     private fun grow(was: Int) {
-        size?.cancel(); size = null
-        fun tall(h: Int) { layoutParams = layoutParams.apply { height = h } }
-        tall(-2)
-        if (was == 0 || !Motion.on) return
+        goal = 0f; size.put(0f)
+        if (was == 0 || !Motion.swings) return
         val p = layoutParams as MarginLayoutParams
         measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((parent as View).height - p.topMargin - p.bottomMargin, MeasureSpec.AT_MOST))
         val to = measuredHeight
         if (to == was) return
-        tall(was)
-        size = android.animation.ValueAnimator.ofInt(was, to).apply {
-            duration = Motion.CALM; interpolator = Motion.OUT
-            addUpdateListener { tall(if (it.animatedFraction >= 1f) -2 else it.animatedValue as Int) }
-            start()
-        }
+        goal = -1f; size.put(was.toFloat())
+        goal = to.toFloat(); size.run(goal)
     }
 
     /** Away with it. `answered`: a button did it, so nobody has to be told. */
@@ -80,7 +99,7 @@ class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLa
         if (!isOpen) return
         isOpen = false
         val g = gone; gone = null
-        appear(false, dp(12f))
+        if (Motion.swings) { tag = false; flow.run(0f) { if (!isOpen) visibility = INVISIBLE } } else appear(false, dp(12f))
         shown(false, false)
         if (!answered) g?.invoke()
     }

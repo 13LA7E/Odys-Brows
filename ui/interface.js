@@ -24,9 +24,9 @@ let scale = 1;
 export function interfaceScale() { return scale; }
 
 /** Applies the saved interface options (cheap when nothing changed). `root` is the #app element. */
-export function applyInterface(settings, root) {
+export function applyInterface(settings, root, saving = false) {
   const s = settings || {};
-  const key = JSON.stringify([s.reduceMotion, s.radius, s.uiScale, s.showNavButtons, s.showReload, s.showGuideBar, s.helmPosition, s.answerFont, s.answerSize, s.answerWidth, window.innerWidth, window.innerHeight]);
+  const key = JSON.stringify([saving, s.glass, s.lowPower, s.reduceMotion, s.radius, s.uiScale, s.showNavButtons, s.showReload, s.showGuideBar, s.helmPosition, s.answerFont, s.answerSize, s.answerWidth, window.innerWidth, window.innerHeight]);
   if (key === lastKey) return;
   lastKey = key;
   const docEl = document.documentElement;
@@ -44,6 +44,11 @@ export function applyInterface(settings, root) {
   if (s.reduceMotion === 'On') docEl.dataset.reduce = 'on';
   else if (s.reduceMotion === 'Off') docEl.dataset.reduce = 'off';
   else delete docEl.dataset.reduce;
+
+  // Glass and springs (B8). A weak computer and a saved battery get plain surfaces that fade.
+  const calm = saving || s.lowPower === true || navigator.hardwareConcurrency <= 2 || navigator.deviceMemory <= 2;
+  docEl.dataset.glass = calm || docEl.classList.contains('fixture') ? 'off' : String(s.glass || 'Light').toLowerCase();
+  docEl.dataset.springs = calm ? 'off' : 'on';
 
   if (root) {
     root.dataset.nav = s.showNavButtons === false ? 'off' : 'on';

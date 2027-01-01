@@ -36,6 +36,8 @@ object Look {
     var STRONG = 0; private set
     var SOFT = 0; private set
     var MUTED = 0; private set
+    /** Quiet words on glass, where a bright page can shine through. */
+    val QUIET get() = if (Glass.level == 0) MUTED else mix(MUTED, TEXT, if (Glass.level == 2) .54f else .44f)
     var NODE = 0; private set
     var CLOSED = 0; private set
     var ACCENT = 0; private set
@@ -48,6 +50,7 @@ object Look {
 
     init { wear("Default", "", false) }
 
+    fun blend(a: Int, b: Int, share: Float) = mix(a, b, share)
     private fun mix(a: Int, b: Int, share: Float) = android.graphics.Color.rgb(
         (Color.red(a) + (Color.red(b) - Color.red(a)) * share).toInt(), (Color.green(a) + (Color.green(b) - Color.green(a)) * share).toInt(), (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * share).toInt())
 

@@ -168,7 +168,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val hidden = tabs.space == PRIVATE
         val own = Prefs.spaces.getOrNull(tabs.space)
         val theme = own?.theme?.ifEmpty { null } ?: Prefs.theme
-        val new = Look.wear(theme, own?.accent?.ifEmpty { null } ?: if (theme == "Default") Prefs.accent else "", hidden)
+        val glass = Glass.look(this)
+        val new = glass or Look.wear(theme, own?.accent?.ifEmpty { null } ?: if (theme == "Default") Prefs.accent else "", hidden)
         // Private tabs are not in Android's pictures of open apps, nor in screenshots.
         val secret = hidden || Prefs.hideInRecents
         window.setFlags(if (secret) android.view.WindowManager.LayoutParams.FLAG_SECURE else 0, android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -225,7 +226,10 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         chin = View(this).apply { visibility = View.INVISIBLE; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         dim = View(this).apply { setBackgroundColor(0x80000000.toInt()); alpha = 0f; visibility = View.INVISIBLE; setOnClickListener { closeAll() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         trail = Trail(this, this)
-        cards = Cards(this) { open, dark -> quiet(open); shade(open && dark || trail.isOpen); if (!open && helm.mode == Helm.Mode.EDIT) endTyping(); nowPlaying() }
+        backdrop = Backdrop(web) { for (v in listOf(helm, cards, now, notice)) if (v.visibility == View.VISIBLE) v.background.invalidateSelf() }
+        web.left = { root.removeCallbacks(frostAgain); root.postDelayed(frostAgain, 300) }
+        helm = Helm(this, this) { backdrop }
+        cards = Cards(this, helm, { backdrop }) { open, dark -> quiet(open); shade(open && dark || trail.isOpen); if (!open && helm.mode == Helm.Mode.EDIT) endTyping(); nowPlaying(); root.post { frost() } }
         sheets = Sheets(this) { open ->
             // Opened from the trail: it is not there any more once the page is left.
             if (open && trail.isOpen) trail.settle(false)
@@ -233,12 +237,11 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             for (v in listOf(web, home, helm, trail)) v.importantForAccessibility = if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             if (!open && repaint) { repaint = false; root.post { rebuild() } }; if (!open && tabs.active.isHome) home.fill(tabs); bars(); place() }
         player = Player(this).apply { elevation = dp(15f) }
-        helm = Helm(this, this)
         pill = Pill(this, helm, { if (!morph.isRunning) morph.put(morph.at) }, ::deck) { shrink(false) }
-        now = LiveCard(this, ::deck)
+        now = LiveCard(this, { backdrop }, ::deck)
         eye = text("", 13f, Look.WARN, 600).apply { gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(16), 0); background = floating(dp(18f)); elevation = dp(20f); visibility = View.INVISIBLE; alpha = 0f; tag = false; setCompoundDrawablesWithIntrinsicBounds(Icon(context, Look.CAMERA, 16, Look.WARN), null, null, null); compoundDrawablePadding = dp(8) }
         pill.visibility = View.INVISIBLE
-        notice = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = floating(dp(20f)); elevation = dp(12f); visibility = View.INVISIBLE; alpha = 0f; tag = false; setPadding(dp(18), 0, dp(8), 0) }
+        notice = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = Pane(this, dp(20f)) { backdrop }; elevation = dp(12f); visibility = View.INVISIBLE; alpha = 0f; tag = false; setPadding(dp(18), 0, dp(8), 0) }
         root.addView(behind, -1, dp(80))
         root.addView(wish, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER_HORIZONTAL))
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
@@ -345,6 +348,24 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         rest()
         if (pillNow != pilled) { pilled = pillNow; morph.run(if (pillNow) 1000f else 0f) } else if (!morph.isRunning) morph.put(morph.at)
         nowPlaying()
+        frost()
+    }
+
+    private var backdrop: Backdrop? = null
+    /** The glass shows what lies behind it now, and once more when that has come to rest. */
+    private fun frost() {
+        if (Glass.level == 0) return
+        backdrop?.ask(under(listOf(helm, now, notice, cards)))
+        root.removeCallbacks(frostAgain); root.postDelayed(frostAgain, 160)
+    }
+    private val frostAgain = Runnable { if (!isDestroyed) backdrop?.ask(under(listOf(helm, now, notice, cards))) }
+    /** The part of the window that these views lie over, a little wider; null when no page is behind them. */
+    private fun under(views: List<View>): android.graphics.Rect? {
+        if (tabs.active.isHome || hiddenNow || web.visibility != View.VISIBLE || sheets.isOpen) return null
+        val all = android.graphics.Rect(); val at = IntArray(2)
+        for (v in views) if (v.visibility == View.VISIBLE || v === helm) { dock.getLocationInWindow(at); all.union(at[0] + v.left, at[1] + v.top, at[0] + v.right, at[1] + v.bottom + if (v === helm) dp(24) else 0) }
+        all.inset(-dp(12), -dp(24))
+        return all
     }
 
     private var hiddenNow = false
@@ -412,6 +433,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         if (web.session != null && web.session !== t.session) {
             web.session?.let { s -> Engine.runtime.webExtensionController.setTabActive(s, false); if (!before.playing && before.uses == 0) s.setActive(false); s.setFocused(false); s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT) }
             web.releaseSession()
+            backdrop?.forget()
         }
         if (full) { full = false; systemBars(true) }
         tabs.active = t
@@ -585,7 +607,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private fun uncover() { if (covered != null && ready && !changing) { covered = null; root.removeCallbacks(giveUp); stage.lift() } }
     /** A frame or two later, when what the engine reports is also on the screen. */
     private fun soon() { root.removeCallbacks(giveUp); root.postDelayed(giveUp, 40) }
-    override fun painted(tab: Tab, whole: Boolean) { if (tab === covered && whole) soon() }
+    override fun painted(tab: Tab, whole: Boolean) { if (isShown(tab)) frost(); if (tab === covered && whole) soon() }
 
     private val artist = Executors.newSingleThreadExecutor()
 
@@ -874,7 +896,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private var side = 0
     private var next: Tab? = null
     private var fresh = false
-    private val slide = Spring(::slid)
+    private val slide = Spring(step = ::slid)
     private val stride get() = root.width + dp(16f)
     private val nextIsHome get() = !tabs.active.isHome && (fresh || next?.isHome == true)
 
@@ -962,6 +984,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     override fun scrolled(tab: Tab, y: Int) {
         if (!isShown(tab)) return
+        frost()
         val d = y - lastY
         lastY = y
         if (!web.used) return // it goes back to where it was left
@@ -1315,8 +1338,10 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     }
 
     private var resumed = false
-    override fun onResume() { super.onResume(); resumed = true; root.post(liven); beginAnew(); Updates.front = this; offered.clear(); tabs.save(); Shared.front(true); if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
-    override fun onPause() { super.onPause(); resumed = false; if (Updates.front === this) Updates.front = null; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save(); Widget.note(applicationContext, tabs); Shared.front(false) }
+    /** The battery is saved, or not any more. */
+    private val saving = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: Intent) { restyle() } }
+    override fun onResume() { super.onResume(); registerReceiver(saving, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), RECEIVER_NOT_EXPORTED); restyle(); resumed = true; root.post(liven); beginAnew(); Updates.front = this; offered.clear(); tabs.save(); Shared.front(true); if (tabs.active.isHome) home.fill(tabs) else if (tabs.active.session == null) show(tabs.active) }
+    override fun onPause() { super.onPause(); unregisterReceiver(saving); resumed = false; if (Updates.front === this) Updates.front = null; if (if (Now.playing is FilePlay) !player.secret else Prefs.playOn) Sound.begin(this); root.removeCallbacks(save); tabs.save(); Widget.note(applicationContext, tabs); Shared.front(false) }
     override fun onDestroy() { if (player.isOpen) Now.watcher = {}; if (isFinishing) { if (Prefs.clearHistory) tabs.book.forgetSince(0); if (Prefs.clearSites) Engine.runtime.storageController.clearData(Engine.SITE_DATA) }; tabs.active.session?.let { if (web.session === it) web.releaseSession() }; super.onDestroy() }
 
     companion object {

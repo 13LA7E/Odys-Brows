@@ -423,6 +423,13 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Paused before the last piece (it must not finish by itself), cancelled while it is put together, the line is gone for long (it waits, paused), the browser is closed (nothing is left), the link has run out (open the page again).
 - Private: never in Downloads, in the list on the disk or under its name anywhere; the password store is locked or the question who it is was cancelled; harmful (deleted); a crash in between (cleared at the next start); a private window.
 
+## §13d Glass and springs (B8)
+
+- Behind it: white, black, one strong colour, words, a page that changes without scrolling, another tab (nothing of the page before may stay in the glass), a private tab, no page at all, the keyboard open.
+- Opened, closed and opened again within a moment; closed while it is still opening; its content changes on the way; the window is hidden on the way; the Helm is drawn anew on the way; a card with a shape of its own gets it back.
+- Reduced motion, less transparency, battery saver (switched on while the app is open), a weak device: plain, and everything still opens and closes.
+- Nothing is drawn or computed once all rests. The hole in the page follows the card in every frame (PC).
+
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 
 - `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.

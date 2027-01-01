@@ -17,10 +17,15 @@ object Motion {
     const val FIRM = 700f
     /** False when the phone is set to show no animations. */
     val on get() = ValueAnimator.areAnimatorsEnabled()
+    /** False where things only fade (Glass.look). */
+    val swings get() = on && Glass.springs
 }
 
-/** Runs to a place at the speed the finger had, without swinging past it. `step` gets the place, in pixels. */
-class Spring(private val step: (Float) -> Unit) : Choreographer.FrameCallback {
+/**
+ * Runs to a place at the speed it has, or the finger had; so it can be turned round half way. `step` gets the place, in pixels.
+ * `ratio` 1: without swinging past it. Under 1: with one small swing.
+ */
+class Spring(private val firm: Float = Motion.FIRM, private val ratio: Float = 1f, private val step: (Float) -> Unit) : Choreographer.FrameCallback {
     var at = 0f
         private set
     private var to = 0f
@@ -33,7 +38,7 @@ class Spring(private val step: (Float) -> Unit) : Choreographer.FrameCallback {
     /** Puts it there at once, as under a finger. */
     fun put(x: Float) { halt(); at = x; step(x) }
 
-    fun run(target: Float, velocity: Float = 0f, done: () -> Unit = {}) {
+    fun run(target: Float, velocity: Float = if (isRunning) speed else 0f, done: () -> Unit = {}) {
         halt()
         to = target; speed = velocity; then = done
         if (!Motion.on || (abs(to - at) < .5f && abs(speed) < 20f)) { end(); return }
@@ -53,10 +58,10 @@ class Spring(private val step: (Float) -> Unit) : Choreographer.FrameCallback {
         // The first frame moves too: the finger has only just left.
         var left = if (last == 0L) .008f else ((now - last) / 1e9f).coerceIn(0f, .048f)
         last = now
-        val damp = 2 * sqrt(Motion.FIRM)
+        val damp = 2 * ratio * sqrt(firm)
         while (left > 0f) {
             val dt = left.coerceAtMost(.002f)
-            speed += (-Motion.FIRM * (at - to) - damp * speed) * dt
+            speed += (-firm * (at - to) - damp * speed) * dt
             at += speed * dt
             left -= dt
         }
@@ -66,11 +71,27 @@ class Spring(private val step: (Float) -> Unit) : Choreographer.FrameCallback {
     }
 }
 
+private val swings = java.util.WeakHashMap<View, Swing>()
+/** How far something is there: 1000 is all. It holds its view weakly, or it would never be let go of. */
+private class Swing(v: View) {
+    private val view = java.lang.ref.WeakReference(v)
+    var shift = 0f
+    val spring: Spring = Spring(420f, .72f) { s -> view.get()?.run { alpha = (s / 600).coerceIn(0f, 1f); translationY = shift * (1 - s / 1000) } }
+}
+
 /** Comes or goes. `shift`: from how far below. Asking twice for the same changes nothing. */
 fun View.appear(on: Boolean, shift: Float = 0f) {
     if (on == (tag == true) && tag != null) return
     tag = on
     animate().cancel()
+    if (shift != 0f && Motion.swings) {
+        val s = swings.getOrPut(this) { Swing(this).apply { spring.put(if (visibility == View.VISIBLE) 1000f else 0f) } }
+        if (on && visibility != View.VISIBLE) { s.spring.put(0f); visibility = View.VISIBLE }
+        s.shift = shift
+        s.spring.run(if (on) 1000f else 0f) { if (!on) visibility = View.INVISIBLE }
+        return
+    }
+    swings.remove(this)?.spring?.finish()
     if (on) {
         if (visibility != View.VISIBLE) { alpha = 0f; translationY = shift; visibility = View.VISIBLE }
         animate().alpha(1f).translationY(0f).setInterpolator(Motion.OUT).setDuration(Motion.CALM).withEndAction(null).start()

@@ -12,6 +12,7 @@ import { placeStill, stillSoon } from './still.js';
 import { sharedLook, shownSettings } from './systemlook.js';
 import { applySavedTheme, forgetAppliedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
+import { flowIn, flowOn, flowOut, jelly, onSprings, springsMove, springy } from './spring.js';
 import { renderHistory, formatDayGroups } from './history.js';
 import { leaveDownloads, renderDownloadsPage, updateDownloadRow } from './downloads.js';
 import { renderBookmarksPage } from './bookmarks.js';
@@ -223,11 +224,15 @@ function region(key, sig, build, opts = {}) {
   if (cached) {
     // Same region, new data: swap without any enter or exit animation.
     cached.el.dataset.exit = '0';
+    flowOn(key, el, interfaceScale());
+  } else if (opts.flow && springy()) {
+    el.flowsIn = true; // once it has a place (reconcile)
   } else if (opts.enter && document.documentElement.dataset.motion !== 'off') {
     el.classList.add('enter');
     el.addEventListener('animationend', () => el.classList.remove('enter'), { once: true });
   }
   if (opts.exit) el.dataset.exit = '1';
+  if (opts.flow) el.flow = key;
   regionCache.set(key, { sig: s, el });
   return el;
 }
@@ -243,6 +248,7 @@ function cssMs(name, fallback) {
 function reconcile(root, nodes) {
   const want = new Set(nodes);
   const motionOff = document.documentElement.dataset.motion === 'off';
+  const out = [];
   for (const child of [...root.children]) {
     if (want.has(child)) {
       child.classList.remove('leaving');
@@ -251,6 +257,10 @@ function reconcile(root, nodes) {
     if (child.dataset && child.dataset.exit === '1' && !motionOff) {
       if (!child.classList.contains('leaving')) {
         child.classList.add('leaving');
+        if (child.flow && springy()) {
+          out.push(child); // when the Helm it goes back into has its place again
+          continue;
+        }
         setTimeout(() => {
           if (child.classList.contains('leaving') && !want.has(child)) child.remove();
         }, cssMs('--dur-base', 200) + 30);
@@ -272,6 +282,8 @@ function reconcile(root, nodes) {
       root.insertBefore(n, ref);
     }
   }
+  for (const c of out) flowOut(c.flow, c, () => c.remove(), interfaceScale());
+  for (const n of nodes) if (n.flowsIn) { n.flowsIn = false; flowIn(n.flow, n, interfaceScale()); }
 }
 
 const PANEL_EXCLUDE = new Set([
@@ -691,7 +703,7 @@ export function renderShell(root, state) {
   const shown = shownSettings(state);
   const look = spaceLook(shown, state.activeSpace, !!state.private);
   applySavedTheme(look, !!state.private);
-  applyInterface(shown, root);
+  applyInterface(shown, root, !!state.savingPower);
   // A theme sets its own accent; without one, or in a space with its own, the swatch applies.
   if (look.accent && (look.ownAccent || state.private || !resolveTheme(look))) applyAccent(look.accent);
   // Room for an extension's side panel: its width is in window units, our CSS may be scaled.
@@ -1177,7 +1189,7 @@ export function renderShell(root, state) {
       state.helmChat = null;
       window.odysseyBridge?.(JSON.stringify({ type: 'open', url: 'constellations://chat' }));
       renderShell(root, state);
-    } : null, () => leaveAsk(root, state)), { enter: true, exit: true }));
+    } : null, () => leaveAsk(root, state)), { enter: true, exit: true, flow: true }));
   }
 
   // Permission and certificate questions for the tab being shown (AUDIT-21).
@@ -1203,7 +1215,7 @@ export function renderShell(root, state) {
         window.odysseyBridge(JSON.stringify(msgs[prompt.kind]));
       }
       renderShell(root, state);
-    }), { enter: true, exit: true }));
+    }), { enter: true, exit: true, flow: true }));
   }
 
   // Helm toolbar. The download ring follows the active download (AUDIT-05).
@@ -1288,11 +1300,11 @@ export function renderShell(root, state) {
 
   // What goes on, with all its buttons
   if (state.deckOpen && state.live) {
-    add(region('deck', looks(goings(state, true)), () => renderDeck(state, { redraw, onDownloads: openDownloads, onClose: () => { state.deckOpen = false; redraw(); focusLive(root); } }), { enter: true, exit: true }));
+    add(region('deck', looks(goings(state, true)), () => renderDeck(state, { redraw, onDownloads: openDownloads, onClose: () => { state.deckOpen = false; redraw(); focusLive(root); } }), { enter: true, exit: true, flow: true }));
   }
   if (state.films && state.live) {
     if (renderedTab !== state.activeTab && renderedTab != null) state.films = null;
-    else add(region('films', state.films, () => renderFilms(state, () => { state.films = null; redraw(); focusLive(root); }), { enter: true, exit: true }));
+    else add(region('films', state.films, () => renderFilms(state, () => { state.films = null; redraw(); focusLive(root); }), { enter: true, exit: true, flow: true }));
   }
   if (goesOn[0]?.kind === 'uses') add(region('live-sign', goesOn[0], () => renderSign(state, redraw), { enter: true }));
 
@@ -1338,7 +1350,7 @@ export function renderShell(root, state) {
           window.odysseyBridge(JSON.stringify({ type: 'open-download', path }));
         }
       },
-    }), { enter: true, exit: true }));
+    }), { enter: true, exit: true, flow: true }));
   }
 
   if (floatNow && autoHideOn && state.settings?.showGuideBar !== false) {
@@ -1398,7 +1410,7 @@ export function renderShell(root, state) {
     add(region('shields', { c: state.shields, e: state.shieldsEnabled, h: state.helm?.address?.host }, () => renderShieldsPanel(state, () => {
       state.shieldsOpen = false;
       renderShell(root, state);
-    }), { enter: true, exit: true }));
+    }), { enter: true, exit: true, flow: true }));
   }
 
   for (const k of [...regionCache.keys()]) if (!regionsUsed.has(k)) regionCache.delete(k);
@@ -1626,7 +1638,7 @@ function rgba(css) {
 export function edgeColour(e) {
   const st = getComputedStyle(e);
   const base = rgba(st.backgroundColor);
-  if (!base || base[3] < 1 || st.backgroundImage !== 'none') return null;
+  if (!base || base[3] < 1) return null;
   const ring = parseFloat(st.borderTopWidth) > 0 ? rgba(st.borderTopColor)
     : /inset/.test(st.boxShadow) ? rgba(st.boxShadow) : null;
   const a = ring ? ring[3] : 0;
@@ -1639,7 +1651,7 @@ function reportOverlays(moving = false) {
   const rects = [...document.querySelectorAll(OVERLAY_SELECTOR)].map((e) => {
     const r = e.getBoundingClientRect();
     // As drawn: scaled with the interface, and never rounder than half the box.
-    const css = (parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0) * interfaceScale();
+    const css = (e.drawnRadius ?? (parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0)) * interfaceScale();
     const radius = Math.min(css, r.width / 2, r.height / 2);
     return { x: fine(r.left), y: fine(r.top), width: fine(r.width), height: fine(r.height), radius: fine(radius), colour: radius >= 2 ? edgeColour(e) : null, ...(e.classList.contains('live-sign') ? { always: true } : {}) };
   }).filter((r) => r.width > 0 && r.height > 0);
@@ -1667,7 +1679,7 @@ function reportOverlays(moving = false) {
 
 /** After a change that isn't an animation; one that is running reports by itself. */
 function settleOverlays() {
-  if (!trackingOverlays) reportOverlays();
+  if (!trackingOverlays && !springsMove()) reportOverlays();
 }
 
 // While a card animates its rectangle moves every frame: keep the hole glued to it.
@@ -1686,7 +1698,7 @@ function trackOverlayAnimations() {
       requestAnimationFrame(tick);
     } else {
       trackingOverlays = false;
-      reportOverlays();
+      reportOverlays(springsMove());
     }
   };
   requestAnimationFrame(tick);
@@ -1701,6 +1713,8 @@ function watchOverlays(root, state) {
       overlayTimer = setTimeout(settleOverlays, 30);
     });
     overlayObserver.observe(root, { childList: true, subtree: true });
+    onSprings(() => reportOverlays(springsMove()));
+    jelly(root);
     root.addEventListener('animationstart', trackOverlayAnimations, true);
     root.addEventListener('transitionrun', trackOverlayAnimations, true);
     window.addEventListener('resize', () => { clearTimeout(overlayTimer); overlayTimer = setTimeout(() => { settleOverlays(); if (helmSaid) helmOver(true); }, 60); });
