@@ -206,6 +206,7 @@ Copy this template for each session:
 ### 2027-01-01: Claude Code / Opus 5.6: Android 0.0.9 (owner's go for the merge and the release)
 - Did: version 0.0.9 (code 9); `phone-pill` (`62206fa`, pushed, CI green on Linux and Windows) merged into `Constellations`.
 - Verified: 37 unit tests and lint; from the released 0.0.8 to 0.0.9 on a simulated Android 17 (`renew renew_bar renew_alone`): 21 of 23. A damaged file and one with another key are refused, it renews itself when left alone, not in front and not with a private tab open, tabs stay. The two that failed look for "Updated to version 0.0.9", which stands there for three seconds while the page loads; reading the screen waits until nothing moves and came too late. Seen in pictures taken every half second.
+- **Released on 1 Jan 2027:** `android-v0.0.9` on `be8806c` (CI green on Linux and Windows; it does not build the Android app), a pre-release; "latest" is still v0.2.1. `Constellations-android-0.0.9.apk`, 110874119 bytes, SHA-256 `670945777a62e18e9ead9dc298adfb9a71865f26ef03f7231a5697eb14b4d576`, signed with the owner's key; the file fetched from GitHub is the same. A 0.0.8 on a simulated phone finds it on GitHub ("Version 0.0.9 is there").
 - Not verified: a real phone; real sites with many banners; battery use.
 - Next: what the owner finds on the phone; M-12 (more for the pill) when the owner says so; `one-window` (Q-74) and `location-2` wait for the owner.
 
