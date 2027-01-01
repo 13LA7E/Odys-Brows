@@ -519,6 +519,13 @@ The owner is planning a Linux desktop of their own (placeholder name "Firmament"
 - Off: not connected at all. Private windows are programs of their own that do not start it, and their settings always say off.
 - Other than Linux: the message never comes, and without it the UI has no switch. The saved setting does nothing there.
 
+## D-062 Pinned apps are free stars. Proposed (2 Jan 2027; the idea was asked for by the owner, the details wait for the owner's eyes)
+
+- Shortcuts and pinned tabs stand in the sky beside the trail and not on its line. A line joins one only to a tab that was opened from it, or the tab it was opened from.
+- Fixed places, six in a row (one or two columns in the narrow trail), each off its place by a few units that never change. Pulled from place to place; two stars change places.
+- The tab of a shortcut belongs to the shortcut's star until somebody types another site's address into it.
+- **Instead of:** any point of the sky (stars could lie on each other, and the narrow trail has other room than the wide one), and pins at the start of the trail (D-024's board; still what the design's pictures show, and what the fixture mode draws).
+
 ## D-061 An AI key belongs to one server. Proposed (1 Jan 2027)
 
 - A key or the Odysseus token is kept with the scheme, host and port it was entered for. To any other address it is not sent; the settings say whose it is and ask for a new one.

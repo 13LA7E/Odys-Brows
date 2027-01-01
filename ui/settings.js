@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS = {
   railAi: 'Claude',
   railOdysseus: true,
   railCustom: {},
+  railPlaces: {},
   linkTarget: 'New tab',
   connections: 0,
   webpToJpg: true,

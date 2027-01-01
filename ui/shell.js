@@ -598,7 +598,7 @@ function tabMenu(root, state, tab) {
     });
     menu.append(b);
   };
-  item(tab.pinned ? 'Unpin tab' : 'Pin tab', { type: 'pin-tab', view: tab.id, pinned: !tab.pinned });
+  if (!tab.app) item(tab.pinned ? 'Unpin tab' : 'Pin tab', { type: 'pin-tab', view: tab.id, pinned: !tab.pinned });
   if (/^(https?|file):/.test(tab.url || '')) {
     const now = (state.tabs || []).find((t) => t.id === state.activeTab);
     if (state.split && (state.split.left === tab.id || state.split.right === tab.id)) item('End split view', { type: 'end-split' });
@@ -623,7 +623,7 @@ function tabMenu(root, state, tab) {
     }
     forgetItem(menu, tab, close);
   }
-  const others = (state.tabs || []).some((t) => t.id !== tab.id && !t.pinned && (t.space ?? 0) === (tab.space ?? 0));
+  const others = (state.tabs || []).some((t) => t.id !== tab.id && !t.pinned && !t.app && (t.space ?? 0) === (tab.space ?? 0));
   if (others) item('Close other tabs', { type: 'close-other-tabs', view: tab.id });
   if (tab.pinned) item('Unpin and close', { type: 'pin-tab', view: tab.id, pinned: false }, () => window.odysseyBridge?.(JSON.stringify({ type: 'close', view: tab.id })));
   // Closing a pinned tab only lets its page go; one whose page is gone has nothing to close.
@@ -749,13 +749,29 @@ export function renderShell(root, state) {
   const places = Object.keys(state.places || {}).map(Number);
   // The trail closes up when the window is too low for all tabs.
   const railHeight = Math.round(window.innerHeight / interfaceScale()) - (state.live && state.settings?.floatingRail ? 16 : 0);
+  const onPlaceStars = (stars) => {
+    const places = { ...(state.settings?.railPlaces || {}) };
+    for (const a of stars) {
+      if (a.pin) places[a.key] = a.place;
+      else {
+        a.tab.place = a.place;
+        window.odysseyBridge?.(JSON.stringify({ type: 'place-tab', view: a.tab.id, place: a.place }));
+      }
+    }
+    if (stars.some((a) => a.pin)) {
+      state.settings = { ...(state.settings || {}), railPlaces: places };
+      window.odysseyBridge?.(JSON.stringify({ type: 'save-settings', settings: state.settings }));
+    }
+    renderShell(root, state);
+  };
   const railNode = region('rail', {
     height: railHeight,
     rail: state.rail, tabs: state.tabs ?? state.tabCount, activeTab: state.activeTab,
     activeSpace: state.activeSpace, closed: state.closed, priv: !!state.private,
     spaceNames: [0, 1, 2].map((i) => spaceName(state.settings, i)),
     // The design boards carry sample settings; they keep the design's own shortcuts.
-    pins: railPins(state.live ? state.settings : null, state.rail === 'expanded'),
+    pins: railPins(state.live ? state.settings : null, state.rail === 'expanded', tabsInSpace(state)),
+    pinPlaces: state.settings?.railPlaces, free: !!state.live,
     siteIcons: state.settings?.tabIcons === 'Site icons',
     marks: (state.tabs || []).map((t) => [t.icon || '', !!t.pinned]),
     beside, places,
@@ -765,7 +781,10 @@ export function renderShell(root, state) {
   if (state.rail === 'collapsed' || state.rail === 'private') {
     const tabs = tabsInSpace(state) || Array.from({ length: state.tabCount || 1 }, (_, i) => ({ id: i + 1 }));
     renderCollapsedRail(rail, {
-      pins: railPins(state.live ? state.settings : null, false),
+      pins: railPins(state.live ? state.settings : null, false, tabsInSpace(state)),
+      pinPlaces: state.settings?.railPlaces,
+      free: !!state.live,
+      onPlaceStars,
       siteIcons: state.settings?.tabIcons === 'Site icons',
       height: railHeight,
       beside,
@@ -857,6 +876,9 @@ export function renderShell(root, state) {
   } else if (state.rail === 'expanded') {
     renderExpandedRail(rail, {
       pins: railPins(state.live ? state.settings : null, true),
+      pinPlaces: state.settings?.railPlaces,
+      free: !!state.live,
+      onPlaceStars,
       siteIcons: state.settings?.tabIcons === 'Site icons',
       height: railHeight,
       beside,

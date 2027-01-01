@@ -12,6 +12,9 @@ import java.util.concurrent.Executors
 class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: String = "", var state: String? = null, var space: Int = 0) {
     /** The address it was pinned with; closing it only puts it to sleep there. */
     var pin: String? = null
+    /** Where its star stands while it is pinned (`Places`), and whether its title spoke of something new since it was seen. */
+    var place = -1
+    var news = false
     val private get() = space == PRIVATE
     var session: GeckoSession? = null
     var used = System.currentTimeMillis()
@@ -96,6 +99,7 @@ class Tabs(c: Context) {
             for (i in 0 until list.length()) list.optJSONObject(i)?.let { t ->
                 val tab = Tab(t.optInt("id"), t.optInt("parent"), t.optString("url"), t.optString("title"), t.optString("state").ifEmpty { null }, t.optInt("space").coerceIn(0, 2))
                 tab.pin = t.optString("pin").ifEmpty { null }
+                tab.place = t.optInt("place", -1)
                 tab.used = t.optLong("used")
                 if (tab.id > 0 && open.none { it.id == tab.id }) { open += tab; next = maxOf(next, tab.id + 1) }
             }
@@ -110,6 +114,7 @@ class Tabs(c: Context) {
             old.delete()
         }
         forgetOld()
+        for (s in 0..2) settle(s)
         val fresh = Prefs.startup == "New tab"
         active = open.find { it.id == chosen && !fresh } ?: open.takeIf { !fresh }?.lastOrNull() ?: open.find { it.isHome && it.space == 0 } ?: Tab(next++).also { open += it }
     }
@@ -119,7 +124,7 @@ class Tabs(c: Context) {
     /** A new tab: after its parent's last descendant, or at the end of the trail. */
     fun add(url: String = "", parent: Tab? = null, space: Int = parent?.space ?: this.space): Tab {
         val t = Tab(next++, parent?.id ?: 0, url, space = space)
-        val at = parent?.takeIf { it in open }?.let { p -> tree(p.space).let { l -> val i = l.indexOfFirst { it.first === p }; l.drop(i + 1).takeWhile { it.second > l[i].second }.lastOrNull()?.first ?: p } }
+        val at = parent?.takeIf { it in open && it.pin == null }?.let { p -> tree(p.space).let { l -> val i = l.indexOfFirst { it.first === p }; l.drop(i + 1).takeWhile { it.second > l[i].second }.lastOrNull()?.first ?: p } }
         if (at == null) open += t else open.add(open.indexOf(at) + 1, t)
         return t
     }
@@ -129,12 +134,23 @@ class Tabs(c: Context) {
         val all = here.let { h -> if (t in h) h else open.filter { it.space == t.space } }
         val i = all.indexOf(t)
         if (!t.isHome && !t.private) { closed.add(0, Closed(t.name, t.url, t.state, System.currentTimeMillis(), t.space)); forgetOld() }
-        open.forEach { if (it.parent == t.id) it.parent = t.parent }
+        unlink(t)
         open.remove(t)
         val left = all - t
         if (left.isEmpty()) return if (t.private) seen(shown) else add(space = t.space)
         return left.find { it.id == t.parent } ?: left[i.coerceIn(0, left.size - 1)]
     }
+
+    /** A branch goes on without the tab between. A free star is joined only to what was really opened from it, or what it was opened from (G5). */
+    fun unlink(t: Tab) {
+        val above = open.find { it.id == t.parent }
+        val heir = if (t.pin != null || above?.pin != null) 0 else t.parent
+        open.forEach { if (it.parent == t.id) it.parent = if (it.pin != null) 0 else heir }
+    }
+
+    fun pins(space: Int = this.space) = open.filter { it.space == space && it.pin != null }
+    /** Every pinned tab of a space has a place of its own. */
+    fun settle(space: Int) { val p = pins(space); Places.settle(p.map { it.place }).forEachIndexed { i, at -> p[i].place = at } }
 
     /** From private tabs to where the owner was before. */
     fun back() = seen(shown)
@@ -144,11 +160,13 @@ class Tabs(c: Context) {
 
     fun relight(c: Closed): Tab { closed.remove(c); return add(c.url, space = c.space).also { it.title = c.title; it.state = c.state } }
 
-    /** In the order of the trail, with how deep each one hangs. */
+    /** In the order of the trail, with how deep each one hangs. The pinned ones come first and hang on nothing. */
     fun tree(space: Int = this.space): List<Pair<Tab, Int>> {
         val out = ArrayList<Pair<Tab, Int>>()
+        val free = pins(space).map { it.id }
+        fun above(t: Tab) = if (t.pin != null || t.parent in free) 0 else t.parent
         val open = this.open.filter { it.space == space }.sortedBy { it.pin == null }
-        fun walk(parent: Int, depth: Int) { for (t in open) if (t.parent == parent && t.id != parent && out.none { it.first === t }) { out += t to depth; walk(t.id, depth + 1) } }
+        fun walk(parent: Int, depth: Int) { for (t in open) if (above(t) == parent && t.id != parent && out.none { it.first === t }) { out += t to depth; walk(t.id, depth + 1) } }
         for (t in open) if (t.parent != 0 && open.none { it.id == t.parent }) t.parent = 0
         walk(0, 0)
         // A circle cannot come about here, but a damaged file must not hide a tab.
@@ -173,7 +191,7 @@ class Tabs(c: Context) {
     fun save() {
         share()
         val o = JSONObject().put("active", if (active.private) last[shown] else active.id).put("last", JSONArray(last.take(3)))
-        o.put("open", JSONArray(open.filter { !it.private }.map { JSONObject().put("space", it.space).put("pin", it.pin ?: "").put("id", it.id).put("parent", it.parent).put("url", it.url).put("title", it.title).put("state", it.state ?: "").put("used", it.used) }))
+        o.put("open", JSONArray(open.filter { !it.private }.map { JSONObject().put("space", it.space).put("pin", it.pin ?: "").put("place", it.place).put("id", it.id).put("parent", it.parent).put("url", it.url).put("title", it.title).put("state", it.state ?: "").put("used", it.used) }))
         o.put("closed", JSONArray(closed.map { JSONObject().put("title", it.title).put("url", it.url).put("state", it.state ?: "").put("time", it.time).put("space", it.space) }))
         disk.execute { write(file, o.toString()) }
     }

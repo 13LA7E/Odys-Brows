@@ -547,6 +547,11 @@ pub enum FromUi {
         view: ViewId,
         pinned: bool,
     },
+    /// The star of a pinned tab was moved to this place (G6).
+    PlaceTab {
+        view: ViewId,
+        place: u16,
+    },
     /// Open or focus a pinned site (P4-07).
     OpenPinnedSite {
         name: String,
@@ -891,10 +896,21 @@ pub enum ToUi {
         view: ViewId,
         icon: Option<String>,
     },
-    /// Whether the tab is pinned (kept at the start of the trail).
+    /// Whether the tab is pinned (a star of its own beside the trail), and where its star stands.
     Pinned {
         view: ViewId,
         pinned: bool,
+        place: Option<u16>,
+    },
+    /// The shortcut the tab belongs to ("Mail", ...), or empty for a tab of the trail.
+    App {
+        view: ViewId,
+        app: String,
+    },
+    /// Whether the tab makes a sound now.
+    TabSound {
+        view: ViewId,
+        playing: bool,
     },
     Loading {
         view: ViewId,

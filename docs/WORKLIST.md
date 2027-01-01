@@ -51,8 +51,8 @@ Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one ni
 
 ## G. Pinned apps as free stars (`g-stars`)
 
-- [ ] **G5** A pinned app floats in the sky with no line to the trail, also when it is open and after a restart. It joins only through a real link: a tab opened from it, or it was itself opened from a tab of the trail. Only that line is drawn, and it fades when the last linked tab closes. Unpinning returns it to the trail. Closing tabs never loses a pin.
-- [ ] **G6** Each app keeps its icon and a fixed, slightly scattered place. Draggable. Shows open, asleep, playing and new. No overlaps with 1, 5 or 20 pins. Private windows have their own. Pins from before survive.
+- [x] **G5** A pinned app floats in the sky with no line to the trail, also when it is open and after a restart. It joins only through a real link: a tab opened from it, or it was itself opened from a tab of the trail. Only that line is drawn, and it fades when the last linked tab closes. Unpinning returns it to the trail. Closing tabs never loses a pin.
+- [x] **G6** Each app keeps its icon and a fixed, slightly scattered place. Draggable. Shows open, asleep, playing and new. No overlaps with 1, 5 or 20 pins. Private windows have their own. Pins from before survive.
 
 (These are not G-01 to G-04 in PHASES.md, which are about location.)
 
@@ -96,6 +96,11 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | D12 | The AI may not read addresses of the home network, whoever names them | A page could otherwise send it to a router |
 | F3 | On the phone the bar shows but is not dragged | One scrolls with the finger there, and a slim bar at the edge is too small to catch |
 | F4 | While our own pages are open the floating trail is docked | They have room beside it; it floats over websites only, as before |
+| G5 | The shortcuts (Mail, Calendar, Notes, ...) are free stars too: their open tab is on their star and not in the trail | They are the pinned apps of the design; only pinned tabs as free stars would have left half of them on the line |
+| G5 | Typing another site's address into such a tab makes it an ordinary tab; following a link does not | Signing in goes through other sites and must not tear the tab off |
+| G6 | A star is pulled to one of many fixed places (six in a row), not to any point | So nothing can lie on anything, and the same places work in the narrow trail, the wide one and on the phone |
+| G6 | "New" means: the number in the title grew while you were elsewhere, as in "Inbox (3)" | The one sign nearly all mail and chat sites give; anything more would need to watch pages |
+| G6 | On the phone, closing all private tabs also closes the pinned private ones | Otherwise something private would stay open after it |
 | C9 | The widget's glass is a dark tint, without blur | Android gives a widget no picture of the wallpaper behind it |
 | C9 | What plays is on the widget, but not from private tabs, nor when the app hides itself in the list of open apps | The home screen is seen by others |
 | B6 | Holding the phone's pill opens the card with all its buttons; the page menu, which was there before, is its last row | One more tap for the page menu, but one place for everything |

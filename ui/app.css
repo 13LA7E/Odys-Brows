@@ -23,6 +23,22 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   transition: transform var(--dur-slow) var(--ease-in-out);
 }
 #app[data-rail-float='1'][data-rail='hidden'] .rail { transform: translateX(calc(-100% - 8px)); }
+/* The free stars (G5, G6): shortcuts and pinned tabs in the sky beside the trail. */
+.rail-stars { position: absolute; left: 0; width: 100%; }
+.rail-stars[data-scrolls] { overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
+/* More stars below than there is room for: the lowest fade out. */
+.rail-stars[data-more='1'] { mask-image: linear-gradient(black calc(100% - 24px), transparent); }
+.free-lines { position: absolute; left: 0; top: 0; pointer-events: none; }
+.free-star { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 16px; color: var(--pin); background: transparent; cursor: pointer; touch-action: none; }
+.free-star > :is(img, svg, span):first-child { transition: opacity var(--dur-base) var(--ease-out); pointer-events: none; }
+.free-star[data-asleep] > :first-child { opacity: .45; }
+.free-star[data-now] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-ring); }
+.free-star[data-beside] { box-shadow: inset 0 0 0 1px var(--w-trail); }
+.free-star.star-held { z-index: 2; cursor: grabbing; transition: none; }
+.free-star :is(.free-open, .free-news) { position: absolute; width: 4px; height: 4px; border-radius: 2px; background: var(--node); left: calc(50% - 2px); bottom: 1px; }
+.free-star[data-now] .free-open { background: var(--accent); }
+.free-star .free-news { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); left: auto; right: 3px; bottom: auto; top: 3px; }
+.free-sound { position: absolute; left: calc(50% - 4.5px); bottom: -1px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; }
 .rail-grip {
   position: absolute; left: 4px; top: calc(50% - 20px); width: 2px; height: 40px; z-index: 100;
   border-radius: 1px; background: rgba(255, 255, 255, .4);

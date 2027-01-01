@@ -69,6 +69,19 @@ fn clean_custom_engine(v: &Value) -> Option<Value> {
     Some(json!({ "name": name.trim(), "url": url }))
 }
 
+/// Where the stars of the shortcuts stand, for those that were moved (G6).
+fn clean_rail_places(v: &Value) -> Option<Value> {
+    let o = v.as_object()?;
+    let names = [
+        "Mail", "Calendar", "Notes", "Files", "Maps", "AI", "Odysseus",
+    ];
+    let places = names.iter().filter_map(|name| {
+        let place = o.get(*name)?.as_u64().filter(|p| *p < 600)?;
+        Some((name.to_string(), json!(place)))
+    });
+    Some(Value::Object(places.collect()))
+}
+
 /// The place for "Fixed place": `{ name, latitude, longitude, accuracy }`, degrees and metres. `{}` when
 /// there is none; one that can not be right is dropped as a whole.
 fn clean_place(v: &Value) -> Option<Value> {
@@ -388,6 +401,11 @@ fn fields() -> Vec<Field> {
         Field {
             key: "railCustom",
             kind: Kind::Custom(clean_rail_custom),
+            default: || json!({}),
+        },
+        Field {
+            key: "railPlaces",
+            kind: Kind::Custom(clean_rail_places),
             default: || json!({}),
         },
         Field {
@@ -874,7 +892,7 @@ mod tests {
     fn every_value_round_trips_through_save_and_reload() {
         let custom = json!({
             "stars": "Drifting", "shootingStars": true, "starsFollowCursor": false, "matchSystem": true, "locationSource": "Fixed place", "locationPlace": { "name": "Harbour", "latitude": 10.5, "longitude": -20.25, "accuracy": 5000.0 },
-            "accent": "Rose", "spaces": [{ "name": "Home", "accent": "", "theme": "" }, { "name": "Study", "accent": "Mint", "theme": "Ember" }, { "name": "Personal", "accent": "", "theme": "Default" }], "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "trail": "Wide", "searchEngine": "Custom",
+            "accent": "Rose", "spaces": [{ "name": "Home", "accent": "", "theme": "" }, { "name": "Study", "accent": "Mint", "theme": "Ember" }, { "name": "Personal", "accent": "", "theme": "Default" }], "tabIcons": "Site icons", "windowButtons": "Breeze", "helmPosition": "Top left", "translateTo": "German", "translateWith": "Local AI", "readingSize": 3, "readingLight": true, "railMail": "Yahoo", "railCalendar": "Off", "railNotes": "Notion", "railMaps": "OpenStreetMap", "railAi": "Custom", "railOdysseus": false, "railCustom": { "ai": "https://example.com/ai" }, "railPlaces": { "Mail": 9, "AI": 0 }, "trail": "Wide", "searchEngine": "Custom",
             "customEngine": { "name": "Mine", "url": "https://example.com/?q=%s" },
             "programsSeeTabs": true, "programsSeeHistory": true, "programsSeeDownloads": true,
             "syncTabs": false, "syncBookmarks": false, "syncHistory": false,

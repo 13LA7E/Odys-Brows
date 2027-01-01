@@ -143,7 +143,7 @@ There is no top toolbar and no tab strip. The page keeps the full window height.
 ### Collapsed (56 wide). Boards: Main, Settings, HelmAnswer, History
 
 - Logo: star 20 `#f2f5f7` in a 32×32 button at left 12, top 14.
-- Pinned apps: Mail, Calendar, Notes, 18 px icons, colour `#8a949d`, 32×32 buttons at left 12, top `68 + 36·i`.
+- Pinned apps: Mail, Calendar, Notes, 18 px icons, colour `#8a949d`, 32×32 buttons at left 12, top `68 + 36·i`. In the real program they are free stars, a little off these places (D-062).
 - Tabs: centres at x 28, first at y 214, every 44 px.
   - Trunk: vertical 1 px line at x 28 from the first tab to the new-tab ring, white `.16`.
   - Active tab: circle r 13, fill `#000`, stroke accent `.4`; accent star 18 in the middle.

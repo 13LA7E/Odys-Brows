@@ -25,17 +25,23 @@ object Pin {
     /** Whether a pinned address and an open tab belong together: the front page of a site stands for all of it, any other for itself. */
     fun same(pinned: String, open: String) = if (Address.path(pinned).isEmpty()) Address.site(pinned) == Address.site(open) else pinned.trimEnd('/') == open.trimEnd('/')
 
+    /** The site's own icon, if the page in front names one that can be had. */
+    fun picture(ui: MainActivity, t: Tab, then: (Bitmap?) -> Unit) {
+        val url = t.url
+        Engine.ask("icons") { a ->
+            val more = a.optJSONArray("icons")?.let { l -> (0 until minOf(l.length(), 8)).map(l::optString) } ?: emptyList()
+            Net.aside({ (t.signs.take(3) + more).filter { near(it, url) }.distinct().take(6).firstNotNullOfOrNull { fetch(ui, it, url) } }) { r -> then(r.getOrNull()) }
+        }
+    }
+
     fun put(ui: MainActivity, t: Tab) {
         val url = t.url
         val name = (if (Address.path(url).isEmpty()) Address.name(url) else t.name).take(40)
-        Engine.ask("icons") { a ->
-            val more = a.optJSONArray("icons")?.let { l -> (0 until minOf(l.length(), 8)).map(l::optString) } ?: emptyList()
-            Net.aside({ (t.signs.take(3) + more).filter { near(it, url) }.distinct().take(6).firstNotNullOfOrNull { fetch(ui, it, url) } }) { r ->
-                val icon = whole(ui, r.getOrNull(), name)
-                val open = Intent(ui, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url)).putExtra(PINNED, true)
-                val s = ShortcutInfo.Builder(ui, "site $url".take(400)).setShortLabel(name).setLongLabel(t.name.take(60)).setIcon(android.graphics.drawable.Icon.createWithAdaptiveBitmap(icon)).setIntent(open).build()
-                if (runCatching { ui.getSystemService(ShortcutManager::class.java).requestPinShortcut(s, null) }.getOrDefault(false) != true) ui.say("Your home screen takes no websites")
-            }
+        picture(ui, t) { b ->
+            val icon = whole(ui, b, name)
+            val open = Intent(ui, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url)).putExtra(PINNED, true)
+            val s = ShortcutInfo.Builder(ui, "site $url".take(400)).setShortLabel(name).setLongLabel(t.name.take(60)).setIcon(android.graphics.drawable.Icon.createWithAdaptiveBitmap(icon)).setIntent(open).build()
+            if (runCatching { ui.getSystemService(ShortcutManager::class.java).requestPinShortcut(s, null) }.getOrDefault(false) != true) ui.say("Your home screen takes no websites")
         }
     }
 
