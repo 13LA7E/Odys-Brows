@@ -30,11 +30,17 @@ object Ai {
             else -> t
         }
     }
+    /** The server a key was typed in for: https://api.example.com. */
+    private fun home() = root().split('/').take(3).joinToString("/").lowercase()
+    /** Whether the saved key is that server's. One from before this was noted belongs to the server it has been used with. */
+    fun mine(): Boolean { val n = "key-for-" + Prefs.aiProvider; if (Prefs.note(n).isEmpty() && key().isNotEmpty()) Prefs.note(n, home()); return Prefs.note(n) == home() }
+    fun key(new: String) { Vault.keep(Prefs.aiProvider, new); Prefs.note("key-for-" + Prefs.aiProvider, if (new.isEmpty()) "" else home()) }
     private fun key() = Vault.kept(Prefs.aiProvider)
     /** A key only goes out encrypted, or to a computer of your own. */
     private fun heads(): Map<String, String> {
         val k = key()
         if (k.isEmpty()) return emptyMap()
+        if (!mine()) throw Trouble("The saved key belongs to ${Prefs.note("key-for-" + Prefs.aiProvider)}. Enter the one for ${home()}.")
         if (Prefs.aiProvider == "cloud" && !root().startsWith("https://")) throw Trouble("The key is only sent over https.")
         return if ("anthropic" in root() && Prefs.aiProvider == "cloud") mapOf("x-api-key" to k, "anthropic-version" to "2023-06-01") else mapOf("Authorization" to "Bearer $k")
     }

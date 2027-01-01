@@ -20,7 +20,7 @@ object Stream {
 
     /** What stands behind a line's name: BANDWIDTH=1280000,CODECS="a,b". */
     fun marks(line: String): Map<String, String> = Regex("([A-Z0-9-]+)=(\"[^\"]*\"|[^,]*)").findAll(line.substringAfter(':')).associate { it.groupValues[1] to it.groupValues[2].trim('"') }
-    private fun at(base: String, url: String) = URL(URL(base), url).toString().also { if (!Address.isWeb(it)) throw No("This video can’t be saved") }
+    private fun at(base: String, url: String) = URL(URL(base), url).toString().also { if (!Address.isWeb(it) || Address.atHome(it) && !Address.atHome(base)) throw No("This video can’t be saved") }
     /** Of several streams the one that is as long as the film that plays: a banner's or a preview's is not. Without a match, the first as before. `long` in seconds, 0 where nobody knows. */
     fun <T> fitting(all: List<Pair<T, Double>>, long: Double): T? =
         (if (long <= 0) null else all.filter { it.second > 0 && kotlin.math.abs(it.second - long) <= maxOf(3.0, long * .03) }.minByOrNull { kotlin.math.abs(it.second - long) })?.first ?: all.firstOrNull()?.first

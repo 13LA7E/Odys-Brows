@@ -30,7 +30,7 @@ object Pin {
         val name = (if (Address.path(url).isEmpty()) Address.name(url) else t.name).take(40)
         Engine.ask("icons") { a ->
             val more = a.optJSONArray("icons")?.let { l -> (0 until minOf(l.length(), 8)).map(l::optString) } ?: emptyList()
-            Net.aside({ (t.signs.take(3) + more).filter(Address::isWeb).distinct().take(6).firstNotNullOfOrNull { fetch(ui, it) } }) { r ->
+            Net.aside({ (t.signs.take(3) + more).filter { near(it, url) }.distinct().take(6).firstNotNullOfOrNull { fetch(ui, it, url) } }) { r ->
                 val icon = whole(ui, r.getOrNull(), name)
                 val open = Intent(ui, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url)).putExtra(PINNED, true)
                 val s = ShortcutInfo.Builder(ui, "site $url".take(400)).setShortLabel(name).setLongLabel(t.name.take(60)).setIcon(android.graphics.drawable.Icon.createWithAdaptiveBitmap(icon)).setIntent(open).build()
@@ -39,9 +39,11 @@ object Pin {
         }
     }
 
-    private fun fetch(c: Context, url: String): Bitmap? = runCatching {
+    /** The picture may be asked for by the page at `of`. */
+    private fun near(url: String, of: String) = Address.isWeb(url) && (!Address.atHome(url) || Address.atHome(of))
+    private fun fetch(c: Context, url: String, of: String): Bitmap? = runCatching {
         val f = java.io.File.createTempFile("icon", null, c.cacheDir)
-        try { Net.file(url, f, 3_000_000, Address::isWeb, { true }); android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f)) { d, i, _ ->
+        try { Net.file(url, f, 3_000_000, { near(it, of) }, { true }); android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f)) { d, i, _ ->
             d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
             val share = 432f / maxOf(i.size.width, i.size.height); if (share < 1) d.setTargetSize((i.size.width * share).toInt().coerceAtLeast(1), (i.size.height * share).toInt().coerceAtLeast(1))
         } } finally { f.delete() }

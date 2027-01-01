@@ -2390,6 +2390,8 @@ wrap_display_handler! {
                 if v.len() < 200_000
                     && let Some((id, json)) = v.split_once(':')
                     && let Ok(id) = id.parse::<u64>()
+                    // Else any frame could hand us a picture as the capture of a page.
+                    && id & engine_api::SCRIPT_ANSWER != 0
                 {
                     emit(Event::AgentResult { view: self.id, id, json: json.to_string() });
                 }

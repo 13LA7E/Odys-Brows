@@ -1,7 +1,9 @@
 package browser.constellations
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AddressTest {
@@ -66,5 +68,11 @@ class AddressTest {
         assertEquals("c d.zip", n(null, "https://a.com/b/c%20d.zip?x=/y"))
         assertEquals("download.pdf", n(null))
         assertEquals(120, n("attachment; filename=" + "x".repeat(300) + ".pdf").length)
+    }
+
+    @Test fun whatLiesInTheOwnNetworkIsTold() {
+        for (u in listOf("http://localhost/", "http://127.0.0.1:80/", "http://192.168.1.1/a", "http://10.1.2.3", "http://172.20.0.1", "http://169.254.169.254/", "http://100.64.0.1", "http://printer.local./", "http://[::1]/", "http://[fe80::1]/", "http://[fd00::1]:8/",
+            "http://[::ffff:10.0.0.1]/", "http://2130706433/", "http://0x7f.1/", "http://127.1/", "http://nas.lan/")) assertTrue(u, Address.atHome(u))
+        for (u in listOf("https://example.com/", "http://8.8.8.8/", "http://172.32.0.1/", "http://100.128.0.1/", "http://[2001:db8::1]/", "https://10.example.com/", "https://localhost.example.com/")) assertFalse(u, Address.atHome(u))
     }
 }

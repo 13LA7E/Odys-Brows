@@ -122,4 +122,11 @@ c.ts
         assertEquals("html", Files.real(b("\n <html>")))
         assertEquals("", Files.real(b("")))
     }
+
+    @Test fun aListFromTheWebCantAskTheOwnNetwork() {
+        fun list(piece: String) = "#EXTM3U\n#EXTINF:4,\n$piece\n#EXT-X-ENDLIST"
+        assertThrows(Stream.No::class.java) { Stream.reel(list("http://192.168.1.1/reboot"), "https://example.com/a.m3u8") }
+        assertThrows(Stream.No::class.java) { Stream.reel(list("//127.0.0.1/x"), "https://example.com/a.m3u8") }
+        assertEquals(1, Stream.reel(list("b.ts"), "http://192.168.1.20/a.m3u8").pieces.size)
+    }
 }

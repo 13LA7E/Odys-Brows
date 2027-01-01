@@ -134,6 +134,10 @@ pub enum LoginEvent {
     Field { password: bool, username: String },
 }
 
+/// Set in the number of every answer that comes through a page's console ([`Event::AgentResult`]). Below 2^53, as our
+/// interface gets some of these numbers too.
+pub const SCRIPT_ANSWER: u64 = 1 << 52;
+
 /// Something that happened in a page view. Delivered on the UI thread, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {

@@ -235,6 +235,9 @@ fn start(inner: &Arc<Inner>) -> Result<Running, String> {
 
 fn config(inner: &Arc<Inner>) -> Result<ServerConfig, String> {
     let text = |e: rustls::Error| format!("The encrypted connection could not be set up: {e}");
+    // rustls would rather have its other library, for keys that a quantum computer can't break; that one is
+    // built with C and NASM on every system, and this line stays between two devices of one person.
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut c = ServerConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])

@@ -1,5 +1,6 @@
 //! Whole connections over this computer's own network, with a phone played by the test.
 
+#![allow(deprecated)] // as in src/serve.rs
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};

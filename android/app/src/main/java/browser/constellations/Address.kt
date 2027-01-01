@@ -25,6 +25,15 @@ object Address {
     /** Only these may be opened from outside the app or by a page. */
     fun isWeb(url: String) = url.startsWith("http://", true) || url.startsWith("https://", true)
 
+    /** An address of this phone or its network, by what is written there. A page on the web has nothing to say about those. */
+    fun atHome(url: String): Boolean {
+        val h = host(url).trim('[', ']').trimEnd('.')
+        if (h == "localhost" || h.isEmpty() || listOf(".localhost", ".local", ".internal", ".lan").any { h.endsWith(it) }) return true
+        if (':' in h) return h == "::1" || h == "::" || Regex("^(f[cd]|fe[89ab]|::ffff:)").containsMatchIn(h)
+        val (a, b) = number.matchEntire(h)?.groupValues?.drop(1)?.map { it.toInt() } ?: return Regex("(0x[0-9a-f]*|\\d+)(\\.(0x[0-9a-f]*|\\d+))*").matches(h) // other ways to write a number
+        return a == 127 || a == 10 || a == 0 || a == 169 && b == 254 || a == 192 && b == 168 || a == 172 && b in 16..31 || a == 100 && b in 64..127
+    }
+
     fun schemeOf(url: String) = scheme.matchEntire(url)?.groupValues?.get(1)?.lowercase() ?: ""
 
     fun host(url: String): String {

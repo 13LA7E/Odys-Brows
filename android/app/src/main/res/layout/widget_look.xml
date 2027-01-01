@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What the list of widgets shows (Android 12 and newer). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:theme="@style/App">
-    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/card" android:tint="#000000" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/card" android:tint="#DE000000" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/card_edge" android:scaleType="fitXY" android:importantForAccessibility="no" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:padding="8dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical">
             <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="fitCenter" android:src="@drawable/sign" android:tint="#5ad0f0"  android:importantForAccessibility="no" />
@@ -10,6 +11,12 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical">
             <ImageView android:layout_width="40dp" android:layout_height="16dp" android:scaleType="center" android:src="@drawable/dot"  android:importantForAccessibility="no" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="8dp" android:textSize="15sp" android:fontFamily="@font/familjen_400" android:textColor="#aeb7bf" android:text="@string/widget_two" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="60dp" android:paddingBottom="8dp">
+            <ImageView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:scaleType="center" android:background="@drawable/way" android:src="@drawable/look_marks" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="8dp" android:scaleType="center" android:background="@drawable/way" android:src="@drawable/look_past" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="8dp" android:scaleType="center" android:background="@drawable/way" android:src="@drawable/look_loads" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="8dp" android:scaleType="center" android:background="@drawable/way" android:src="@drawable/look_asks" android:importantForAccessibility="no" />
         </LinearLayout>
         <FrameLayout android:layout_width="match_parent" android:layout_height="56dp">
             <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/pill" android:tint="#13161a" android:scaleType="fitXY" android:importantForAccessibility="no" />

@@ -47,6 +47,9 @@ pub struct AiConfig {
     /// store (on Linux that can mean a password dialog). `None`: not known yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_stored: Option<bool>,
+    /// The server the stored key was entered for ([`key_home`]): no other one is ever sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_for: Option<String>,
 }
 
 impl Default for AiConfig {
@@ -60,6 +63,7 @@ impl Default for AiConfig {
             speech_model: String::new(),
             api_key: None,
             key_stored: None,
+            key_for: None,
         }
     }
 }
@@ -85,8 +89,9 @@ impl From<&AiConfig> for AiSettingsUi {
             vision_model: c.vision_model.clone(),
             speech_endpoint: c.speech_endpoint.clone(),
             speech_model: c.speech_model.clone(),
-            has_key: c.api_key.as_ref().map(|k| !k.is_empty()).unwrap_or(false)
-                || c.key_stored == Some(true),
+            has_key: key_fits(c)
+                && (c.api_key.as_ref().is_some_and(|k| !k.is_empty())
+                    || c.key_stored == Some(true)),
         }
     }
 }
@@ -208,6 +213,25 @@ impl From<String> for Trouble {
 }
 
 /// The host of an address, for messages.
+/// The server a config sends its key to, `https://api.example.com`; empty for those that get none.
+pub fn key_home(config: &AiConfig) -> String {
+    let root = match config.provider {
+        ProviderKind::Cloud => cloud_root(&config.endpoint),
+        ProviderKind::Odysseus => config.endpoint.trim().to_string(),
+        _ => return String::new(),
+    };
+    let scheme = root.split_once("://").map_or("", |(s, _)| s);
+    format!("{scheme}://{}", host_of(&root)).to_lowercase()
+}
+
+/// Whether the stored key was entered for the server in this config.
+pub fn key_fits(config: &AiConfig) -> bool {
+    config
+        .key_for
+        .as_ref()
+        .is_none_or(|home| *home == key_home(config))
+}
+
 fn host_of(root: &str) -> &str {
     let host = root.split_once("://").map_or(root, |(_, h)| h);
     host.split('/').next().unwrap_or(host)
@@ -236,6 +260,8 @@ async fn provider_words(resp: reqwest::Response) -> String {
 #[derive(Debug, Clone)]
 pub struct AiClient {
     http: reqwest::Client,
+    /// For what is out on the web, never this computer or its network.
+    outside: reqwest::Client,
 }
 
 impl Default for AiClient {
@@ -251,7 +277,10 @@ impl AiClient {
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Constellations/0.1")
             .build()
             .unwrap_or_default();
-        Self { http }
+        Self {
+            http,
+            outside: agent::outside(),
+        }
     }
 
     /// Test whether the configured provider is reachable and credentials are valid.
@@ -476,7 +505,11 @@ impl AiClient {
                 config
                     .api_key
                     .clone()
-                    .filter(|_| config.provider == ProviderKind::Cloud),
+                    // Only to the same server: a speech server of your own has no use for it.
+                    .filter(|_| {
+                        config.provider == ProviderKind::Cloud
+                            && host_of(custom) == host_of(&cloud_root(&config.endpoint))
+                    }),
             )
         } else if config.provider == ProviderKind::Cloud && !config.endpoint.contains("anthropic") {
             (cloud_root(&config.endpoint), config.api_key.clone())
@@ -1041,6 +1074,7 @@ mod tests {
             model: "gpt-4o-mini".into(),
             api_key: Some("sk-secret-12345".into()),
             key_stored: None,
+            key_for: None,
         };
         let ui = AiSettingsUi::from(&config);
         assert!(ui.has_key);
@@ -1080,6 +1114,7 @@ mod tests {
             model: "test-model".into(),
             api_key: None,
             key_stored: None,
+            key_for: None,
         };
         let cancelled = Arc::new(AtomicBool::new(false));
 

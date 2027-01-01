@@ -429,6 +429,10 @@ fn load_ai_config(dir: &Path) -> ai::AiConfig {
     // The key lives in the OS secure store, never in ai.json (D-014). It is read when needed,
     // off the UI thread.
     config.api_key = None;
+    // A key from before it was noted whose it is belongs to the server it has been used with.
+    if config.key_for.is_none() && uses_key(&config) && config.key_stored != Some(false) {
+        config.key_for = Some(ai::key_home(&config));
+    }
     config
 }
 
@@ -443,6 +447,13 @@ fn uses_key(config: &ai::AiConfig) -> bool {
 /// For request threads: puts the stored key into the config. The secure store can be slow or
 /// waiting for its password there without freezing the window.
 fn with_key(mut config: ai::AiConfig) -> Result<ai::AiConfig, String> {
+    if uses_key(&config) && !ai::key_fits(&config) && config.key_stored != Some(false) {
+        return Err(format!(
+            "The saved key belongs to {}. Enter the one for {} under Settings > Odysseus.",
+            config.key_for.as_deref().unwrap_or_default(),
+            ai::key_home(&config)
+        ));
+    }
     if uses_key(&config) && config.api_key.is_none() && config.key_stored != Some(false) {
         config.api_key = vault::secrets::get(AI_KEY_NAME)?;
     }
@@ -467,8 +478,15 @@ fn apply_ai_config(
         Some(k) if k.trim().is_empty() => KeyChange::Clear,
         Some(k) => KeyChange::Set(k.trim().to_string()),
     };
-    incoming.api_key = current.api_key.clone();
     incoming.key_stored = current.key_stored;
+    incoming.key_for = current.key_for.clone();
+    if incoming.key_for.is_none() && uses_key(&incoming) && incoming.key_stored != Some(false) {
+        incoming.key_for = Some(ai::key_home(&incoming));
+    }
+    incoming.api_key = current
+        .api_key
+        .clone()
+        .filter(|_| !uses_key(&incoming) || ai::key_fits(&incoming));
     (incoming, change)
 }
 
@@ -854,7 +872,11 @@ impl Shell {
 
     /// Stores or removes the AI key, then tells the UI what is now saved.
     fn change_ai_key(&mut self, change: KeyChange) {
-        let before = (self.ai_config.api_key.clone(), self.ai_config.key_stored);
+        let before = (
+            self.ai_config.api_key.clone(),
+            self.ai_config.key_stored,
+            self.ai_config.key_for.clone(),
+        );
         // Requests made while the store is working already use the new key.
         let new = match &change {
             KeyChange::Keep => return,
@@ -862,6 +884,7 @@ impl Shell {
             KeyChange::Set(k) => Some(k.clone()),
         };
         self.ai_config.key_stored = Some(new.is_some());
+        self.ai_config.key_for = new.as_ref().map(|_| ai::key_home(&self.ai_config));
         self.ai_config.api_key = new.clone();
         self.vault.run(move |_| {
             let result = match &new {
@@ -871,7 +894,11 @@ impl Shell {
             on_shell(move |s| {
                 if let Err(message) = result {
                     // Nothing was stored: go back to what there was.
-                    (s.ai_config.api_key, s.ai_config.key_stored) = before;
+                    (
+                        s.ai_config.api_key,
+                        s.ai_config.key_stored,
+                        s.ai_config.key_for,
+                    ) = before;
                     to_ui(ToUi::VaultError { message });
                 }
                 if !s.is_private {
@@ -1129,12 +1156,14 @@ impl Shell {
 
     fn next_agent_id(&mut self) -> u64 {
         self.agent_next += 1;
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos() as u64)
-            .unwrap_or(0);
-        // Not guessable by a page that only sees earlier ids: counter in the low bits, noise above.
-        (nanos << 20) | (self.agent_next & 0xFFFFF)
+        // Not to be guessed by a page: any frame of one can write into the console. The top bit keeps
+        // them apart from the small numbers of captures, which only the engine itself answers.
+        use ring::rand::SecureRandom;
+        let mut luck = [0; 4];
+        let _ = ring::rand::SystemRandom::new().fill(&mut luck);
+        engine_api::SCRIPT_ANSWER
+            | (u64::from(u32::from_ne_bytes(luck)) << 20)
+            | (self.agent_next & 0xFFFFF)
     }
 
     /// The tab the assistant reads and acts on: the one being shown if it is a web page, otherwise
@@ -4738,6 +4767,7 @@ impl Shell {
                 if config.api_key.as_deref().is_none_or(|k| k.is_empty()) {
                     config.api_key = self.ai_config.api_key.clone();
                     config.key_stored = self.ai_config.key_stored;
+                    config.key_for = self.ai_config.key_for.clone();
                 }
                 let client = self.ai_client.clone();
                 std::thread::spawn(move || {
@@ -6911,6 +6941,49 @@ mod tests {
         }
         // The UI shows a stored key without it having been read.
         assert!(ai::AiSettingsUi::from(&current).has_key);
+    }
+
+    #[test]
+    fn an_ai_key_is_only_for_the_server_it_was_entered_for() {
+        let at = |endpoint: &str| ai::AiConfig {
+            provider: ai::ProviderKind::Cloud,
+            endpoint: endpoint.into(),
+            ..ai::AiConfig::default()
+        };
+        let current = ai::AiConfig {
+            api_key: Some("sk-one".into()),
+            key_stored: Some(true),
+            key_for: Some("https://api.one.example".into()),
+            ..at("https://api.one.example/v1")
+        };
+        // Another path of the same server keeps it, another server or an open line does not get it.
+        let (same, _) = apply_ai_config(&current, at("https://api.one.example/v2"));
+        assert_eq!(with_key(same).unwrap().api_key.as_deref(), Some("sk-one"));
+        for other in [
+            "https://evil.example/v1",
+            "http://api.one.example/v1",
+            "https://api.one.example:8443/v1",
+            "",
+        ] {
+            let (moved, change) = apply_ai_config(&current, at(other));
+            assert_eq!(
+                (change, &moved.api_key),
+                (KeyChange::Keep, &None),
+                "{other}"
+            );
+            assert!(!ai::AiSettingsUi::from(&moved).has_key);
+            assert!(with_key(moved.clone()).unwrap_err().contains("belongs to"));
+            // Nothing is lost: back at the first server the key is its key again.
+            let (back, _) = apply_ai_config(&moved, at("https://api.one.example/v1"));
+            assert!(ai::AiSettingsUi::from(&back).has_key);
+        }
+        // One from before this was noted belongs to the server it is used with.
+        let old = ai::AiConfig {
+            key_for: None,
+            ..current.clone()
+        };
+        let (old, _) = apply_ai_config(&old, at("https://api.one.example/v1"));
+        assert_eq!(old.key_for.as_deref(), Some("https://api.one.example"));
     }
 
     #[test]

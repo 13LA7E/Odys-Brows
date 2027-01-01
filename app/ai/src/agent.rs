@@ -190,62 +190,94 @@ pub fn parse_tool_call(reply: &str) -> Option<ToolCall> {
     }
 }
 
+/// An address of this computer or its network.
+fn local_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v) => {
+            v.is_loopback()
+                || v.is_private()
+                || v.is_link_local()
+                || v.is_broadcast()
+                || v.octets()[0] == 0
+                || (v.octets()[0] == 100 && (64..128).contains(&v.octets()[1]))
+        }
+        std::net::IpAddr::V6(v) => {
+            v.is_loopback()
+                || v.is_unspecified()
+                || (v.segments()[0] & 0xfe00) == 0xfc00
+                || (v.segments()[0] & 0xffc0) == 0xfe80
+                || v.to_ipv4_mapped().is_some()
+        }
+    }
+}
+
 /// `https://host/...` only, and never a local or private address.
 pub fn safe_web_url(url: &str) -> Result<String, String> {
+    const LOCAL: &str = "Local and private addresses are not used.";
     let u = url.trim();
-    let rest = u
-        .strip_prefix("https://")
-        .or_else(|| u.strip_prefix("http://"))
-        .ok_or("Only http and https pages can be used.")?;
+    if !(u.starts_with("https://") || u.starts_with("http://")) {
+        return Err("Only http and https pages can be used.".into());
+    }
     if u.len() > 2000 || u.chars().any(|c| c.is_control() || c == ' ') {
         return Err("That address is not valid.".into());
     }
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if authority.contains('@') {
+    // Read by what will also ask for it: 0x7f.1 and 2130706433 are this computer too.
+    let read = reqwest::Url::parse(u).map_err(|_| "That address is not valid.")?;
+    if !read.username().is_empty() || read.password().is_some() {
         return Err("Addresses with a user name are not used.".into());
     }
-    let host = if let Some(stripped) = authority.strip_prefix('[') {
-        stripped.split(']').next().unwrap_or("").to_string()
-    } else {
-        authority.split(':').next().unwrap_or("").to_string()
-    }
-    .to_ascii_lowercase();
+    let host = read.host_str().unwrap_or_default().trim_end_matches('.');
     if host.is_empty() {
         return Err("That address is not valid.".into());
     }
-    let local_name = host == "localhost"
-        || host.ends_with(".localhost")
-        || host.ends_with(".local")
-        || host.ends_with(".internal")
-        || host.ends_with(".lan")
-        || !host.contains('.') && host.parse::<std::net::IpAddr>().is_err();
-    if local_name {
-        return Err("Local and private addresses are not used.".into());
-    }
-    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
-        let bad = match ip {
-            std::net::IpAddr::V4(v) => {
-                v.is_loopback()
-                    || v.is_private()
-                    || v.is_link_local()
-                    || v.is_unspecified()
-                    || v.is_broadcast()
-                    || v.octets()[0] == 0
-                    || (v.octets()[0] == 100 && (64..128).contains(&v.octets()[1]))
-            }
-            std::net::IpAddr::V6(v) => {
-                v.is_loopback()
-                    || v.is_unspecified()
-                    || (v.segments()[0] & 0xfe00) == 0xfc00
-                    || (v.segments()[0] & 0xffc0) == 0xfe80
-                    || v.to_ipv4_mapped().is_some()
-            }
+    if let Ok(ip) = host.trim_matches(['[', ']']).parse() {
+        return if local_ip(ip) {
+            Err(LOCAL.into())
+        } else {
+            Ok(u.into())
         };
-        if bad {
-            return Err("Local and private addresses are not used.".into());
-        }
+    }
+    let inside = [".localhost", ".local", ".internal", ".lan"];
+    if !host.contains('.') || inside.iter().any(|end| host.ends_with(end)) {
+        return Err(LOCAL.into());
     }
     Ok(u.to_string())
+}
+
+/// Finds servers by name, but none that stands in this computer's own network: a page can give its
+/// name any address it likes.
+struct PublicOnly;
+
+impl reqwest::dns::Resolve for PublicOnly {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let all: Vec<_> = tokio::net::lookup_host((name.as_str(), 0))
+                .await?
+                .filter(|a| !local_ip(a.ip()))
+                .collect();
+            if all.is_empty() {
+                return Err("Local and private addresses are not used.".into());
+            }
+            Ok(Box::new(all.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+/// Asks for pages that the model or another page named; each address it is sent on to is looked at.
+pub(crate) fn outside() -> reqwest::Client {
+    reqwest::Client::builder()
+        .dns_resolver(Arc::new(PublicOnly))
+        .redirect(reqwest::redirect::Policy::custom(|to| {
+            if to.previous().len() > 5 {
+                return to.error("sent on too often");
+            }
+            match safe_web_url(to.url().as_str()) {
+                Ok(_) => to.follow(),
+                Err(e) => to.error(e),
+            }
+        }))
+        .build()
+        .expect("a client without a file of its own")
 }
 
 /// Page HTML to readable text: no scripts, styles or tags, whitespace collapsed, shortened.
@@ -814,7 +846,7 @@ impl AiClient {
 
     async fn fetch_text(&self, url: &str) -> Result<String, String> {
         let resp = self
-            .http
+            .outside
             .get(url)
             .header(
                 "User-Agent",
@@ -824,8 +856,6 @@ impl AiClient {
             .send()
             .await
             .map_err(|e| e.to_string())?;
-        // a redirect may have led somewhere local
-        safe_web_url(resp.url().as_str())?;
         if !resp.status().is_success() {
             return Err(format!("status {}", resp.status()));
         }
@@ -1181,9 +1211,41 @@ mod tests {
             "http://100.64.0.1/",
             "ftp://example.com/",
             "https://",
+            "http://2130706433/",
+            "http://0x7f.1/",
+            "http://0300.0250.1.1/",
+            "http://127.0.0.1./",
+            "http://localhost./",
+            "http://[::ffff:192.168.1.1]/",
+            "http:\\\\127.0.0.1/",
         ] {
             assert!(safe_web_url(bad).is_err(), "{bad}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_name_or_a_redirect_that_leads_home_is_not_followed() {
+        use std::io::{Read, Write};
+        // This computer's own name for itself stands for a website's that points here.
+        let name: reqwest::dns::Name = "localhost".parse().unwrap();
+        let found = reqwest::dns::Resolve::resolve(&PublicOnly, name).await;
+        assert!(found.is_err());
+        // A server that sends on to another one of this computer. (It is asked by number, which the
+        // tools themselves refuse before.)
+        let first = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let second = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        second.set_nonblocking(true).unwrap();
+        let (at, to) = (first.local_addr().unwrap(), second.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut s, _) = first.accept().unwrap();
+            let _ = s.read(&mut [0; 2048]);
+            let _ = write!(
+                s,
+                "HTTP/1.1 302 Found\r\nLocation: http://{to}/\r\nContent-Length: 0\r\n\r\n"
+            );
+        });
+        assert!(outside().get(format!("http://{at}/")).send().await.is_err());
+        assert!(second.accept().is_err(), "the second one was asked");
     }
 
     #[test]
@@ -1298,6 +1360,7 @@ mod tests {
             speech_model: String::new(),
             api_key: None,
             key_stored: None,
+            key_for: None,
         }
     }
 

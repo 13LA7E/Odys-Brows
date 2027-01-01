@@ -136,10 +136,10 @@ fun MainActivity.aiSettings(): Unit = sheets.open("AI and Odysseus") {
     field(when (kind) { "local" -> "Address of Ollama, LM Studio or the like"; "odysseus" -> "Address of your server"; else -> "Address of the service" }, when (kind) { "local" -> "http://192.168.1.20:11434"; "odysseus" -> "http://100.64.0.1:8000"; else -> "https://api.openai.com/v1" }, Prefs.aiUrl) { Prefs.aiUrl = it.trim() }
     if (kind == "local") words("The model runs on a computer in your network, which has to accept others: Ollama does with OLLAMA_HOST=0.0.0.0.", 13f)
     if (kind != "local") {
-        val have = Vault.kept(kind).isNotEmpty()
-        field(if (kind == "odysseus") "Token" else "Key", if (have) "Saved. Type to replace it" else "", "", secret = true) { if (it.isNotEmpty()) Vault.keep(kind, it.trim()) }
+        val have = Vault.kept(kind).isNotEmpty() && Ai.mine()
+        field(if (kind == "odysseus") "Token" else "Key", if (have) "Saved. Type to replace it" else "", "", secret = true) { if (it.isNotEmpty()) Ai.key(it.trim()) }
         words("Kept locked by Android’s Keystore. It is not in backups and never shown again.", 13f)
-        if (have) button("Forget it") { Vault.keep(kind, ""); sheets.refresh() }
+        if (have) button("Forget it") { Ai.key(""); sheets.refresh() }
     }
     if (kind != "odysseus") field("Model", if (kind == "local") "llama3.2" else "The name the service gives it", Prefs.aiModel) { Prefs.aiModel = it.trim() }
     button("Test the connection", true) {
