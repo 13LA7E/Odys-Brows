@@ -26,7 +26,8 @@ automate=(nice -n 19 taskset -c "${CEF_CPUS:-0-$(($(nproc) - 1))}" python3 "$bas
 
 cd "$base/work" || exit 1
 if [[ ! -f "$base/sources-ready-$commit" ]]; then
-    "${automate[@]}" --no-build --no-distrib >> "$base/logs/download.log" 2>&1 || {
+    # --force-update: a download that was stopped leaves folders empty and the old engine's patches in.
+    "${automate[@]}" --force-update --no-build --no-distrib >> "$base/logs/download.log" 2>&1 || {
         echo "The download failed, see $base/logs/download.log. Run this again to go on." >&2; exit 1; }
     # An official build wants V8's recorded profiles, which the script above does not fetch.
     (cd "$src" && python3 v8/tools/builtins-pgo/download_profiles.py download \
