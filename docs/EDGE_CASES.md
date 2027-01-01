@@ -430,6 +430,14 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Reduced motion, less transparency, battery saver (switched on while the app is open), a weak device: plain, and everything still opens and closes.
 - Nothing is drawn or computed once all rests. The hole in the page follows the card in every frame (PC).
 
+## §13e The widget on the home screen (C9)
+
+- Every size, from the bar alone (48 dp high, 110 dp wide) to the full height; fewer rows before smaller ones. Turned sideways.
+- Over a white and a black wallpaper the words stay readable: Android lets no widget blur what is behind it, so the glass is darker than in the app. An outline must not be tinted: Android fills the whole shape then.
+- What plays shows its title only while the app is away, never from a private tab, and never when the app is hidden in the list of open apps. It goes when the sound ends or the app is stopped.
+- The app not running: every button still does its work.
+- Glass off, each theme, the accent of a space.
+
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 
 - `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.

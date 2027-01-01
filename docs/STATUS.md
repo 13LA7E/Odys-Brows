@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 and G-03 on the branch `location-2`, stopped at the pictures as the owner asked) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`), B (`b-pill`). Next: C.
+**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`), B (`b-pill`), C (`c-look`). Next: D.
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
@@ -218,6 +218,13 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-01: Claude Code / Opus 5.6: C9, the widget for the home screen (branch `c-look`)
+- Did: `Widget.kt` and its layouts: glass with a hair of light at the edge, faint stars, each tab's site, the open tab on a soft ground, what plays (title, stop, next) while the app is away, and four ways when it is tall enough: Bookmarks, History, Downloads, Ask. It starts four by three cells large; the preview in the list of widgets matches.
+- Found on the way: a tinted outline is filled by Android, which washed the whole widget out. Seen in the picture, not by a test.
+- Verified on a simulated phone: test `widget` with `bottom` and `live` 39 of 40; the one was the test's own old words for the bar, mended. Unit tests pass. Pictures in `out/phone/widget-*.png`: home, playing, Glass off, a theme, made small.
+- Edge cases: EDGE_CASES §13e. **Needs testing on:** a real home screen (other makers arrange widgets differently).
+- Next: D (`d-security`).
 
 ### 2027-01-01: Claude Code / Opus 5.6: B8, glass and springs (branch `b-pill`)
 - Did, PC: `ui/spring.js` (springs, a card flowing out of the Helm and back, the Helm giving way under the mouse), the glass in `ui/app.css`, `data-glass` and `data-springs` from `interface.js`, setting "Glass" (Appearance). The hole in the page follows each frame.
