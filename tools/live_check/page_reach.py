@@ -21,6 +21,11 @@ try:
     check('our interface has its bridge', ui('typeof window.odysseyBridge') == 'function')
     check('a page has none, nor its frames', on('reach', 'typeof window.odysseyBridge') == 'undefined' and on('reach', 'seen') == ['undefined', 'undefined'] and on('reach', "typeof blank.contentWindow.odysseyBridge") == 'undefined', on('reach', 'seen'))
     check('... nor its workers', on('reach', "new Promise(r=>{const w=new Worker(URL.createObjectURL(new Blob(['postMessage(typeof odysseyBridge)'])));w.onmessage=e=>r(e.data)})") == 'undefined')
+    got = ui(f"""Promise.all([
+        fetch('{at('reach')}',{{mode:'no-cors'}}).then(()=>'SENT',()=>'no'),
+        new Promise(r=>{{const s=document.createElement('script');s.src='{at('reach')}';s.onload=()=>r('RAN');s.onerror=()=>r('no');document.head.append(s)}}),
+        new Promise(r=>{{window.onmessage=e=>r(e.data);const s=document.createElement('script');s.textContent="let a;try{{a=eval('1')?'EVAL':''}}catch{{a='no'}}postMessage(a)";setTimeout(()=>document.head.append(s),300)}})])""")
+    check('our interface itself runs no code from elsewhere and sends nothing there', got == ['no', 'no', 'no'], got)
     ours = ui('location.origin')
     tries = on('reach', f"Promise.all(['{ours}/index.html','{ours}/shell.js','constellations://settings','file:///etc/passwd','file:///C:/Windows/win.ini'].map(u=>fetch(u).then(async r=>u+' '+(await r.text()).length,e=>'no')))")
     check('it can read neither our pages nor files', set(tries) == {'no'}, tries)

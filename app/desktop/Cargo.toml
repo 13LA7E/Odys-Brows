@@ -8,13 +8,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 # Reason: Varlink messages are JSON.
 serde_json.workspace = true
 # Reason: paths that are not UTF-8 come as base64.
 base64.workspace = true
-
-[target.'cfg(target_os = "linux")'.dependencies]
 # Reason: connects to a socket without waiting, and asks who is at the other end. Already built in.
 rustix = { version = "1", features = ["net", "process"] }
 # Reason: tells what an address from another program really is. Already built in, through reqwest.

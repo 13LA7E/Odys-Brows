@@ -308,13 +308,27 @@ fn forget_closed_tabs(profile: &Path, report: &mut Report) {
     }
 }
 
-/// Call once at start. Returns true when the previous run did not end cleanly (the lock was
-/// still there). Then writes the lock for this run.
+/// The lock file, held by the system for as long as this run lasts.
+static HELD: Mutex<Option<std::fs::File>> = Mutex::new(None);
+
+/// Call once at start. Returns true when the previous run did not end cleanly: its file is still
+/// there, and nobody holds it. Then takes it for this run. A copy that is open right now holds it:
+/// this one will only hand over to that, and must leave its data alone.
 pub fn mark_running(profile: &Path) -> bool {
-    let crashed = profile.join(LOCK).exists();
+    let path = profile.join(LOCK);
+    let mut held = HELD.lock().unwrap();
+    *held = None;
+    let there = path.exists();
     let _ = std::fs::create_dir_all(profile);
-    let _ = std::fs::write(profile.join(LOCK), b"running");
-    crashed
+    let mut open = std::fs::File::options();
+    let Ok(file) = open.write(true).create(true).truncate(false).open(path) else {
+        return false;
+    };
+    if matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+        return false;
+    }
+    *held = Some(file);
+    there
 }
 
 /// After a clean exit (the engine has shut down): clear per the settings and, if that fully
@@ -326,6 +340,8 @@ pub fn on_clean_exit(profile: &Path, cache: &Path, flags: Flags) -> Report {
     } else {
         Report::default()
     };
+    // Let go first: Windows removes no file that is open.
+    *HELD.lock().unwrap() = None;
     if report.failed.is_empty() {
         let _ = std::fs::remove_file(profile.join(LOCK));
     }
@@ -532,6 +548,14 @@ mod tests {
             !mark_running(&p),
             "after a clean exit the next start sees no crash"
         );
+        // A copy that is open holds the file: a second start must not take that for a crash, or it
+        // would clear the data of the first.
+        *HELD.lock().unwrap() = None;
+        let other = std::fs::File::open(p.join(LOCK)).unwrap();
+        other.lock().unwrap();
+        assert!(!mark_running(&p), "the other copy is open");
+        drop(other);
+        assert!(mark_running(&p), "now nobody holds it");
     }
 
     #[test]

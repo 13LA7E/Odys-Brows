@@ -1778,7 +1778,6 @@ wrap_render_process_handler! {
             1
         }
 
-        #[cfg(target_os = "linux")]
         fn on_context_released(
             &self,
             _browser: Option<&mut Browser>,

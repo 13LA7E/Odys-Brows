@@ -242,6 +242,14 @@ impl Body {
     }
 }
 
+/// A second wall behind our UI's own care with foreign text: whatever got in could load no code from
+/// elsewhere and send nothing out. Inline scripts stay allowed, as the closed frames that read PDF
+/// files and pictures are written into the page and inherit this.
+const POLICY: &str = "default-src 'self' data: blob:; \
+    script-src 'self' data: blob: 'unsafe-inline' 'wasm-unsafe-eval'; \
+    style-src 'self' 'unsafe-inline'; img-src * data: blob:; \
+    object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 wrap_resource_handler! {
     struct UiResource { body: Arc<Mutex<Body>> }
 
@@ -265,6 +273,8 @@ wrap_resource_handler! {
                 // Our UI must not be cached between versions, and it never runs other origins' code.
                 say("Cache-Control", "no-store");
                 say("Accept-Ranges", "bytes");
+                say("Content-Security-Policy", POLICY);
+                say("X-Content-Type-Options", "nosniff");
                 if let Some(range) = &body.range {
                     say("Content-Range", range);
                 }

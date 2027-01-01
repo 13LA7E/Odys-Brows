@@ -154,12 +154,16 @@ parts, asked, fetched = [], [], []
 HEAD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>%s</title><script>const say=x=>fetch('/said?'+encodeURIComponent(x),{keepalive:true})</script>"
 
 
+tokens = []
+
+
 class Site(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_GET(self):
         path, _, query = self.path.partition("?")
         hits.append(path)
+        if path == "/api/tokens/self": tokens.append(self.headers.get("Authorization"))
         if path == "/said":
             said.append(urllib.parse.unquote(query))
         body, code, more = b"", 200, {}
@@ -601,12 +605,16 @@ def t_ask():
     see("Hello there"); back(); check("Back closes a message", heard("alert"))
 
 
+def answers(kind, url="", model=""):
+    """Who answers questions, written into the settings of the app, which is stopped for it."""
+    sh("am force-stop " + APP); xml = sh("run-as %s cat shared_prefs/settings.xml" % APP)
+    new = re.sub(r'<string name="ai(Provider|Url|Model)">[^<]*</string>|<string name="ai(Provider|Url|Model)" ?/>', "", xml).replace("</map>", '<string name="aiProvider">%s</string><string name="aiUrl">%s</string><string name="aiModel">%s</string></map>' % (kind, url, model))
+    f = os.path.join(TEMP, "s.xml"); open(f, "w").write(new); adb("push", f, "/data/local/tmp/s.xml"); sh("run-as %s cp /data/local/tmp/s.xml shared_prefs/settings.xml; rm /data/local/tmp/s.xml" % APP)
+
+
 def t_ask_long():
     """"Ask" stays at every length, with a full list of suggestions, large letters and the phone on its side."""
-    sh("am force-stop " + APP); xml = sh("run-as %s cat shared_prefs/settings.xml" % APP)
-    if '"aiProvider">local' not in xml:
-        new = re.sub(r'<string name="ai(Provider|Url|Model)">[^<]*</string>', "", xml).replace("</map>", '<string name="aiProvider">local</string><string name="aiUrl">%s</string><string name="aiModel">little</string></map>' % BASE)
-        f = os.path.join(TEMP, "s.xml"); open(f, "w").write(new); adb("push", f, "/data/local/tmp/s.xml"); sh("run-as %s cp /data/local/tmp/s.xml shared_prefs/settings.xml; rm /data/local/tmp/s.xml" % APP)
+    answers("local", BASE, "little")
     q = "what is the difference between a solar eclipse and a lunar eclipse and when will the next one be seen from northern europe"
     for i in range(4): PAGES["/eclipse%d" % i] = "<script>document.title='%s %d'</script><h1>eclipse</h1>" % (q, i); go("/eclipse%d" % i); time.sleep(1.2)
     def there(words, how, name):
@@ -1547,6 +1555,17 @@ def t_brain():
     check("the assistant can't reach into your network", see("It said: Local and private addresses are not used.", 8), [t[0] for t in names()][:9])
     leave()
     open_page("AI and Odysseus", "Who answers"); tap("Nobody"); time.sleep(.4); leave()
+
+
+def t_token():
+    """A token goes to the server it was typed in for, and to no other."""
+    def fill(label, words):
+        scroll_to(label); f = [t for t in names() if t[0].startswith(label)][-1]; sh("input tap %d %d" % f[1:]); time.sleep(.8); sh("input keycombination 113 29"); sh("input keyevent 67"); sh("input text '%s'" % words); time.sleep(.3); hide()
+    def asks(): tokens.clear(); scroll_to("Test the connection"); tap("Test the connection"); time.sleep(3); n = [t[0] for t in names()]; tap("OK", 1); return tokens[:], n
+    answers("odysseus", BASE); go("/two"); open_page("AI and Odysseus"); fill("Token", "starlight"); got, n = asks(); check("a server gets its token", got and got[0] == "Bearer starlight", (got, n[:6]))
+    fill("Address of your server", BASE.replace("127.0.0.1", "localhost")); got, n = asks(); check("another server does not", not any(got) and any("belongs to " + BASE in x for x in n), (got, n[:6])); picture("token"); check("... nor is it called saved there", not see("Forget it", 1))
+    fill("Address of your server", BASE); got, n = asks(); check("back at the first it is used again", got and got[0] == "Bearer starlight", (got, n[:6]))
+    scroll_to("Forget it"); tap("Forget it"); time.sleep(.5); leave(); answers("none"); go("/two")
 
 
 def hide():

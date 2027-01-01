@@ -28,7 +28,7 @@ try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     time.sleep(3)
     before_pages = pages()
-    check('the second start hands over and ends', again())
+    began = time.time(); check('the second start hands over and ends', again()); check('... at once', time.time() - began < 6, time.time() - began)
     check('no new page', pages() == before_pages, (pages(), before_pages))
     # Addresses handed to the running copy
     def tab_urls():

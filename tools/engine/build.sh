@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Builds the Linux engine: CEF 156 (branch 8078) with H.264 and AAC, release, x64. See README.md.
+# Builds the Linux engine: CEF 158.0.7 (branch 8127) with H.264 and AAC, release, x64. See README.md.
 #   bash tools/engine/build.sh [folder]        # default ~/cef-build; about 150 GB
 # Safe to stop and run again: it goes on where it stopped. The log is <folder>/logs/build.log, its last
 # line says REAL-EXIT: <code>. CEF_CPUS=0-11 leaves some processor threads free (default: all).
 set -uo pipefail
 base="${1:-$HOME/cef-build}"
-branch=8078
+branch=8127
+commit=8900448 # the very CEF that the `cef` crate in Cargo.toml is made from
 src="$base/chromium_git/chromium/src"
 mkdir -p "$base"/{automate,chromium_git,work,logs}
 log="$base/logs/build.log"
@@ -21,16 +22,16 @@ export PATH="$base/depot_tools:$PATH"
 # at the first one (our first build did).
 export GN_DEFINES="is_official_build=true use_sysroot=true symbol_level=0 is_cfi=false use_thin_lto=false proprietary_codecs=true ffmpeg_branding=Chrome"
 automate=(nice -n 19 taskset -c "${CEF_CPUS:-0-$(($(nproc) - 1))}" python3 "$base/automate/automate-git.py"
-    "--download-dir=$base/chromium_git" "--depot-tools-dir=$base/depot_tools" "--branch=$branch" --x64-build)
+    "--download-dir=$base/chromium_git" "--depot-tools-dir=$base/depot_tools" "--branch=$branch" "--checkout=$commit" --x64-build)
 
 cd "$base/work" || exit 1
-if [[ ! -f "$base/sources-ready" ]]; then
+if [[ ! -f "$base/sources-ready-$commit" ]]; then
     "${automate[@]}" --no-build --no-distrib >> "$base/logs/download.log" 2>&1 || {
         echo "The download failed, see $base/logs/download.log. Run this again to go on." >&2; exit 1; }
     # An official build wants V8's recorded profiles, which the script above does not fetch.
     (cd "$src" && python3 v8/tools/builtins-pgo/download_profiles.py download \
         --depot-tools third_party/depot_tools --check-v8-revision) >> "$base/logs/download.log" 2>&1 || exit 1
-    touch "$base/sources-ready"
+    touch "$base/sources-ready-$commit"
 fi
 
 export DEPOT_TOOLS_UPDATE=0

@@ -146,6 +146,7 @@ fun MainActivity.aiSettings(): Unit = sheets.open("AI and Odysseus") {
         hideKeyboard(); say("Asking")
         Net.aside({ Ai.models() }) { r ->
             val e = r.exceptionOrNull()
+            if (e != null && sheets.top == "AI and Odysseus") sheets.refresh()
             if (e != null) return@aside cards.question("No connection", e.message ?: "", buttons = listOf("OK" to {}))
             val all = r.getOrThrow()
             if (kind == "odysseus" || all.isEmpty()) say("Connected") else choose("Connected. Which model?", all.take(200).map { it to it }, Prefs.aiModel) { Prefs.aiModel = it; if (sheets.top == "AI and Odysseus") sheets.refresh() }
