@@ -2,6 +2,8 @@
 // Manages settings state, navigation, appearance, AI, passwords, privacy, shortcuts, and about.
 
 import { renderDevices } from './devices.js';
+import { lookPreview } from './lookpreview.js';
+import { wallpaperPicture } from './newtab.js';
 import { captureShortcut, cancelCapture } from './shortcuts.js';
 import { sharedLook, shownSettings } from './systemlook.js';
 import { buildThemeRows, spaceName, DEFAULT_THEME_NAME, SPACE_NAMES, THEME_PRESETS } from './themes.js';
@@ -175,8 +177,45 @@ let pwAddOpen = false;
 let pwCheckConfirm = false;
 let pwExportConfirm = false;
 
+const fixture = () => document.documentElement.classList.contains('fixture');
+
+/** The heading of a group of rows. Not in the approved design, so fixture mode has none of them. */
+function groupHead(text) {
+  return fixture() ? '' : el('div', 'settings-group', text);
+}
+
+/** A soft sign for each section, 24 by 24. */
+const SECTION_ICONS = {
+  General: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  Appearance: 'M12 3c.7 5 3 7.300 9 9-6 1.700-8.300 4-9 9-.7-5-3-7.300-9-9 6-1.700 8.300-4 9-9z',
+  'New tab': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 9v6M9 12h6',
+  Shields: 'M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z',
+  Downloads: 'M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14',
+  Performance: 'M4.500 18a9 9 0 1 1 15 0M12 13l4-4.500',
+  Odysseus: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
+  Passwords: 'M14.500 14a4.500 4.500 0 1 0-4.300-3.200L4 17v3h3l1.500-1.500V17H10l2.500-2.500M15.500 8.500h.01',
+  Devices: 'M4 5h12v9H4zM2.500 18H12M15.500 10H21v9h-5.500z',
+  Privacy: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
+  Shortcuts: 'M4 7h16v10H4zM7.500 10.500h.01M11 10.500h.01M14.500 10.500h.01M8.500 14h7',
+  About: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
+};
+function icon(d, size = 18) {
+  const s = svg('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+  s.append(svg('path', { d }));
+  return s;
+}
+
+// What people call a thing that has another name here.
+const ALSO = {
+  'Interface size': 'zoom bigger text font scale', Glass: 'blur transparency frosted transparent', 'Corner roundness': 'radius rounded square',
+  'Reduce motion': 'animation animations springs', 'Address bar position': 'helm url bar', 'Floating trail': 'sidebar side bar hide tabs', 'Tabs in the trail': 'favicon icons',
+  'Put background tabs to sleep': 'memory ram suspend', 'On startup': 'restore session open', 'Clock and date': 'time', Wallpaper: 'background picture image',
+  'Cookies and site data': 'cookie delete', 'Browsing history': 'delete clear', 'Window buttons': 'close minimise maximise', Theme: 'dark light colour color black',
+  'Default search engine': 'google duckduckgo bing', 'Low power': 'battery', 'Backup file': 'export import restore move computer',
+};
+
 function makeRow(label, desc, controlEl) {
-  const r = el('div');
+  const r = el('div', 'settings-row');
   r.style.cssText = 'display:flex;align-items:center;gap:32px;padding:18px 0;';
   const info = el('div');
   info.style.cssText = 'flex:1;';
@@ -400,7 +439,7 @@ export async function findPlaces(typed) {
 /** Where websites get your location from, and which may (Linux: Windows has its own service). */
 function locationRows(rows, state, settings, save) {
   const group = el('div', 'location-settings', 'Location');
-  group.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:28px 0 2px 0;';
+  group.classList.add('settings-group');
   rows.append(group);
   const source = settings.locationSource || 'Off';
   // {} until one was chosen.
@@ -499,12 +538,12 @@ function permissionRow(item) {
 /** What sites were allowed or refused, with a button to take it back (Q-10). */
 function sitePermissionRows(rows, state, withLocation) {
   // Asked for once each time the section is opened.
-  if (!permissionsAsked) {
+  if (!permissionsAsked && !looking) {
     permissionsAsked = true;
     window.odysseyBridge?.(JSON.stringify({ type: 'list-permissions' }));
   }
   const group = el('div', 'site-permissions', 'Site permissions');
-  group.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:28px 0 2px 0;';
+  group.classList.add('settings-group');
   rows.append(group);
   const items = (state.sitePermissions || []).filter((p) => withLocation || p.kind !== 'location');
   if (!items.length) {
@@ -528,7 +567,71 @@ function makeButton(text, isAccent, onClick) {
 /** Render the settings page view inside the page panel. */
 let savedScroll = 0; // where the page was scrolled (the page may be rebuilt from scratch)
 
+let asked = ''; // what is typed in the search
+let looking = false; // sections are drawn only to be searched
+
+/** The rows of all sections that have every word of the search, those that are called so first. */
+function searchSections(sections, fill) {
+  const words = asked.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = [];
+  looking = true;
+  try {
+    for (const sec of sections) {
+      const all = el('div');
+      fill(sec, all);
+      let group = '';
+      const rows = [];
+      for (const node of all.querySelectorAll('.settings-group, .settings-row')) {
+        if (node.classList.contains('settings-group')) { group = node.textContent; continue; }
+        const label = node.querySelector(':scope > div > div')?.textContent || '';
+        const name = `${label} ${ALSO[label] || ''}`.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+        const rest = `${name.join(' ')} ${sec} ${group} ${node.textContent}`.toLowerCase();
+        // The word itself, its beginning, or somewhere in the text.
+        const near = Math.min(...words.map((w) => (name.some((n) => n === w || n === `${w}s`) ? 2 : name.some((n) => n.startsWith(w)) ? 1 : 0)));
+        if (words.every((w) => rest.includes(w))) rows.push({ node, near });
+      }
+      rows.sort((a, b) => b.near - a.near);
+      if (rows.length) found.push({ sec, rows, near: rows[0].near });
+    }
+  } finally { looking = false; }
+  return found.sort((a, b) => b.near - a.near);
+}
+
+/** The groups of the section as a small trail of stars: the one you are at is lit. */
+function groupTrail(content, scroller) {
+  const heads = [...content.querySelectorAll('.settings-group')];
+  if (heads.length < 2) return null;
+  const list = el('nav', 'settings-trail');
+  list.setAttribute('aria-label', 'On this page');
+  const items = heads.map((head) => {
+    const b = el('button');
+    b.append(el('i'), el('span', null, head.textContent));
+    b.addEventListener('click', () => {
+      const calm = document.documentElement.dataset.springs !== 'on' || document.documentElement.dataset.reduce === 'on';
+      scroller.scrollTo({ top: head.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 64, behavior: calm || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+    return b;
+  });
+  list.append(...items);
+  const light = () => {
+    const top = scroller.getBoundingClientRect().top + 140;
+    let now = 0;
+    heads.forEach((h, i) => { if (h.getBoundingClientRect().top <= top) now = i; });
+    if (scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) now = heads.length - 1;
+    items.forEach((b, i) => { if (i === now) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+  };
+  scroller.addEventListener('scroll', light, { passive: true });
+  requestAnimationFrame(light);
+  return list;
+}
+
 export function renderSettings(container, state, onUpdate) {
+  // A change may have drawn the whole window anew already: this page is then no longer in it.
+  if (container.childNodes.length && !container.isConnected) return;
+  // Opened anew it starts without a search; drawn again it keeps the search and the place in it.
+  const before = document.querySelector('.settings-find input');
+  if (!before) asked = '';
+  const typing = before && document.activeElement === before ? [before.selectionStart, before.selectionEnd] : null;
   // Turning a switch redraws the page: stay where you were (a new section starts at the top).
   const prevScroll = container.querySelector('.settings-content')?.scrollTop ?? savedScroll;
   container.replaceChildren();
@@ -545,14 +648,25 @@ export function renderSettings(container, state, onUpdate) {
   const heading = el('div', null, 'Settings');
   heading.style.cssText = 'font-size:15px;font-weight:600;padding:0 12px 14px;color:var(--text-strong);';
   nav.append(heading);
+  const plain = fixture();
+  const find = el('label', 'settings-find');
+  const query = el('input');
+  query.type = 'search';
+  query.placeholder = 'Search settings';
+  query.setAttribute('aria-label', 'Search settings');
+  query.value = asked;
+  find.append(icon('M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L20 20', 16), query);
+  if (!plain) nav.append(find);
 
   // Downloads, Performance and Devices are not in the approved design, so fixture mode leaves them out.
   const sections = document.documentElement.classList.contains('fixture')
     ? SECTIONS
     : SECTIONS.flatMap((s) => (s === 'Shields' ? [s, 'Downloads', 'Performance'] : s === 'Passwords' ? [s, 'Devices'] : [s]));
   sections.forEach((sec) => {
-    const item = el('button', null, sec);
-    const isSelected = sec === currentSection;
+    const item = el('button', null, plain ? sec : null);
+    if (!plain) item.append(icon(SECTION_ICONS[sec]), el('span', null, sec));
+    const isSelected = sec === currentSection && !asked.trim();
+    if (sec === currentSection) item.setAttribute('aria-current', 'page');
     item.style.cssText = isSelected
       ? 'border:0;background:none;color:inherit;font:inherit;padding:0 12px;margin:0;cursor:pointer;height:36px;border-radius:8px;display:flex;align-items:center;font-size:14px;background:var(--w-nav-selected);color:var(--text);'
       : 'border:0;background:none;color:inherit;font:inherit;padding:0 12px;margin:0;cursor:pointer;height:36px;border-radius:8px;display:flex;align-items:center;font-size:14px;color:var(--text-muted);';
@@ -560,6 +674,8 @@ export function renderSettings(container, state, onUpdate) {
     item.addEventListener('click', () => {
       state.settingsSection = sec;
       savedScroll = 0;
+      asked = '';
+      query.blur();
       renderSettings(container, state, onUpdate);
     });
     nav.append(item);
@@ -573,6 +689,7 @@ export function renderSettings(container, state, onUpdate) {
   if (lastSection !== null && lastSection !== currentSection) content.classList.add('section-in');
   lastSection = currentSection;
 
+  const fill = (currentSection, content) => {
   if (currentSection === 'General') {
     const title = el('h1', null, 'General');
     title.style.cssText = 'margin:0;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
@@ -584,6 +701,7 @@ export function renderSettings(container, state, onUpdate) {
     rows.style.cssText = 'margin-top:28px;';
 
     // Search engine (AUDIT-38): the six Odyssey engines plus a custom one.
+    rows.append(groupHead('Search'));
     rows.append(makeRow(
       'Default search engine',
       'Used when entering a search query in the Helm command bar.',
@@ -618,6 +736,7 @@ export function renderSettings(container, state, onUpdate) {
     }
 
     // The same list as LANGUAGES in app/shell/src/translate.rs.
+    rows.append(groupHead('Translation'));
     rows.append(makeRow(
       'Translate pages to',
       'Right-click a tab and choose Translate. It happens on this computer; the page\'s text is not sent anywhere.',
@@ -637,6 +756,7 @@ export function renderSettings(container, state, onUpdate) {
     ));
 
     // Where links open (AUDIT-38)
+    rows.append(groupHead('Tabs and links'));
     rows.append(makeRow(
       'Open links from History and answers',
       'Where a page or source opens when you click it.',
@@ -661,6 +781,7 @@ export function renderSettings(container, state, onUpdate) {
     ));
 
     if (!document.documentElement.classList.contains('fixture')) {
+      rows.append(groupHead('Start and updates'));
       rows.append(makeRow(
         'Update extensions by themselves',
         'Asks the Chrome Web Store, with their ids. A new version starts the next time you open Constellations.',
@@ -694,6 +815,7 @@ export function renderSettings(container, state, onUpdate) {
     // Downloads location
     const dlInfo = el('span', null, 'Default Downloads folder');
     dlInfo.style.cssText = 'font-size:13.5px;color:var(--text-soft);';
+    rows.append(groupHead('Files'));
     rows.append(makeRow('Downloads location', 'Where files downloaded through the Helm are saved.', dlInfo));
     if (!document.documentElement.classList.contains('fixture')) backupRows(rows, state, () => renderSettings(container, state, onUpdate));
 
@@ -737,6 +859,7 @@ export function renderSettings(container, state, onUpdate) {
       ));
     }
 
+    rows.append(groupHead('Sky'));
     // 1. Stars (Off / Still / Drifting)
     rows.append(ownRow(
       'stars',
@@ -792,7 +915,7 @@ export function renderSettings(container, state, onUpdate) {
       };
       const group = (text) => {
         const g = el('div', null, text);
-        g.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:22px 0 2px 0;';
+        g.classList.add('settings-group');
         return g;
       };
       rows.append(group('Interface'));
@@ -982,6 +1105,7 @@ export function renderSettings(container, state, onUpdate) {
       if (onUpdate) onUpdate(key, v);
       renderSettings(container, state, onUpdate);
     };
+    rows.append(groupHead('Clock and greeting'));
     rows.append(makeRow('Clock and date', 'Show the time and date on a new tab.', makeSwitch(settings.showClock !== false, keep('showClock'))));
     if (settings.showClock !== false) {
       rows.append(makeRow('Clock format', '24-hour (15:30) or 12-hour (3:30 PM).', makeSegmented(['24-hour', '12-hour'], settings.clockFormat || '24-hour', keep('clockFormat'))));
@@ -1032,6 +1156,7 @@ export function renderSettings(container, state, onUpdate) {
       e.style.cssText = 'font-size:13px;margin-top:6px;color:var(--text-soft);';
       wpRow.firstChild.append(e);
     }
+    rows.append(groupHead('Wallpaper'));
     rows.append(wpRow);
     if (wp.has) {
       rows.append(makeRow('Dim', 'Darkens the picture so text stays easy to read.', makeSegmented(['0%', '20%', '40%', '60%', '80%'], settings.wallpaperDim || '40%', keep('wallpaperDim'))));
@@ -1064,10 +1189,12 @@ export function renderSettings(container, state, onUpdate) {
     };
     if (settings.downloadFolder) folderBox.append(link('Use the usual one', () => send({ type: 'download-folder', usual: true })));
     folderBox.append(link('Change', () => send({ type: 'download-folder', usual: false }), true));
+    rows.append(groupHead('Where files go'));
     rows.append(makeRow('Folder', state.downloadsFolder || 'The usual folder for downloads.', folderBox));
     rows.append(makeRow('Ask where to save each file', 'The system asks for the place and the name before every download.', makeSwitch(settings.askWhereToSave === true, keep('askWhereToSave'))));
     rows.append(makeRow('Sort into folders', 'Pictures, Videos, Music, Documents, Archives and Programs, each in a folder of its own.', makeSwitch(settings.sortDownloads === true, keep('sortDownloads'))));
     const speeds = [['0', 'No limit'], ['256', '256 KB/s'], ['512', '512 KB/s'], ['1024', '1 MB/s'], ['2048', '2 MB/s'], ['5120', '5 MB/s'], ['10240', '10 MB/s'], ['25600', '25 MB/s']];
+    rows.append(groupHead('Speed'));
     rows.append(makeRow('Speed limit', 'For files over 8 MB, all of them together, so that the rest of your connection stays free.', makeSelect(speeds, String(settings.downloadLimit || 0), 'Speed limit', (v) => keep('downloadLimit')(Number(v)))));
     rows.append(makeRow('At the same time', 'More files over 8 MB than this wait for their turn.', makeSelect([['0', 'All'], ['1', '1 file'], ['2', '2 files'], ['3', '3 files'], ['5', '5 files']], String(settings.downloadsAtOnce || 0), 'At the same time', (v) => keep('downloadsAtOnce')(Number(v)))));
     rows.append(makeRow(
@@ -1085,7 +1212,7 @@ export function renderSettings(container, state, onUpdate) {
 
     const now = state.performance;
     if (!now || now.memory_mb == null || Date.now() - now.at > 5000) {
-      window.odysseyBridge?.(JSON.stringify({ type: 'query-performance' }));
+      if (!looking) window.odysseyBridge?.(JSON.stringify({ type: 'query-performance' }));
     }
     const pick = (key) => (v) => {
       settings[key] = v;
@@ -1094,11 +1221,13 @@ export function renderSettings(container, state, onUpdate) {
     };
     const rows = el('div');
     rows.style.cssText = 'margin-top:28px;';
+    rows.append(groupHead('Power'));
     rows.append(makeRow(
       'Battery saver',
       'A still sky, and background tabs sleep after 5 minutes (unless they never sleep).',
       makeSegmented(['Off', 'On battery', 'Always'], settings.batterySaver || 'On battery', pick('batterySaver'))
     ));
+    rows.append(groupHead('Limits'));
     rows.append(makeRow(
       'Memory limit',
       'Over this, the tabs you used longest ago go to sleep, one at a time. Pinned tabs, tabs with sound or typed text stay awake, so it can still go higher.',
@@ -1130,6 +1259,7 @@ export function renderSettings(container, state, onUpdate) {
     const rows = el('div');
     rows.style.cssText = 'margin-top:28px;';
 
+    rows.append(groupHead('Blocking'));
     rows.append(makeRow(
       'Ad and tracker blocking',
       'Block intrusive ads, trackers and known malicious domains.',
@@ -1150,6 +1280,7 @@ export function renderSettings(container, state, onUpdate) {
       })
     ));
 
+    rows.append(groupHead('Dangerous sites and files'));
     rows.append(makeRow(
       'Warn about dangerous sites',
       'Shows a warning instead of sites reported for malware (URLhaus) or password theft (phishing-filter). Checked on this computer; no list knows every bad site.',
@@ -1200,6 +1331,7 @@ export function renderSettings(container, state, onUpdate) {
     const edit = state.aiEditConfig;
 
     // Provider segmented
+    rows.append(groupHead('The model'));
     rows.append(makeRow(
       'Provider',
       'Choose where questions are answered. None by default; browser works fully offline.',
@@ -1231,6 +1363,7 @@ export function renderSettings(container, state, onUpdate) {
       ));
 
       // Voice input: a speech-to-text server (OpenAI-style) for the microphone button in the chat.
+      rows.append(groupHead('Voice and pictures'));
       rows.append(makeRow(
         'Speech-to-text server (optional)',
         'For the microphone in the chat. The address of a server with an OpenAI-style /audio/transcriptions endpoint, for example a local Whisper server (http://127.0.0.1:8000/v1). Leave empty to use your OpenAI key.',
@@ -1345,6 +1478,7 @@ export function renderSettings(container, state, onUpdate) {
 
     // What the assistant may do for you (local and cloud models; Odysseus has its own tools).
     if (edit.provider === 'local' || edit.provider === 'cloud') {
+      rows.append(groupHead('What it may do'));
       rows.append(makeRow(
         'Control the page',
         'Let the assistant read the tab you are on and click, type, scroll and switch tabs for you. It asks first before anything that buys, sends or deletes, and never fills in passwords or card numbers. Needs the switch above.',
@@ -1384,6 +1518,7 @@ export function renderSettings(container, state, onUpdate) {
     const send = (m) => { if (typeof window.odysseyBridge === 'function') window.odysseyBridge(JSON.stringify(m)); };
     const rerender = () => renderSettings(container, state, onUpdate);
 
+    rows.append(groupHead('Saving'));
     rows.append(makeRow('Offer to save passwords', '', makeSwitch(settings.offerSavePasswords !== false, (val) => {
       settings.offerSavePasswords = val;
       saveSettings(settings);
@@ -1548,7 +1683,7 @@ export function renderSettings(container, state, onUpdate) {
 
     if ((state.vaultNever || []).length) {
       const h = el('div', null, 'Never saved');
-      h.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:24px 0 10px 0;';
+      h.classList.add('settings-group');
       rows.append(h);
       state.vaultNever.forEach((host) => {
         const r = el('div');
@@ -1573,6 +1708,7 @@ export function renderSettings(container, state, onUpdate) {
       rerender();
     };
 
+    rows.append(groupHead('What websites learn'));
     rows.append(makeRow(
       'Global Privacy Control',
       'Tell websites not to sell or share your data (sent with every web request).',
@@ -1610,6 +1746,7 @@ export function renderSettings(container, state, onUpdate) {
         Automatic: 'Encrypted when your network\'s own service supports it.',
         Off: 'Not encrypted: your network can read the names of the websites you visit.',
       };
+      rows.append(groupHead('Connections'));
       rows.append(makeRow(
         'Website look-ups',
         dns[settings.secureDns] || `Always encrypted, through ${settings.secureDns}. If it can't be reached, websites won't open.`,
@@ -1618,7 +1755,7 @@ export function renderSettings(container, state, onUpdate) {
     }
 
     const group = el('div', null, 'Clear when Constellations closes');
-    group.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:22px 0 2px 0;';
+    group.classList.add('settings-group');
     rows.append(group);
     rows.append(makeRow(
       'Browsing history',
@@ -1656,7 +1793,7 @@ export function renderSettings(container, state, onUpdate) {
     // S-04: the socket for other programs is on Linux only.
     if (ownLinux) {
       const others = el('div', 'other-programs', 'Other programs on this computer');
-      others.style.cssText = 'font-size:14.5px;font-weight:600;color:var(--text-strong);margin:26px 0 2px 0;';
+      others.classList.add('settings-group');
       const about = el('div', null, 'Any program you run can ask for what is switched on here. Private windows are never included. '
         + 'This doesn’t stop harmful programs: whatever runs under your name can already read this browser’s files.');
       about.style.cssText = 'font-size:13px;color:var(--text-muted);margin-top:4px;line-height:1.45;';
@@ -1774,6 +1911,7 @@ export function renderSettings(container, state, onUpdate) {
     // The program says which version it is; the number here is only for the fixture pages.
     const verBadge = el('span', null, state.programVersion ? `${state.programVersion} (Beta)` : '0.2.1 (Beta)');
     verBadge.style.cssText = 'font-size:13.5px;color:var(--accent);font-weight:500;';
+    rows.append(groupHead('This program'));
     rows.append(makeRow('Version', 'Constellations desktop browser for Windows & Linux.', verBadge));
 
     const engineBadge = el('span', null, 'CEF 156 / Rust');
@@ -1825,6 +1963,57 @@ export function renderSettings(container, state, onUpdate) {
     rows.append(makeRow('Update server', 'Leave empty for the official one. Only https addresses are used.', urlBox));
 
     content.append(rows);
+  }
+
+  };
+
+  const aside = el('aside', 'settings-aside');
+  const show = () => {
+    content.replaceChildren();
+    aside.replaceChildren();
+    const words = asked.trim();
+    nav.dataset.searching = words ? '1' : '0';
+    for (const b of nav.querySelectorAll('button')) {
+      const here = !words && b.textContent === currentSection;
+      b.style.background = here ? 'var(--w-nav-selected)' : 'none';
+      b.style.color = here ? 'var(--text)' : 'var(--text-muted)';
+    }
+    if (words) { results(words); return; }
+    fill(currentSection, content);
+    if (plain) return;
+    const kind = { Appearance: 'page', 'New tab': 'newtab' }[currentSection];
+    if (kind) aside.append(lookPreview(shownSettings(state), kind, wallpaperPicture()));
+    const trail = groupTrail(content, scroller);
+    if (trail) aside.append(trail);
+  };
+  const results = (words) => {
+    const found = searchSections(sections, fill);
+    const count = found.reduce((n, f) => n + f.rows.length, 0);
+    const title = el('h1', null, count ? 'Found' : 'Nothing found');
+    title.style.cssText = 'margin:0;font-size:32px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
+    const sub = el('div', null, count ? `${count} ${count === 1 ? 'setting' : 'settings'} for “${words}”.` : `No setting has “${words}” in it. Try one word, such as “stars” or “cookies”.`);
+    sub.style.cssText = 'margin-top:8px;font-size:15px;color:var(--text-muted);';
+    sub.setAttribute('role', 'status');
+    content.append(title, sub);
+    for (const f of found) {
+      const go = el('button', 'settings-group settings-found');
+      go.append(icon(SECTION_ICONS[f.sec], 16), el('span', null, f.sec));
+      go.title = `Open ${f.sec}`;
+      go.addEventListener('click', () => { asked = ''; savedScroll = 0; state.settingsSection = f.sec; renderSettings(container, state, onUpdate); });
+      content.append(go, ...f.rows.map((r) => r.node));
+    }
+  };
+  query.addEventListener('input', () => { asked = query.value.slice(0, 80); scroller.scrollTop = 0; savedScroll = 0; show(); });
+  query.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !asked) return;
+    e.stopPropagation(); e.preventDefault();
+    asked = ''; query.value = ''; show();
+  });
+  show();
+  if (!plain) scroller.insertBefore(aside, content);
+  if (typing) {
+    const back = () => { query.focus({ preventScroll: true }); query.setSelectionRange(...typing); };
+    if (container.isConnected) requestAnimationFrame(back); else queueMicrotask(() => requestAnimationFrame(back));
   }
 
   container.append(scroller);

@@ -219,12 +219,20 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02: Claude Code / Opus 5.6: H7, Settings (branch `h-pages`)
+- **PC** (`ui/settings.js`, `ui/lookpreview.js`): a search at the top of the menu looks through all sections, also by other words ("dark", "blur", "cookie delete"); what it finds are the real settings, to be changed right there. Quiet icons before the sections. Every longer section has groups. The empty right side: in Appearance and New tab a small live window that wears the chosen colours, stars, trail, Helm place and buttons, window buttons, roundness, glass, size, clock and wallpaper, and goes there with the springs; below it the groups of the page as a trail of stars, the one you are at lit. Under 1130 wide it goes away.
+- **Phone** (`Settings.kt`, `Sheet.kt`, `LookCard.kt`): the same search, sections in groups, and a live card on top of Appearance that stays in sight while the page scrolls (not on low screens). Settings found can be changed in the results.
+- Nothing is sent while typing: sections that ask the system for something (permissions, memory) don't while they are only searched; on the phone, pages behind a fingerprint or the network are found by name only.
+- The approved board is as before: in fixture mode there is no search, no icons, no side.
+- Verified: `settings_page` 28 of 28; the 22 checks that use Settings: 21 passed, `shields_blocking` 12 of 16 as always without the internet; `general_settings` 16, `own_pages` 57, `settings_scroll` 2, `site_permissions` 10, `backup_file` 14; board Settings 4.6 as before. Phone `setfind` 13 of 13 on the emulator.
+- Edge cases: EDGE_CASES §13f. **Needs testing on:** Windows (`settings_page` is on its list), a real phone, a real screen reader.
+
 ### 2027-01-02: Claude Code / Opus 5.6: G5 and G6, pinned apps as free stars (branch `g-stars`)
 - **PC** (`ui/freestars.js`, `ui/rail.js`, `app/shell/src/lib.rs`): shortcuts and pinned tabs stand in the sky beside the trail, each with its icon at a fixed place a little off the row. No line to the trail, open or not, after a restart too. One line for a star and the tabs really opened from it (or the one it was opened from); it draws in, and fades when the last one closes. A tab opened from a shortcut is on the shortcut's star. The shell keeps what belongs where (`Tab.app`, `Tab.place`, saved in the session; shortcuts' places in the setting `railPlaces`).
 - A star shows open (a dot), in front (ring), asleep (dim), playing (bars) and new (a dot at the top), and says it to a screen reader. It is pulled with the pointer or moved with Shift and the arrow keys; where one stands, the two change places.
 - **Phone** (`Stars.kt`): the same above the trail, with the site's own icon kept in the app's folder while it is pinned; hold opens the menu, hold and pull moves it, TalkBack has "Move left/right/up/down". Private tabs can be pinned too, in memory only, with a letter instead of an icon (nothing is fetched). The new tab page no longer draws a line through a pinned tab.
 - Found on the way: a shortcut whose tab was open already brought the page to the front without telling the interface.
-- Verified: see below. Idle: no timer and no animation at rest was added.
+- Verified: `tools/check.sh` exit 0 (shell tests 199, all boards); `free_stars` 35 of 35 (5 and 20 pins, drag, keys, sleep, sound, private windows, restart), `rail_shortcuts` and the checks of its neighbours; phone `pin tabs spaces closed move` 33 of 33 on the emulator. Idle: no timer and no animation at rest was added.
 
 ### 2027-01-02: Claude Code / Opus 5.6: F1 to F4, curves, scrolling and room (branch `f-fixes`)
 - **F1, jagged curves.** Three causes, none of them the drawing itself: (1) the engine cut the notch and the page's corners for an interface at 100%; at 110% (or 90, 125) the curves did not meet, and in the gap an older picture of the page showed as a broken line; (2) the trail's width slides as a property of `#app`, which nobody watched, so its cut-out kept the width of the first frame; (3) at a scaled screen the page's left edge fell between two pixels. The interface now reports its real size and place, and the trail ends on a whole pixel (up to 2 units narrower or wider, only when the interface is scaled).

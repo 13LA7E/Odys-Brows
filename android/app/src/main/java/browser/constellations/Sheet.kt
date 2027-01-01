@@ -26,7 +26,17 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
 
     init { setBackgroundColor(Look.BG); isClickable = true; visibility = INVISIBLE; alpha = 0f; tag = false; elevation = ui.dp(9f) /* over the trail, which has 8 */; addView(Sky(ui, 60, 5), LayoutParams(-1, -1)); accessibilityPaneTitle = "Page" }
 
+    private var peeked: Pair<String, Sheet.() -> Unit>? = null
+    private var peeking = false
+    /** What the page that `act` opens would hold, without opening it. */
+    fun peek(act: () -> Unit): Sheet {
+        peeking = true
+        try { act() } finally { peeking = false }
+        return Sheet(ui, this).apply { orientation = LinearLayout.VERTICAL; peeked?.second?.invoke(this); peeked = null }
+    }
+
     fun open(name: String, gone: () -> Unit = {}, fill: Sheet.() -> Unit) {
+        if (peeking) { peeked = name to fill; return }
         pile.lastOrNull()?.let { l -> l.at = (l.view as ScrollView).scrollY; l.view?.visibility = GONE }
         val l = Leaf(name, fill, gone)
         pile += l
@@ -37,7 +47,7 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
     private fun put(l: Leaf, coming: Boolean) {
         val col = Sheet(ui, this).apply { orientation = LinearLayout.VERTICAL }
         l.view?.let(::removeView)
-        val s = ScrollView(context).apply { slimBar(); clipToPadding = false; setPadding(pad.left, pad.top, pad.right, pad.bottom); isFillViewport = true }
+        val s = Scroll(context).apply { slimBar(); clipToPadding = false; setPadding(pad.left, pad.top, pad.right, pad.bottom); isFillViewport = true }
         s.addView(col, ViewGroup.LayoutParams(-1, -2))
         l.view = s
         addView(s, LayoutParams(-1, -1))
@@ -63,9 +73,41 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
     fun room(l: Int, t: Int, r: Int, b: Int) { pad.set(l, t, r, b); for (x in pile) x.view?.setPadding(l, t, r, b) }
 }
 
+/** Keeps one of its parts at the top while the rest goes by below it, where there is the height for it. */
+private class Scroll(c: Context) : ScrollView(c) {
+    var held: View? = null
+    private fun holds() = held != null && height > dp(560)
+    private fun place() { held?.let { h -> h.translationY = if (holds()) maxOf(0, scrollY - h.top).toFloat() else 0f; h.isActivated = h.translationY > 0f } }
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) { super.onScrollChanged(l, t, oldl, oldt); place() }
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); place() }
+    // What is looked for must not end up under it.
+    override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int = super.computeScrollDeltaToGetChildRectOnScreen(if (holds()) android.graphics.Rect(rect).apply { top -= held!!.height } else rect)
+}
+
 /** What stands on such a page, from top to bottom. */
 @SuppressLint("ViewConstructor")
 class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui) {
+    /** One setting: its name and words, the group it stands in, and what is drawn for it. */
+    class Line(val name: String, val note: String, val group: String, vararg val views: View)
+    val lines = ArrayList<Line>()
+    private var inGroup = ""
+
+    /** Stays at the top while the page goes by. */
+    fun hold(v: View, height: Int) {
+        val under = android.graphics.Paint()
+        val box = object : FrameLayout(ui) {
+            // Up to the very top, also behind the phone's own signs there.
+            override fun onDraw(c: android.graphics.Canvas) { if (isActivated) { under.color = Look.BG; c.drawRect(0f, -dp(300f), width.toFloat(), this.height.toFloat(), under) } }
+            override fun dispatchSetActivated(on: Boolean) { super.dispatchSetActivated(on); invalidate() }
+        }
+        box.setWillNotDraw(false); box.outlineProvider = null; box.translationZ = dp(1f)
+        box.setPadding(dp(24), dp(4), dp(24), dp(12))
+        box.addView(v, FrameLayout.LayoutParams(-1, height, Gravity.CENTER))
+        clipChildren = false
+        addView(box, LayoutParams(-1, -2))
+        post { (parent as? Scroll)?.let { it.clipChildren = false; it.held = box; it.requestLayout() } }
+    }
+
     /** Two fingers drawn apart (1) or together (-1) on it. */
     var pinched: ((Int) -> Unit)? = null
     private val pinch by lazy { android.view.ScaleGestureDetector(ui, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -89,7 +131,7 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
 
     fun words(text: CharSequence, size: Float = 14f, color: Int = Look.MUTED) = ui.text(text, size, color, oneLine = false).also { it.setPadding(dp(24), dp(4), dp(24), dp(10)); addView(it) }
 
-    fun group(name: String) = addView(ui.text(name, 14.5f, Look.STRONG, 600).apply { setPadding(dp(24), dp(22), dp(24), dp(4)); isAccessibilityHeading = true })
+    fun group(name: String) { inGroup = name; addView(ui.text(name, 14.5f, Look.STRONG, 600).apply { setPadding(dp(24), dp(22), dp(24), dp(4)); isAccessibilityHeading = true }) }
 
     /** A line with a name, words below it, and something at its right. */
     fun row(name: String, note: String = "", icon: Drawable? = null, right: View? = null, act: (() -> Unit)? = null, hold: (() -> Unit)? = null): LinearLayout {
@@ -103,6 +145,7 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
         if (act != null) { r.background = ui.press(null, 0f); r.setOnClickListener { act() }; r.contentDescription = listOf(name, (right as? TextView)?.text ?: "", note).filter { it.isNotEmpty() }.joinToString(", ") }
         if (hold != null) r.setOnLongClickListener { hold(); true }
         addView(r)
+        lines += Line(name, note, inGroup, r)
         return r
     }
 
@@ -141,6 +184,7 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
             override fun afterTextChanged(s: Editable) = set(s.toString())
         })
         addView(f, LayoutParams(-1, if (lines > 1) -2 else dp(48)).apply { marginStart = dp(24); marginEnd = dp(24); bottomMargin = dp(8) })
+        if (name.isNotEmpty()) this.lines += Line(name, hint, inGroup, getChildAt(childCount - 2), f)
         return f
     }
 
@@ -159,5 +203,6 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
             }
         }.apply { contentDescription = if (n == now) "$n, chosen" else n; background = ui.press(null, dp(24f)); setOnClickListener { set(n) } }, dp(48), dp(48))
         addView(line)
+        lines += lines.removeAt(lines.lastIndex).let { Line(it.name, it.note, it.group, *it.views, line) }
     }
 }

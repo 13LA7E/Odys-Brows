@@ -446,6 +446,14 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - The app not running: every button still does its work.
 - Glass off, each theme, the accent of a space.
 
+## §13f Settings (H7)
+
+- Search: nothing typed, only spaces, a word nothing has, several words, a word that is only inside another ("star" in "restart": the real one comes first), a very long text (cut at 80). Changing something found keeps the search and the keyboard in it; Escape and opening a section end it; opened anew there is none.
+- A section drawn only for the search asks the system for nothing.
+- Live preview: it belongs to the page on the screen only (a change draws the window anew while the old page still runs). Reduced motion and low power: there at once. No room: gone. Wallpaper, no clock, no greeting, light themes.
+- Groups: fewer than two, none beside the page. The last one is lit at the very end even when it can't reach the top.
+- Phone: the card stays at the top only above 560 dp; what gets the focus is never under it.
+
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 
 - `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.

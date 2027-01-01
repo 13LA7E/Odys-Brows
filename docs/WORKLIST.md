@@ -58,7 +58,7 @@ Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one ni
 
 ## H. Pages (`h-pages`), in our black, stars, font, shapes, glass and springs; calm, spacious, one focal point, never crowded
 
-- [ ] **H7** Settings: search, clear groups, live previews, soft icons; the empty right side is used.
+- [x] **H7** Settings: search, clear groups, live previews, soft icons; the empty right side is used.
 - [ ] **H8** Notes (the page is blank now): quick notes, search, pin, folders, checklists, Markdown, pictures, saving by itself, undo, trash, export. A quotation or a page is saved with its link. Kept on this device; nothing from private windows without asking.
 - [ ] **H9** The AI page: a warmer start, with the extra tools tucked away.
 
@@ -101,6 +101,8 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | G6 | A star is pulled to one of many fixed places (six in a row), not to any point | So nothing can lie on anything, and the same places work in the narrow trail, the wide one and on the phone |
 | G6 | "New" means: the number in the title grew while you were elsewhere, as in "Inbox (3)" | The one sign nearly all mail and chat sites give; anything more would need to watch pages |
 | G6 | On the phone, closing all private tabs also closes the pinned private ones | Otherwise something private would stay open after it |
+| H7 | The live preview shows the look settings (Appearance, New tab); other sections get their groups there | The others have nothing to see |
+| H7 | On the phone, Passwords, Sites, Extensions and Devices are found by name, not searched inside | They ask for a fingerprint or other programs |
 | C9 | The widget's glass is a dark tint, without blur | Android gives a widget no picture of the wallpaper behind it |
 | C9 | What plays is on the widget, but not from private tabs, nor when the app hides itself in the list of open apps | The home screen is seen by others |
 | B6 | Holding the phone's pill opens the card with all its buttons; the page menu, which was there before, is its last row | One more tap for the page menu, but one place for everything |

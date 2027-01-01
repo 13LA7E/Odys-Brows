@@ -221,6 +221,7 @@ export function setWallpaper(url) {
   if (next !== wallpaperUrl) { wallpaperUrl = next; wallpaperRev += 1; }
   return wallpaperRev;
 }
+export function wallpaperPicture() { return wallpaperUrl; }
 export function hasWallpaper() { return !!wallpaperUrl; }
 export function wallpaperVersion() { return wallpaperRev; }
 

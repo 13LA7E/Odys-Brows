@@ -456,6 +456,23 @@ def t_lifted():
     turn(0)
 
 
+def t_setfind():
+    """H7: Settings finds its own settings, and Appearance shows what it changes."""
+    def look(*words):
+        tap("Search settings"); sh("input keyevent --longpress 123 67"); sh("input keycombination 113 29"); sh("input keyevent 67")
+        sh("input text " + "%s".join(words)); time.sleep(.9)
+        return [n[0] for n in names()]
+    go("/two"); tap("Page menu"); tap("Settings"); check("the sections stand in groups", see("Protection") and see("Search settings"))
+    found = look("star"); check("what is called so comes first", "Stars" in found and found.index("Appearance") < (found + ["General"]).index("General"), found[:8])
+    found = look("blur"); check("other words for a thing find it", "Glass" in found and "Stars" not in found, found[:8])
+    found = look("delete", "cookies"); check("all words have to fit", any(n.startswith("Cookies and site data") for n in found) and not any(n.startswith("Glass") for n in found), found[:8])
+    found = look("xyzzy"); check("nothing found is said", any(n.startswith("No setting has that") for n in found), found[:5])
+    look("hint"); tap("Hint about the trail, on"); check("a setting can be changed right there", see("Hint about the trail, off")); tap("Hint about the trail, off")
+    look("glass"); sh("input keyevent 4"); time.sleep(.5); tap("Glass"); tap("Full"); check("after a choice the search is still there", see("Glass, Full") and see("glass")); tap("Glass, Full"); tap("Light")
+    tap("Appearance"); check("a result opens its section", see("Accent")); check("how it looks stands above", see("How it looks with these settings"))
+    sh("input swipe %d %d %d %d 300" % (W / 2, H * .8, W / 2, H * .3)); time.sleep(.8); check("and stays there", see("How it looks with these settings") and not see("Accent", 0)); picture("settings-look")
+    back(); back(); tap("Page menu"); tap("Settings"); check("opened anew there is no search", see("General, Search engine") and see("Protection"))
+
 def finger():
     """Where the simulated phone takes touches from; None where they can't be sent by hand."""
     found = "uid=0" in adb("shell", "id", out=True) and re.search(r"(/dev/input/event\d+)\s+name:\s+\"virtio_input_multi_touch_1\"", sh("getevent -pl"))

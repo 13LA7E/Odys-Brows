@@ -34,7 +34,7 @@ def pick_engine(name):
     label = 'Custom…' if name == 'Custom' else name
     ui("document.querySelector('.settings-content [aria-label=\"Default search engine\"]').click(); 1")
     time.sleep(0.2)
-    ui("[...document.querySelectorAll('.settings-content button')].find(b=>b.textContent===%s).click(); 1" % json.dumps(label))
+    ui("[...document.querySelectorAll('.settings-column button')].find(b=>b.textContent===%s).click(); 1" % json.dumps(label))
     time.sleep(0.4)
 
 
@@ -79,17 +79,17 @@ try:
     # custom engine
     open_general()
     pick_engine('Custom')
-    wait(lambda: ui("document.querySelectorAll('.settings-content input').length") == 2, 5, 0.1)
-    ui("(()=>{const i=[...document.querySelectorAll('.settings-content input')]; i[1].value='javascript:alert(1)%s'; i[1].dispatchEvent(new Event('input',{bubbles:true}))})()")
-    note = wait(lambda: (lambda n: n if isinstance(n, str) and n.startswith('"Use http') else None)(S("[...document.querySelectorAll('.settings-content div')].map(d=>d.textContent).find(t=>t.startsWith('Use http'))")), 4, 0.2)
+    wait(lambda: ui("document.querySelectorAll('.settings-column input').length") == 2, 5, 0.1)
+    ui("(()=>{const i=[...document.querySelectorAll('.settings-column input')]; i[1].value='javascript:alert(1)%s'; i[1].dispatchEvent(new Event('input',{bubbles:true}))})()")
+    note = wait(lambda: (lambda n: n if isinstance(n, str) and n.startswith('"Use http') else None)(S("[...document.querySelectorAll('.settings-column div')].map(d=>d.textContent).find(t=>t.startsWith('Use http'))")), 4, 0.2)
     check('a bad custom URL is refused with a message', isinstance(note, str) and 'Use http or https' in note, note)
-    ui("(()=>{const i=[...document.querySelectorAll('.settings-content input')]; i[0].value='Mine'; i[0].dispatchEvent(new Event('input',{bubbles:true})); i[1].value='https://example.com/find?term=%s&x=1'; i[1].dispatchEvent(new Event('input',{bubbles:true}))})()")
+    ui("(()=>{const i=[...document.querySelectorAll('.settings-column input')]; i[0].value='Mine'; i[0].dispatchEvent(new Event('input',{bubbles:true})); i[1].value='https://example.com/find?term=%s&x=1'; i[1].dispatchEvent(new Event('input',{bubbles:true}))})()")
     time.sleep(0.5)
     u = search('hello world')
     check('a custom engine with %s is used', bool(u) and u.startswith('https://example.com/find?term=hello%20world&x=1'), u)
     # link target
     open_general()
-    ui("[...document.querySelectorAll('.settings-content button')].find(b=>b.textContent==='Same tab').click(); 1")
+    ui("[...document.querySelectorAll('.settings-column button')].find(b=>b.textContent==='Same tab').click(); 1")
     time.sleep(0.4)
     check('link target setting is saved', json.loads(S('window.__uiState.settings.linkTarget')) == 'Same tab')
     disk = json.load(open(settings_file(prof)))
@@ -130,7 +130,7 @@ try:
     n = len(json.loads(S('window.__uiState.tabs')))
     check('startup "Restore tabs" brings the tabs back, and an empty one', n == 3, n)
     open_general()
-    ui("[...document.querySelectorAll('.settings-content button')].find(b=>b.textContent==='New tab' && b.parentElement.children.length===2 && b.parentElement.textContent.startsWith('Restore')).click(); 1")
+    ui("[...document.querySelectorAll('.settings-column button')].find(b=>b.textContent==='New tab' && b.parentElement.children.length===2 && b.parentElement.textContent.startsWith('Restore')).click(); 1")
     time.sleep(0.6)
     disk = json.load(open(settings_file(prof)))
     check('"New tab" is saved', disk['startup'] == 'New tab', disk['startup'])

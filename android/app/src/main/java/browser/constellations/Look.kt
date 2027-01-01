@@ -83,6 +83,7 @@ object Look {
     const val HAIR = 0x0FFFFFFF
 
     const val STAR = "M12 2C12.8 8.5 15.5 11.2 22 12C15.5 12.8 12.8 15.5 12 22C11.2 15.5 8.5 12.8 2 12C8.5 11.2 11.2 8.5 12 2Z"
+    const val CHAT = "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"
     const val BACK = "M15 6l-6 6 6 6"
     const val FORWARD = "M9 6l6 6-6 6"
     const val RELOAD = "M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"

@@ -103,3 +103,5 @@ page_reach
 private_file
 corners_sizes
 own_pages
+free_stars
+settings_page
