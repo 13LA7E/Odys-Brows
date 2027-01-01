@@ -17,7 +17,12 @@ import android.widget.ScrollView
 class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLayout(c) {
     private val scroll = object : ScrollView(c) {
         override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(h), MeasureSpec.AT_MOST))
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); if (low) scrollTo(0, ((getChildAt(0)?.height ?: 0) - height).coerceAtLeast(0)) }
+        @android.annotation.SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: android.view.MotionEvent): Boolean { if (e.actionMasked == android.view.MotionEvent.ACTION_MOVE) low = false; return super.onTouchEvent(e) }
     }
+    /** What matters most stands lowest: when not everything has room, that is what is seen. */
+    private var low = false
     private var gone: (() -> Unit)? = null
     var isOpen = false
         private set
@@ -36,8 +41,8 @@ class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLa
 
     fun column(pad: Int = 0) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
 
-    /** `closed` runs when the card goes away without an answer. `update`: the same card with new content. */
-    fun open(content: View, dim: Boolean = true, update: Boolean = false, closed: () -> Unit = {}) {
+    /** `closed` runs when the card goes away without an answer. `update`: the same card with new content. `low`: see above. */
+    fun open(content: View, dim: Boolean = true, update: Boolean = false, low: Boolean = false, closed: () -> Unit = {}) {
         val before = if (update) null else gone
         gone = closed
         before?.invoke()
@@ -45,6 +50,7 @@ class Cards(c: Context, private val shown: (Boolean, Boolean) -> Unit) : FrameLa
         scroll.removeAllViews()
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
         scroll.scrollTo(0, 0)
+        this.low = low
         isOpen = true
         grow(was)
         appear(true, dp(16f))

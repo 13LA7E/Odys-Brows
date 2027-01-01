@@ -80,6 +80,8 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
     private val clear: View
     private val go: View
     private val previous: View
+    /** Asking the AI, when there is no room for the suggestions above the bar: a phone on its side with its keyboard. */
+    private val ask = c.text("Ask", 14f, Look.ACCENT, 600)
     private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.ACCENT; style = Paint.Style.STROKE; strokeWidth = dp(1.5f); strokeCap = Paint.Cap.ROUND }
     private var shown = 0f
     private var fade = 0f
@@ -141,6 +143,8 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         edit.addView(found)
         edit.addView(previous, size, size)
         edit.addView(clear, size, size)
+        ask.gravity = Gravity.CENTER; ask.setPadding(dp(14), 0, dp(14), 0); ask.background = c.press(null, dp(24f)); ask.visibility = GONE
+        edit.addView(ask, LinearLayout.LayoutParams(-2, size))
         edit.addView(go, size, size)
         edit.visibility = GONE
         addView(edit, LayoutParams(-1, -2))
@@ -200,6 +204,7 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         field.hint = hint
         mode = m
         found.text = ""
+        offer("", null)
         val finding = m == Mode.FIND
         previous.visibility = if (finding) VISIBLE else GONE
         found.visibility = previous.visibility
@@ -212,6 +217,7 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         post { context.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
     }
 
+    fun offer(text: String, then: (() -> Unit)?) { ask.visibility = if (then == null) GONE else VISIBLE; ask.contentDescription = "$text, Ask"; ask.setOnClickListener { then?.invoke() } }
     fun matches(text: String) { found.text = text }
     fun put(text: String) { field.setText(text); field.setSelection(text.length) }
 

@@ -143,6 +143,7 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
             // Our own warning stands in for the page that it is about.
             val warning = Engine.base.isNotEmpty() && url.startsWith(Engine.base)
             val at = if (warning) Uri.parse(url).getQueryParameter("u")?.takeIf(Address::isWeb) ?: return else url
+            if (!hasUserGesture) Address.searchAgain(tab.url, at)?.let { again -> if (tab.sought != again) { tab.sought = again; session.loadUri(again); return } }
             if (at != tab.url) { if (Address.host(at) != Address.host(tab.url)) tab.signs = emptyList(); tab.url = at; tab.title = ""; tab.foreign = null; tab.translated = false }
             if (!warning) tabs.visited(tab)
             ui.changed(tab)

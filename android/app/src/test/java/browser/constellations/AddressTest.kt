@@ -5,6 +5,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AddressTest {
+    @Test fun aSearchOutlivesItsConversation() {
+        val was = "https://search.brave.com/ask?q=how+far&conversation=09fd&source=web"
+        assertEquals("https://search.brave.com/ask?q=how+far&source=web", Address.searchAgain(was, "https://search.brave.com/ask"))
+        assertEquals("https://search.brave.com/ask?q=how+far&source=web", Address.searchAgain(was, "https://search.brave.com/"))
+        for ((a, b) in listOf(was to "https://search.brave.com/search?q=else", was to "https://example.com/", "https://search.brave.com/ask?q=x" to "https://search.brave.com/", "https://search.brave.com/ask?conversation=1" to "https://search.brave.com/", "https://example.com/?q=x&conversation=1" to "https://example.com/"))
+            assertEquals(null, Address.searchAgain(a, b))
+    }
+
     @Test fun typed() {
         assertEquals("https://example.com", Address.of(" example.com "))
         assertEquals("https://sub.example.co.uk/a?b=c d".replace(" ", ""), Address.of("sub.example.co.uk/a?b=cd"))

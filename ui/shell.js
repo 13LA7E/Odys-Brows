@@ -1249,6 +1249,7 @@ export function renderShell(root, state) {
       renderShell(root, state);
     },
     onToggleAsk: () => toggleAsk(root, state),
+    canAsk: () => !!state.aiConfig?.provider && state.aiConfig.provider !== 'none',
     onAsk: (question) => {
       state.dimPage = true;
       state.aiOrigin = 'helm';

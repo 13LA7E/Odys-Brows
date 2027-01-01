@@ -138,6 +138,13 @@ def streams():
             FILES["/tiny.mp4"] = (open(tiny, "rb").read(), "video/mp4")
         FILES["/%s/all.m3u8" % way] = (("#EXTM3U\n" + "".join("#EXT-X-STREAM-INF:BANDWIDTH=%d,RESOLUTION=%dx%d\n%d/list.m3u8\n" % (h * 2000, h * 16 // 9, h, h) for h in (180, 360))).encode(), "application/vnd.apple.mpegurl")
         PAGES["/" + way] = "<h1>%s</h1><script>fetch('/%s/all.m3u8').then(r=>r.text()).then(()=>say('listed'))</script>" % (way, way)
+    # The third is as other sites make them: VP9 in MP4 pieces, with a head of their own, and the sound in a list beside it.
+    for name, how in (("360", ["-map", "0:v", "-vf", "scale=-2:360", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-g", "25"]), ("180", ["-map", "0:v", "-vf", "scale=-2:180", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-g", "25"]), ("sound", ["-map", "0:a", "-c:a", "aac"])):
+        out = os.path.join(TEMP, "parts", name); os.makedirs(out)
+        subprocess.run(["ffmpeg", "-v", "error", "-t", "20", "-i", os.path.join(HERE, "film.mp4"), *how, "-hls_time", "4", "-hls_list_size", "0", "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "head.mp4", "-hls_segment_filename", os.path.join(out, "%d.m4s"), os.path.join(out, "list.m3u8")], check=True)
+        for f in os.listdir(out): FILES["/parts/%s/%s" % (name, f)] = (open(os.path.join(out, f), "rb").read(), "application/vnd.apple.mpegurl" if f.endswith("m3u8") else "video/mp4")
+    FILES["/parts/all.m3u8"] = (('#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Sound",DEFAULT=YES,AUTOSELECT=YES,URI="sound/list.m3u8"\n' + "".join('#EXT-X-STREAM-INF:BANDWIDTH=%d,RESOLUTION=%dx%d,CODECS="vp09.00.30.08,mp4a.40.2",AUDIO="a"\n%d/list.m3u8\n' % (h * 2000, h * 16 // 9, h, h) for h in (180, 360))).encode(), "application/vnd.apple.mpegurl")
+    PAGES["/parts"] = "<h1>parts</h1><script>fetch('/parts/all.m3u8').then(r=>r.text()).then(()=>say('listed'))</script>"
     return True
 
 
@@ -355,6 +362,16 @@ bar = lambda: int(H - 60 * D)
 back = lambda: sh("input keyevent BACK")
 
 
+def turn(side):
+    """Puts the phone on its side (1) or upright (0). The system setting alone is not listened to."""
+    sh("cmd window user-rotation lock %d" % side)
+    ok = False
+    for _ in range(12):
+        time.sleep(.5); ok = ("ROTATION_90" if side else "ROTATION_0") in sh("dumpsys window displays | grep mCurrentRotation")
+        if ok: break
+    time.sleep(1.5); check("the phone is turned" if side else "the phone is upright", ok)
+
+
 def t_scroll():
     go("/tall")
     check("a page loads", heard("tall"))
@@ -410,9 +427,9 @@ def t_lifted():
         if path != "/app":
             for _ in range(6): sh("input swipe %d %d %d %d 60" % (W * .9, H * .7, W * .9, H * .15))
             time.sleep(1); free(hears, "at the end of " + path)
-    sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(2)
+    turn(1)
     for path, hears in (("/stack", ("closed", "tabs")), ("/app", ("sent",))): go(path); time.sleep(6); free(hears, "sideways on " + path); picture("bottom-side-" + path[1:])
-    sh("settings put system user_rotation 0"); time.sleep(1)
+    turn(0)
 
 
 def finger():
@@ -522,6 +539,25 @@ def t_ask():
     tap("OK"); check("... and gets its answer", heard("confirm=true"))
     see("Name?"); tap("Cancel"); check("a text question can be refused", heard("prompt=null"))
     see("Hello there"); back(); check("Back closes a message", heard("alert"))
+
+
+def t_ask_long():
+    """"Ask" stays at every length, with a full list of suggestions, large letters and the phone on its side."""
+    sh("am force-stop " + APP); xml = sh("run-as %s cat shared_prefs/settings.xml" % APP)
+    if '"aiProvider">local' not in xml:
+        new = re.sub(r'<string name="ai(Provider|Url|Model)">[^<]*</string>', "", xml).replace("</map>", '<string name="aiProvider">local</string><string name="aiUrl">%s</string><string name="aiModel">little</string></map>' % BASE)
+        f = os.path.join(TEMP, "s.xml"); open(f, "w").write(new); adb("push", f, "/data/local/tmp/s.xml"); sh("run-as %s cp /data/local/tmp/s.xml shared_prefs/settings.xml; rm /data/local/tmp/s.xml" % APP)
+    q = "what is the difference between a solar eclipse and a lunar eclipse and when will the next one be seen from northern europe"
+    for i in range(4): PAGES["/eclipse%d" % i] = "<script>document.title='%s %d'</script><h1>eclipse</h1>" % (q, i); go("/eclipse%d" % i); time.sleep(1.2)
+    def there(words, how, name):
+        go("/two"); time.sleep(.8); tap("Address"); time.sleep(1); sh("input text '%s'" % words.replace(" ", "%s")); time.sleep(2); picture("ask-" + name)
+        n = [x for x in names() if x[0].endswith(", Ask")]; check("Ask is there " + how, n and n[0][0].startswith(words[:40]), n and n[0][1:]); back(); time.sleep(.4); back(); time.sleep(.4)
+    there("moon", "for one word", "short"); there(q, "for a long search with many suggestions", "long"); there(q + " " + " ".join([q] * 3), "for a very long one", "longest")
+    try: sh("settings put system font_scale 1.5"); time.sleep(3); there(q, "with large letters", "large")
+    finally: sh("settings put system font_scale 1.0"); time.sleep(2)
+    go("/two"); time.sleep(1)
+    try: turn(1); there(q, "sideways", "side")
+    finally: turn(0)
 
 
 def t_pick():
@@ -1173,21 +1209,21 @@ def t_stream():
     if not streams():
         return print("     left out: it needs ffmpeg on this computer")
     clean = lambda: sh("rm -f '/sdcard/Download/'Page*"); clean()
-    for path, what in (("/stream", "pieces"), ("/locked", "encrypted pieces")):
+    for path, what in (("/stream", "pieces"), ("/locked", "encrypted pieces"), ("/parts", "MP4 pieces with VP9, and a list for the sound")):
         go(path); time.sleep(1.5); tap("Page menu"); tap("Download the video", 6); n = see("360p", 8)
         check("%s: it asks which size" % what, n and see("180p", 1), [x[0] for x in names()][:8]); tap("360p"); see("Download the video?", 5); tap_exact("Download")
         name = "Page %s.mp4" % path[1:]; saved = see(name + " is in Downloads", 25)
         there = os.path.join(TEMP, "back.mp4"); adb("pull", "/sdcard/Download/" + name, there)
         got = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,height:format=duration", "-of", "csv=p=0", there], capture_output=True, text=True).stdout.split()
         got = sorted(got[:-1], reverse=True) + got[-1:]  # which of the two comes first in the file doesn't matter
-        check("... saved as one MP4 with picture and sound", saved and len(got) == 3 and got[0] == "h264,360" and got[1].startswith("aac") and 18 < float(got[2]) < 22, got)
+        check("... saved as one MP4 with picture and sound", saved and len(got) == 3 and got[0] == ("vp9,360" if path == "/parts" else "h264,360") and got[1].startswith("aac") and 18 < float(got[2]) < 22, got)
         bad = subprocess.run(["ffmpeg", "-v", "error", "-i", there, "-f", "null", "-"], capture_output=True, text=True).stderr
         check("... with nothing broken in it", os.path.exists(there) and not bad, bad[:200])
         times = lambda f: [round(float(x.strip(",")), 2) for x in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time", "-of", "csv=p=0", f], capture_output=True, text=True).stdout.split()]
-        a, b = times(there), times(os.path.join(TEMP, "stream", "360", "list.m3u8"))
+        a, b = times(there), times(os.path.join(TEMP, "parts" if path == "/parts" else "stream", "360", "list.m3u8"))
         check("... every picture at its time", len(a) >= len(b) - 1 > 70 and max(abs((x - a[0]) - (y - b[0])) for x, y in zip(a, b)) < .05, (len(a), len(b)))  # Android's reader leaves out the very last
         sound = lambda f: int(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", f], capture_output=True, text=True).stdout.split()[0].strip(","))
-        a, b = sound(there), sound(os.path.join(TEMP, "stream", "360", "list.m3u8")); check("... and every piece of sound", abs(a - b) <= 2, (a, b)); os.path.exists(there) and os.remove(there)
+        a, b = sound(there), sound(os.path.join(TEMP, *(("parts", "sound") if path == "/parts" else ("stream", "360")), "list.m3u8")); check("... and every piece of sound", abs(a - b) <= 2, (a, b)); os.path.exists(there) and os.remove(there)
     leave(); clean()
 
 

@@ -40,6 +40,8 @@ class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: Str
     var foreign: String? = null
     var translated = false
     var fromOutside = false
+    /** The search that was looked for anew (`Address.searchAgain`): once is enough. */
+    var sought = ""
     /** Typed without "https://": the first load may offer the plain connection when it fails. */
     var guessed = false
     /** The page as it was last seen, for moving between tabs. Kept in memory only. */

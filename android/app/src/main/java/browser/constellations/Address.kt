@@ -67,6 +67,18 @@ object Address {
         return if (at < 0 || after.substring(at) == "/") "" else after.substring(at)
     }
 
+    /**
+     * Brave Search adds the id of a conversation to a search, and forgets that after a day. Opened again, the page then drops the
+     * search as well. The same search without the id, when that has just happened on the way from `was` to `now`.
+     */
+    fun searchAgain(was: String, now: String): String? {
+        if (host(was) != "search.brave.com" || host(now) != "search.brave.com") return null
+        fun parts(url: String) = url.substringBefore('#').substringAfter('?', "").split('&').filter { it.isNotEmpty() }
+        val had = parts(was)
+        if (had.none { it.startsWith("conversation=") } || had.none { it.startsWith("q=") && it.length > 2 } || parts(now).any { it.startsWith("q=") }) return null
+        return was.substringBefore('?') + "?" + had.filter { !it.startsWith("conversation=") }.joinToString("&")
+    }
+
     fun isPage(type: String?) = type?.substringBefore(';')?.trim()?.lowercase() in setOf("text/html", "application/xhtml+xml")
 
     /** Endings of programs on a web server. */

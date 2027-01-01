@@ -416,6 +416,7 @@ export function renderHelm(state, handlers = {}) {
     if (!sugItems.length) { closeSuggest(); return; }
     sugItems.forEach((it, i) => {
       if (it.answer) { sugBox.append(answerRow(it.answer, i === sugSel)); return; }
+      if (it.ask) { sugBox.append(askRow(i === sugSel)); return; }
       if (it.file || it.note) { sugBox.append(it.file ? fileRow(it, i === sugSel) : noteRow(it.note)); return; }
       const row = el('div', 'helm-suggest-row');
       row.setAttribute('role', 'option');
@@ -437,6 +438,28 @@ export function renderHelm(state, handlers = {}) {
       sugBox.append(row);
     });
     if (!sugBox.parentNode) h.append(sugBox);
+  }
+  /** Asking the AI with what is typed. However long that is, the word stays. */
+  function askRow(selected) {
+    const row = el('div', 'helm-suggest-row helm-ask');
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-label', `Ask: ${typed.trim()}`);
+    row.style.cssText = `display:flex;gap:10px;align-items:center;padding:7px 12px;border-radius:var(--r-row);cursor:pointer;font-size:14px;white-space:nowrap;overflow:hidden;${selected ? 'background:var(--w-field);' : ''}`;
+    const star = svg('svg', { width: 14, height: 14, viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+    star.append(svg('path', { d: STAR_PATH, fill: 'var(--accent)' }));
+    star.style.flex = 'none';
+    const what = el('span', null, typed.trim());
+    what.style.cssText = 'color:var(--text);overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:0;';
+    const word = el('span', null, 'Ask');
+    word.style.cssText = 'color:var(--accent);font-size:12.5px;flex:none;';
+    row.append(star, what, word);
+    row.addEventListener('mousedown', (e) => { e.preventDefault(); askTyped(); });
+    return row;
+  }
+  function askTyped() {
+    const q = typed.trim();
+    deactivateInput();
+    handlers.onAsk?.(q);
   }
   /** A file (S-02): choosing it opens it; the words at the end show it in the file manager. */
   function fileRow(it, selected) {
@@ -537,7 +560,9 @@ export function renderHelm(state, handlers = {}) {
     }
     // Asking again after a failure: say so rather than repeat the failure.
     if (answer?.problem && ratesAsked) answer = { needs: 'rates' };
-    sugItems = [...(answer ? [{ answer }] : []), ...found].slice(0, 6);
+    const ask = handlers.canAsk?.() && classifyInput(typed)?.kind === 'search';
+    sugItems = [...(answer ? [{ answer }] : []), ...found].slice(0, ask ? 5 : 6);
+    if (ask) sugItems.push({ ask });
   }
   onRates = () => {
     if (inputEl.style.display === 'none' || !typed.trim() || !sugItems[0]?.answer) return;
@@ -578,7 +603,7 @@ export function renderHelm(state, handlers = {}) {
     const deleting = typeof e.inputType === 'string' && e.inputType.startsWith('delete');
     noInline = deleting;
     if (!deleting) inlineComplete();
-    if (sugItems[0]?.answer || answerFor(typed, rates)) {
+    if (sugItems[0]?.answer || handlers.canAsk?.() || answerFor(typed, rates)) {
       sugSel = -1;
       combine();
       paintSuggest();
@@ -601,7 +626,7 @@ export function renderHelm(state, handlers = {}) {
         if (!n) return;
         sugSel = e.key === 'ArrowDown' ? (sugSel + 1 >= n ? -1 : sugSel + 1) : (sugSel <= -1 ? n - 1 : sugSel - 1);
         const at = sugItems[sugSel];
-        inputEl.value = !at || at.answer || at.file ? typed : plainUrl(at.url);
+        inputEl.value = !at || at.answer || at.file || at.ask ? typed : plainUrl(at.url);
         paintSuggest();
       }
     } else if (e.key === 'Tab' && inputEl.selectionStart !== inputEl.selectionEnd) {
@@ -618,6 +643,7 @@ export function renderHelm(state, handlers = {}) {
         else { typed = inputEl.value; lookForFiles(query); }
         return;
       }
+      if (picked?.ask) { e.preventDefault(); askTyped(); return; }
       if (picked?.answer?.copy) {
         e.preventDefault();
         copyAnswer(picked.answer);

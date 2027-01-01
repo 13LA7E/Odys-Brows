@@ -297,6 +297,10 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private val listens get() = getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled
     private val typingInPage get() = keyboard > 0 && helm.mode == Helm.Mode.SHOW && !cards.isOpen && !trail.isOpen
 
+    /** No room for suggestions above the bar. */
+    private var cramped = false
+    private var lastTyped = ""
+
     private fun place() {
         val w = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         // On a wide screen the bar and its cards stay within a thumb's reach.
@@ -312,6 +316,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         helm.put { bottomMargin = under }
         val over = under + if (sheets.isOpen) 0 else dp(68)
         cards.put { bottomMargin = over; topMargin = top + dp(16) }
+        val tight = root.height > 0 && root.height - top - dp(16) - over < dp(100)
+        if (tight != cramped) { cramped = tight; if (helm.mode == Helm.Mode.EDIT && lastTyped.isNotBlank()) root.post { if (helm.mode == Helm.Mode.EDIT) typed(lastTyped) } }
         notice.put { bottomMargin = over }
         now.put { bottomMargin = over }
         player.room(left, top, right, bottom)
@@ -756,8 +762,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private var copiedAt = 0L
 
     override fun typed(text: String) {
-        val mine = ++asked
-        if (text.isBlank() || text == tabs.active.url) { cards.close(true); return }
+        val mine = ++asked; lastTyped = text
+        if (text.isBlank() || text == tabs.active.url) { helm.offer("", null); cards.close(true); return }
         suggest(text, null)
         Engine.ask("calc", "text" to text) { a -> if (mine == asked && helm.mode == Helm.Mode.EDIT && !a.isNull("text")) suggest(text, a.optString("text") to a.optString("copy"))
             else if (mine == asked && a.optString("needs") == "rates") Rates.latest { r -> if (mine == asked) Engine.ask("calc", "text" to text, "rates" to r) { b -> if (mine == asked && helm.mode == Helm.Mode.EDIT && !b.isNull("text")) suggest(text, b.optString("text") to b.optString("copy"), b.optString("detail")) } }
@@ -779,10 +785,13 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             col.addView(row, 0)
             if (from.isNotEmpty()) col.addView(text(from, 12.5f, Look.MUTED).apply { setPadding(dp(18), 0, dp(18), dp(10)) }, 1)
         }
-        if (Ai.on && typed == null) col.addView(cards.item(star(18), text.trim(), "Ask") { endTyping(); cards.close(true); ask(text.trim()) })
+        val asks = if (Ai.on && typed == null) ({ endTyping(); cards.close(true); ask(text.trim()) }) else null
+        helm.offer(text.trim(), asks.takeIf { cramped })
+        if (cramped) return cards.close(true)
+        if (asks != null) col.addView(cards.item(star(18), text.trim(), "Ask", act = asks))
         if (typed != null) col.addView(cards.item(Icon(this, Look.UP, 20, Look.SOFT), text.trim(), "Open") { go(text) })
         else col.addView(cards.item(Icon(this, Look.FIND, 20, Look.SOFT), text.trim(), "Search") { go(text) })
-        cards.open(col, dim = !tabs.active.isHome, update = true) { if (helm.mode == Helm.Mode.EDIT) endTyping() }
+        cards.open(col, dim = !tabs.active.isHome, update = true, low = true) { if (helm.mode == Helm.Mode.EDIT) endTyping() }
     }
 
     // --- Sideways: the page goes with the finger, the next one comes behind it ---

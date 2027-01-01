@@ -494,6 +494,9 @@ struct Shell {
     history: Option<HistoryStore>,
     tab_visit_id: HashMap<ViewId, i64>,
     tab_urls: HashMap<ViewId, String>,
+    /// Tabs that were just opened again from an earlier run, or woken, and until when that counts
+    /// (`search_again`).
+    reopened: HashMap<ViewId, Instant>,
     /// Page scripts the assistant started, waiting for the page's answer: request id -> (tab, reply).
     agent_pending: HashMap<u64, (ViewId, tokio::sync::oneshot::Sender<String>)>,
     /// The reading view opened last (Q-14): its tab, the id its choices come in under, and how many
@@ -639,6 +642,7 @@ impl Default for Shell {
             history: None,
             tab_visit_id: HashMap::new(),
             tab_urls: HashMap::new(),
+            reopened: HashMap::new(),
             agent_pending: HashMap::new(),
             reading: None,
             agent_confirms: HashMap::new(),
@@ -2929,6 +2933,17 @@ impl Shell {
             // The blank page behind an internal page; the tab's address stays constellations://.
             return;
         }
+        let was = self.tab_urls.get(&view);
+        if let Some(again) = was.and_then(|was| search_again(was, url))
+            && self
+                .reopened
+                .remove(&view)
+                .is_some_and(|until| Instant::now() < until)
+        {
+            self.tab_urls.insert(view, again.clone());
+            CefEngine.navigate(view, &again);
+            return;
+        }
         if let Some(name) = url.strip_prefix("constellations://") {
             let title = internal_page_title(name);
             self.tab_titles.insert(view, title.clone());
@@ -3144,6 +3159,7 @@ impl Shell {
                 u.starts_with("http://") || u.starts_with("https://") || u.starts_with("file:")
             });
         if let Some(url) = pending_url {
+            self.reopened.insert(view, Instant::now() + REOPENED);
             if self.starting.is_empty() {
                 engine.navigate(view, &url);
             } else if !self.held.contains(&view) {
@@ -3158,6 +3174,7 @@ impl Shell {
             tab.last_active = now;
             if tab.sleeping {
                 tab.sleeping = false;
+                self.reopened.insert(view, Instant::now() + REOPENED);
                 engine.wake(view);
                 engine.send_to_ui(&bridge::to_json(&ToUi::TabSleeping {
                     view,
@@ -5385,6 +5402,9 @@ fn connect(
             let mut t = Tab::with_details(view, None, tab.space, tab.pinned);
             t.restore_pending = lazy;
             s.tabs.push(t);
+            if !lazy {
+                s.reopened.insert(view, Instant::now() + REOPENED);
+            }
             s.tab_urls.insert(view, tab.url.clone());
             s.tab_titles.insert(view, tab.title.clone());
             if let Some(icon) = tab.icon.as_ref().filter(|i| usable_icon(i)) {
@@ -6312,7 +6332,32 @@ impl Default for SessionData {
     }
 }
 
-/// Atomically write session data to disk (EDGE_CASES §1 & §6).
+/// So long after it was opened again a page's going elsewhere counts as its own doing, not the user's.
+const REOPENED: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Brave Search adds the id of a conversation to a search, and forgets that after a day. Opened again,
+/// the page then drops the search as well. The same search without the id, when that has just happened
+/// on the way from `was` to `now`.
+fn search_again(was: &str, now: &str) -> Option<String> {
+    const SITE: &str = "https://search.brave.com/";
+    if !was.starts_with(SITE) || !now.starts_with(SITE) {
+        return None;
+    }
+    let parts = |url: &str| -> Vec<String> {
+        let url = url.split('#').next().unwrap_or_default();
+        let query = url.split_once('?').map_or("", |(_, q)| q);
+        query.split('&').map(str::to_string).collect()
+    };
+    let id = |p: &String| p.starts_with("conversation=");
+    let words = |p: &String| p.starts_with("q=") && p.len() > 2;
+    let had = parts(was);
+    if !had.iter().any(id) || !had.iter().any(words) || parts(now).iter().any(words) {
+        return None;
+    }
+    let kept: Vec<String> = had.into_iter().filter(|p| !id(p)).collect();
+    Some(format!("{}?{}", was.split('?').next()?, kept.join("&")))
+}
+
 /// The host of a web address, as history and Chromium's rules know it.
 fn history_host(url: &str) -> Option<String> {
     let place = engine_cef::origin_of(url)?;
@@ -7071,6 +7116,28 @@ mod tests {
             "https://example.org/oauth/authorize?redirect_uri=https%3A%2F%2Fexample.org%2Fcb"
         ));
         assert!(!is_extension_sign_in("https://example.org/?q=redirect_uri"));
+    }
+
+    #[test]
+    fn a_search_outlives_its_conversation() {
+        let was = "https://search.brave.com/ask?q=how+far&conversation=09fd&source=web";
+        let kept = Some("https://search.brave.com/ask?q=how+far&source=web".to_string());
+        assert_eq!(search_again(was, "https://search.brave.com/ask"), kept);
+        assert_eq!(search_again(was, "https://search.brave.com/"), kept);
+        for (was, now) in [
+            (was, "https://search.brave.com/search?q=else"),
+            (was, "https://example.com/"),
+            (
+                "https://search.brave.com/ask?q=x",
+                "https://search.brave.com/",
+            ),
+            (
+                "https://search.brave.com/ask?conversation=1",
+                "https://search.brave.com/",
+            ),
+        ] {
+            assert_eq!(search_again(was, now), None, "{was} {now}");
+        }
     }
 
     #[test]
