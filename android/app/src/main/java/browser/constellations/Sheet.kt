@@ -66,6 +66,22 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
 /** What stands on such a page, from top to bottom. */
 @SuppressLint("ViewConstructor")
 class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui) {
+    /** Two fingers drawn apart (1) or together (-1) on it. */
+    var pinched: ((Int) -> Unit)? = null
+    private val pinch by lazy { android.view.ScaleGestureDetector(ui, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(d: android.view.ScaleGestureDetector): Boolean { val by = if (d.scaleFactor > 1.25f) 1 else if (d.scaleFactor < .8f) -1 else return false; pinched?.invoke(by); return true }
+    }) }
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (pinched == null) return super.dispatchTouchEvent(e)
+        pinch.onTouchEvent(e)
+        // Taken even where nothing lies under the finger, or Android would not tell of the second one.
+        if (e.pointerCount < 2) { super.dispatchTouchEvent(e); return true }
+        // Nothing under the fingers takes this for a tap, and the page does not scroll meanwhile.
+        parent.requestDisallowInterceptTouchEvent(true)
+        val c = android.view.MotionEvent.obtain(e).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(c); c.recycle()
+        return true
+    }
     fun head(name: String) {
         addView(ui.button("Back", Icon(ui, Look.BACK, 20, Look.SOFT)) { sheets.back() }, LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8); topMargin = dp(8) })
         addView(ui.text(name, 28f, Look.STRONG, 600).apply { letterSpacing = -.015f; setPadding(dp(24), dp(8), dp(24), dp(8)); isAccessibilityHeading = true })

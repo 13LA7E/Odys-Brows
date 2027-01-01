@@ -2,7 +2,7 @@
     python android/test/phone.py [name ...]     (adb in the PATH, the app installed, one phone connected)
 The phone reaches this computer at 127.0.0.1:<port> through `adb reverse`. Pages report by asking for /said?...
 """
-import base64, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
+import base64, hashlib, itertools, json, os, re, shutil, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP = os.environ.get("APP", "browser.constellations.android")
@@ -77,6 +77,20 @@ VTT = "WEBVTT\n\n00:00.000 --> 00:59.000\n<i>%s</i> stars\n"
 FILES["/film.vtt"] = ((VTT % "Bright").encode(), "text/vtt")
 FILES["/film-de.vtt"] = ((VTT % "Helle").encode(), "text/vtt")
 FILES["/tone.mp3"] = (open(os.path.join(HERE, "tone.mp3"), "rb").read(), "audio/mpeg")
+# A page like a video site's: its film is fed by a script; previews that run by themselves and a banner are ordinary files.
+STYLE = "<style>body{margin:0;font:16px sans-serif;background:%s;color:%s}p,h2{margin:14px 16px;line-height:1.5}</style>"
+LONG = "".join("<p>%s</p>" % (TEXT * 2) for _ in range(14))
+PAGES["/site"] = STYLE % ("#0f0f0f", "#eee") + "<div id=player><video id=v playsinline style='width:100%;aspect-ratio:16/9;background:#000'></video></div><h2>A long film</h2>" \
+    "<div class='ad-banner'><video id=ad muted loop playsinline src=/tiny.mp4?banner style='width:300px;height:250px'></video></div>" \
+    + "".join("<div><a href=/two><video class=preview muted loop playsinline src=/tiny.mp4?%d style='width:100%%;aspect-ratio:16/9'></video></a><p>Another film %d</p></div>" % (i, i) for i in range(3)) + \
+    "<script>const m=new MediaSource();v.src=URL.createObjectURL(m);m.onsourceopen=async()=>{await fetch('/stream/all.m3u8');const b=m.addSourceBuffer('video/mp4; codecs=\"avc1.42E01E,mp4a.40.2\"');" \
+    "b.appendBuffer(await(await fetch('/fragments.mp4')).arrayBuffer());b.onupdateend=()=>{m.endOfStream();say('ready')}};" \
+    "const go=()=>document.querySelectorAll('video[muted]').forEach(x=>x.play());setTimeout(go,500);player.onclick=()=>v.paused?v.play().then(()=>say('film')):v.pause()</script>"
+PAGES["/inline"] = STYLE % ("#fff", "#222") + "<video id=v playsinline src=/film.mp4 style='width:100%;aspect-ratio:16/9;background:#000'></video><h2>A film on a white page</h2>" + LONG + "<script>v.onclick=()=>v.paused?v.play().then(()=>say('playing')):v.pause()</script>"
+PAGES["/white"] = STYLE % ("#fff", "#222") + "<h2>White</h2>" + LONG + "<p id=end onclick=\"say('end')\" style='text-align:center;margin-bottom:0'>the very last line</p>"
+PAGES["/shop"] = STYLE % ("#fff", "#222") + "<h2>Shop</h2>" + LONG + "<nav style='position:fixed;left:0;right:0;bottom:0;height:56px;background:#eee;display:flex;justify-content:space-around;align-items:center'><b onclick=\"say('one')\">Home</b><b id=mid onclick=\"say('mid')\">Search</b><b>Bag</b></nav>"
+PAGES["/chat"] = STYLE % ("#fff", "#222") + "<div style='height:100vh;display:flex;flex-direction:column'><div style='flex:1;overflow:auto'><h2>Chat</h2>" + LONG + "</div><div style='padding:10px;background:#ddd'><input id=i aria-label=Message placeholder=Message style='width:90%;font-size:18px;padding:8px'></div></div>"
+PAGES["/notice"] = STYLE % ("#fff", "#222") + "<h2>News</h2>" + LONG + "<div style='position:fixed;left:0;right:0;bottom:0;background:#333;color:#fff;padding:10px 0'><p>We value your privacy. " + TEXT * 2 + "</p><p><button style='width:100%;font-size:20px;padding:10px' onclick=\"say('fine')\">Fine</button></p></div>"
 FILES["/chart.pdf"] = (one_page(), "application/pdf")
 PAGES["/scripts"] = "".join("<a href=%s style='font-size:36px;display:block;padding:40px 20px'>%s</a>" % (u, n) for u, n in (("/get.php?id=7", "told what it is"), ("/down.php?id=7", "told nothing")))
 FILES["/get.php"] = FILES["/film.mp4"]
@@ -104,6 +118,14 @@ def streams():
             for f in os.listdir(out):
                 FILES["/%s/%d/%s" % (way, high, f)] = (open(os.path.join(out, f), "rb").read(), "application/vnd.apple.mpegurl" if f.endswith("m3u8") else "video/mp2t")
             FILES["/%s/%d/key.bin" % (way, high)] = (bytes(range(16)), "application/octet-stream")
+        out = os.path.join(TEMP, "fragments.mp4")
+        if not os.path.exists(out):
+            film = os.path.join(HERE, "film.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-t", "20", "-i", film, "-vf", "scale=-2:360", "-c:v", "libx264", "-profile:v", "baseline", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "frag_keyframe+empty_moov+default_base_moof", out], check=True)
+            FILES["/fragments.mp4"] = (open(out, "rb").read(), "application/octet-stream")
+            tiny = os.path.join(TEMP, "tiny.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-t", "6", "-i", film, "-an", "-vf", "hue=h=120,scale=-2:180", "-c:v", "libx264", "-pix_fmt", "yuv420p", tiny], check=True)
+            FILES["/tiny.mp4"] = (open(tiny, "rb").read(), "video/mp4")
         FILES["/%s/all.m3u8" % way] = (("#EXTM3U\n" + "".join("#EXT-X-STREAM-INF:BANDWIDTH=%d,RESOLUTION=%dx%d\n%d/list.m3u8\n" % (h * 2000, h * 16 // 9, h, h) for h in (180, 360))).encode(), "application/vnd.apple.mpegurl")
         PAGES["/" + way] = "<h1>%s</h1><script>fetch('/%s/all.m3u8').then(r=>r.text()).then(()=>say('listed'))</script>" % (way, way)
     return True
@@ -195,7 +217,7 @@ class Site(BaseHTTPRequestHandler):
 
 
 def adb(*a, out=False):
-    r = subprocess.run(["adb", *a], capture_output=True, text=True, timeout=40)
+    r = subprocess.run(["adb", *a], capture_output=True, text=out != "raw", timeout=40)
     return r.stdout if out else r.returncode
 
 
@@ -227,6 +249,11 @@ def colour(name, rgb):
     want = (rgb >> 16, rgb >> 8 & 255, rgb & 255)
     with Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "out", "phone", name + ".png")) as i:
         return sum(n for n, c in i.convert("RGB").getcolors(1 << 24) if max(abs(a - b) for a, b in zip(c, want)) < 6)
+
+
+def pixel(x, y):
+    raw = adb("exec-out", "screencap", out="raw"); w = int.from_bytes(raw[:4], "little"); i = len(raw) - w * int.from_bytes(raw[4:8], "little") * 4 + (int(y) * w + int(x)) * 4
+    return tuple(raw[i:i + 3])
 
 
 def names():
@@ -315,15 +342,16 @@ def t_scroll():
     go("/tall")
     check("a page loads", heard("tall"))
     foot = see("foot")
-    check("what a page fixes to its bottom stands above the bar", foot and foot[2] < H - 96 * D, foot)
+    check("a bar of the page's own is at the very bottom", foot and foot[2] > H - (88 if sh("settings get secure navigation_mode").strip() == "0" else 40) * D, foot)
+    n = see("Page menu"); check("... and ours stands above it", n and foot and n[2] < H - 60 * D - 28 * D, n)
     tap("foot")
     check("... and can be tapped", heard("foot"))
     sh("input swipe %d %d %d %d 250" % (W / 2, H * .6, W / 2, H * .25)); time.sleep(1)
     n = names()
     check("scrolling down: the bar becomes the site's name", any(t[0] == "Show the bar" for t in n) and not any(t[0] == "Page menu" for t in n))
     said.clear()
-    sh("input tap %d %d" % (40 * D, H - 78 * D))  # below where it stood before
-    check("... and the fixed part comes down with it", heard("foot", 2))
+    n = see("Show the bar", 1); check("... and stands above it as well", n and n[2] < H - 60 * D, n)
+    sh("input tap %d %d" % (foot[1], foot[2])); check("... which can be tapped where the pill would be", heard("foot", 2))
     sh("input swipe %d %d %d %d 250" % (W / 2, H * .3, W / 2, H * .5)); time.sleep(.8)
     check("scrolling up: it stays small", any(t[0] == "Show the bar" for t in names()))
     tap("Show the bar")
@@ -331,6 +359,100 @@ def t_scroll():
     time.sleep(4.5)
     check("left alone, it draws together again", any(t[0] == "Show the bar" for t in names()))
     go("/type"); time.sleep(5); check("... on a page that doesn't scroll too", any(t[0] == "Show the bar" for t in names()))
+
+
+def t_bottom():
+    """The page goes down to the edge of the screen, and nothing of it stays behind the pill."""
+    px = pixel; low = H - (48 * D if sh("settings get secure navigation_mode").strip() == "0" else 0)  # above Android's three buttons
+    go("/white"); time.sleep(1); check("the page is seen beside the bar and below it", all(sum(px(4 * D, low - y * D)) > 700 for y in (4, 40, 90)), [px(4 * D, low - y * D) for y in (4, 40, 90)])
+    time.sleep(4); n = see("Show the bar", 3); check("... and beside the pill", all(sum(px(4 * D, low - y * D)) > 700 for y in (4, 20, 40)))
+    for _ in range(9): sh("input swipe %d %d %d %d 80" % (W / 2, H * .75, W / 2, H * .15))
+    time.sleep(1.5); e = see("the very last line", 3); check("its last line can be read above the pill", e and n and e[2] < n[2] - 20 * D, (e, n))
+    go("/chat"); time.sleep(5); n = see("Show the bar", 3)
+    check("the line of a chat is not under the pill", n and n[2] < low - 70 * D, n)
+    sh("input tap %d %d" % (W / 2, low - 25 * D)); time.sleep(2); sh("input text hello"); time.sleep(.7); check("... and can be written in", see("hello", 3)); back(); time.sleep(.5)
+    go("/notice"); time.sleep(2); tap("Page menu") ; time.sleep(.5); back(); time.sleep(.5); f, b = see("Fine", 3), see("Page menu", 3); check("the buttons of a notice stand above the bar", f and b and f[2] < b[2] - 40 * D, (f, b))
+    said.clear(); tap("Fine"); check("... and can be tapped", heard("fine"))
+    go("/two")
+
+
+def finger():
+    """Where the simulated phone takes touches from; None where they can't be sent by hand."""
+    found = "uid=0" in adb("shell", "id", out=True) and re.search(r"(/dev/input/event\d+)\s+name:\s+\"virtio_input_multi_touch_1\"", sh("getevent -pl"))
+    return found[1] if found else None
+
+
+def touches(to, steps):
+    """Sends each step at once (one `sendevent` for each number takes 30 ms, too slow for taps), then waits as long as it says."""
+    raw = [base64.b64encode(b"".join(struct.pack("<qqHHi", 0, 0, *e) for e in [*step, (0, 0, 0)])).decode() for step, _ in steps]
+    at = "/data/local/tmp/touch"
+    adb("shell", "; ".join(["echo %s | base64 -d > %s%d" % (r, at, n) for n, r in enumerate(raw)] + ["cat %s%d > %s" % (at, n, to) + ("; sleep %.3f" % wait if wait else "") for n, (_, wait) in enumerate(steps)] + ["rm -f %s*" % at]))
+
+
+HAIR = itertools.count(int(time.time()), 7)
+
+
+def quick(x, y, times):
+    """Taps one after the other in a turned player. From the start of one to the start of the next it may take 300 ms, and `input` needs longer on an old Android."""
+    to = finger()
+    if not to: return sh("; sleep .1; ".join(["input tap %d %d" % (x, y)] * times))
+    # Never twice the same spot: Linux does not repeat a number that is the same, and Android 11 has forgotten it once the screen turned.
+    down = lambda: [(3, 47, 0), (3, 57, 80), (3, 53, int((W - y) / W * 32767) + next(HAIR) % 90), (3, 54, int(x / H * 32767) + next(HAIR) % 90), (3, 58, 500), (1, 330, 1)]
+    touches(to, [step for _ in range(times) for step in ((down(), 0), ([(3, 57, -1), (1, 330, 0)], .02))])
+
+
+def pinch(x, y, a, b):
+    """Two fingers beside each other, from `a` to `b` points apart; upright only. False where it can't be simulated."""
+    to = finger()
+    if not to: return False
+    steps = []
+    for i in range(13):
+        d = (a + (b - a) * i / 12) * D / 2; step = [(1, 330, 1)] if i == 0 else []
+        for slot, at in ((0, x - d), (1, x + d)):
+            step += [(3, 47, slot)] + ([(3, 57, 70 + slot), (3, 58, 500)] if i == 0 else []) + [(3, 53, int(at / W * 32767)), (3, 54, int(y / H * 32767))]
+        steps.append((step, .02))
+    touches(to, steps + [([(3, 47, 0), (3, 57, -1), (3, 47, 1), (3, 57, -1), (1, 330, 0)], .1)]); time.sleep(1)
+    return True
+
+
+def press(x, y):
+    sh("input swipe %d %d %d %d 900" % (x, y, x, y)); time.sleep(1)
+
+
+def t_live():
+    """What plays is shown in the pill and above the bar."""
+    streams(); go("/inline"); time.sleep(1)
+    check("nothing is shown before it plays", not see("Pause", 0) and not see("Play", 0))
+    sh("input tap %d %d" % (W / 2, H * .13)); check("the page's video plays", heard("playing")); time.sleep(1.5); wake()
+    n = [x[0] for x in names()]; check("the bar says what plays", "Page inline" in n and "Pause" in n and "Open the player" in n and "Download the video" in n, n); picture("live-bar")
+    time.sleep(4.5); n = names(); w = [x[0] for x in n]; check("the pill does too", "Show the bar" in w and "Page inline" in w and "Pause" in w and "Download the video" in w, w); picture("live-pill")
+    tap("Pause", 1); time.sleep(1.2); check("it stops there", see("Play", 2)); tap("Play", 1); time.sleep(1.2); check("... and goes on", see("Pause", 2))
+    a = [x for x in names() if x[0] == "Show the bar"]; check("... and the pill stays one", a)
+    tap("Download the video", 1); n = see("Download Page inline.mp4?", 6); check("it downloads the video", n); back(); time.sleep(.5)
+    go("/inline"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .13)); heard("playing"); time.sleep(1); go("/two"); time.sleep(.5); wake(); n = [x[0] for x in names()]
+    check("in another tab, what plays goes on being shown", "Page inline" in n and "Pause" in n, n); picture("live-other")
+    wake(); tap("Pause", 1); time.sleep(1); check("... and can be stopped from there", see("Play", 2))
+    go("/files"); time.sleep(.5); tap("slow file", 2); tap_exact("Download") if see("Download slow", 4) else None; time.sleep(.5); wake(); check("a download under way is shown", see("Show the download", 4)); picture("live-download"); time.sleep(4.5); picture("live-download-pill")
+    check("... in the pill as well", see("Show the bar", 2) and see("Show the download", 1)); tap("Show the download", 1); check("... and a tap shows the downloads", see("Search downloads", 3) or see("Private folder", 3)); leave(); sh("rm -f /sdcard/Download/slow*")
+
+
+def t_which():
+    """On a page with a film, a banner and previews: the film is what is downloaded, and any of them when it is held."""
+    if not streams(): return print("     left out: it needs ffmpeg on this computer")
+    def play(): go("/site"); time.sleep(1.5); sh("input tap %d %d" % (W / 2, H * .13)); heard("film"); time.sleep(1.5)
+    size = lambda: [int(x) for x in sh("ls -l /sdcard/Download/ | grep -i -e tiny -e 'Page site' -e 'Another' | awk '{print $5}'").split()]
+    clean = lambda: sh("rm -f /sdcard/Download/tiny* '/sdcard/Download/'Page*  '/sdcard/Download/'Another*"); clean()
+    play(); wake(); n = [x[0] for x in names()]; check("the page's film is the one that is shown, not a preview", "Page site" in n, n)
+    tap("Page menu"); tap("Download the video", 3); see("360p", 8); n = [x[0] for x in names()]
+    check("its sizes are offered, and no preview", any(x.startswith("360p") for x in n) and any(x.startswith("180p") for x in n) and not any("tiny" in x for x in n), n)
+    check("... the others stand behind one more tap", tap("Other videos on this page", 2) and see("tiny.mp4", 5)); back(); time.sleep(.6)
+    press(W / 2, H * .16); n = [x[0] for x in names()]; check("held, the film offers to be downloaded and to fill the screen", "Download this video" in n and "Full screen" in n, n); picture("held-film")
+    tap("Download this video", 1); check("... and it is the film", see("360p", 8)); back(); time.sleep(.6)
+    press(150 * D, H * .53); n = [x[0] for x in names()]; check("a banner can be held as well", "Download this video" in n, n)
+    tap("Download this video", 1); see("Download ", 6); tap_exact("Download"); time.sleep(4); got = size(); check("... and is what is saved then", got == [len(FILES["/tiny.mp4"][0])], (got, len(FILES["/tiny.mp4"][0])))
+    press(W / 2, H * .82); n = [x[0] for x in names()]; check("a preview in a link offers both", "Download this video" in n and "Another film 0" in n and any(x.startswith("Open in a new tab") for x in n), n); picture("held-preview")
+    tap("Full screen", 1); time.sleep(2); still(); n = [x[0] for x in names()]; check("... and fills the screen", "Close the player" in n and "0:06" in n, n); back(); time.sleep(1.2)
+    check("then the page is as it was", see("Page menu", 4)); leave(); clean()
 
 
 def t_ask():
@@ -487,11 +609,13 @@ def t_tabs():
 
 def t_move():
     go("/two"); go("/hold"); go("/tall")
-    side = lambda a, b, ms: wake() and sh("input swipe %d %d %d %d %d" % (W * a, bar(), W * b, bar(), ms))
-    side(.5, .62, 400); time.sleep(.8)
+    here = lambda: wake() and int(see("Page menu")[2])  # it stands above the page's own bar here
+    side = lambda a, b, ms, y=0: (y or wake()) and sh("input swipe %d %d %d %d %d" % (W * a, y or bar(), W * b, y or bar(), ms))
+    side(.5, .62, 400, here()); time.sleep(.8)
     check("a short push sideways stays on the page", see("foot", 1))
     hits.clear()
-    wake(); sh("input swipe %d %d %d %d 300; input swipe %d %d %d %d 300" % ((W * .3, bar(), W * .8, bar()) * 2)); time.sleep(1)
+    # The bar stands higher on the first page, but keeps its place for the next swipe.
+    y = here(); sh("input swipe %d %d %d %d 300; input swipe %d %d %d %d 300" % ((W * .3, y, W * .8, y) * 2)); time.sleep(1.5)
     check("two quick swipes: two tabs back", see("Two", 6), [n[0] for n in names()][:4])
     side(.8, .3, 160); time.sleep(1)
     check("... and one forward", see("held link", 6))
@@ -753,6 +877,46 @@ def still():
     sh("input keyevent KEYCODE_MEDIA_PAUSE"); return see("Close the player", 6)
 
 
+def more(name, wait=3):
+    """A button of the player, wherever it has room."""
+    return tap(name, 1) or tap("More for the player", 2) and tap(name, wait)
+
+
+def t_views():
+    """Files as a list or side by side, larger and smaller, and a look into one that is held."""
+    sh("rm -f /sdcard/Download/film* /sdcard/Download/p.*")
+    for link, name in (("a film", "film.mp4"), ("a picture", "p.webp")):
+        go("/files"); tap(link); tap_exact("Download") if see("Download " + name) else None
+        see(name.replace("webp", "jpg") + " is in Downloads", 10)
+    tap("Page menu"); tap("Downloads"); time.sleep(1.5); tap("Videos, "); time.sleep(1.5); a = see("film.mp4, ", 3); picture("views-list")
+    check("films are a list at first", a)
+    tap("Side by side"); time.sleep(1); n = names(); check("... and stand side by side when wanted", any(x[0] == "film.mp4" and x[1] < W / 2 for x in n) and not any(x[0].startswith("film.mp4, ") for x in n), [x[0] for x in n]); picture("views-grid")
+    tap("Larger pictures"); time.sleep(.6); tap("Larger pictures"); time.sleep(1); b = [x for x in names() if x[0] == "film.mp4"]; check("larger: one below the other", b and abs(b[0][1] - W / 2) < 9 * D, b); picture("views-large")
+    check("... with what is known about it", any("127.0.0.1" in x[0] for x in names()))
+    tap("Smaller pictures"); time.sleep(.6); tap("Smaller pictures"); time.sleep(.6); tap("Smaller pictures"); time.sleep(1); b = [x for x in names() if x[0] == "film.mp4"]; check("smaller: four beside each other", b and b[0][1] < W / 4, b)
+    back(); time.sleep(.8); tap("Videos, "); time.sleep(1); b = [x for x in names() if x[0] == "film.mp4"]; check("it is kept", b and b[0][1] < W / 4, b)
+    press(*b[0][1:]) if b else None; time.sleep(1); n = [x[0] for x in names()]
+    check("a film that is held shows a preview", any(x.startswith("Preview of film.mp4") for x in n) and "Play" in n, n); one = still_picture(); time.sleep(1.2); check("... which moves", one != still_picture()); picture("views-held")
+    check("... without a sound of ours", film_state()[0] != 3, film_state())
+    p = see("Preview of film.mp4", 2); sh("input swipe %d %d %d %d 600" % (W * .3, p[2], W * .8, p[2])) if p else None; time.sleep(.5); check("a finger across it stays in it", see("Preview of film.mp4", 2))
+    tap("Preview of film.mp4", 1); time.sleep(3); check("a tap opens the film", film_state()[0] == 3, film_state()); back(); time.sleep(1.5)
+    back(); time.sleep(.6); tap("Pictures, "); time.sleep(1); b = see("p.jpg", 3); press(*b[1:]) if b else None; check("a picture that is held is shown large", see("Preview of p.jpg", 3)); picture("views-picture"); back(); time.sleep(.6)
+    back(); time.sleep(.6); tap("Videos, "); time.sleep(1)
+    at = lambda: next((x[1] for x in names() if x[0] == "film.mp4"), 0)
+    a = at()
+    if pinch(W / 2, H * .5, 90, 260):
+        b = at(); check("two fingers drawn apart: larger", b > a + 5 * D, (a, b))
+        pinch(W / 2, H * .5, 260, 60); c = at(); check("... and together: smaller", 0 < c < b - 5 * D, (b, c))
+    for _ in range(3): tap("Smaller pictures"); time.sleep(.5)
+    tap("Larger pictures"); time.sleep(.5); tap("As a list"); time.sleep(1); check("back to a list", see("film.mp4, ", 3)); leave(); sh("rm -f /sdcard/Download/film* /sdcard/Download/p.*")
+
+
+def still_picture():
+    """The colours in the middle of the preview, as one number."""
+    p = see("Preview of film.mp4", 2); raw = adb("exec-out", "screencap", out="raw"); w = int.from_bytes(raw[:4], "little"); start = len(raw) - w * int.from_bytes(raw[4:8], "little") * 4
+    return hash(b"".join(raw[start + (y * w + int(W * .2)) * 4:start + (y * w + int(W * .8)) * 4] for y in range(p[2] - int(40 * D), p[2] + int(40 * D), 9))) if p else 0
+
+
 def t_player():
     """A film and a sound from Downloads."""
     sh("rm -f /sdcard/Download/film* /sdcard/Download/tone*")
@@ -771,7 +935,7 @@ def t_player():
     check("... lying across the screen", wide and (wide[2] or wide[1]) in ("90", "270", "1", "3"), wide and wide[0])
     # Turned, the screen is as wide as it was high.
     a = film_state()[1]
-    sh("input tap %d %d; sleep .1; input tap %d %d" % ((H * .85, W * .5) * 2)); time.sleep(1.2)
+    quick(H * .85, W * .5, 2); time.sleep(1.2)
     b = film_state()[1]
     check("two taps at the right: ten seconds on", 9000 < b - a < 16000, (a, b))
     # The buttons come with a tap and go by themselves: the big one is in the middle.
@@ -782,6 +946,18 @@ def t_player():
     check("a swipe sideways goes through the film", 10000 < c - s[1] < 30000, (s[1], c))
     tap("1×", 2); tap("1.5×", 3); time.sleep(.5); tap("Play", 3); time.sleep(1.5)
     check("faster", film_state()[0] == 3 and film_state()[2] == 1.5, film_state())
+    # Held, twice as fast, and as before when the finger is gone.
+    p = subprocess.Popen(["adb", "shell", "input swipe %d %d %d %d 2600" % ((H * .5, W * .3) * 2)]); time.sleep(1.8); fast = film_state()[2]; p.wait(); time.sleep(.8); check("held: twice as fast", fast == 2.0 and film_state()[2] == 1.5, (fast, film_state()))
+    still(); a = film_state()[1]; time.sleep(3.5 if not see("Close the player", 0) else 0)
+    sh("input tap %d %d" % (H * .3, W * .25)) if see("Close the player", 0) else None; time.sleep(.6)
+    a = film_state()[1]; quick(H * .15, W * .5, 3); time.sleep(1); b = film_state()[1]; check("three taps at the left: twenty seconds back", 17000 < a - b < 23000 or b == 0 and a < 21000, (a, b))
+    still(); check("the picture can fill the screen", tap("Fill the screen", 3) and see("Show the whole picture", 3)); picture("player-fill"); tap("Show the whole picture", 2)
+    time.sleep(1)
+    if pinch(W / 2, H / 2, 90, 260):
+        still(); check("two fingers drawn apart: it fills the screen", see("Show the whole picture", 3))
+        pinch(W / 2, H / 2, 260, 60); still(); check("... and together: the whole picture", see("Fill the screen", 3))
+    check("it can go on again and again", more("Repeat") and tap("This one", 3)); check("a picture of it can be saved", more("Save this picture") and see("film 0.", 8), [x[0] for x in names()][:9])
+    sh("input keyevent KEYCODE_MEDIA_PLAY"); time.sleep(.8)
     sh("input keyevent KEYCODE_MEDIA_PAUSE"); time.sleep(.8)
     check("a button on headphones stops it", film_state()[0] == 2, film_state())
     back(); time.sleep(1.5)
@@ -812,10 +988,10 @@ def t_nap():
         FILES["/tone.mp3"] = (open(long, "rb").read(),) + tuple(FILES["/tone.mp3"][1:])
     sh("rm -f /sdcard/Download/tone*"); go("/files"); tap("a sound"); tap_exact("Download") if see("Download tone.mp3") else None
     see("tone.mp3 is in Downloads", 10); tap("Page menu"); tap("Downloads"); time.sleep(1.5); tap("Music, "); time.sleep(1); tap("tone.mp3, "); time.sleep(2)
-    still(); check("the player offers to stop after a time", tap("Stop after a time", 4)); picture("nap")
+    still(); check("the player offers to stop after a time", more("Stop after a time")); picture("nap")
     n = [t[0] for t in names()]
     check("... from 15 minutes to 2 hours, off at first", "15 minutes" in n and "2 hours" in n and any(x.startswith("Off") for x in n), n[:12])
-    tap("15 minutes"); time.sleep(1); picture("nap-on"); tap("Stop after a time", 4)
+    tap("15 minutes"); time.sleep(1); picture("nap-on"); more("Stop after a time")
     check("... and says how long is left", see("Off (15 min left)", 4), [t[0] for t in names()][:12])
     if os.environ.get("NAP"):
         back(); tap("Play", 3); start = time.time()

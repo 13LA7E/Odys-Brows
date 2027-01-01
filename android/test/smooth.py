@@ -25,6 +25,7 @@ def measure(name, act, times=4):
     if APP + "/" not in sh("dumpsys window | grep mCurrentFocus"):
         print("%-22s left out: another app is in front" % name)
         return
+    phone.wake()  # the pill is narrower than the swipes along the bar
     sh("dumpsys gfxinfo %s reset" % APP)
     for _ in range(times):
         act()
@@ -60,4 +61,5 @@ if __name__ == "__main__":
         phone.go(p)
     print(sh("dumpsys display | grep -m1 -oE 'mActiveRenderFrameRate=[0-9.]+'").strip())
     for n in sys.argv[2:] or ALL:
+        phone.wake(); BAR = int(phone.see("Page menu", 3)[2])  # it stands higher over a page with a bar of its own
         measure(n, ALL[n])

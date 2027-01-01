@@ -85,7 +85,7 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
     private var fade = 0f
     private var run: ValueAnimator? = null
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
-    private val shell = Shell(dp(32f))
+    private val shell = Shell(dp(.7f))
     /** 0 the bar, 1 the pill. */
     private var small = 0f
 
@@ -170,12 +170,12 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         return s
     }
 
-    /** From the bar (0) to the pill (1), whose text is `width` wide and stands `drop` lower. */
-    fun shrink(share: Float, width: Float, drop: Float) {
+    /** From the bar (0) to the pill (1), which is `width` wide, `high` high and stands `drop` lower. */
+    fun shrink(share: Float, width: Float, high: Float, drop: Float) {
         val crossed = small < .5f != share < .5f
         small = share
         if (crossed) edges()
-        shell.small(share, width, drop)
+        shell.small(share, width, high, drop)
         if (mode == Mode.SHOW) {
             if (share > 0f) show.animate().cancel()
             show.alpha = (1 - share * 2.2f).coerceAtLeast(0f)
@@ -311,11 +311,13 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
 }
 
 /** The dark shape behind the bar, which draws together into the pill. */
-private class Shell(private val pill: Float) : android.graphics.drawable.Drawable() {
+private class Shell(hair: Float) : android.graphics.drawable.Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.SURFACE }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = EDGE; style = Paint.Style.STROKE; strokeWidth = hair.coerceAtLeast(1f) }
+    private var pill = 0f
     val r = android.graphics.RectF()
     private var share = 0f; private var narrow = 0f; private var drop = 0f
-    fun small(s: Float, width: Float, lower: Float) { share = s; narrow = width; drop = lower; shape(); invalidateSelf() }
+    fun small(s: Float, width: Float, high: Float, lower: Float) { share = s; narrow = width; pill = high; drop = lower; shape(); invalidateSelf() }
     private fun shape() {
         val w = bounds.width() + (narrow - bounds.width()) * share
         val h = bounds.height() + (pill - bounds.height()) * share
@@ -323,7 +325,11 @@ private class Shell(private val pill: Float) : android.graphics.drawable.Drawabl
         r.set(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
     }
     override fun onBoundsChange(b: android.graphics.Rect) = shape()
-    override fun draw(canvas: Canvas) = canvas.drawRoundRect(r, r.height() / 2, r.height() / 2, paint)
+    override fun draw(canvas: Canvas) {
+        canvas.drawRoundRect(r, r.height() / 2, r.height() / 2, paint)
+        val i = edge.strokeWidth / 2
+        canvas.drawRoundRect(r.left + i, r.top + i, r.right - i, r.bottom - i, r.height() / 2 - i, r.height() / 2 - i, edge)
+    }
     override fun getOutline(o: android.graphics.Outline) = o.setRoundRect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt(), r.height() / 2)
     override fun setAlpha(a: Int) { paint.alpha = a }
     override fun setColorFilter(f: android.graphics.ColorFilter?) { paint.colorFilter = f }
@@ -355,15 +361,31 @@ fun drawLight(canvas: Canvas, w: Float, h: Float, paint: Paint, share: Float, al
     canvas.drawPath(part, paint)
 }
 
-/** What the bar becomes while a page is read: the site's name. The bar draws the shape behind it. */
+/**
+ * What the bar becomes while a page is read: the site's name. While something goes on, that instead: what plays or is being
+ * downloaded, how far it is, and a button for each of the two things most often wanted. The bar draws the shape behind it.
+ */
 @SuppressLint("ViewConstructor")
-class Pill(c: Context, private val helm: Helm, tap: () -> Unit) : FrameLayout(c) {
+class Pill(c: Context, private val helm: Helm, private val shaped: () -> Unit, tap: () -> Unit) : FrameLayout(c) {
     private val name: TextView = c.text("", 13f)
     private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.ACCENT; style = Paint.Style.STROKE; strokeWidth = dp(1.5f); strokeCap = Paint.Cap.ROUND }
     private var share = 1f
     private val body = object : LinearLayout(c) {
         override fun dispatchDraw(canvas: Canvas) { super.dispatchDraw(canvas); if (share < 1f) drawLight(canvas, width.toFloat(), height.toFloat(), light, share, 1f) }
     }
+    private val ring = Ring(c)
+    private val title = c.text("", 13f, Look.TEXT, 500)
+    private val note = c.text("", 11f, Look.MUTED)
+    private val save = c.button("Download the video", Icon(c, Look.SAVE, 18, Look.SOFT)) { live?.save?.invoke() }
+    private val more = LinearLayout(c)
+    var live: Live? = null
+        private set
+    private var looks: List<Any?>? = null
+    private var grow: ValueAnimator? = null
+
+    /** How large the shape behind it is, on its way from one size to the other. */
+    var wide = 0f; private set
+    var high = dp(32f); private set
 
     init {
         body.gravity = Gravity.CENTER_VERTICAL
@@ -372,18 +394,30 @@ class Pill(c: Context, private val helm: Helm, tap: () -> Unit) : FrameLayout(c)
         name.compoundDrawablePadding = dp(8)
         body.addView(name)
         addView(body, LayoutParams(-2, dp(32), Gravity.CENTER))
+        more.gravity = Gravity.CENTER_VERTICAL
+        more.addView(ring, dp(48), dp(48))
+        val words = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        title.maxWidth = dp(168); note.maxWidth = dp(168)
+        for (v in listOf(title, note)) words.addView(v, LinearLayout.LayoutParams(-2, -2)) // as wide as what is written, each time
+        note.setPadding(0, dp(3), 0, 0)
+        more.addView(words, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); marginEnd = dp(18) })
+        more.addView(save, dp(48), dp(48))
+        more.visibility = GONE
+        addView(more, LayoutParams(-2, dp(48), Gravity.CENTER))
+        ring.setOnClickListener { live?.turn?.invoke() }
         clipToPadding = false; clipChildren = false
         setPadding(dp(16), 0, dp(16), 0)
         elevation = dp(11f) // before the bar's shape
         contentDescription = "Show the bar"
         setOnClickListener { tap() }
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
     }
 
+    /** Every touch is looked at here first: the bar's swipes begin on its buttons too. */
+    override fun onInterceptTouchEvent(e: MotionEvent) = true
     @SuppressLint("ClickableViewAccessibility") // a tap still ends in performClick
-    override fun onTouchEvent(e: MotionEvent): Boolean { helm.gesture(e) { performClick() }; return true }
-
-    /** How wide the shape behind it is. */
-    val wide get() = body.width.toFloat()
+    override fun onTouchEvent(e: MotionEvent): Boolean { val b = under(e); if (e.actionMasked == MotionEvent.ACTION_DOWN) b?.isPressed = true; helm.gesture(e) { (b ?: this).performClick() }; if (e.actionMasked != MotionEvent.ACTION_DOWN) { val out = b == null || e.actionMasked != MotionEvent.ACTION_MOVE; if (out) { ring.isPressed = false; save.isPressed = false } }; return true }
+    private fun under(e: MotionEvent): View? = if (more.visibility != VISIBLE) null else listOf<View>(ring, save).firstOrNull { it.visibility == VISIBLE && e.x >= more.left + it.left && e.x < more.left + it.right }
 
     fun state(tab: Tab) {
         val fine = tab.safe
@@ -392,4 +426,39 @@ class Pill(c: Context, private val helm: Helm, tap: () -> Unit) : FrameLayout(c)
         share = tab.progress / 100f
         body.invalidate()
     }
+
+    fun state(l: Live?) {
+        live = l
+        val now = l?.looks()
+        if (now != looks) {
+            looks = now
+            val was = more.visibility == VISIBLE
+            if (l != null) {
+                title.text = l.title; note.text = l.note; note.visibility = if (l.note.isEmpty()) GONE else VISIBLE
+                ring.sign(l.sign); ring.contentDescription = l.does
+                save.visibility = if (l.save != null) VISIBLE else GONE
+            }
+            if (was != (l != null)) {
+                val (out, into) = if (was) more to body else body to more
+                out.visibility = GONE; into.visibility = VISIBLE
+                into.animate().cancel(); into.alpha = 0f; into.animate().alpha(1f).setDuration(Motion.CALM).setInterpolator(Motion.OUT).start()
+            }
+        }
+        tick()
+    }
+    fun tick() { live?.let { ring.share = it.share().coerceAtLeast(0f) } }
+
+    /** The shape goes to the size of what is in it now. */
+    private fun fit() {
+        val v = if (more.visibility == VISIBLE) more else body
+        val w = v.width.toFloat(); val h = v.height.toFloat()
+        if (w == 0f || goal == w to h) return
+        goal = w to h
+        grow?.cancel()
+        val w0 = wide; val h0 = high
+        fun at(s: Float) { wide = w0 + (w - w0) * s; high = h0 + (h - h0) * s; shaped() }
+        if (w0 == 0f || !Motion.on || visibility != VISIBLE) { post { at(1f) }; return }
+        grow = ValueAnimator.ofFloat(0f, 1f).apply { duration = Motion.CALM; interpolator = Motion.OUT; addUpdateListener { at(it.animatedValue as Float) }; start() }
+    }
+    private var goal = 0f to 0f
 }

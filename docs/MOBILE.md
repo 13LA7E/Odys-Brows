@@ -51,6 +51,9 @@ Pictures of pages are kept in memory only, at half size, for ten tabs at most.
 
 - The open tabs (the trail) are pulled up from the bar at the bottom.
 - The bar shrinks to a small pill on any scrolling, and by itself after 4 seconds over a loaded page; only a tap brings it back (owner, 26 Dec; before, scrolling up did too). It stays while a screen reader is on.
+- **The page goes down to the edge of the screen (owner, 31 Dec)**; bar and pill float on it, with a hair of light around them for dark pages. The strip of sky below the page (M-09) is gone. What the page keeps at its own bottom is told apart by `foot.js`: a bar or a line to write in stays at the edge and the pill stands above it; a notice with buttons stands above the pill, on ground of its own colour; a long page gets room at its end, so that its last line can be pulled up above the pill.
+- **The live pill (owner, 31 Dec):** once the page's video has played, the pill is 48 high and shows play or pause with how far it is around it, the title, and a button to download it. Above the full bar the same stands as a card, with the player's button. Also for what plays in another tab and for downloads under way. What is private is not named there. It stays while the video is paused and goes when it ends.
+- **A video of a page that is held** (owner's idea, 31 Dec) offers: download this one, full screen, play or pause, and what its link offers. It works through a player's own buttons that lie on the video.
 - The pill shows the site's name ("YouTube"), the bar its address (owner, 26 Dec). The name comes from the address, never from the page; look-alikes, shared hosts and unencrypted sites are written out (`Address.name`).
 - Matters most: sync with the computer, asking the AI, passwords, spaces and private tabs.
 - The phone: OnePlus Nord 5, 1272 x 2800 pixels.

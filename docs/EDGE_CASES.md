@@ -339,6 +339,15 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - The private folder: no screen lock on the phone; the phone switched off while a file is moved (the old one goes only when the new one is whole and noted); a damaged list (the files are found again); the folder in the list of open apps, in screenshots, on the lock screen, in "Clear the list" and in search; the app removed (said on the page: its files are gone).
 - A harmful file gets no preview.
 
+### The live pill, the film of a page, viewing modes (M-11)
+
+- A page with one film, a banner that plays by itself and previews: the film is offered, the others behind one more tap (`test_film.js`, `phone.py which`). A film fed by a script (blob:) has no address: what a `<video>` asked for itself is then another one. Several streams: the one as long as the film.
+- A video is held whose player has buttons or a poster on it: found; a video that a notice covers: not. A video in a link offers both. While our player is open nothing is taken over.
+- The lower edge of a page: a bar of its own, a chat, a cookie notice, a page as high as the screen, a long page's last line, Android's three buttons, the keyboard (`phone.py scroll bottom`).
+- Nothing in the pill may change its text while it stands still, or the tests can't read the screen: how far it is is only drawn.
+- YouTube, live and protected films: shown in the pill, without a download button. Private downloads: "A private download".
+- A preview of a held file: without sound, ends when the card goes, none for harmful files; hundreds of files: 60 at a time.
+
 ### The app renews itself (M-06)
 
 - A damaged file, one with another key, one that is not newer or is another app: refused before Android sees it, and deleted.
