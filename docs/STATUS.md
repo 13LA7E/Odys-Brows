@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 and G-03 on the branch `location-2`, stopped at the pictures as the owner asked) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`), B (`b-pill`), C (`c-look`), D (`d-security`; the engine 158 is being built). Next: E.
+**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`), B (`b-pill`), C (`c-look`), D (`d-security`; the engine 158 is being built), F (`f-fixes`). E waits for the engine build, which would spoil its numbers. G (`g-stars`). Next: H.
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
@@ -218,6 +218,22 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-02: Claude Code / Opus 5.6: G5 and G6, pinned apps as free stars (branch `g-stars`)
+- **PC** (`ui/freestars.js`, `ui/rail.js`, `app/shell/src/lib.rs`): shortcuts and pinned tabs stand in the sky beside the trail, each with its icon at a fixed place a little off the row. No line to the trail, open or not, after a restart too. One line for a star and the tabs really opened from it (or the one it was opened from); it draws in, and fades when the last one closes. A tab opened from a shortcut is on the shortcut's star. The shell keeps what belongs where (`Tab.app`, `Tab.place`, saved in the session; shortcuts' places in the setting `railPlaces`).
+- A star shows open (a dot), in front (ring), asleep (dim), playing (bars) and new (a dot at the top), and says it to a screen reader. It is pulled with the pointer or moved with Shift and the arrow keys; where one stands, the two change places.
+- **Phone** (`Stars.kt`): the same above the trail, with the site's own icon kept in the app's folder while it is pinned; hold opens the menu, hold and pull moves it, TalkBack has "Move left/right/up/down". Private tabs can be pinned too, in memory only, with a letter instead of an icon (nothing is fetched). The new tab page no longer draws a line through a pinned tab.
+- Found on the way: a shortcut whose tab was open already brought the page to the front without telling the interface.
+- Verified: see below. Idle: no timer and no animation at rest was added.
+
+### 2027-01-02: Claude Code / Opus 5.6: F1 to F4, curves, scrolling and room (branch `f-fixes`)
+- **F1, jagged curves.** Three causes, none of them the drawing itself: (1) the engine cut the notch and the page's corners for an interface at 100%; at 110% (or 90, 125) the curves did not meet, and in the gap an older picture of the page showed as a broken line; (2) the trail's width slides as a property of `#app`, which nobody watched, so its cut-out kept the width of the first frame; (3) at a scaled screen the page's left edge fell between two pixels. The interface now reports its real size and place, and the trail ends on a whole pixel (up to 2 units narrower or wider, only when the interface is scaled).
+- **F2:** all of Settings scrolls, wherever the pointer is; the menu stays put and scrolls by itself when the window is low.
+- **F3:** our own scroll bar on our own pages: slim, at the far right, there while something scrolls or the pointer is at the edge, brighter under the pointer, can be dragged, gone after 1.2 s (`ui/scrollbars.js`, no timer at rest). The phone shows Android's fading one in the same look.
+- **F4:** Settings, the AI page, History, Bookmarks, Downloads and Notes are clear of trail, notch and Helm in every mode. Small windows get narrower columns; Settings' menu becomes a row on top. The Helm gets narrower instead of lying on the wide trail.
+- Verified: `corners_sizes` 50 of 50 (screens at 100, 125, 150, 175, 200%; interface at 90 to 125%; light and dark pages), `own_pages` 57 of 57 (4 window sizes, narrow and wide, docked and floating, Helm at 3 places, 6 pages; wheel over 6 places; the bar shown, hidden, dragged), all design boards still match.
+- Edge cases: EDGE_CASES §12. While the trail slides, its corners are stepped for that third of a second, as before (drawing them every frame trails behind).
+- **Needs testing on:** Windows (`corners_sizes`, `own_pages` are on its list).
 
 ### 2027-01-01: Claude Code / Opus 5.6: D11 and D12, security (branch `d-security`)
 - Mended, the worst first:

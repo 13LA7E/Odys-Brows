@@ -101,3 +101,5 @@ keep_film
 glass
 page_reach
 private_file
+corners_sizes
+own_pages

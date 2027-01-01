@@ -2,6 +2,7 @@
 // Handles the tab tree, active state, pinned apps, new-tab ring, spaces and settings.
 import { NAME } from './brand.js';
 import { interfaceScale } from './interface.js';
+import { freeStars, layOut, lineMotion, linkPath, linksOf, movable, moveTo, settleIn } from './freestars.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -18,11 +19,13 @@ const PIN_ICONS = {
 
 /** The shortcuts to show, from the settings. Without settings (the design boards) it is the
  *  design's own set. `expanded` has room for Files and Maps too. */
-export function railPins(settings, expanded) {
+export function railPins(settings, expanded, tabs = []) {
   if (!settings) {
     return (expanded ? ['Mail', 'Calendar', 'Notes', 'Files', 'Maps', 'Odysseus'] : ['Mail', 'Calendar', 'Notes'])
       .map((name) => ({ name, title: name }));
   }
+  // The narrow trail shows these two only while they are open.
+  const room = (name) => expanded || tabs.some((t) => t.app === name);
   const slot = (name, key, first) => {
     const service = settings[key] || first;
     return service === 'Off' ? null : { name, title: `${name} (${service})` };
@@ -31,8 +34,8 @@ export function railPins(settings, expanded) {
     slot('Mail', 'railMail', 'Gmail'),
     slot('Calendar', 'railCalendar', 'Google'),
     slot('Notes', 'railNotes', 'Built-in'),
-    expanded ? { name: 'Files', title: 'Files' } : null,
-    expanded ? slot('Maps', 'railMaps', 'Google') : null,
+    room('Files') ? { name: 'Files', title: 'Files' } : null,
+    room('Maps') ? slot('Maps', 'railMaps', 'Google') : null,
     slot('AI', 'railAi', 'Claude'),
     settings.railOdysseus === false ? null : { name: 'Odysseus', title: 'Odysseus' },
   ].filter(Boolean);
@@ -84,6 +87,141 @@ function pinButton(pin, css, onOpen) {
   });
   return b;
 }
+
+/** A pinned tab's own icon; a site without one gets its first letter. */
+function appIcon(tab) {
+  if (tab.icon) return siteIcon({ icon: tab.icon }, 18);
+  const host = /^[a-z]+:\/\/(?:www\.)?([^/:]+)/.exec(tab.url || '')?.[1] || tab.title || '?';
+  const letter = el('span', null, host[0].toUpperCase());
+  letter.style.cssText = 'width:20px;height:20px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--w-trail);font-size:11.5px;font-weight:600;line-height:20px;text-align:center;';
+  return letter;
+}
+
+/** A free star: its icon, and whether it is open, asleep, playing or has news (G6). */
+function freeStar(star, at, o) {
+  const { tab, pin } = star;
+  let b;
+  if (pin) b = pinButton(pin, '', o.onOpenPinnedSite);
+  else {
+    b = el('button', o.wide ? 'rail-tab-row' : 'rail-tab-btn'); // found like every other tab
+    b.append(appIcon(tab));
+    b.addEventListener('click', () => o.onSelectTab?.(tab.id));
+  }
+  b.classList.add('free-star');
+  const asleep = !!tab?.sleeping;
+  const active = tab?.id != null && tab.id === o.activeTab;
+  b.style.cssText = `left:${at.x}px;top:${at.y}px;width:${at.w}px;height:${at.h}px;`;
+  const says = [pin ? pin.name : tab.title || 'Pinned tab'];
+  if (!pin) says.push('pinned');
+  if (active) says.push('open now');
+  else if (asleep) says.push('asleep');
+  else if (tab) says.push('open');
+  if (tab?.playing && !tab.muted) says.push('playing');
+  if (tab?.news) says.push('something new');
+  if (o.places.includes(tab?.id)) says.push('gets your location');
+  if (tab && tab.id === o.beside) says.push('beside this page');
+  b.setAttribute('aria-label', says.join(', '));
+  b.title = pin ? [pin.title, ...says.slice(1)].join(', ') : b.getAttribute('aria-label');
+  if (active) b.dataset.now = '1';
+  if (asleep) b.dataset.asleep = '1';
+  if (tab && tab.id === o.beside) b.dataset.beside = '1';
+  if (tab?.playing && !tab.muted) {
+    const bars = svg('svg', { class: 'free-sound', width: 9, height: 7, viewBox: '0 0 9 7', 'aria-hidden': 'true' });
+    bars.append(svg('path', { d: 'M1.2 6V3.5M4.5 6V1M7.8 6V2.5' }));
+    b.append(bars);
+  } else if (tab && !asleep) b.append(el('span', 'free-open'));
+  if (tab?.news) b.append(el('span', 'free-news'));
+  if (o.places.includes(tab?.id)) b.append(placeSign(12, 'position:absolute;right:-3px;bottom:-1px;background:var(--bg);border-radius:6px;'));
+  if (tab) tabMenuOn(b, tab, o.onTabMenu);
+  return b;
+}
+
+/**
+ * The sky beside the trail with the free stars in it. Gives the tabs that stay in the trail, where the
+ * sky ends, and `join`, which draws the lines once the trail knows where its tabs are.
+ */
+function starField(railEl, o, top, most) {
+  const stars = freeStars(o.pins, o.tabs, o.pinPlaces);
+  const trail = o.tabs.filter((t) => !stars.some((a) => a.tab === t));
+  const field = layOut(stars, o.wide, most);
+  const shown = Math.min(field.height, most);
+  const scene = `${o.wide} ${o.activeSpace} ${o.isPrivate}`;
+  const layer = svg('svg', { class: 'free-lines', width: '100%', height: '100%', 'aria-hidden': 'true' });
+  const box = el('div', 'rail-stars');
+  box.style.cssText = `top:${top}px;height:${shown}px;`;
+  const inner = el('div');
+  inner.style.cssText = `position:relative;height:${field.height}px;`;
+  box.append(inner);
+  const buttons = new Map();
+  for (const a of field.stars) {
+    const b = freeStar(a, field.at.get(a.key), o);
+    movable(b, a, field, (key, place) => {
+      const moved = moveTo(field, key, place);
+      if (o.onPlaceStars) o.onPlaceStars(moved);
+    });
+    buttons.set(a.key, b);
+  }
+  // In the order of the tabs for the pinned ones, as everywhere; the shortcuts come first.
+  for (const a of stars) inner.append(buttons.get(a.key));
+  const more = () => { box.dataset.more = box.scrollTop + shown < field.height - 4 ? '1' : '0'; };
+  if (field.height > shown) {
+    box.dataset.scrolls = '1';
+    queueMicrotask(() => {
+      box.scrollTop = skyScroll;
+      const front = field.at.get(field.stars.find((a) => a.tab && a.tab.id === o.activeTab)?.key);
+      if (front && skyScrolledTo !== o.activeTab) {
+        if (front.y < box.scrollTop) box.scrollTop = front.y - 4;
+        else if (front.y + front.h > box.scrollTop + shown - 16) box.scrollTop = front.y + front.h - shown + 20;
+      }
+      skyScrolledTo = o.activeTab;
+      more();
+    });
+  }
+
+  let draw = () => {};
+  box.addEventListener('scroll', () => { skyScroll = box.scrollTop; more(); draw(true); }, { passive: true });
+  /** `nodeAt(id)`: the left edge of a tab's node, kept within what is seen of the trail. */
+  const join = (nodeAt) => {
+    const links = linksOf(field.stars, trail);
+    const ms = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-slow')) || 320;
+    draw = (still) => {
+      const middle = (key) => {
+        const p = field.at.get(key);
+        return { x: p.x + p.w / 2, y: top + Math.max(0, Math.min(shown, p.y + p.h / 2 - (field.height > shown ? box.scrollTop : 0))) };
+      };
+      const now = new Map();
+      const names = [...new Set(links.map((l) => l.star))];
+      names.forEach((key, i) => {
+        const ends = links.filter((l) => l.star === key).map((l) => nodeAt(l.tab));
+        now.set(key, linkPath(middle(key), (o.wide ? 13 : 8) - 3 * (i % 3), ends));
+      });
+      layer.replaceChildren();
+      const drawn = lineMotion(now, scene, still ? 0 : ms);
+      if (!drawn.length) return;
+      // A line passes behind the other stars, and starts at the edge of its own.
+      const mask = svg('mask', { id: 'free-gaps', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: 264, height: o.height });
+      mask.append(svg('rect', { width: 264, height: o.height, fill: 'white' }));
+      for (const a of field.stars) { const m = middle(a.key); mask.append(svg('circle', { cx: m.x, cy: m.y, r: 15, fill: 'black' })); }
+      const g = svg('g', { mask: 'url(#free-gaps)' });
+      for (const l of drawn) {
+        g.append(svg('path', {
+          d: l.d, fill: 'none', pathLength: l.state ? 1 : undefined,
+          stroke: o.isPrivate ? 'var(--private-ink)' : 'var(--white)', 'stroke-opacity': o.isPrivate ? '.25' : '.16',
+          class: l.state === 'came' ? 'branch-enter' : l.state === 'gone' ? 'line-gone' : '',
+          style: l.state ? `animation-delay:-${l.since}ms` : '',
+          ...(o.isPrivate && !l.state ? { 'stroke-dasharray': '3 4' } : {}),
+        }));
+      }
+      layer.append(mask, g);
+    };
+    draw();
+    return () => draw(true);
+  };
+  const place = () => { railEl.append(box); settleIn(buttons, field, scene); };
+  return { trail, bottom: top + shown, layer, join, place };
+}
+let skyScroll = 0;
+let skyScrolledTo = null;
 
 // Which tabs are new since the last render and whether the active one changed, so only those
 // animate (nothing animates at start-up while the saved tabs are being replayed).
@@ -182,13 +320,16 @@ function trailScroller(top, bottom, activeY, activeTab) {
   return box;
 }
 
-/** Re-attach children to parent's parent when closing a tab (P2-04 / EDGE_CASES §2). */
+/** What a closed tab opened goes on from the tab before it in the trail (P2-04). A free star is joined
+ *  only to what was really opened from it, or what it was opened from (G5); as `close_tab` in lib.rs. */
 export function reattachChildrenOnClose(tabs, closingTabId) {
-  const closingTab = tabs.find((t) => t.id === closingTabId);
-  const newParent = closingTab?.parent ?? null;
+  const free = (t) => !!(t?.pinned || t?.app);
+  const closing = tabs.find((t) => t.id === closingTabId);
+  const before = tabs.find((t) => t.id === closing?.parent);
+  const heir = free(closing) || free(before) ? null : before?.id ?? null;
   return tabs
     .filter((t) => t.id !== closingTabId)
-    .map((t) => (t.parent === closingTabId ? { ...t, parent: newParent } : t));
+    .map((t) => (t.parent === closingTabId ? { ...t, parent: free(t) ? null : heir } : t));
 }
 
 // Three spaces, each as tall as SPACE_STEP, ending 8 above Settings.
@@ -234,10 +375,22 @@ export function spaceMotion(node, active, starFrom = null) {
   if (starFrom) node.style.setProperty('--star-from', starFrom(-now.steps));
 }
 
+/** Draws the lines from the free stars to the trail, and again when it scrolls. */
+function joinSky(sky, tabs, cys, list, [from, to], left) {
+  if (!sky) return;
+  const redraw = sky.join((id) => {
+    const i = tabs.findIndex((t) => t.id === id);
+    const y = cys[i] - (list ? list.scrollTop : 0);
+    return { x: left(tabs[i]), y: list ? Math.max(from + 8, Math.min(to - 4, y)) : y };
+  });
+  if (!list) return;
+  list.addEventListener('scroll', redraw, { passive: true });
+  queueMicrotask(redraw); // it was just scrolled to where it stood
+}
+
 /** Render collapsed rail (56px wide). */
 export function renderCollapsedRail(railEl, options = {}) {
   const {
-    tabs = [],
     activeTab = 1,
     activeSpace = 0,
     spaceNames = ['Home', 'Work', 'Personal'],
@@ -254,14 +407,25 @@ export function renderCollapsedRail(railEl, options = {}) {
     places = [], // tabs that get your location now
     onTabMenu,
     height = 800,
+    free = false, // in the real program the shortcuts and pinned tabs are free stars
   } = options;
+  let { tabs = [] } = options;
 
   railEl.replaceChildren();
   const mo = railMotion(tabs, activeTab);
+  const all = tabs; // a tab's number is its place among all tabs of the space
 
-  const n = tabs.length || 1;
   // The trail starts below the shortcuts (the design has three: 214).
-  const y0 = 214 + Math.max(0, pins.length - 3) * 36;
+  let y0 = 214 + Math.max(0, pins.length - 3) * 36;
+  let sky = null;
+  if (free) {
+    // A private window has the moon at the top of its sky.
+    const top = isPrivate ? 104 : 66;
+    sky = starField(railEl, { ...options, pins: isPrivate ? [] : pins, wide: false, isPrivate, places, beside, activeTab }, top, Math.max(108, (height - 300) * .5));
+    tabs = sky.trail;
+    y0 = Math.max(isPrivate ? 140 : 214, sky.bottom + 38);
+  }
+  const n = free ? tabs.length : tabs.length || 1;
   // Above the space dots (or, in a private window, above Settings).
   const { step, scrolls, ring: plusCy } = fitTrail(n, y0, height - (isPrivate ? 78 : SPACES_TOP + 24), 28);
   const cys = [];
@@ -277,7 +441,7 @@ export function renderCollapsedRail(railEl, options = {}) {
     width: 56, height, viewBox: `0 0 56 ${height}`,
     class: 'rail-bg-svg', 'aria-hidden': 'true',
   });
-  const end = cys[cys.length - 1] + 18;
+  const end = (cys[cys.length - 1] ?? y0) + 18;
   const listSvg = scrolls ? svg('svg', {
     width: 56, height: end - off, viewBox: `0 ${off} 56 ${end - off}`, 'aria-hidden': 'true',
     style: 'position:absolute;left:0;top:0;pointer-events:none;',
@@ -285,7 +449,7 @@ export function renderCollapsedRail(railEl, options = {}) {
 
   // Trunk
   if (isPrivate) {
-    listSvg.append(svg('line', {
+    if (cys.length > 0) listSvg.append(svg('line', {
       x1: 28, y1: cys[0], x2: 28, y2: scrolls ? end : plusCy,
       stroke: 'var(--private-ink)', 'stroke-opacity': '.25', 'stroke-dasharray': '3 4',
     }));
@@ -335,11 +499,13 @@ export function renderCollapsedRail(railEl, options = {}) {
     }));
   }
 
+  if (sky) railEl.append(sky.layer); // behind everything
   railEl.append(bgSvg);
   if (scrolls) {
     list.append(listSvg);
     railEl.append(list);
   }
+  joinSky(sky, tabs, cys, scrolls ? list : null, [off, plusCy - 13], (t) => 28 - (t.id === activeTab ? 13 : 4));
 
   // Logo button at (12, 14)
   const logo = el('button', 'rail-logo');
@@ -369,7 +535,9 @@ export function renderCollapsedRail(railEl, options = {}) {
     });
     moon.append(svg('path', { d: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z' }));
     railEl.append(moon);
-  } else {
+  }
+  if (sky) sky.place();
+  else if (!isPrivate) {
     // Shortcuts from top 68, 36 apart (the design's Mail, Calendar, Notes)
     pins.forEach((pin, i) => railEl.append(pinButton(pin, `left:12px;top:${68 + 36 * i}px;`, onOpenPinnedSite)));
   }
@@ -383,7 +551,7 @@ export function renderCollapsedRail(railEl, options = {}) {
       b.classList.add('star-enter');
       b.style.animationDelay = `-${mo.fresh.get(tab.id)}ms`;
     }
-    const tabNum = i + 1;
+    const tabNum = all.indexOf(tab) + 1;
     b.setAttribute('aria-label', `Tab ${tabNum}`);
     b.style.cssText = `position:absolute;left:12px;top:${cy - tall / 2 - off}px;width:32px;height:${tall}px;border-radius:16px;display:flex;align-items:center;justify-content:center;color:var(--text-soft);background:transparent;`;
 
@@ -468,7 +636,6 @@ export function renderCollapsedRail(railEl, options = {}) {
 /** Render expanded rail (264px wide) with branches, wordmark, collapse button and pinned apps. */
 export function renderExpandedRail(railEl, options = {}) {
   const {
-    tabs = [],
     activeTab = 1,
     activeSpace = 0,
     spaceNames = ['Home', 'Work', 'Personal'],
@@ -488,13 +655,21 @@ export function renderExpandedRail(railEl, options = {}) {
     beside = null, // the tab side by side with the active one
     places = [], // tabs that get your location now
     onTabMenu,
+    free = false,
   } = options;
+  let { tabs = [] } = options;
 
   railEl.replaceChildren();
 
   const mo = railMotion(tabs, activeTab);
   const W = 264;
-  const y0 = 150;
+  let y0 = 150;
+  let sky = null;
+  if (free) {
+    sky = starField(railEl, { ...options, pins: isPrivate ? [] : pins, wide: true, isPrivate, places, beside, activeTab }, 62, Math.max(84, (height - 300) * .5));
+    tabs = sky.trail;
+    y0 = Math.max(150, sky.bottom + 42);
+  }
   const lowest = height - 76; // above the spaces and Settings
   const { step, scrolls, ring: pcy } = fitTrail(tabs.length, y0, lowest, 36);
   // Tabs closed earlier only get the room that is left.
@@ -504,7 +679,7 @@ export function renderExpandedRail(railEl, options = {}) {
   // Determine tree levels and parent indices
   const rows = tabs.map((t) => ({
     tab: t,
-    lvl: t.parent ? 1 : 0,
+    lvl: (sky ? tabs.some((p) => p.id === t.parent) : t.parent) ? 1 : 0,
     active: t.id === activeTab,
   }));
 
@@ -538,7 +713,7 @@ export function renderExpandedRail(railEl, options = {}) {
       x1: 28, y1: cys[0] ?? y0, x2: 28, y2: pcy,
       stroke: 'var(--white)', 'stroke-opacity': '.16',
     }));
-  } else {
+  } else if (cys.length > 0) {
     listSvg.append(svg('line', {
       x1: 28, y1: cys[0] ?? y0, x2: 28, y2: lastRootCy ?? y0,
       stroke: 'var(--white)', 'stroke-opacity': '.16',
@@ -634,11 +809,16 @@ export function renderExpandedRail(railEl, options = {}) {
     });
   }
 
+  if (sky) railEl.append(sky.layer); // behind everything
   railEl.append(bgSvg);
   if (scrolls) {
     list.append(listSvg);
     railEl.append(list);
   }
+  joinSky(sky, tabs, cys, scrolls ? list : null, [off, pcy - 19], (t) => {
+    const r = rows.find((x) => x.tab === t);
+    return (r.lvl === 0 ? 28 : 46) - (r.active ? 12 : 4);
+  });
 
   // Header: Star logo at (12, 18), wordmark at (44, 17), collapse button at (220, 12)
   const logoStar = star(20, 'var(--text-strong)', isPrivate);
@@ -660,7 +840,8 @@ export function renderExpandedRail(railEl, options = {}) {
 
   // Shortcuts in one row at top 68px: 38 apart as designed, closer when there are seven
   const gap = pins.length > 6 ? 34 : 38;
-  pins.forEach((pin, i) => railEl.append(pinButton(pin, `left:${12 + gap * i}px;top:68px;`, onOpenPinnedSite)));
+  if (sky) sky.place();
+  else pins.forEach((pin, i) => railEl.append(pinButton(pin, `left:${12 + gap * i}px;top:68px;`, onOpenPinnedSite)));
 
   // Tab rows
   rows.forEach((r, i) => {

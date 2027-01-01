@@ -130,7 +130,7 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
     fun extra(url: String): Pair<Tab, GeckoSession> { val t = tabs.add(url, tabs.active.takeIf { !it.isHome }); val s = GeckoSession(settings(t)); tie(t, s); t.progress = 5; return t to s }
 
     private inner class Content(val tab: Tab) : GeckoSession.ContentDelegate {
-        override fun onTitleChange(session: GeckoSession, title: String?) { tab.title = (title ?: "").take(300); if (!tab.private && Address.isWeb(tab.url)) tabs.book.titled(tab.url, tab.title); ui.changed(tab) }
+        override fun onTitleChange(session: GeckoSession, title: String?) { val name = (title ?: "").take(300); if (tab !== tabs.active && Places.news(name) > Places.news(tab.title)) tab.news = true; tab.title = name; if (!tab.private && Address.isWeb(tab.url)) tabs.book.titled(tab.url, tab.title); ui.changed(tab) }
         override fun onCloseRequest(session: GeckoSession) = ui.wantsToClose(tab)
         override fun onFullScreen(session: GeckoSession, on: Boolean) = ui.fullscreen(tab, on)
         override fun onContextMenu(session: GeckoSession, x: Int, y: Int, element: GeckoSession.ContentDelegate.ContextElement) = ui.pressed(tab, element)

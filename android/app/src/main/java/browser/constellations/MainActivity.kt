@@ -438,6 +438,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         }
         if (full) { full = false; systemBars(true) }
         tabs.active = t
+        t.news = false
         t.used = System.currentTimeMillis()
         small = false; lastY = 0; moved = 0
         if (dress()) { rebuild(); return }
@@ -638,6 +639,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     override fun isShown(tab: Tab) = tab === tabs.active && !isDestroyed
 
     override fun changed(tab: Tab) {
+        if (tab.pin != null && isShown(tab)) Signs.want(this, tab) { if (trail.isOpen) trail.fill(tabs); if (tabs.active.isHome) home.fill(tabs) }
         if (isShown(tab)) {
             mayFloat()
             helm.state(tab, tabs.here.size)
@@ -698,7 +700,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val col = cards.column().apply { setPadding(0, dp(6), 0, dp(6)) }
         fun item(icon: String, name: String, act: () -> Unit) = col.addView(cards.item(Icon(this, icon, 20, Look.SOFT), name) { cards.close(true); act() })
         if (!tab.isHome) {
-            if (!tab.private) item(Look.PIN, if (tab.pin == null) "Pin" else "Unpin") { tab.pin = if (tab.pin == null) tab.url else null; changed(tab) }
+            item(Look.PIN, if (tab.pin == null) "Pin" else "Unpin") { tab.pin = if (tab.pin == null) tab.url else null; tab.place = -1; tabs.settle(tab.space); pinned(tab) }
             item(Look.PLUS, "Duplicate") { val t = tabs.add(tab.url, tab); t.title = tab.title; t.state = tab.state; show(t) }
             if (tab.playing || tab.muted) item(if (tab.muted) Look.SOUND else Look.MUTE, if (tab.muted) "Sound on" else "Mute") { mute(tab) }
             item(Look.COPY, "Copy the address") { copy(tab.url) }
@@ -707,16 +709,21 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val others = tabs.here.filter { it !== tab && it.pin == null }
         if (others.isNotEmpty()) item(Look.CLOSE, if (others.size == 1) "Close the other tab" else "Close the other ${others.size} tabs") { show(tab); others.forEach(::shut) }
         if (others.isNotEmpty() && tab.pin == null && !tab.isHome) item(Look.TRASH, "Close all ${others.size + 1} tabs") { shutAll() }
-        if (tab.pin != null) item(Look.TRASH, "Unpin and close") { tab.pin = null; shut(tab) }
+        if (tab.pin != null && tab.session != null) item(Look.CLOSE, "Close, keep it pinned") { shut(tab) }
+        if (tab.pin != null) item(Look.TRASH, "Unpin and close") { shut(tab.also { tabs.unlink(it); it.pin = null }); pinned(tab) }
         if (col.childCount > 0) cards.open(col)
     }
 
+    override fun placed() = changed(tabs.active)
+    private fun pinned(tab: Tab) { Signs.tidy(this, tabs.open); changed(tab) }
+
     private fun move(tab: Tab, space: Int) {
         val was = tab === tabs.active
-        for (t in tabs.open) if (t.parent == tab.id) t.parent = tab.parent
+        tabs.unlink(tab)
         tab.parent = 0
         val next = if (was) tabs.here.filter { it !== tab }.maxByOrNull { it.used } ?: tabs.add() else null
         tab.space = space
+        if (tab.pin != null) tabs.settle(space)
         if (next != null) show(next)
         changed(tabs.active)
         say("In ${Prefs.spaces[space].name} now", "Go there") { show(tab) }
@@ -743,8 +750,9 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     override fun relight(closed: Closed) = show(tabs.relight(closed))
     override fun forget(closed: List<Closed>) { tabs.closed.removeAll(closed.toSet()); changed(tabs.active); trail.fill(tabs) }
 
-    /** All tabs of this space but the pinned ones. They can be brought back, except private ones. */
+    /** All tabs of this space but the pinned ones; of the private ones all. They can be brought back, except private ones. */
     override fun shutAll() {
+        if (tabs.space == PRIVATE) tabs.here.forEach { it.pin = null }
         val gone = tabs.here.filter { it.pin == null }
         val was = tabs.active.url
         val had = tabs.closed.toSet()

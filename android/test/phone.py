@@ -960,19 +960,31 @@ def t_spaces():
 
 
 def t_pin():
-    go("/two"); trail_open()
-    n = next((t for t in names() if t[0].startswith("Page two")), None)
-    sh("input swipe %d %d %d %d 800" % (n[1], n[2], n[1], n[2])); time.sleep(.6)
-    tap("Pin"); time.sleep(.6)
-    n = names()
-    x = next((t for t in n if t[0].startswith("Close Page two")), None)
-    if x:
-        sh("input tap %d %d" % x[1:]); time.sleep(1)
-    check("a pinned tab stays when it is closed", see("Page two"), [t[0] for t in names()][:8])
-    n = next((t for t in names() if t[0].startswith("Page two")), None)
-    sh("input swipe %d %d %d %d 800" % (n[1], n[2], n[1], n[2])); time.sleep(.6)
-    tap("Unpin and close"); time.sleep(.8)
-    back(); time.sleep(.5)
+    """A pinned tab (G5, G6): a star of its own above the trail, at its own place."""
+    def inside(): n = names(); return n[next((i for i, t in enumerate(n) if t[0] == "Trail"), 0):] # not the page behind it
+    def at(start): return next((t for t in inside() if t[0].startswith(start)), None)
+    def hold_on(start): n = at(start); sh("input swipe %d %d %d %d 800" % (n[1], n[2], n[1], n[2])); time.sleep(.7)
+    go("/two"); trail_open(); hold_on("Page two"); tap("Pin"); time.sleep(.8)
+    n = at("Page two")
+    check("a pinned tab is a star of its own", n and "pinned, open" in n[0], [t[0] for t in names()][:8])
+    picture("stars")
+    a, b = at("Page two"), at("New tab")
+    check("... above the trail", a and b and a[2] < b[2], (a, b))
+    hold_on("Page two"); tap("Close, keep it pinned"); time.sleep(1)
+    check("it stays when it is closed, asleep", "asleep" in (at("Page two") or ("",))[0], [t[0] for t in names()][:8])
+    # Held and pulled, to the far right of its row.
+    x, y = at("Page two")[1:]; w = W
+    sh("input motionevent DOWN %d %d" % (x, y)); time.sleep(.7)
+    for s in range(1, 6): sh("input motionevent MOVE %d %d" % (x + (w - 90 - x) * s / 5, y))
+    sh("input motionevent UP %d %d" % (w - 90, y)); time.sleep(1)
+    n = at("Page two"); check("held and pulled it stands elsewhere", n and n[1] > w * .8 and abs(n[2] - y) < 40, (n, x, y))
+    time.sleep(1.2); sh("am force-stop " + APP); sh("am start -n %s/browser.constellations.MainActivity" % APP); time.sleep(3); trail_open()
+    m = at("Page two"); check("... also after a new start", m and abs(m[1] - n[1]) < 6 and "asleep" in m[0], (m, n))
+    tap("Page two"); time.sleep(2); trail_open(); hold_on("Page two"); tap("Duplicate"); time.sleep(2); trail_open(); picture("stars-line")
+    check("a tab opened from it stands in the trail", see("Close Page two"), [t[0] for t in names()][:8])
+    tap("Close Page two"); time.sleep(1); hold_on("Page two"); tap("Unpin"); time.sleep(.8)
+    check("unpinned it is back in the trail", see("Close Page two") and not any("pinned" in t[0] for t in names()), [t[0] for t in names()][:8])
+    tap("Close Page two"); time.sleep(.8); back(); time.sleep(.5)
 
 
 def t_marks():

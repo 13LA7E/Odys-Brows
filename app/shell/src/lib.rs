@@ -24,11 +24,11 @@ mod extensions_keep;
 mod extensions_update;
 mod file_results;
 mod files;
-#[cfg(target_os = "linux")]
 mod films;
 #[cfg(target_os = "linux")]
 mod gpu;
 mod live;
+#[cfg(target_os = "linux")]
 mod location;
 mod logins;
 mod made_files;
@@ -357,12 +357,21 @@ fn page_bounds(engine: &CefEngine, rail_width: i32) -> Rect {
     }
 }
 
+/// Places 0 to 6 are where the shortcuts stand at first (`ui/freestars.js` has the same list).
+const SHORTCUTS: u16 = 7;
+/// More places than anyone pins; the sky beside the trail scrolls long before.
+const MOST_PLACES: u16 = 600;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tab {
     pub view: ViewId,
     pub opener: Option<ViewId>,
     pub space: usize,
     pub pinned: bool,
+    /// The shortcut of the trail it belongs to ("Mail", ...), or empty.
+    pub app: String,
+    /// Where its star stands while it is pinned (G6).
+    pub place: Option<u16>,
     pub sleeping: bool,
     pub has_audio: bool,
     /// The documents in it that use the camera or the microphone right now.
@@ -380,6 +389,11 @@ pub struct Tab {
 }
 
 impl Tab {
+    /// A star of its own beside the trail: pinned, or opened from a shortcut (G5).
+    pub fn free(&self) -> bool {
+        self.pinned || !self.app.is_empty()
+    }
+
     pub fn new(view: ViewId, opener: Option<ViewId>) -> Self {
         Self::with_details(view, opener, 0, false)
     }
@@ -394,6 +408,8 @@ impl Tab {
             opener,
             space,
             pinned,
+            app: String::new(),
+            place: None,
             sleeping: false,
             has_audio: false,
             captures: HashSet::new(),
@@ -2600,15 +2616,16 @@ impl Shell {
     }
 
     fn close_tab(&mut self, view: ViewId) -> Option<ClosedTabRecord> {
-        let parent_opener = self
-            .tabs
-            .iter()
-            .find(|t| t.view == view)
-            .and_then(|t| t.opener);
+        let closing = self.tabs.iter().find(|t| t.view == view);
+        let parent_opener = closing.and_then(|t| t.opener);
+        // In the trail a branch goes on without the tab between. A free star is joined only to what
+        // was really opened from it, or what it was opened from (G5).
+        let is_free = |v| self.tabs.iter().any(|t| t.view == v && t.free());
+        let heir = parent_opener.filter(|p| !is_free(view) && !is_free(*p));
         self.tabs.retain(|t| t.view != view);
         for tab in &mut self.tabs {
             if tab.opener == Some(view) {
-                tab.opener = parent_opener;
+                tab.opener = if tab.free() { None } else { heir };
             }
         }
         self.tab_visit_id.remove(&view);
@@ -2693,6 +2710,7 @@ impl Shell {
         let at = self.tabs.iter().position(|t| t.view == view)?;
         let (opener, space) = (self.tabs[at].opener, self.tabs[at].space);
         let mut tab = Tab::with_details(new, opener, space, true);
+        tab.place = self.tabs[at].place;
         tab.sleeping = true;
         tab.restore_pending = true;
         self.tabs[at] = tab;
@@ -2755,7 +2773,7 @@ impl Shell {
             .tabs
             .iter()
             .find(|t| {
-                t.space == self.active_space && !t.pinned && blank(self.tab_urls.get(&t.view))
+                t.space == self.active_space && !t.free() && blank(self.tab_urls.get(&t.view))
             })
             .map(|t| t.view);
         let view = left.unwrap_or_else(|| {
@@ -2867,6 +2885,8 @@ impl Shell {
                     opener_index,
                     space: t.space,
                     pinned: t.pinned,
+                    app: t.app.clone(),
+                    place: t.place,
                 }
             })
             .collect();
@@ -2948,8 +2968,8 @@ impl Shell {
         }));
     }
 
-    /// A button of the rail (Mail, Calendar, ...). The button is what stays, so its tab is an
-    /// ordinary one: closing it closes it.
+    /// A shortcut of the rail (Mail, Calendar, ...). Its tab belongs to its star and not to the
+    /// trail (G5). The star is what stays, so closing the tab closes it.
     fn open_pinned_site(&mut self, engine: &mut CefEngine, name: &str) {
         let settings = if self.is_private {
             default_settings()
@@ -2958,12 +2978,23 @@ impl Shell {
         };
         let url = rail::address(name, &settings);
         let url = url.as_str();
-        if let Some(existing) = self.tabs.iter().find(|t| {
-            t.space == self.active_space
-                && self.tab_urls.get(&t.view).map(|u| u.as_str()) == Some(url)
-        }) {
-            let view = existing.view;
+        let here = |t: &&Tab| t.space == self.active_space;
+        let existing = self
+            .tabs
+            .iter()
+            .filter(here)
+            .find(|t| t.app == name)
+            .or_else(|| {
+                self.tabs
+                    .iter()
+                    .filter(here)
+                    .find(|t| self.tab_urls.get(&t.view).map(|u| u.as_str()) == Some(url))
+            })
+            .map(|t| t.view);
+        if let Some(view) = existing {
+            self.belongs_to(engine, view, name);
             self.show(engine, view);
+            engine.send_to_ui(&bridge::to_json(&ToUi::ViewShown { view }));
         } else {
             let view = engine.create_view(url);
             self.tabs
@@ -2976,6 +3007,7 @@ impl Shell {
                 opener: None,
                 url: Some(url.to_string()),
             }));
+            self.belongs_to(engine, view, name);
         }
         self.persist_session();
     }
@@ -2988,14 +3020,67 @@ impl Shell {
         self.persist_session();
     }
 
-    /// Pinned tabs stand at the start of the trail, in the order they had.
+    /// The tab is the one of this shortcut from now on. A pinned tab stays what it is.
+    fn belongs_to(&mut self, engine: &mut CefEngine, view: ViewId, app: &str) {
+        let tab = self.tabs.iter_mut().find(|t| t.view == view && !t.pinned);
+        if let Some(tab) = tab.filter(|t| t.app != app) {
+            tab.app = app.to_string();
+            engine.send_to_ui(&bridge::to_json(&ToUi::App {
+                view,
+                app: app.to_string(),
+            }));
+        }
+    }
+
+    /// Somebody typed another site into the tab of a shortcut: it is an ordinary tab of the trail
+    /// now. Going there by a link (signing in, say) changes nothing.
+    fn leaves_its_app(&mut self, engine: &mut CefEngine, view: ViewId, url: &str) {
+        let site = |u: &str| shields::site_of(&shields::extract_host(u));
+        let same = self
+            .tab_urls
+            .get(&view)
+            .is_some_and(|u| site(u) == site(url));
+        if !same
+            && self
+                .tabs
+                .iter()
+                .any(|t| t.view == view && !t.app.is_empty())
+        {
+            self.belongs_to(engine, view, "");
+        }
+    }
+
+    /// The first free place for a pinned tab's star, after those of the shortcuts.
+    fn free_place(&self, space: usize) -> u16 {
+        let taken = |p| {
+            let mut pins = self.tabs.iter().filter(|t| t.pinned && t.space == space);
+            pins.any(|t| t.place == Some(p))
+        };
+        (SHORTCUTS..MOST_PLACES).find(|p| !taken(*p)).unwrap_or(0)
+    }
+
+    /// Pinned tabs come first, in the order they had. Each has its own star beside the trail.
     fn pin_tab(&mut self, engine: &mut CefEngine, view: ViewId, pinned: bool) {
+        let place = pinned.then(|| self.free_place(self.space_of(view)));
         let Some(tab) = self.tabs.iter_mut().find(|t| t.view == view) else {
             return;
         };
+        if tab.pinned != pinned {
+            tab.place = place;
+        }
         tab.pinned = pinned;
+        tab.app = String::new();
+        let place = tab.place;
         self.tabs.sort_by_key(|t| !t.pinned);
-        engine.send_to_ui(&bridge::to_json(&ToUi::Pinned { view, pinned }));
+        engine.send_to_ui(&bridge::to_json(&ToUi::App {
+            view,
+            app: String::new(),
+        }));
+        engine.send_to_ui(&bridge::to_json(&ToUi::Pinned {
+            view,
+            pinned,
+            place,
+        }));
         self.persist_session();
     }
 
@@ -3532,6 +3617,7 @@ impl Shell {
                 let target = view.or(self.shown);
                 if let Some(v) = target {
                     if known(self, v) {
+                        self.leaves_its_app(engine, v, &url);
                         if !url.is_empty() {
                             self.tab_urls.insert(v, url.clone());
                         }
@@ -3822,7 +3908,7 @@ impl Shell {
                 let others: Vec<ViewId> = self
                     .tabs
                     .iter()
-                    .filter(|t| t.view != view && t.space == space && !t.pinned)
+                    .filter(|t| t.view != view && t.space == space && !t.free())
                     .map(|t| t.view)
                     .collect();
                 if self.contains(view) {
@@ -3994,6 +4080,7 @@ impl Shell {
             FromUi::SetOverlayRects {
                 rects,
                 around,
+                size,
                 moving,
             } => {
                 let colour =
@@ -4015,6 +4102,7 @@ impl Shell {
                 engine.set_overlays(Overlays {
                     holes,
                     around: colour(around),
+                    size: size.clamp(0.5, 3.0) as f32,
                     moving,
                 });
             }
@@ -4136,6 +4224,25 @@ impl Shell {
                         engine.send_to_ui(&bridge::to_json(&ToUi::Pinned {
                             view: t.view,
                             pinned: true,
+                            place: t.place,
+                        }));
+                    }
+                    if !t.app.is_empty() {
+                        engine.send_to_ui(&bridge::to_json(&ToUi::App {
+                            view: t.view,
+                            app: t.app.clone(),
+                        }));
+                    }
+                    if t.free() && (t.sleeping || t.restore_pending) {
+                        engine.send_to_ui(&bridge::to_json(&ToUi::TabSleeping {
+                            view: t.view,
+                            sleeping: true,
+                        }));
+                    }
+                    if t.has_audio {
+                        engine.send_to_ui(&bridge::to_json(&ToUi::TabSound {
+                            view: t.view,
+                            playing: true,
                         }));
                     }
                 }
@@ -4626,6 +4733,13 @@ impl Shell {
             }
             FromUi::EndSplit => self.end_split(engine),
             FromUi::PinTab { view, pinned } => self.pin_tab(engine, view, pinned),
+            FromUi::PlaceTab { view, place } => {
+                let tab = self.tabs.iter_mut().find(|t| t.view == view && t.pinned);
+                if let Some(tab) = tab.filter(|_| place < MOST_PLACES) {
+                    tab.place = Some(place);
+                    self.persist_session();
+                }
+            }
             FromUi::OpenPinnedSite { name } => self.open_pinned_site(engine, &name),
             FromUi::ToggleShieldsException { host } => {
                 let active = engine.toggle_shields_exception(&host);
@@ -5506,6 +5620,11 @@ fn connect(
             let view = s.create_page(&mut CefEngine, if lazy || !web { "" } else { &tab.url });
             created_views.push(view);
             let mut t = Tab::with_details(view, None, tab.space, tab.pinned);
+            t.app = tab.app.clone();
+            t.place = match tab.place {
+                None if tab.pinned => Some(s.free_place(tab.space)), // pinned before 0.2.2
+                place => place.filter(|p| *p < MOST_PLACES),
+            };
             t.restore_pending = lazy;
             s.tabs.push(t);
             if !lazy {
@@ -5848,6 +5967,10 @@ fn connect(
                 if let Some(t) = s.tabs.iter_mut().find(|t| t.view == *view) {
                     t.has_audio = *playing;
                 }
+                CefEngine.send_to_ui(&bridge::to_json(&ToUi::TabSound {
+                    view: *view,
+                    playing: *playing,
+                }));
             }
             engine_api::Event::PageLive { view, json } => {
                 let to = || {
@@ -6437,6 +6560,11 @@ pub struct SavedTab {
     pub space: usize,
     #[serde(default)]
     pub pinned: bool,
+    /// The shortcut it was opened from, and the place of a pinned one's star.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub app: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
 }
@@ -7201,6 +7329,8 @@ mod tests {
         let session = SessionData {
             tabs: vec![
                 SavedTab {
+                    app: String::new(),
+                    place: None,
                     url: "https://example.com".into(),
                     title: "Example Domain".into(),
                     opener_index: None,
@@ -7209,6 +7339,8 @@ mod tests {
                     icon: None,
                 },
                 SavedTab {
+                    app: String::new(),
+                    place: None,
                     url: "https://sub.example.com".into(),
                     title: "Sub Page".into(),
                     opener_index: Some(0),
@@ -7292,6 +7424,8 @@ mod tests {
 
     fn saved(url: &str, opener: Option<usize>) -> SavedTab {
         SavedTab {
+            app: String::new(),
+            place: None,
             url: url.into(),
             title: String::new(),
             opener_index: opener,
@@ -7395,6 +7529,50 @@ mod tests {
         drop_extension_sign_ins(&mut only);
         assert!(only.tabs.is_empty());
         assert_eq!(only.active_tab_index, None);
+    }
+
+    /// G5: a free star is joined only to what was really opened from it or what it was opened from;
+    /// in the trail a branch goes on as before.
+    #[test]
+    fn closing_a_tab_joins_nothing_new_to_a_free_star() {
+        let mut shell = Shell {
+            is_private: true,
+            ..Shell::default()
+        };
+        // 1 pinned > 2 > 3, and in the trail 4 > 5 > 6; 7 pinned was opened from 5; 8 is the
+        // tab of a shortcut, and 9 was opened from it.
+        let opened_by = |v: ViewId| match v {
+            2 | 3 | 5 | 6 => Some(v - 1),
+            7 => Some(5),
+            9 => Some(8),
+            _ => None,
+        };
+        for v in 1..=9 {
+            let opener = opened_by(v);
+            let mut tab = Tab::with_details(v, opener, 0, v == 1 || v == 7);
+            if v == 8 {
+                tab.app = "Mail".into();
+            }
+            shell.tabs.push(tab);
+        }
+        for closed in [2, 5, 8] {
+            shell.close_tab(closed);
+        }
+        let openers: Vec<_> = shell.tabs.iter().map(|t| (t.view, t.opener)).collect();
+        let none = [1, 3, 4, 7, 9].map(|v| (v, None));
+        assert!(none.iter().all(|t| openers.contains(t)), "{openers:?}");
+        assert!(openers.contains(&(6, Some(4))), "{openers:?}");
+    }
+
+    #[test]
+    fn a_pinned_tab_gets_the_first_free_place_of_its_space() {
+        let mut shell = Shell::default();
+        for (view, space, place) in [(1, 0, Some(7)), (2, 0, Some(9)), (3, 1, None)] {
+            let mut tab = Tab::with_details(view, None, space, true);
+            tab.place = place;
+            shell.tabs.push(tab);
+        }
+        assert_eq!([0, 1].map(|s| shell.free_place(s)), [8, 7]);
     }
 
     /// Q-46: closing a pinned tab lets its page go and keeps the tab.

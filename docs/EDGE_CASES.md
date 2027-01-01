@@ -63,6 +63,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - More tabs than fit the window's height: 44 px steps as designed, then closer (28 narrow, 36 wide), then the tabs scroll and New tab stays put. Nothing may run under the space dots or Settings; the active tab is always in view. A low window counts too. (`tools/test_trail.py`)
 - The new-tab constellation: no crossing lines, no overlapping names, a new tab must not move the other stars (it does at 6, 10, 16, 26, 40… tabs, where the scale changes). (`tools/test_trail.py`)
 - Split view: closing or replacing one half; one half goes to a page of ours; another tab in between; full screen from one half; a page that takes the keyboard just by being shown is not a click; neither half may sleep; both stay usable in a narrow window.
+- Free stars (G5, G6): a pinned tab closed, asleep, moved to another space, unpinned while tabs hang on it; the tab it came from closed; a tab between closed (its own tabs are not joined to the star); two stars that want one place; pins from a version without places; 1, 5 and 20 pins in the narrow and the wide trail and on a small phone; a star pulled while the trail is drawn anew; the tab of a shortcut taken to another site by typing (leaves the star) or by a link, as when signing in (stays). `free_stars.py`, `phone.py pin`, `PlacesTest`.
 
 ## §3 Helm and addresses
 
@@ -301,6 +302,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Round corners over a page (Q-52): a screen scale with half pixels, a window whose size is not whole pixels, a page that changes colour, something sliding, full screen, a split view, a card that sticks out of the page.
 - A window tells its new size only a while after it was asked to change, and until then it can say something much smaller, also zero (Q-67). Whatever is worked out from it must stand sizes that are zero, negative, old or huge, and be done again when the new size arrives. A panic inside a CEF callback ends the whole browser.
 - The window's last place: its screen is gone or smaller now, junk in `window.json`, closed while maximised (the place before that is kept), private windows (not kept): unit test in `engine-cef`, `window_start.py`.
+- Every curve over a page (trail, notch, page) at each size of the interface times each scale of the screen: what the engine cuts and what we draw must be the same shape, or an old picture of the page shows through (`corners_sizes.py`).
+- Our own pages in a small window, with the wide trail, a scaled interface and the Helm at any place: nothing under trail, notch or Helm, nothing cut off (`own_pages.py`).
 
 ## §13 Install and update
 

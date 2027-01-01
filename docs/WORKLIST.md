@@ -44,15 +44,15 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 
 Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one night without waiting for answers. For all of them: a commit and a line in STATUS.md after every item, a branch per letter with full checks at its end, nothing published and nothing merged into `Constellations`. What is stuck or needs the owner's password is noted and passed over. Only our own build files are cleared away, and only when less than 20 GB is free. Each is tested with the keyboard, TalkBack, small screens and reduced motion; processor at rest and memory must not grow.
 
-- [ ] **F1** Jagged curves at the top and bottom of the floating rail, at the notch in the top right corner and at the page corners. Find the cause; every rounded part smooth at 100 to 200 % scaling, on light and on dark pages.
-- [ ] **F2** PC: Settings scrolls only with the pointer near the middle. The whole area beside the rail must scroll.
-- [ ] **F3** A slim scrollbar of our own at the far right of our own pages: blends in, brightens under the pointer, can be dragged, hides when idle. Websites keep theirs.
-- [ ] **F4** Settings, Notes and the AI page stand around the rail in every mode (floating, attached, narrow, wide, hidden). Nothing lies under the rail, the notch or the Helm, such as the button that clears all history on the AI page.
+- [x] **F1** Jagged curves at the top and bottom of the floating rail, at the notch in the top right corner and at the page corners. Find the cause; every rounded part smooth at 100 to 200 % scaling, on light and on dark pages.
+- [x] **F2** PC: Settings scrolls only with the pointer near the middle. The whole area beside the rail must scroll.
+- [x] **F3** A slim scrollbar of our own at the far right of our own pages: blends in, brightens under the pointer, can be dragged, hides when idle. Websites keep theirs.
+- [x] **F4** Settings, Notes and the AI page stand around the rail in every mode (floating, attached, narrow, wide, hidden). Nothing lies under the rail, the notch or the Helm, such as the button that clears all history on the AI page.
 
 ## G. Pinned apps as free stars (`g-stars`)
 
-- [ ] **G5** A pinned app floats in the sky with no line to the trail, also when it is open and after a restart. It joins only through a real link: a tab opened from it, or it was itself opened from a tab of the trail. Only that line is drawn, and it fades when the last linked tab closes. Unpinning returns it to the trail. Closing tabs never loses a pin.
-- [ ] **G6** Each app keeps its icon and a fixed, slightly scattered place. Draggable. Shows open, asleep, playing and new. No overlaps with 1, 5 or 20 pins. Private windows have their own. Pins from before survive.
+- [x] **G5** A pinned app floats in the sky with no line to the trail, also when it is open and after a restart. It joins only through a real link: a tab opened from it, or it was itself opened from a tab of the trail. Only that line is drawn, and it fades when the last linked tab closes. Unpinning returns it to the trail. Closing tabs never loses a pin.
+- [x] **G6** Each app keeps its icon and a fixed, slightly scattered place. Draggable. Shows open, asleep, playing and new. No overlaps with 1, 5 or 20 pins. Private windows have their own. Pins from before survive.
 
 (These are not G-01 to G-04 in PHASES.md, which are about location.)
 
@@ -94,6 +94,13 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | D11 | CEF 158 comes only with our own build of it | The ready-made engine has no H.264 and AAC; most sites' films would stop playing on Linux |
 | D12 | A key typed in before stays with the address set at the time of the update | It was working with that server; no one has to type it again |
 | D12 | The AI may not read addresses of the home network, whoever names them | A page could otherwise send it to a router |
+| F3 | On the phone the bar shows but is not dragged | One scrolls with the finger there, and a slim bar at the edge is too small to catch |
+| F4 | While our own pages are open the floating trail is docked | They have room beside it; it floats over websites only, as before |
+| G5 | The shortcuts (Mail, Calendar, Notes, ...) are free stars too: their open tab is on their star and not in the trail | They are the pinned apps of the design; only pinned tabs as free stars would have left half of them on the line |
+| G5 | Typing another site's address into such a tab makes it an ordinary tab; following a link does not | Signing in goes through other sites and must not tear the tab off |
+| G6 | A star is pulled to one of many fixed places (six in a row), not to any point | So nothing can lie on anything, and the same places work in the narrow trail, the wide one and on the phone |
+| G6 | "New" means: the number in the title grew while you were elsewhere, as in "Inbox (3)" | The one sign nearly all mail and chat sites give; anything more would need to watch pages |
+| G6 | On the phone, closing all private tabs also closes the pinned private ones | Otherwise something private would stay open after it |
 | C9 | The widget's glass is a dark tint, without blur | Android gives a widget no picture of the wallpaper behind it |
 | C9 | What plays is on the widget, but not from private tabs, nor when the app hides itself in the list of open apps | The home screen is seen by others |
 | B6 | Holding the phone's pill opens the card with all its buttons; the page menu, which was there before, is its last row | One more tap for the page menu, but one place for everything |

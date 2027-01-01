@@ -12,6 +12,7 @@ import { placeStill, stillSoon } from './still.js';
 import { sharedLook, shownSettings } from './systemlook.js';
 import { applySavedTheme, forgetAppliedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
 import { applyInterface, interfaceScale } from './interface.js';
+import { watchScrollbars } from './scrollbars.js';
 import { flowIn, flowOn, flowOut, jelly, onSprings, springsMove, springy } from './spring.js';
 import { renderHistory, formatDayGroups } from './history.js';
 import { leaveDownloads, renderDownloadsPage, updateDownloadRow } from './downloads.js';
@@ -597,7 +598,7 @@ function tabMenu(root, state, tab) {
     });
     menu.append(b);
   };
-  item(tab.pinned ? 'Unpin tab' : 'Pin tab', { type: 'pin-tab', view: tab.id, pinned: !tab.pinned });
+  if (!tab.app) item(tab.pinned ? 'Unpin tab' : 'Pin tab', { type: 'pin-tab', view: tab.id, pinned: !tab.pinned });
   if (/^(https?|file):/.test(tab.url || '')) {
     const now = (state.tabs || []).find((t) => t.id === state.activeTab);
     if (state.split && (state.split.left === tab.id || state.split.right === tab.id)) item('End split view', { type: 'end-split' });
@@ -622,7 +623,7 @@ function tabMenu(root, state, tab) {
     }
     forgetItem(menu, tab, close);
   }
-  const others = (state.tabs || []).some((t) => t.id !== tab.id && !t.pinned && (t.space ?? 0) === (tab.space ?? 0));
+  const others = (state.tabs || []).some((t) => t.id !== tab.id && !t.pinned && !t.app && (t.space ?? 0) === (tab.space ?? 0));
   if (others) item('Close other tabs', { type: 'close-other-tabs', view: tab.id });
   if (tab.pinned) item('Unpin and close', { type: 'pin-tab', view: tab.id, pinned: false }, () => window.odysseyBridge?.(JSON.stringify({ type: 'close', view: tab.id })));
   // Closing a pinned tab only lets its page go; one whose page is gone has nothing to close.
@@ -708,7 +709,7 @@ export function renderShell(root, state) {
   if (look.accent && (look.ownAccent || state.private || !resolveTheme(look))) applyAccent(look.accent);
   // Room for an extension's side panel: its width is in window units, our CSS may be scaled.
   root.style.setProperty('--panel', `${(state.sidePanel?.width || 0) / interfaceScale()}px`);
-  const railCss = state.rail === 'expanded' ? 264 : 56;
+  const railCss = wholePixels((state.rail === 'expanded' ? 264 : 56) * interfaceScale()) / interfaceScale();
   // Floating trail (a setting): over a web page it takes no width and floats above the page.
   const floating = state.live === true && !!state.settings?.floatingRail;
   const floatNow = floating && state.page === 'web';
@@ -748,13 +749,29 @@ export function renderShell(root, state) {
   const places = Object.keys(state.places || {}).map(Number);
   // The trail closes up when the window is too low for all tabs.
   const railHeight = Math.round(window.innerHeight / interfaceScale()) - (state.live && state.settings?.floatingRail ? 16 : 0);
+  const onPlaceStars = (stars) => {
+    const places = { ...(state.settings?.railPlaces || {}) };
+    for (const a of stars) {
+      if (a.pin) places[a.key] = a.place;
+      else {
+        a.tab.place = a.place;
+        window.odysseyBridge?.(JSON.stringify({ type: 'place-tab', view: a.tab.id, place: a.place }));
+      }
+    }
+    if (stars.some((a) => a.pin)) {
+      state.settings = { ...(state.settings || {}), railPlaces: places };
+      window.odysseyBridge?.(JSON.stringify({ type: 'save-settings', settings: state.settings }));
+    }
+    renderShell(root, state);
+  };
   const railNode = region('rail', {
     height: railHeight,
     rail: state.rail, tabs: state.tabs ?? state.tabCount, activeTab: state.activeTab,
     activeSpace: state.activeSpace, closed: state.closed, priv: !!state.private,
     spaceNames: [0, 1, 2].map((i) => spaceName(state.settings, i)),
     // The design boards carry sample settings; they keep the design's own shortcuts.
-    pins: railPins(state.live ? state.settings : null, state.rail === 'expanded'),
+    pins: railPins(state.live ? state.settings : null, state.rail === 'expanded', tabsInSpace(state)),
+    pinPlaces: state.settings?.railPlaces, free: !!state.live,
     siteIcons: state.settings?.tabIcons === 'Site icons',
     marks: (state.tabs || []).map((t) => [t.icon || '', !!t.pinned]),
     beside, places,
@@ -764,7 +781,10 @@ export function renderShell(root, state) {
   if (state.rail === 'collapsed' || state.rail === 'private') {
     const tabs = tabsInSpace(state) || Array.from({ length: state.tabCount || 1 }, (_, i) => ({ id: i + 1 }));
     renderCollapsedRail(rail, {
-      pins: railPins(state.live ? state.settings : null, false),
+      pins: railPins(state.live ? state.settings : null, false, tabsInSpace(state)),
+      pinPlaces: state.settings?.railPlaces,
+      free: !!state.live,
+      onPlaceStars,
       siteIcons: state.settings?.tabIcons === 'Site icons',
       height: railHeight,
       beside,
@@ -856,6 +876,9 @@ export function renderShell(root, state) {
   } else if (state.rail === 'expanded') {
     renderExpandedRail(rail, {
       pins: railPins(state.live ? state.settings : null, true),
+      pinPlaces: state.settings?.railPlaces,
+      free: !!state.live,
+      onPlaceStars,
       siteIcons: state.settings?.tabIcons === 'Site icons',
       height: railHeight,
       beside,
@@ -1660,9 +1683,11 @@ function reportOverlays(moving = false) {
   if (notch) {
     const bottom = notch.getBoundingClientRect().bottom;
     // Slid away: no hole at all (0.01 tells Rust). The line you can hover is its own tiny hole.
-    const h = bottom <= 1 ? 0.01 : Math.max(1, Math.round(bottom));
-    const w = Math.round(notch.getBoundingClientRect().width);
-    document.documentElement.style.setProperty('--notch-w', `${w}px`);
+    const h = bottom <= 1 ? 0.01 : fine(bottom);
+    const box = notch.getBoundingClientRect();
+    document.documentElement.style.setProperty('--notch-w', `${Math.round(box.width)}px`);
+    // From the window's right edge as Rust counts it, in whole units.
+    const w = fine(innerWidth - box.left);
     if (h !== lastNotchHeight || w !== lastNotchWidth) {
       lastNotchHeight = h;
       lastNotchWidth = w;
@@ -1671,10 +1696,19 @@ function reportOverlays(moving = false) {
     }
   }
   const app = document.getElementById('app');
-  const json = JSON.stringify({ rects, around: app && edgeColour(app), moving });
+  const json = JSON.stringify({ rects, around: app && edgeColour(app), size: interfaceScale(), moving });
   if (json === lastOverlayJson) return;
   lastOverlayJson = json;
   window.odysseyBridge(`{"type":"set-overlay-rects",${json.slice(1)}`);
+}
+
+/** The nearest length in whole window units that is whole pixels on a scaled screen too. Page windows
+    start only there, so our own side of the edge has to as well (F1). */
+function wholePixels(length) {
+  const near = Math.round(length);
+  const whole = (n) => Math.abs(n * devicePixelRatio - Math.round(n * devicePixelRatio)) < 0.01;
+  return [0, -1, 1, -2, 2].map((d) => near + d).filter(whole)
+    .sort((a, b) => Math.abs(a - length) - Math.abs(b - length))[0] ?? near;
 }
 
 /** After a change that isn't an animation; one that is running reports by itself. */
@@ -1689,9 +1723,10 @@ function trackOverlayAnimations() {
   trackingOverlays = true;
   let frames = 0;
   const tick = () => {
-    // The notch is tracked too: its hole height follows it while it slides.
+    // The notch is tracked too: its hole height follows it while it slides. The trail's width slides
+    // on #app itself (motion.css).
     const animating = frames < 120
-      && [...document.querySelectorAll(`${OVERLAY_SELECTOR}, .notch`)].some((e) => e.getAnimations().length > 0);
+      && [...document.querySelectorAll(`${OVERLAY_SELECTOR}, .notch, #app`)].some((e) => e.getAnimations().length > 0);
     if (animating) reportOverlays(true);
     frames += 1;
     if (animating) {
@@ -1715,6 +1750,7 @@ function watchOverlays(root, state) {
     overlayObserver.observe(root, { childList: true, subtree: true });
     onSprings(() => reportOverlays(springsMove()));
     jelly(root);
+    watchScrollbars(root);
     root.addEventListener('animationstart', trackOverlayAnimations, true);
     root.addEventListener('transitionrun', trackOverlayAnimations, true);
     window.addEventListener('resize', () => { clearTimeout(overlayTimer); overlayTimer = setTimeout(() => { settleOverlays(); if (helmSaid) helmOver(true); }, 60); });

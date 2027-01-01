@@ -50,7 +50,7 @@ class Spring(private val firm: Float = Motion.FIRM, private val ratio: Float = 1
     /** To the end of what is running, now. */
     fun finish() { if (isRunning) { halt(); end() } }
 
-    private fun halt() { isRunning = false; Choreographer.getInstance().removeFrameCallback(this) }
+    fun halt() { isRunning = false; Choreographer.getInstance().removeFrameCallback(this) }
     private fun end() { at = to; step(at); val t = then; then = null; t?.invoke() }
 
     override fun doFrame(now: Long) {

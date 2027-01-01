@@ -3,6 +3,8 @@ import { interfaceScale } from './interface.js';
 import { renderShell, requestRender, revealHelm, toggleAsk, wireAskEscape, edgeHover } from './shell.js';
 import { onMessage } from './bridge.js';
 import { deckHears, deckHint } from './deck.js';
+import { reattachChildrenOnClose } from './rail.js';
+import { newsIn } from './freestars.js';
 import { focusHelm } from './pagebasics.js';
 import { helmFiles, helmRates, helmSuggestions, paintLoading } from './helm.js';
 import { initShortcuts, setShortcutTable } from './shortcuts.js';
@@ -259,6 +261,7 @@ export async function startLive() {
     } else if (msg.type === 'view-shown') {
       state.activeTab = msg.view;
       const tab = state.tabs?.find((t) => t.id === msg.view);
+      if (tab) tab.news = false;
       const url = tab?.url || '';
       if (url && url !== 'about:blank' && !url.startsWith('constellations://')) {
         state.page = 'web';
@@ -322,7 +325,7 @@ export async function startLive() {
     } else if (msg.type === 'closed') {
       if (state.prompts) state.prompts = state.prompts.filter((p) => p.view !== msg.view);
       if (state.tabs) {
-        state.tabs = state.tabs.filter((t) => t.id !== msg.view);
+        state.tabs = reattachChildrenOnClose(state.tabs, msg.view);
         if (state.activeTab === msg.view) {
           state.activeTab = state.tabs[state.tabs.length - 1]?.id ?? null;
           if (state.activeTab) {
@@ -406,14 +409,29 @@ export async function startLive() {
       const tab = state.tabs?.find((t) => t.id === msg.view);
       if (tab) {
         tab.pinned = msg.pinned;
+        tab.place = msg.place ?? null;
         // Same order as the shell: pinned tabs first, otherwise as they were.
         state.tabs = [...state.tabs].sort((a, b) => (a.pinned ? 0 : 1) - (b.pinned ? 0 : 1));
       }
       renderShellLive();
+    } else if (msg.type === 'app') {
+      const tab = state.tabs?.find((t) => t.id === msg.view);
+      if (tab) tab.app = msg.app;
+      renderShellLive();
+    } else if (msg.type === 'tab-sound') {
+      const tab = state.tabs?.find((t) => t.id === msg.view);
+      if (!tab || !!tab.playing === msg.playing) return;
+      tab.playing = msg.playing;
+      renderShellLive();
     } else if (msg.type === 'title') {
       if (state.tabs) {
         const tab = state.tabs.find((t) => t.id === msg.view);
-        if (tab) tab.title = msg.title;
+        if (tab) {
+          // More unread things than before, while you are elsewhere (G6).
+          if (tab.id !== state.activeTab && newsIn(msg.title) > newsIn(tab.title)) tab.news = true;
+          else if (!newsIn(msg.title)) tab.news = false;
+          tab.title = msg.title;
+        }
       }
       renderShellLive();
     } else if (msg.type === 'loading') {
@@ -549,7 +567,7 @@ export async function startLive() {
       const tabs = (state.tabs || []).filter((t) => t.id !== msg.old);
       const old = state.tabs?.find((t) => t.id === msg.old);
       tabs.splice(msg.at, 0, {
-        ...old, id: msg.view, url: msg.url, title: msg.title, icon: msg.icon || '', space: msg.space, pinned: true, sleeping: true, muted: false,
+        ...old, id: msg.view, url: msg.url, title: msg.title, icon: msg.icon || '', space: msg.space, pinned: true, sleeping: true, muted: false, playing: false, news: false,
       });
       for (const t of tabs) if (t.parent === msg.old) t.parent = msg.view;
       state.tabs = tabs;

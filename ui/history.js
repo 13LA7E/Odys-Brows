@@ -62,12 +62,12 @@ export function renderHistory(container, historyState = {}, callbacks = {}) {
 
   // 1. Heading "History" (32/600) at left 120, top 56
   const title = el('div', 'history-title', 'History');
-  title.style.cssText = 'position:absolute;left:120px;top:56px;font-size:32px;font-weight:600;letter-spacing:-.5px;';
+  title.style.cssText = 'position:absolute;left:var(--page-left);top:56px;font-size:32px;font-weight:600;letter-spacing:-.5px;';
   container.append(title);
 
   // 2. Search field at left 120, top 118, 660x46, radius 12, var(--w-field)
   const searchBar = el('div', 'history-search');
-  searchBar.style.cssText = 'position:absolute;left:120px;top:118px;width:660px;height:46px;border-radius:12px;background:var(--w-field);display:flex;align-items:center;gap:12px;padding:0 16px;box-sizing:border-box;font-size:15px;color:var(--text-muted);';
+  searchBar.style.cssText = 'position:absolute;left:var(--page-left);top:118px;width:var(--page-w);height:46px;border-radius:12px;background:var(--w-field);display:flex;align-items:center;gap:12px;padding:0 16px;box-sizing:border-box;font-size:15px;color:var(--text-muted);';
 
   const searchIconSvg = svg('svg', {
     width: '18',
@@ -237,7 +237,7 @@ export function renderHistory(container, historyState = {}, callbacks = {}) {
   // 5. Render Day headers and rows
   renderedGroups.forEach(({ group, headerTop, rowPositions }) => {
     const header = el('div', 'history-group-header');
-    header.style.cssText = `position:absolute;left:120px;top:${headerTop}px;width:660px;display:flex;justify-content:space-between;align-items:baseline;`;
+    header.style.cssText = `position:absolute;left:var(--page-left);top:${headerTop}px;width:var(--page-w);display:flex;justify-content:space-between;align-items:baseline;`;
 
     const label = el('span', null, group.label);
     label.style.cssText = 'font-size:15px;font-weight:600;';
@@ -257,7 +257,7 @@ export function renderHistory(container, historyState = {}, callbacks = {}) {
       const isCurrent = !!row.current;
       const isCameBack = !!row.cameBack;
 
-      rowDiv.style.cssText = `position:absolute;left:108px;top:${topY}px;width:660px;height:38px;border-radius:8px;${isHovered ? 'background:var(--w-hover-row);' : ''}display:flex;align-items:center;font-size:14.5px;box-sizing:border-box;`;
+      rowDiv.style.cssText = `position:absolute;left:calc(var(--page-left) - 12px);top:${topY}px;width:var(--page-w);height:38px;border-radius:8px;${isHovered ? 'background:var(--w-hover-row);' : ''}display:flex;align-items:center;font-size:14.5px;box-sizing:border-box;`;
 
       const timeSpan = el('span', null, row.time);
       timeSpan.style.cssText = 'width:64px;font-size:13px;color:var(--text-muted);font-variant-numeric:tabular-nums;';
@@ -266,7 +266,7 @@ export function renderHistory(container, historyState = {}, callbacks = {}) {
       const titleColor = (isCurrent || isHovered || isCameBack) ? 'var(--text)' : 'var(--text-soft)';
 
       const titleSpan = el('span', null, row.title);
-      titleSpan.style.cssText = `margin-left:${titleMarginLeft};color:${titleColor};white-space:nowrap;`;
+      titleSpan.style.cssText = `margin-left:${titleMarginLeft};color:${titleColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
 
       const hostSpan = el('span', null, row.host);
       hostSpan.style.cssText = 'margin-left:10px;font-size:13px;color:var(--text-muted);white-space:nowrap;';
@@ -302,7 +302,7 @@ export function renderHistory(container, historyState = {}, callbacks = {}) {
   // 6. Side panel at left 880, top 236, width 300
   if (side) {
     const sideDiv = el('div', 'history-side-panel');
-    sideDiv.style.cssText = 'position:absolute;left:880px;top:236px;width:300px;';
+    sideDiv.style.cssText = 'position:absolute;left:var(--page-side);top:var(--page-side-top);width:min(300px, var(--page-w));';
 
     const sideTitle = el('div', null, side.title || 'Today');
     sideTitle.style.cssText = 'font-size:15px;font-weight:600;';

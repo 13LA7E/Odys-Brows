@@ -39,6 +39,10 @@ where
 }
 
 /// One saved login offered for autofill (no password).
+fn one() -> f64 {
+    1.0
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct FillChoice {
     pub id: String,
@@ -171,6 +175,10 @@ pub enum FromUi {
         /// The colour around the page and in the notch.
         #[serde(default)]
         around: Option<[u8; 3]>,
+        /// How large the interface is drawn (1.1 at 110%): the notch's and the page's corners grow
+        /// with it.
+        #[serde(default = "one")]
+        size: f64,
         /// Something of it is sliding: this comes with every frame until it stops.
         #[serde(default)]
         moving: bool,
@@ -539,6 +547,11 @@ pub enum FromUi {
         view: ViewId,
         pinned: bool,
     },
+    /// The star of a pinned tab was moved to this place (G6).
+    PlaceTab {
+        view: ViewId,
+        place: u16,
+    },
     /// Open or focus a pinned site (P4-07).
     OpenPinnedSite {
         name: String,
@@ -883,10 +896,21 @@ pub enum ToUi {
         view: ViewId,
         icon: Option<String>,
     },
-    /// Whether the tab is pinned (kept at the start of the trail).
+    /// Whether the tab is pinned (a star of its own beside the trail), and where its star stands.
     Pinned {
         view: ViewId,
         pinned: bool,
+        place: Option<u16>,
+    },
+    /// The shortcut the tab belongs to ("Mail", ...), or empty for a tab of the trail.
+    App {
+        view: ViewId,
+        app: String,
+    },
+    /// Whether the tab makes a sound now.
+    TabSound {
+        view: ViewId,
+        playing: bool,
     },
     Loading {
         view: ViewId,

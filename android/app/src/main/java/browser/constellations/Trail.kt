@@ -67,13 +67,15 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
         /** What is open on a computer (M-03b). */
         fun onComputer(id: String)
         fun mute(tab: Tab)
+        /** A free star was put elsewhere. */
+        fun placed()
         /** 0 closed, 1 open. */
         fun opened(share: Float)
     }
 
-    private val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), 0) }
+    private val list = object : LinearLayout(c) { override fun dispatchDraw(canvas: Canvas) { lines(canvas); super.dispatchDraw(canvas) } }.apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), 0) }
     private val heads = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(4), 0) }
-    private val scroll = ScrollView(c).apply { isVerticalScrollBarEnabled = false; clipToPadding = false; addView(list) }
+    private val scroll = ScrollView(c).apply { slimBar(); clipToPadding = false; addView(list) }
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
     var isOpen = false
         private set
@@ -100,31 +102,36 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
 
     /** Draws the rows anew, but only when something is different, and never under a finger. */
     fun fill(tabs: Tabs) {
-        val tree = tabs.tree().map { it.first to it.second.coerceAtMost(3) }
+        val tree = tabs.tree().filter { it.first.pin == null }.map { it.first to it.second.coerceAtMost(3) }
+        val pins = tabs.pins()
         val closed = if (tabs.space == PRIVATE) emptyList() else tabs.closed.filter { it.space == tabs.space }.take(12)
         val names = Prefs.spaces.map { it.name }
         val afar = if (tabs.space == PRIVATE || !Prefs.syncTabs) emptyList() else Link.computers().mapNotNull { c -> Shared.of(c.id)?.tabs?.size?.takeIf { it > 0 }?.let { Triple(c.id, c.name, it) } }
-        val now = afar + tree.map { (t, level) -> listOf(t.id, t.name, level, t === tabs.active, t.pin != null, t.session != null, t.playing, t.muted) } + closed.map { it.time to it.title } + names + tabs.space + tabs.open.count { it.private }
+        val now = afar + pins.map { listOf(it.id, it.name, it.place, it === tabs.active, it.session != null, it.playing && !it.muted, it.news, Signs.of(context, it)) } + tree.map { (t, level) -> listOf(t.id, t.name, level, t === tabs.active, t.session != null, t.playing, t.muted, t.parent) } + closed.map { it.time to it.title } + names + tabs.space + tabs.open.count { it.private }
         if (now == shown) return
         if (touched) { later = { fill(tabs) }; return }
         shown = now
         list.removeAllViews()
+        rows.clear()
         heads(names, tabs)
+        sky.fill(pins, tabs.active)
+        list.addView(sky, -1, -2)
+        link(pins, tree.map { it.first }, tabs.space)
         tree.forEachIndexed { i, (tab, level) ->
             val on = tab === tabs.active
             val rest = tree.subList(i + 1, tree.size)
             // Does the line at `k` go on below this row? At 0 always: the new tab is at its end.
             val through = BooleanArray(level) { k -> k == 0 || rest.takeWhile { it.second > k }.any { it.second == k + 1 } }
             val row = Row(level, i == 0, through, level == 0 || rest.firstOrNull()?.second == level + 1, on)
-            row.add(context.text(tab.name, 15f, if (on) Look.TEXT else Look.SOFT), if (tab.pin != null) "${tab.name}, pinned" else tab.name, { this.on.held(tab) }) { this.on.pick(tab) }
-            row.pinned = tab.pin != null; row.asleep = tab.session == null
+            row.add(context.text(tab.name, 15f, if (on) Look.TEXT else Look.SOFT), tab.name, { this.on.held(tab) }) { this.on.pick(tab) }
             if (tab.playing || tab.muted) row.addView(context.button(if (tab.muted) "Sound on for ${tab.name}" else "Mute ${tab.name}", Icon(context, if (tab.muted) Look.MUTE else Look.SOUND, 18, if (tab.muted) Look.MUTED else Look.ACCENT)) { this.on.mute(tab) }, dp(48), dp(48))
-            val x = context.button("Close ${tab.name}", Icon(context, Look.CLOSE, 18, if (on) Look.SOFT else Look.NODE)) { if (tab.pin != null) this.on.shut(tab) else goes(row) { this.on.shut(tab) } }
-            if (tab.pin == null || tab.session != null) row.addView(x, dp(48), dp(48))
+            val x = context.button("Close ${tab.name}", Icon(context, Look.CLOSE, 18, if (on) Look.SOFT else Look.NODE)) { goes(row) { this.on.shut(tab) } }
+            row.addView(x, dp(48), dp(48))
             list.addView(row, -1, dp(48))
+            rows[tab.id] = row
         }
-        Row(0, false, BooleanArray(0), down = false, active = false, node = 2).also { r -> r.add(context.text(if (tabs.space == PRIVATE) "New private tab" else "New tab", 15f, Look.MUTED), "New tab") { on.fresh() }; list.addView(r, -1, dp(48)) }
-        val loose = tabs.here.count { it.pin == null && !it.isHome }
+        Row(0, tree.isEmpty(), BooleanArray(0), down = false, active = false, node = 2).also { r -> r.add(context.text(if (tabs.space == PRIVATE) "New private tab" else "New tab", 15f, Look.MUTED), "New tab") { on.fresh() }; list.addView(r, -1, dp(48)) }
+        val loose = tabs.here.count { (it.pin == null || it.private) && !it.isHome }
         if (loose > 1) list.addView(word("Close all $loose tabs", dp(46)) { on.shutAll() }, LinearLayout.LayoutParams(-2, dp(48)))
         if (closed.isNotEmpty()) {
             list.addView(LinearLayout(context).apply {
@@ -146,6 +153,58 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
             background = context.press(null, dp(8f)); setOnClickListener { on.onComputer(id) }
         }, LinearLayout.LayoutParams(-1, dp(48)))
     }
+
+    // --- The lines from the free stars to what was opened from them, or they from it (G5) ---
+
+    private val sky = FreeStars(c, on) { on.placed() }
+    private val rows = HashMap<Int, Row>()
+    /** Star and tab, and how much of its line is seen. */
+    private val links = LinkedHashMap<Pair<Int, Int>, Float>()
+    private var gone = emptyList<Path>()
+    private var linked = -1
+    private val thread = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x29FFFFFF; style = Paint.Style.STROKE; strokeWidth = dp(1f); if (Look.private) pathEffect = DashPathEffect(floatArrayOf(dp(3f), dp(4f)), 0f) }
+    private val seen = HashMap<Pair<Int, Int>, Path>()
+    private var fading: android.animation.ValueAnimator? = null
+
+    private fun link(pins: List<Tab>, trail: List<Tab>, space: Int) {
+        val now = pins.flatMap { p -> trail.filter { it.parent == p.id || p.parent == it.id }.map { p.id to it.id } }
+        val same = linked == space && isOpen && Motion.on
+        linked = space
+        gone = if (same) links.keys.filter { it !in now }.mapNotNull { seen[it] } else emptyList()
+        val fresh = if (same) now.filter { it !in links } else emptyList()
+        links.keys.retainAll(now.toSet()); seen.keys.retainAll(now.toSet())
+        for (l in now) links[l] = if (l in fresh) 0f else 1f
+        fading?.cancel()
+        if (gone.isEmpty() && fresh.isEmpty()) return
+        fading = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = Motion.CALM; interpolator = Motion.IN_OUT
+            addUpdateListener { a -> val s = a.animatedValue as Float; for (l in fresh) if (l in links) links[l] = s; left = 1 - s; list.invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() { override fun onAnimationEnd(a: android.animation.Animator) { for (l in fresh) if (l in links) links[l] = 1f; gone = emptyList(); list.invalidate() } })
+            start()
+        }
+    }
+    private var left = 0f
+
+    /** Out of the star, down a lane at the edge, and to the tab; behind everything else. */
+    private fun lines(canvas: Canvas) {
+        if (links.isEmpty() && gone.isEmpty()) return
+        val s = canvas.save()
+        for (p in pinsSeen()) canvas.clipOutPath(Path().apply { addCircle(p.first, p.second, dp(20f), Path.Direction.CW) })
+        for ((l, share) in links) {
+            val (x, y) = sky.middle(l.first)?.let { it.first + sky.left to it.second + sky.top } ?: continue
+            val row = rows[l.second] ?: continue
+            val end = row.top + row.height / 2f
+            val lane = dp(7f)
+            val turn = minOf(y + dp(44f), end - dp(10f))
+            val path = Path().apply { moveTo(x, y); cubicTo(x, y + dp(34f), lane, turn - dp(22f), lane, turn); lineTo(lane, end - dp(8f)); quadTo(lane, end, lane + dp(8f), end); lineTo(row.edge, end) }
+            seen[l] = path
+            thread.alpha = (0x29 * share).toInt(); canvas.drawPath(path, thread)
+        }
+        thread.alpha = (0x29 * left).toInt()
+        for (p in gone) canvas.drawPath(p, thread)
+        canvas.restoreToCount(s)
+    }
+    private fun pinsSeen() = sky.middles().map { it.first + sky.left to it.second + sky.top }
 
     private fun word(name: String, left: Int, said: String = name, act: () -> Unit) = context.text(name, 13.5f, Look.SOFT).apply {
         setPadding(left, 0, dp(14), 0); background = context.press(null, dp(8f)); contentDescription = said; setOnClickListener { act() }
@@ -198,8 +257,6 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x29FFFFFF; style = Paint.Style.STROKE; strokeWidth = dp(1f); if (Look.private) { pathEffect = DashPathEffect(floatArrayOf(dp(3f), dp(4f)), 0f) }; if (node > 2) { color = 0x1FFFFFFF; pathEffect = DashPathEffect(floatArrayOf(dp(2f), dp(5f)), 0f) } }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val star = if (node == 2) Icon(context, Look.PLUS, 11, Look.MUTED, 2.4f) else Icon(context, Look.STAR, 16, Look.ACCENT, filled = !Look.private)
-        var pinned = false
-        var asleep = false
         private val bend = Path()
         private val dashes = DashPathEffect(floatArrayOf(dp(3f), dp(3f)), 0f)
 
@@ -217,6 +274,8 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
             addView(t, LayoutParams(0, dp(48), 1f))
         }
 
+        /** Where a line from a free star ends. */
+        val edge get() = left + x(level) - dp(if (active) 12f else 6f)
         private fun x(level: Int) = dp(20f + 20f * level)
 
         override fun onDraw(canvas: Canvas) {
@@ -244,9 +303,10 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
                     star.setBounds((cx - s).toInt(), (mid - s).toInt(), (cx + s).toInt(), (mid + s).toInt()); star.draw(canvas)
                 }
                 else -> {
-                    fill.color = Look.BG; canvas.drawCircle(cx, mid, dp(6f), fill); fill.color = if (pinned) Look.ACCENT else Look.NODE
-                    if (Look.private || pinned) { fill.style = Paint.Style.STROKE; fill.strokeWidth = dp(1.4f); canvas.drawCircle(cx, mid, dp(if (pinned) 5f else 3.5f), fill); fill.style = Paint.Style.FILL }
-                    if (!Look.private && !(pinned && asleep)) canvas.drawCircle(cx, mid, dp(if (pinned) 2.4f else 3.5f), fill)
+                    fill.color = Look.BG; canvas.drawCircle(cx, mid, dp(6f), fill); fill.color = Look.NODE
+                    if (Look.private) { fill.style = Paint.Style.STROKE; fill.strokeWidth = dp(1.4f) }
+                    canvas.drawCircle(cx, mid, dp(3.5f), fill)
+                    fill.style = Paint.Style.FILL
                 }
             }
         }
@@ -266,7 +326,7 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
         spring.run(if (open) 0f else height.toFloat(), speed) { if (!open) visibility = INVISIBLE; on.opened(if (open) 1f else 0f) }
     }
 
-    fun toActive(tabs: Tabs) { val i = tabs.tree().indexOfFirst { it.first === tabs.active }; scroll.post { scroll.scrollTo(0, (i * dp(48) - scroll.height / 3).coerceAtLeast(0)) } }
+    fun toActive(tabs: Tabs) { val id = tabs.active.id; scroll.post { scroll.scrollTo(0, ((rows[id]?.top ?: 0) - scroll.height / 3).coerceAtLeast(0)) } }
 
     // Pulling down: from the handle, or from the list when it is at its top.
     private var y0 = 0f
