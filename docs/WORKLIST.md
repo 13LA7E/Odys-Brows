@@ -8,11 +8,11 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 
 ## A. Faults (`a-bugs`)
 
-- [~] **A1** A video download ends with the message that the pieces do not fit into the file. Find the cause, mend it, try other sites.
-- [ ] **A2** Opening the app again turns a search into the search engine's start page. The whole search must come back.
-- [ ] **A3** The AI entry disappears when a search is long. It stays at any length.
+- [x] **A1** A video download ends with the message that the pieces do not fit into the file. Find the cause, mend it, try other sites.
+- [x] **A2** Opening the app again turns a search into the search engine's start page. The whole search must come back.
+- [x] **A3** The AI entry disappears when a search is long. It stays at any length.
 - [x] **A4** What a page fixes to its lower edge (banners, cookie boxes, video controls, chat buttons, input bars) lies under the pill or the Helm. It must be visible and tappable above it: at the end of the page, with the keyboard open, after turning the phone, in full screen; on every site, and the page must not jump.
-- [ ] **A5** Q-72 (notch after moving the window), Q-73 (checks that fail now and then), the crash with "No override", the update check that misses its message.
+- [~] **A5** Q-72 (notch after moving the window), Q-73 (checks that fail now and then), the crash with "No override", the update check that misses its message.
 
 ## B. Pill and motion (`b-pill`)
 

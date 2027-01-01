@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 and G-03 on the branch `location-2`, stopped at the pictures as the owner asked) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter, the first is `a-bugs`; all meet in `test-0101`. Nothing is published.
+**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`). Now: B (`b-pill`), B6 first.
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
@@ -218,6 +218,18 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-01: Claude Code / Opus 5.6: work list, part A (branch `a-bugs`)
+- Did, A1: pieces that are MP4 already are joined by our own code (`android/.../Fragments.kt`); Android's writer refuses some pictures, VP9 among them.
+- Did, A2: a search that the search engine gives up because its conversation has run out is made again with the same words (`search_again` on the PC, `Address.searchAgain` on the phone).
+- Did, A3: "Ask" stays at any length. On the phone it stands in the bar when there is no room above it; the PC has it in its suggestions now.
+- Did, A4: what a page fixes to its lower edge stands above the pill and the Helm (`foot.js`, `app/engine-cef/src/page_lift.js`).
+- Did, A5: a flick after a rest brings the notch back (Q-72: the rest was counted as travelling time). "No override" in DevTools no longer ends the browser (`location_devtools.js`, D-059). The three checks of Q-73 could not be made to fail again (88 runs); nothing changed there.
+- Verified: `tools/check.sh` passes. Phone (simulated Android 17): `stream ask_long` 24 of 24, `bottom` and `lifted` upright and sideways. PC: `page_bottom` 33 of 33, `ask_row` 13 of 13, `linux_location_edges` 23 of 23; Q-72's case 0 of 312 missed. Four public test streams were fetched on the phone.
+- Edge cases: in EDGE_CASES.md, each with its test.
+- Not verified: the real sites of the reports, a real phone, Android 11 for A4. **Needs testing on:** Windows (all PC changes were built and run on Linux only).
+- Known gaps: an extension with the `debugger` right can still do what "No override" did; an expired search opened from the history or a link on the PC opens as the engine gives it.
+- Next: B6.
 
 ### 2027-01-01: Claude Code / Opus 5.6: M-13, Android 0.0.10 (owner's go for the merge and the release)
 - Did: `film.js`, `video.js`: of a page's addresses the one that plays is saved; the page's own address never; one that only stands in the page is the last resort. New test `phone.py left` (pages with an empty and with a misleading `<source>`).
