@@ -4,6 +4,32 @@ use std::process::Command;
 const BASE: &str = "https://v.example/a/master.m3u8?t=1";
 
 #[test]
+fn a_file_is_called_as_the_server_says() {
+    for (said, url, name) in [
+        ("", "https://a.example/b/My%20film.pdf?x=1#y", "My film.pdf"),
+        (
+            "attachment; filename=\"a b.zip\"",
+            "https://a.example/get",
+            "a b.zip",
+        ),
+        (
+            "attachment; filename=\"x\"; filename*=UTF-8''gr%C3%BC%C3%9Fe.txt",
+            "https://a.example/get",
+            "grüße.txt",
+        ),
+        (
+            "attachment; FILENAME=../../etc/x",
+            "https://a.example/",
+            ".._.._etc_x",
+        ),
+        ("inline", "https://a.example/", "download"),
+        ("", "https://a.example/100%", "100%"),
+    ] {
+        assert_eq!(called(said, url), name, "{said} {url}");
+    }
+}
+
+#[test]
 fn the_sizes_of_a_video() {
     let l = choices(
         r#"#EXTM3U

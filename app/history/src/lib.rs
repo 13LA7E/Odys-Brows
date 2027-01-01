@@ -586,6 +586,26 @@ pub fn forget_in_chromium(folder: &Path, sites: &[String]) -> Result<usize, Hist
     Ok(gone)
 }
 
+/// Empties the list of downloads that Chromium keeps for itself in `folder`, while it is not running.
+pub fn forget_downloads_in_chromium(folder: &Path) -> Result<(), HistoryError> {
+    let file = folder.join("History");
+    if !file.is_file() {
+        return Ok(());
+    }
+    let conn = Connection::open(&file)?;
+    conn.pragma_update(None, "secure_delete", true)?;
+    for table in [
+        "downloads_url_chains",
+        "downloads_slices",
+        "downloads_reroute_info",
+        "downloads",
+    ] {
+        // Its tables change over time: what isn't there is left out.
+        let _ = conn.execute(&format!("DELETE FROM {table}"), []);
+    }
+    Ok(())
+}
+
 fn format_day_label(secs: i64) -> String {
     let days = secs / 86400;
     let years = 1970 + days / 365;

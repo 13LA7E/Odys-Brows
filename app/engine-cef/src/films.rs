@@ -177,6 +177,11 @@ impl CefEngine {
         segdl::look(visitor(page), urls, then);
     }
 
+    /// What the file at `url` is called, for a page that leads to it. `then` comes on another thread.
+    pub fn name_of_file(&self, page: &str, url: &str, then: impl FnOnce(String) + Send + 'static) {
+        segdl::name_of(visitor(page), url.to_string(), then);
+    }
+
     /// Our own downloader goes past a proxy, so it must not run while there is one.
     pub fn downloads_go_past_proxy(&self) -> bool {
         proxy_in_use()
@@ -215,7 +220,8 @@ impl CefEngine {
         }
     }
 
-    /// The address of a link or a picture of the page, into `path` inside the private folder.
+    /// The address of a link or a picture of the page, into `path` inside the private folder, by
+    /// Chromium's own downloader. That one writes names and addresses down until we are closed.
     pub fn download_privately(&self, view: ViewId, url: &str, path: PathBuf) {
         begin_own(
             view,

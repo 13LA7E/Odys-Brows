@@ -29,6 +29,7 @@ const CHROMIUM_HISTORY: &[&str] = &[
     "Shortcuts-journal",
     "Network Action Predictor",
     "Network Action Predictor-journal",
+    "DownloadMetadata",
 ];
 
 /// Cookies, site storage and caches (under `Default/`). Chromium keeps its network files in
@@ -230,6 +231,17 @@ pub fn forget_sites(profile: &Path, cache: &Path, sites: &[String]) {
     if !report.failed.is_empty() {
         eprintln!("Couldn't forget everything: {:?}", report.failed);
     }
+}
+
+/// Chromium keeps a list of downloads of its own, also of those that went into the private folder
+/// and of those you took off our list. Nothing reads it. Only while it is not running.
+pub fn forget_chromiums_downloads(profile: &Path) {
+    let folder = profile.join("Default");
+    if let Err(e) = history::forget_downloads_in_chromium(&folder) {
+        eprintln!("Chromium's downloads: {e}");
+    }
+    let mut report = Report::default();
+    remove(&folder.join("DownloadMetadata"), &mut report);
 }
 
 /// On Linux every cached file starts with the addresses it belongs to. On Windows they share big

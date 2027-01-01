@@ -382,7 +382,22 @@ impl Shell {
 
     /// A link or a picture of a page, straight into the private folder.
     pub(crate) fn keep_privately(&mut self, view: ViewId, url: String) {
-        self.in_private(move |_, path| CefEngine.download_privately(view, &url, path));
+        let web = url.starts_with("http://") || url.starts_with("https://");
+        if !web || CefEngine.downloads_go_past_proxy() {
+            self.in_private(move |_, path| CefEngine.download_privately(view, &url, path));
+            return;
+        }
+        // Our own downloader, which leaves no trace outside the private folder.
+        let page = self.tab_urls.get(&view).cloned().unwrap_or_default();
+        let film = Film {
+            url: url.clone(),
+            page: page.clone(),
+            whole: true,
+            ..Default::default()
+        };
+        CefEngine.name_of_file(&page, &url, move |name| {
+            on_shell(move |s| s.fetch_film(Some(view), name, film, true));
+        });
     }
 
     /// Makes sure that the private folder can be opened, then says where a file goes until it is whole.

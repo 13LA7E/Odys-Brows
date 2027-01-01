@@ -436,6 +436,54 @@ pub fn look(
     });
 }
 
+/// `%C3%BC` as the letters it stands for.
+fn decoded(s: &str) -> String {
+    let (b, mut out, mut i) = (s.as_bytes(), Vec::new(), 0);
+    while i < b.len() {
+        let code = (b[i] == b'%').then(|| b.get(i + 1..i + 3)).flatten();
+        let code = code.and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+        out.push(code.unwrap_or(b[i]));
+        i += if code.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// What a file is called: as the server says, else the last part of its address.
+fn called(disposition: &str, url: &str) -> String {
+    let said = |name: &str| {
+        disposition.split(';').find_map(|p| {
+            let (n, v) = p.split_once('=')?;
+            let v = v.trim().trim_matches('"');
+            (n.trim().eq_ignore_ascii_case(name) && !v.is_empty()).then(|| v.to_string())
+        })
+    };
+    let name = said("filename*")
+        .and_then(|v| Some(decoded(v.split_once("''")?.1)))
+        .or_else(|| said("filename").map(|v| decoded(&v)));
+    let last = || {
+        let url = Url::parse(url).ok()?;
+        Some(decoded(url.path_segments()?.next_back()?))
+    };
+    crate::sanitize_filename(&name.or_else(last).unwrap_or_default())
+}
+
+/// The name of the file at `url`. `then` runs on a thread of its own.
+pub fn name_of(v: Visitor, url: String, then: impl FnOnce(String) + Send + 'static) {
+    runtime().spawn(async move {
+        let asked = ask(&v, &url, None);
+        let name = match tokio::time::timeout(Duration::from_secs(10), asked).await {
+            Ok(Ok(r)) => {
+                let said = r.headers().get("content-disposition");
+                let said = said.map(|h| String::from_utf8_lossy(h.as_bytes()).into_owned());
+                called(&said.unwrap_or_default(), r.url().as_str())
+            }
+            // The download itself will say what is wrong.
+            _ => called("", &url),
+        };
+        then(name);
+    });
+}
+
 async fn look_at(v: &Visitor, url: String) -> Res<(Vec<Quality>, f64)> {
     let (text, place) = list(v, &url).await?;
     let sizes = choices(&text, &place)?;

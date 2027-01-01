@@ -6208,6 +6208,7 @@ pub fn main() {
         if privacy::mark_running(&profile) {
             let flags = privacy::Flags::from_settings(&load_settings_or_default(&dirs::config()));
             privacy::forget_sites(&profile, &dirs::cache(), &privacy::forgotten_in(&profile));
+            privacy::forget_chromiums_downloads(&profile);
             let report = privacy::clear(&profile, &dirs::cache(), flags);
             if !report.failed.is_empty() {
                 eprintln!("Couldn't clear everything: {:?}", report.failed);
@@ -6311,6 +6312,7 @@ pub fn main() {
                 let flags =
                     privacy::Flags::from_settings(&load_settings_or_default(&dirs::config()));
                 privacy::forget_sites(&profile, &dirs::cache(), &privacy::to_forget());
+                privacy::forget_chromiums_downloads(&profile);
                 let report = privacy::on_clean_exit(&profile, &dirs::cache(), flags);
                 if !report.failed.is_empty() {
                     eprintln!("Couldn't clear everything: {:?}", report.failed);
