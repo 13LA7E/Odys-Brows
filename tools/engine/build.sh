@@ -29,7 +29,9 @@ if [[ ! -f "$base/sources-ready-$commit" ]]; then
     # --force-update: a download that was stopped leaves folders empty and the old engine's patches in.
     "${automate[@]}" --force-update --no-build --no-distrib >> "$base/logs/download.log" 2>&1 || {
         echo "The download failed, see $base/logs/download.log. Run this again to go on." >&2; exit 1; }
-    # An official build wants V8's recorded profiles, which the script above does not fetch.
+    # An official build wants Chromium's and V8's recorded profiles, which the script above does not fetch.
+    (cd "$src" && python3 tools/update_pgo_profiles.py --target=linux update \
+        --gs-url-base=chromium-optimization-profiles/pgo_profiles) >> "$base/logs/download.log" 2>&1 || exit 1
     (cd "$src" && python3 v8/tools/builtins-pgo/download_profiles.py download \
         --depot-tools third_party/depot_tools --check-v8-revision) >> "$base/logs/download.log" 2>&1 || exit 1
     touch "$base/sources-ready-$commit"
