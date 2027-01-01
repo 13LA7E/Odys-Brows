@@ -15,6 +15,8 @@
 | Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 begun on the branch `location-2`) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
+**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter, the first is `a-bugs`; all meet in `test-0101`. Nothing is published.
+
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
 **On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Done: the owner approved the pictures and tried it on the real desktop (31 Dec). **Merged into `firmament` on 31 Dec 2026** (owner's yes); `Constellations` does not have it. Stages 5 and 6 of the owner's plan (Plasma's accent, the Fedora package) are built in the other project; the browser needs nothing for them.
