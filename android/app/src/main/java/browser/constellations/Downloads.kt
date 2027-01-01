@@ -264,16 +264,17 @@ class Downloads(c: Context) {
             val total = reels.sumOf { it.seconds }.coerceAtLeast(.1); var there = 0.0
             var last = 0L; var then = System.nanoTime()
             for ((i, r) in reels.withIndex()) {
-                for (k in (r.pieces + listOfNotNull(r.head)).mapNotNull { it.key?.url }.toSet()) keys.getOrPut(k) { fetch(k, j).body!!.use { it.readNBytesUpTo(64) }.also { if (it.size != 16) throw Told("This video is copy-protected and can’t be saved") } }
+                for (k in (r.pieces + r.pieces.mapNotNull { it.head }).mapNotNull { it.key?.url }.toSet()) keys.getOrPut(k) { fetch(k, j).body!!.use { it.readNBytesUpTo(64) }.also { if (it.size != 16) throw Told("This video is copy-protected and can’t be saved") } }
                 val f = File(room, "${j.id}-$mine-$i").also { kept += it }
                 f.outputStream().buffered(1 shl 18).use { o ->
-                    r.head?.let { o.write(get(it)) }
+                    var head: Stream.Piece? = null
                     val ahead = ArrayDeque<java.util.concurrent.Future<ByteArray>>(); val left = r.pieces.iterator(); val order = ArrayDeque<Stream.Piece>()
                     while (true) {
                         while (ahead.size < 6 && left.hasNext()) { val p = left.next(); order += p; ahead += some.submit<ByteArray> { get(p) } }
                         val b = try { (ahead.removeFirstOrNull() ?: break).get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
                         if (j.run != mine) throw Stopped()
-                        o.write(b); wait(b.size); all.at += b.size; there += order.removeFirst().seconds
+                        val p = order.removeFirst(); if (p.head != null && p.head !== head) { head = p.head; o.write(get(head)) }
+                        val skip = Stream.begins(b); o.write(b, skip, b.size - skip); wait(b.size); all.at += b.size; there += p.seconds
                         j.size = (all.at * total / there).toLong().coerceAtLeast(all.at + 1) // a guess that gets better
                         val now = System.nanoTime(); if (now - then > 1_000_000_000) { j.speed = (all.at - last) * 1_000_000_000 / (now - then); last = all.at; then = now }
                     }

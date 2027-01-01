@@ -17,6 +17,13 @@ class StreamTest {
         assertEquals("", PagePlay.fitting(emptyList(), "hd1080"))
     }
 
+    @Test fun aPictureBeforeAPieceIsLeftOut() {
+        val stream = ByteArray(188 * 7) { if (it % 188 == 0) 0x47 else 1 }
+        assertEquals(0, Stream.begins(stream))
+        assertEquals(70, Stream.begins(ByteArray(70).also { it[0] = 0x89.toByte(); it[1] = 0x47 } + stream))
+        assertEquals(0, Stream.begins(byteArrayOf(0, 0, 0, 24) + "styp".toByteArray() + stream)); assertEquals(0, Stream.begins(ByteArray(40)))
+    }
+
     @Test fun soundFramesAreCutOutOfAStream() {
         fun frame(vararg body: Int) = (7 + body.size).let { n -> intArrayOf(0xFF, 0xF1, 0x50, 0x80 or (n shr 11), n shr 3 and 0xFF, (n and 7 shl 5) or 0x1F, 0xFC, *body) }
         fun of(vararg parts: IntArray) = java.nio.ByteBuffer.wrap(parts.flatMap { it.toList() }.map(Int::toByte).toByteArray())
@@ -68,7 +75,7 @@ b.ts
 #EXTINF:3,
 c.ts
 #EXT-X-ENDLIST""", base)
-        assertEquals(10L, r.head!!.from); assertEquals(600L, r.head!!.size)
+        assertEquals(10L, r.pieces[0].head!!.from); assertEquals(600L, r.pieces[0].head!!.size)
         assertEquals(listOf(200L to 100L, 300L to 50L, 0L to -1L, 0L to -1L), r.pieces.map { it.from to it.size })
         assertEquals(listOf(7L, 8L, 9L, 10L), r.pieces.map { it.number })
         assertEquals("https://v.example/a/k.bin", r.pieces[2].key!!.url)

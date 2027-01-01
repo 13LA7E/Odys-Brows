@@ -12,8 +12,9 @@ import java.nio.ByteBuffer
 object Stream {
     class Quality(val name: String, val url: String, val sound: String, val height: Int, val rate: Long)
     class Key(val url: String, val iv: ByteArray?)
-    class Piece(val url: String, val from: Long, val size: Long, val key: Key?, val number: Long, val seconds: Double)
-    class Reel(val head: Piece?, val pieces: List<Piece>) { val seconds get() = pieces.sumOf { it.seconds } }
+    /** `head`: what has to stand before it, where pieces don't describe themselves. It can change on the way, at an insertion. */
+    class Piece(val url: String, val from: Long, val size: Long, val key: Key?, val number: Long, val seconds: Double, val head: Piece? = null)
+    class Reel(val pieces: List<Piece>) { val seconds get() = pieces.sumOf { it.seconds } }
     /** Can't be saved, and why, in words for the owner. */
     class No(words: String) : java.io.IOException(words)
 
@@ -68,18 +69,25 @@ object Stream {
             l.isEmpty() || l.startsWith("#") -> Unit
             else -> {
                 val url = at(base, l)
-                out += Piece(url, from.coerceAtLeast(0), size, key, number++, seconds)
+                out += Piece(url, from.coerceAtLeast(0), size, key, number++, seconds, head)
                 next = if (size >= 0) from.coerceAtLeast(0) + size else 0
                 from = -1; size = -1; seconds = 0.0
             }
         }
         if (out.isEmpty()) throw No("This video can’t be saved")
-        return Reel(head, out)
+        return Reel(out)
     }
 
     fun open(b: ByteArray, key: ByteArray, piece: Piece): ByteArray {
         val iv = piece.key!!.iv ?: ByteBuffer.allocate(16).putLong(0).putLong(piece.number).array()
         return javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding").run { init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.IvParameterSpec(iv)); doFinal(b) }
+    }
+
+    /** Some sites put a small picture before each piece of a transport stream, so that it looks like one. Where the stream itself begins. */
+    fun begins(b: ByteArray): Int {
+        fun at(i: Int) = (0..4).all { i + it * 188 >= b.size || b[i + it * 188] == 0x47.toByte() }
+        if (b.size < 188 * 5 || at(0) || b[0] != 0x89.toByte() && b[0] != 0xFF.toByte() && b[0] != 'G'.code.toByte() && b[0] != 'B'.code.toByte() && b[0] != 'R'.code.toByte()) return 0
+        return (1..minOf(b.size - 188 * 5, 1 shl 20)).firstOrNull(::at) ?: 0
     }
 
     /** Sound out of a transport stream comes several frames at a time, each with a header that an MP4 has no place for. Null: it is not like that. */
@@ -98,6 +106,7 @@ object Stream {
 
     /** Picture and sound from one or two files of pieces into one MP4, without making anything anew: nothing of the quality is lost. */
     fun join(from: List<File>, to: java.io.FileDescriptor, go: () -> Boolean) {
+        if (from.all(Fragments::isOne)) { java.io.FileOutputStream(to).channel.let { Fragments.join(from, it, go) }; return }
         val mux = MediaMuxer(to, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val open = ArrayList<MediaExtractor>()
         try {
@@ -129,9 +138,9 @@ object Stream {
                 if (n > room.capacity()) room = ByteBuffer.allocate(n + (1 shl 20))
                 room.clear()
                 val got = x.readSampleData(room, 0)
-                // Where an insertion begins or ends, a site's clock can jump.
+                // Where an insertion begins or ends, a site's clock can jump, or begin again.
                 var time = x.sampleTime + w.add
-                if (w.last != Long.MIN_VALUE && kotlin.math.abs(time - w.last) > 10_000_000) { w.add += w.last + w.gap - time; time = w.last + w.gap }
+                if (w.last != Long.MIN_VALUE && (time - w.last > 10_000_000 || w.last - time > 1_000_000)) { w.add += w.last + w.gap - time; time = w.last + w.gap }
                 // Android's reader gives two pieces of sound the same time now and then. Pictures may well come out of order.
                 if (w.sound && w.last != Long.MIN_VALUE && time <= w.last) time = w.last + w.gap / 2
                 w.last = time
