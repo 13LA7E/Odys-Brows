@@ -327,8 +327,26 @@ pub fn mark_running(profile: &Path) -> bool {
     if matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
         return false;
     }
-    *held = Some(file);
+    *held = Some(out_of_the_way(file));
     there
+}
+
+/// Chromium's channel to us needs the file numbers 3 and 4 (`dtpipe.rs`): without it no extension
+/// runs and no page gets a location.
+#[cfg(unix)]
+fn out_of_the_way(file: std::fs::File) -> std::fs::File {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    // SAFETY: copies a descriptor that is open; the copy has no other owner and holds the lock too.
+    let copy = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 10) };
+    if copy < 0 {
+        return file;
+    }
+    unsafe { std::fs::File::from_raw_fd(copy) }
+}
+
+#[cfg(windows)]
+fn out_of_the_way(file: std::fs::File) -> std::fs::File {
+    file
 }
 
 /// After a clean exit (the engine has shut down): clear per the settings and, if that fully
