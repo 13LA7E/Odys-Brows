@@ -16,8 +16,8 @@ android {
         applicationId = "browser.constellations.android"
         minSdk = 30
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.0.9"
+        versionCode = 10
+        versionName = "0.0.10"
         buildConfigField("String", "RELEASES", "\"https://api.github.com/repos/13LA7E/Odys-Brows/releases?per_page=60\"")
     }
     // Phones are arm64. x64 is only for the simulated phone on a computer.
@@ -49,7 +49,7 @@ android {
     packaging { jniLibs { useLegacyPackaging = true } } // a smaller file to download
 }
 
-// Also for trying an update: -Pas=0.0.9 builds the test version under that number.
+// Also for trying an update: -Pas=0.0.10 builds the test version under that number.
 androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { v -> (findProperty("as") as String?)?.let { n -> v.outputs.forEach { it.versionName.set(n); it.versionCode.set(n.split('.').last().toInt()) } } }
 
 dependencies {

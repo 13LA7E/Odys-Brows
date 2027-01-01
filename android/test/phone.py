@@ -1484,7 +1484,7 @@ def t_again():
 
 
 def renew(part):
-    """The app replaces itself by a newer version. UP is a folder with old.apk, new.apk (0.0.9) and foreign.apk (0.0.9 with
+    """The app replaces itself by a newer version. UP is a folder with old.apk, new.apk (0.0.10) and foreign.apk (0.0.10 with
     another key), built with -Preleases=http://127.0.0.1:<port>/releases (README). Leaves the version it began with."""
     up = os.environ.get("UP")
     if REAL or not up:
@@ -1496,7 +1496,7 @@ def renew(part):
 
     def release(data, sha=None):
         FILES["/new.apk"] = (data, "application/vnd.android.package-archive")
-        FILES["/releases"] = (json.dumps([{"tag_name": "android-v0.0.9", "draft": False, "assets": [{"browser_download_url": BASE + "/new.apk", "size": len(data), "digest": "sha256:" + (sha or hashlib.sha256(data).hexdigest())}]}]).encode(), "application/json")
+        FILES["/releases"] = (json.dumps([{"tag_name": "android-v0.0.10", "draft": False, "assets": [{"browser_download_url": BASE + "/new.apk", "size": len(data), "digest": "sha256:" + (sha or hashlib.sha256(data).hexdigest())}]}]).encode(), "application/json")
 
     def begin(allowed=True):
         adb("install", "-r", "-d", os.path.join(up, "old.apk")); sh("appops set %s REQUEST_INSTALL_PACKAGES %s" % (APP, "allow" if allowed else "deny")); sh("run-as %s rm -rf cache/update" % APP)
@@ -1505,13 +1505,13 @@ def renew(part):
     sh("cmd statusbar collapse")
 
     def by_hand():
-        open_page("About"); tap("Look for a new version"); return see("Version 0.0.9 is there", 10)
+        open_page("About"); tap("Look for a new version"); return see("Version 0.0.10 is there", 10)
 
     def night():
         """The daily job, as if the phone had been left alone."""
         hits.clear(); sh("cmd jobscheduler run -f %s 7" % APP)
 
-    release(new); adb("install", "-r", "-d", os.path.join(up, "old.apk")); was = version(); told = lambda: "Version 0.0.9 is installed" in sh("dumpsys notification --noredact")
+    release(new); adb("install", "-r", "-d", os.path.join(up, "old.apk")); was = version(); told = lambda: "Version 0.0.10 is installed" in sh("dumpsys notification --noredact")
     if part == 1:
         begin(False)
         job = sh("dumpsys jobscheduler " + APP)
@@ -1524,9 +1524,9 @@ def renew(part):
         end = time.time() + 50
         while version() == was and time.time() < end:
             time.sleep(1)
-        check("the new version is installed without a question", version() == "0.0.9", version())
+        check("the new version is installed without a question", version() == "0.0.10", version())
         time.sleep(1.5)
-        with Ear() as ear: start(); check("it says so at its next start", ear.hears("Updated to version 0.0.9", 12))
+        with Ear() as ear: start(); check("it says so at its next start", ear.hears("Updated to version 0.0.10", 12))
         check("... with the tabs that were open", wake() and see("Open the trail"))
         check("... and the fetched file is gone", "apk" not in sh("run-as %s ls cache/update" % APP))
     if part == 2:
@@ -1537,28 +1537,28 @@ def renew(part):
             time.sleep(.3)
         going = "/new.apk" in fetched; asked = by_hand(); tap("Install")
         half = "%d of %d MB" % ((len(new) // 2 + 500000) // 1000000, (len(new) + 500000) // 1000000)
-        check("asked for while it is being fetched: it waits for that and says how far it is", going and asked and see("Fetching version 0.0.9", 8) and see(half, 4) and see("50 percent", 2), (going, asked, half, [n[0] for n in names()][:8]))
+        check("asked for while it is being fetched: it waits for that and says how far it is", going and asked and see("Fetching version 0.0.10", 8) and see(half, 4) and see("50 percent", 2), (going, asked, half, [n[0] for n in names()][:8]))
         picture("renew-half"); inside = False; end = time.time() + 90
         while not inside and version() == was and time.time() < end:
-            inside = any(n[0] == "Installing version 0.0.9" for n in names())
+            inside = any(n[0] == "Installing version 0.0.10" for n in names())
         check("... says that it is being installed", inside)
         with Ear() as ear:
             while version() == was and time.time() < end: time.sleep(.3)
-            opened = ear.hears("Updated to version 0.0.9", 12)
-        check("... and installs it, fetched once", version() == "0.0.9" and fetched.count("/new.apk") == 1, (version(), fetched)); del FILES["/new.apk waits"]
+            opened = ear.hears("Updated to version 0.0.10", 12)
+        check("... and installs it, fetched once", version() == "0.0.10" and fetched.count("/new.apk") == 1, (version(), fetched)); del FILES["/new.apk waits"]
         if int(sh("getprop ro.build.version.sdk")) >= 37:  # older ones leave it closed
             check("Android opens the app again, and it says so", opened)
         # Left while it is being fetched: a notification says when it is there.
-        time.sleep(3); begin(); FILES["/new.apk waits"] = 40; by_hand(); tap("Install"); check("asked again, and left meanwhile", see("Fetching version 0.0.9", 8)); sh("input keyevent HOME")
+        time.sleep(3); begin(); FILES["/new.apk waits"] = 40; by_hand(); tap("Install"); check("asked again, and left meanwhile", see("Fetching version 0.0.10", 8)); sh("input keyevent HOME")
         end = time.time() + 80
         while version() == was and time.time() < end:
             time.sleep(1)
         del FILES["/new.apk waits"]; time.sleep(3)
         check("... a notification says that it is there", told()); sh("cmd statusbar expand-notifications"); time.sleep(1.5); picture("renew-told")
-        n = see("Version 0.0.9 is installed", 3)
+        n = see("Version 0.0.10 is installed", 3)
         with Ear() as ear:
             if n: sh("input tap %d %d" % n[1:])
-            check("... and opens it", n and ear.hears("Updated to version 0.0.9", 12))
+            check("... and opens it", n and ear.hears("Updated to version 0.0.10", 12))
         time.sleep(1); check("... and is gone then", not told()); sh("cmd statusbar collapse")
     if part == 3:
         # By itself.
@@ -1567,7 +1567,7 @@ def renew(part):
         end = time.time() + 30
         while version() == was and time.time() < end:
             time.sleep(1)
-        check("left alone, it renews itself", version() == "0.0.9" and "/new.apk" not in hits, (version(), hits))
+        check("left alone, it renews itself", version() == "0.0.10" and "/new.apk" not in hits, (version(), hits))
         time.sleep(3); check("... without a notification", not told()); start(); time.sleep(2)
         begin(); go("/two"); trail_open(); tap("Private tabs"); time.sleep(1.2); back(); time.sleep(1); sh("input keyevent HOME"); time.sleep(1); night(); time.sleep(12)
         check("not while a private tab is open", version() == was and "/new.apk" in hits, (version(), hits))

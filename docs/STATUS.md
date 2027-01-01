@@ -21,6 +21,8 @@
 
 **Merged into `Constellations` on 1 Jan 2027 (owner's go): M-11, the phone app, as Android 0.0.9.** The page goes down to the screen's edge, the bar is a live pill, the page's film is told from banners, any video can be held, the player and the downloads have a new look. Tested on simulated phones only; the owner has not tried it on the real phone yet.
 
+**Android 0.0.10 (1 Jan 2027, owner's go): M-13**, downloads that gave a web page instead of the video. More for the pill (M-12) moves to 0.0.11.
+
 ## Gate 0 check (19 Nov 2026, autopilot)
 
 Gate 0 needs: D-003, D-007 and D-009 Accepted, D-015 with results, BENCHMARKS.md with a baseline.
@@ -81,7 +83,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
-- ~~M-11~~ **Answered (1 Jan 2027): "just publish it as is", go for the merge and `android-v0.0.9`.** More for the pill comes later (M-12, a proposal, not started): held, it opens into a card; music with next and previous; how far an article is read; camera and microphone in use with "Stop"; "Translate". To decide then: which of them, whether the tab menu (now: hold the pill) moves into the card, and from what length articles count.
+- ~~M-11~~ **Answered (1 Jan 2027): go for the merge and `android-v0.0.9`.** More for the pill comes later (M-12, a proposal, not started until the owner has tried the app on the real phone and gives the go): held, it opens into a card; music with next and previous; how far an article is read; camera and microphone in use with "Stop"; "Translate". To decide then: which of them, whether the tab menu (now: hold the pill) moves into the card, and from what length articles count.
 - ~~Release 0.2.0 (G-00)~~ **Answered (31 Dec): skip 0.2.0, release 0.2.1 only**, if the Windows checks, the builds and the installer rehearsal pass on the exact release code, and if the one Windows failure of 0.2.0 (`translate_offline`, WinError 10048) is no fault of the browser. Q-72 is for the next version. Then G-02 and G-03 on a new branch, up to the pictures.
 - **D-058 (G-01):** no location for any site on Linux until G-03. Right like this?
 - ~~Release 0.2.0, Q-70, S-04, Q-71~~ **Answered (31 Dec):** go for the merge and the release; the page for a broken interface and "Other programs on this computer" are approved; Q-71 comes in 0.2.1. Then location on Linux: `docs/LOCATION.md`, Phase G.
@@ -202,6 +204,14 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-01: Claude Code / Opus 5.6: M-13, Android 0.0.10 (owner's go for the merge and the release)
+- Did: `film.js`, `video.js`: of a page's addresses the one that plays is saved; the page's own address never; one that only stands in the page is the last resort. New test `phone.py left` (pages with an empty and with a misleading `<source>`).
+- Did: `phone.py renew` hears "Updated to version" the moment it appears (`Ear`, `uiautomator events`); reading the screen came too late. Proved with an app that never says it: exactly the three checks for it fail.
+- Edge cases: an empty address, one that leads to a page, the film held or from the menu: handled + tested. A film without a list whose only address leads to a page: as before, the page is asked and the app says so (`handed`).
+- Verified: 37 unit tests, lint, `test_film.js`, `test_match.js`. Simulated Android 17, alone on the computer: `left which handed script subs film views` 59 of 59; on 0.0.9 `left` fails as reported (the page is offered as the video). From 0.0.9 to 0.0.10: `renew renew_bar renew_alone` 23 of 23. With two simulated phones at once and little memory free, Android 17 said twice that the app does not respond (its main thread waited in Android's drawing and event code); alone, not once.
+- Not verified: the real sites of the report (not opened from here), a real phone.
+- Next: the owner tries 0.0.10 on the phone; then M-12 with their changes to the plan.
 
 ### 2027-01-01: Claude Code / Opus 5.6: Android 0.0.9 (owner's go for the merge and the release)
 - Did: version 0.0.9 (code 9); `phone-pill` (`62206fa`, pushed, CI green on Linux and Windows) merged into `Constellations`.
