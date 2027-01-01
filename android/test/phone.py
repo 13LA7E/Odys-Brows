@@ -868,7 +868,7 @@ def small():
     n = see("New private tab"); x, y = W // 2, n[2]
     hold(x, y); edge = y + int(D * 36); picture("widget-held")
     sh("input swipe %d %d %d %d 900" % (x, edge, x, H * .06)); time.sleep(1); sh("input tap %d %d" % (x, H * .6)); time.sleep(1.5); picture("widget-small")
-    check("made small, only the bar is left", see("Search or enter", 3) and not any(t[0] == "Page two" for t in names()), [t[0] for t in names()][:12]); bare()
+    check("made small, only the bar is left", see("Ask or enter", 3) and not any(t[0] == "Page two" for t in names()), [t[0] for t in names()][:12]); bare()
 
 
 def t_widget():

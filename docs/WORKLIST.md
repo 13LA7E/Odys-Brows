@@ -28,7 +28,7 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 
 ## C. Look (`c-look`), in the look of B8
 
-- [ ] **C9** A richer widget for the home screen (phone).
+- [x] **C9** A richer widget for the home screen (phone).
 - **C10** Dropped on 1 Jan 2027: replaced by H9 and by part I.
 
 ## D. Security (`d-security`)
@@ -91,6 +91,8 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | B8 | Over websites the PC's glass is tinted, not blurred | The page's window lies above our interface; live blur would need pages drawn off screen, slower and hungrier (D-060) |
 | B8 | Glass off keeps the springs; battery saver, low power and weak devices turn off both | The setting is about the look, the others about cost |
 | B8 | The trail, the notch and the phone's player stay as they are | The list names the pill, the Helm, cards, menus and popovers only |
+| C9 | The widget's glass is a dark tint, without blur | Android gives a widget no picture of the wallpaper behind it |
+| C9 | What plays is on the widget, but not from private tabs, nor when the app hides itself in the list of open apps | The home screen is seen by others |
 | B6 | Holding the phone's pill opens the card with all its buttons; the page menu, which was there before, is its last row | One more tap for the page menu, but one place for everything |
 | B6 | On the PC the Helm gets a small piece at its right: the button and the name; the name opens the card | The Helm is there by pointing anyway, so nothing has to be held |
 | B6 | On the PC a small sign at the top in the middle says that the camera or the microphone is in use, over every page and in full screen; on the phone it shows wherever neither pill nor bar can be seen | The Helm hides by itself on the PC, and the sign must not |
