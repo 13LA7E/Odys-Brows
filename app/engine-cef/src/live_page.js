@@ -107,6 +107,25 @@ if (window === top) {
 addEventListener('pagehide', () => { if (used) { used = 0; send({ uses: 0 }); } if (last) { last = ''; send({ media: null }); } });
 addEventListener('pageshow', (e) => { if (e.persisted) { soon(); uses(); } });
 
+/** The video that the page's menu was opened on, for "Download the video". */
+let pointed = null, pointedAt = -1e9;
+addEventListener('contextmenu', (e) => {
+  const under = [e.target, ...document.elementsFromPoint(e.clientX, e.clientY)];
+  pointed = under.find((x) => x instanceof HTMLVideoElement) || null; pointedAt = performance.now();
+}, true);
+/** What the film is made of, as far as the page shows it: its file, or the list that the browser itself plays. */
+const source = (one) => {
+  const held = pointed && performance.now() - pointedAt < 60_000 ? pointed : null, v = (one ? null : held) || shown;
+  if (!v) return;
+  // An empty address in the page reads as that of the page itself.
+  const bare = (u) => u.split('#')[0], page = [location.href, document.baseURI].map(bare), at = v.currentSrc || '', list = /^https?:.*\.m3u8([?#]|$)/i;
+  const all = [at, ...[...v.querySelectorAll('source')].map((s) => s.src)].filter((u) => /^https?:/i.test(u) && !/\.(m3u8|mpd)([?#]|$)/i.test(u) && !page.includes(bare(u)));
+  send({ source: {
+    source: v.mediaKeys ? '' : all.find((u) => /\.mp4([?#]|$)/i.test(u)) || all[0] || '', stream: list.test(at) ? at : '', fed: at.startsWith('blob:') || !!v.srcObject,
+    length: Number.isFinite(v.duration) ? v.duration : 0, page: location.href, guarded: !!v.mediaKeys, weight: v === held ? 1000 : weight(v), title: v === shown ? text(navigator.mediaSession?.metadata?.title) : '',
+  } });
+};
+
 const act = (action, details = {}) => { const f = handlers.get(action); if (!f) return false; f({ action, ...details }); return true; };
 const DO = {
   play: () => shown?.play().catch(() => {}),
@@ -115,9 +134,10 @@ const DO = {
   previous: () => act('previoustrack'),
   skip: (by) => { if (!shown || !Number.isFinite(by)) return; const to = Math.max(0, Math.min(shown.duration || 0, shown.currentTime + by)); if (!act('seekto', { seekTime: to })) shown.currentTime = to; },
   again: () => { last = ''; about(); again(); },
+  source: (_, one) => source(one),
 };
 return (word) => {
   const m = JSON.parse(word);
   if (m.do === 'stop') stop();
-  else if ((m.do === 'again' || m.f === me) && Object.hasOwn(DO, m.do)) try { DO[m.do](m.by); } catch { /* the page's own function failed */ }
+  else if ((m.do === 'again' || m.f === me || (m.do === 'source' && !m.f)) && Object.hasOwn(DO, m.do)) try { DO[m.do](m.by, m.f); } catch { /* the page's own function failed */ }
 };

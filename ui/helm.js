@@ -852,7 +852,7 @@ export function renderDownloadsPopover(downloads = [], handlers = {}) {
       openBtn.addEventListener('click', () => {
         onOpen?.(item.path || item.id);
       });
-      if (live && (item.installed || /\.crx(\.zip)?$/i.test(item.name || ''))) row.append(info, xBtn('Remove from the list', () => onDismiss?.(item.id)));
+      if (live && (item.installed || item.private || /\.crx(\.zip)?$/i.test(item.name || ''))) row.append(info, xBtn('Remove from the list', () => onDismiss?.(item.id)));
       else if (live) {
         // Its checksum, to compare with the one the publisher shows.
         const hash = el('button', 'dl-hash', 'SHA-256');

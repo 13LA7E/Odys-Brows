@@ -415,6 +415,14 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Another language: the page is scrolled on (the offer goes), translated, back to the original.
 - By keyboard and screen reader: the card opens, its buttons have names, the keyboard stays on the same button when "Pause" becomes "Play", Escape goes back to where it was.
 
+## §13c Keeping a page's video, and private downloads (B7)
+- The page has no video, only a banner or a preview, several films, one in a frame of another site; the film has not been played yet; the page is busy and answers late; it is left while it is asked.
+- Pieces: locked (AES-128), with a picture before them, in parts of one file, with their own sound, an insertion whose clock begins again, H.265 or other kinds (kept as they came), one missing, a damaged one, more than 2 GB.
+- Live broadcasts, copy protection, YouTube, a VPN extension (our downloader goes past it): each says why.
+- A list on the web that points at this computer or its network: refused.
+- Paused before the last piece (it must not finish by itself), cancelled while it is put together, the line is gone for long (it waits, paused), the browser is closed (nothing is left), the link has run out (open the page again).
+- Private: never in Downloads, in the list on the disk or under its name anywhere; the password store is locked or the question who it is was cancelled; harmful (deleted); a crash in between (cleared at the next start); a private window.
+
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 
 - `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.

@@ -9,7 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 mod fetch;
+mod mp4;
+mod stream;
+mod ts;
 pub use fetch::*;
+pub use stream::*;
 
 /// Same spelling the UI uses to match a download to its path.
 pub fn path_key(p: &str) -> String {

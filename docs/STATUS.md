@@ -219,6 +219,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-01: Claude Code / Opus 5.6: B7, a page's video and private downloads on the PC (branch `b-pill`)
+- Did: `app/segdl/src/stream.rs` (lists, pieces, AES-128), `ts.rs` (H.264 and AAC out of transport streams), `mp4.rs` (one MP4 of it, the phone's `Fragments.kt`); `app/engine-cef/src/films.rs` (what a page loaded, the page's menu); `app/shell/src/films.rs` (which of it is the film, sizes, keeping); `playing.rs` (`a_place`, `arrived`: downloads for the private folder); the card in `ui/deck.js`.
+- Two crates named in `segdl`: `aes` and `cbc`, already in `Cargo.lock` on Linux.
+- Verified: 27 + 5 tests of `segdl` (films made and checked with ffmpeg), 2 of `films.rs`, live check `keep_film`, `films` and `deck` run again. Phone: `deck live which bottom renew` 65 of 65.
+- Edge cases: EDGE_CASES §13c. **Needs testing on:** Windows; real sites on the PC (only local ones were tried).
+- Next: B8.
+
 ### 2027-01-01: Claude Code / Opus 5.6: B6, the pill and the Helm do more (branch `b-pill`)
 - Did, phone: the pill held opens a card (`Live.kt`, `Deck`): music with previous and next, 10 seconds back and on, the camera and the microphone with Stop, how far an article is read, translating; `capture.js` and `read.js` in pages; a sign at the top where neither pill nor bar is seen; said once how the card is opened; the pill's hold has a name for TalkBack.
 - Did, PC: the same in the Helm (`ui/deck.js`, `app/engine-cef/src/live.rs`, `live_page.js`, `page_script.rs`, `app/shell/src/live.rs`). `film.js` and `read.js` are the phone's own files. The camera sign is cut into the page window, in full screen too.

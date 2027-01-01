@@ -345,10 +345,26 @@ pub enum FromUi {
         #[serde(default)]
         id: Option<String>,
     },
+    /// "Download the video": what plays in `frame` of this tab, or the page's own film.
+    FilmFind {
+        view: ViewId,
+        #[serde(default)]
+        frame: String,
+    },
+    /// The other videos of the page.
+    FilmMore,
+    /// One of the ways that `ToUi::Films` offered under the number `n`.
+    FilmKeep {
+        n: u32,
+        way: usize,
+        private: bool,
+    },
     /// Download an address the person typed in.
     DownloadAddress {
         #[serde(deserialize_with = "deserialize_url")]
         url: String,
+        #[serde(default)]
+        private: bool,
     },
     /// Settings: choose the folder for downloads in the system's window, or go back to the usual one.
     DownloadFolder {
@@ -759,6 +775,12 @@ pub struct PrivateItem {
     pub play: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct FilmWay {
+    pub name: String,
+    pub note: String,
+}
+
 /// Messages Rust sends to our UI.
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -964,6 +986,7 @@ pub enum ToUi {
         cancelled: bool,
         interrupted: bool,
         path: String,
+        private: bool,
         /// It stopped, but can go on.
         kept: bool,
         /// "running", "paused" or "waiting" for our own downloader; empty for the engine's.
@@ -1074,6 +1097,16 @@ pub enum ToUi {
         url: String,
     },
     /// How a conversion goes (Q-21). `missing`: LibreOffice is not on this computer.
+    /// In which ways a page's video can be kept.
+    Films {
+        n: u32,
+        title: String,
+        time: String,
+        ways: Vec<FilmWay>,
+        more: bool,
+        note: String,
+        busy: bool,
+    },
     ConvertNote {
         key: Option<u64>,
         text: String,
@@ -1402,7 +1435,13 @@ pub fn event_to_ui(e: &Event) -> Option<ToUi> {
             complete: info.complete,
             cancelled: info.cancelled,
             interrupted: info.interrupted,
-            path: info.path,
+            // In the private folder nothing is opened by its path.
+            path: if info.private {
+                String::new()
+            } else {
+                info.path
+            },
+            private: info.private,
             kept: info.kept,
             phase: match info.phase {
                 None => "",

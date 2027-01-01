@@ -201,7 +201,10 @@ function addressField(callbacks) {
   field.style.cssText = 'flex:1;height:46px;box-sizing:border-box;border:0;border-radius:12px;background:var(--w-field);color:var(--text);font:inherit;font-size:15px;padding:0 16px;';
   const get = action('Download', () => {}, true);
   get.type = 'submit';
-  form.append(field, get);
+  const hidden = action('Privately', () => {});
+  hidden.type = 'submit';
+  hidden.title = 'Straight into the private folder';
+  form.append(field, hidden, get);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const typed = field.value.trim();
@@ -209,7 +212,7 @@ function addressField(callbacks) {
     let ok = false;
     try { ok = /^https?:$/.test(new URL(url).protocol) && !/\s/.test(typed) && !!typed; } catch (_) { /* not an address */ }
     if (!ok) { field.setAttribute('aria-invalid', 'true'); field.style.color = 'var(--text-muted)'; return; }
-    callbacks.onAddress(url);
+    callbacks.onAddress(url, e.submitter === hidden);
     field.value = '';
   });
   field.addEventListener('input', () => { field.removeAttribute('aria-invalid'); field.style.color = 'var(--text)'; });

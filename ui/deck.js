@@ -23,6 +23,7 @@ const press = (view, what, frame = '', by = 0) => post({ type: 'live-do', view, 
 const of = (state, view) => ((state.goes ??= {})[view] ??= { media: {}, uses: 0 });
 /** True when it was about this, and something has to be drawn again. */
 export function deckHears(state, msg) {
+  if (msg.type === 'films') { state.films = msg; state.deckOpen = false; return true; }
   if (!/^(live-|closed$)/.test(msg.type)) return false;
   if (msg.type === 'closed') { if (state.goes) delete state.goes[msg.view]; return false; }
   const g = of(state, msg.view);
@@ -144,11 +145,35 @@ export function renderDeck(state, handlers) {
       line.append(ring(x, 48, () => turn(x)));
       if (far) line.append(button('On 10 seconds', 'on10', go('skip', 10)));
       if (x.media.next) line.append(button('Next', 'next', go('next')));
+      if (x.media.film && !x.media.live && !x.media.guarded) line.append(button('Download the video', 'save', () => post({ type: 'film-find', view: x.view, frame: x.frame }), 'deck-keep'));
       row.append(line);
     } else if (x.kind === 'loads' || x.kind === 'reads') { const line = el('div', 'deck-line'); line.append(el('div', `deck-fill of-${x.kind}`)); row.append(line); }
     card.append(row);
   }
   if (!list.length) card.append(el('div', 'deck-none', 'Nothing plays or loads right now'));
+  return card;
+}
+
+/** "Download the video": in which sizes, and whether into Downloads or straight into the private folder. */
+export function renderFilms(state, onClose) {
+  const { n, title, time, ways, more, note, busy } = state.films, card = el('div', 'deck films');
+  card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Download the video');
+  card.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } });
+  const head = el('div', 'deck-row'), line = el('div', 'deck-head'), words = el('div', 'deck-words');
+  words.append(el('div', 'deck-title', title || 'Download the video'), ...(time && title ? [el('div', 'deck-note', time)] : []));
+  line.append(words, button('Close', 'close', onClose)); head.append(line); card.append(head);
+  if (note) { const t = el('div', 'deck-none', note); t.setAttribute('role', 'status'); card.append(t); }
+  if (busy) return card;
+  const list = el('div', 'films-list');
+  ways.forEach((w, way) => {
+    const row = el('div', 'deck-row'), in_ = el('div', 'deck-head'), about = el('div', 'deck-words');
+    about.append(el('div', 'deck-title', w.name), ...(w.note ? [el('div', 'deck-note', w.note)] : []));
+    const keep = (text, hidden) => { const b = el('button', `deck-word${hidden ? ' is-quiet' : ''}`, text); b.type = 'button'; b.setAttribute('aria-label', `${text}, ${w.name}`); b.addEventListener('click', () => { post({ type: 'film-keep', n, way, private: hidden }); onClose(); }); return b; };
+    const hidden = keep('Privately', true); hidden.title = 'Straight into the private folder';
+    in_.append(about, hidden, keep('Download', false)); row.append(in_); list.append(row);
+  });
+  if (ways.length) card.append(list);
+  if (more) { const b = el('button', 'films-more', 'Other videos on this page'); b.type = 'button'; b.addEventListener('click', () => post({ type: 'film-more' })); card.append(b); }
   return card;
 }
 

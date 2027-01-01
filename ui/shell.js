@@ -5,7 +5,7 @@
 
 import { createSky } from './sky.js';
 import { renderCollapsedRail, renderExpandedRail, railPins, spaceMotion } from './rail.js';
-import { goings, looks, readShare, renderDeck, renderLive, renderSign, tickDeck } from './deck.js';
+import { goings, looks, readShare, renderDeck, renderFilms, renderLive, renderSign, tickDeck } from './deck.js';
 import { paintLoading, renderHelm, renderDownloadsPopover, renderAnswerCard, setSearchEngine } from './helm.js';
 import { renderSettings, applyAccent, saveSettings } from './settings.js';
 import { placeStill, stillSoon } from './still.js';
@@ -1017,7 +1017,7 @@ export function renderShell(root, state) {
           onRetry: (key) => send({ type: 'retry-download', key }),
           onResume: (key) => send({ type: 'resume-download', key }),
           onControl: (id, act) => controlDownload(root, state, id, act),
-          onAddress: (url) => send({ type: 'download-address', url }),
+          onAddress: (url, hidden) => send({ type: 'download-address', url, private: hidden }),
           onAddressOpen: (open) => { downloadAddressOpen = open; },
           onRemove: (key) => send({ type: 'remove-download', key }),
           onClear: () => send({ type: 'clear-downloads' }),
@@ -1290,6 +1290,10 @@ export function renderShell(root, state) {
   if (state.deckOpen && state.live) {
     add(region('deck', looks(goings(state, true)), () => renderDeck(state, { redraw, onDownloads: openDownloads, onClose: () => { state.deckOpen = false; redraw(); focusLive(root); } }), { enter: true, exit: true }));
   }
+  if (state.films && state.live) {
+    if (renderedTab !== state.activeTab && renderedTab != null) state.films = null;
+    else add(region('films', state.films, () => renderFilms(state, () => { state.films = null; redraw(); focusLive(root); }), { enter: true, exit: true }));
+  }
   if (goesOn[0]?.kind === 'uses') add(region('live-sign', goesOn[0], () => renderSign(state, redraw), { enter: true }));
 
   // Downloads popover (Browsing board)
@@ -1514,7 +1518,7 @@ function syncNotch(root, state) {
   if (!onWeb && helmSaid) helmOver(false);
   const want = onWeb && !state.shieldsOpen
     && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted' || p.kind === 'run-file');
-  helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen || !!state.deckOpen;
+  helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen || !!state.deckOpen || !!state.films;
   const railWasBusy = railBusy;
   railBusy = !!state.tabMenu; // its menu is open
   if (!hiderWired && state.live) {

@@ -144,6 +144,10 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .deck-buttons .deck-btn:not(.deck-ring) { width: 42px; height: 42px; border-radius: 21px; }
 .deck-line { height: 3px; border-radius: 1.5px; background: var(--w-progress-track); margin-top: 8px; overflow: hidden; }
 .deck-fill { height: 100%; width: 0; border-radius: 1.5px; background: var(--accent); }
+.deck-word.is-quiet { background: none; color: var(--text-soft); padding: 0 8px; }
+.deck-keep { margin-left: 6px; }
+.films-list { max-height: min(340px, 44vh); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--w-trail) transparent; }
+.films-more { display: block; width: 100%; border: 0; border-top: 1px solid var(--w-progress-track); background: none; color: var(--accent); font: inherit; font-size: 13.5px; padding: 14px 18px; text-align: left; cursor: pointer; }
 .deck-none { padding: 14px 18px; font-size: 13.5px; color: var(--text-muted); }
 .deck-hint {
   position: absolute; left: calc(var(--helm-x) + var(--helm-w) / 2); transform: translateX(-50%); bottom: calc(var(--helm-bottom) + var(--helm-h) + 12px); z-index: 110; white-space: nowrap;
