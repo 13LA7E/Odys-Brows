@@ -99,3 +99,5 @@ ask_row
 deck
 keep_film
 glass
+page_reach
+private_file

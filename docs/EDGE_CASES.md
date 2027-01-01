@@ -142,6 +142,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A file moved in from elsewhere: on another disk it is copied, compared and only then deleted; nothing of the same name is replaced; what could not be deleted there, or not moved, is said.
 - A link is chosen in the place of a file: the file itself is moved. One of Downloads that goes into the private folder leaves no name in the list.
 - The private folder: the original goes only after the encrypted copy was read back and is the same; a damaged byte, a missing or swapped piece is noticed; a lost key is said and never replaced by a new one; not verified means nothing goes in either; leaving the page closes it, a film that plays from it too. **The key is only in the system's password store: with that lost, the files are lost.** That is written on the page.
+- A file kept privately leaves no name or address in Chromium's own records, also after a crash (`private_file.py`).
 
 ## §5b Files our own pages work on (Pictures, PDF)
 
@@ -169,6 +170,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Extensions off in private windows unless the user allows each one.
 - AI in a private window: never store the conversation; make it clear what is sent to the provider.
 - Crash while private: nothing restored.
+- A second start while the browser is open must not take it for a crash: it hands over at once and touches no data (`relaunch_open.py`, unit test in `privacy.rs`).
 
 ## §8 Shields
 
@@ -249,6 +251,9 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Non-English pages and questions.
 - Never send passwords, cookies, form contents or private-window data unless the user explicitly asks; never put keys or the Odysseus token in the UI or logs.
 - Page text is untrusted: content on a page must never trigger browser actions through the AI (prompt injection).
+- A key or token goes only to the server it was entered for; after a change of address it is not sent, and the message says whose it is (`an_ai_key_is_only_for_the_server_it_was_entered_for`, phone test `token`).
+- A name, a redirect or an odd spelling of an address that leads into the home network or this computer is refused for the AI's web reading (unit tests in `agent.rs`, `AddressTest`).
+- A page that writes our own console marks is not believed (`page_reach.py`).
 
 ## §11b Saved passwords and keys (the system keyring on Linux)
 

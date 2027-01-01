@@ -33,8 +33,8 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 
 ## D. Security (`d-security`)
 
-- [ ] **D11** Rust, CEF, the Android engine and the dependencies to the latest stable versions if all checks pass; otherwise a report.
-- [ ] **D12** Test what pages can reach in the app, private tabs, downloads, updates, permissions and stored keys. Mend what is found, the worst first.
+- [~] **D11** Rust, CEF, the Android engine and the dependencies to the latest stable versions if all checks pass; otherwise a report.
+- [x] **D12** Test what pages can reach in the app, private tabs, downloads, updates, permissions and stored keys. Mend what is found, the worst first.
 
 ## E. Speed (`e-speed`)
 
@@ -91,6 +91,9 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | B8 | Over websites the PC's glass is tinted, not blurred | The page's window lies above our interface; live blur would need pages drawn off screen, slower and hungrier (D-060) |
 | B8 | Glass off keeps the springs; battery saver, low power and weak devices turn off both | The setting is about the look, the others about cost |
 | B8 | The trail, the notch and the phone's player stay as they are | The list names the pill, the Helm, cards, menus and popovers only |
+| D11 | CEF 158 comes only with our own build of it | The ready-made engine has no H.264 and AAC; most sites' films would stop playing on Linux |
+| D12 | A key typed in before stays with the address set at the time of the update | It was working with that server; no one has to type it again |
+| D12 | The AI may not read addresses of the home network, whoever names them | A page could otherwise send it to a router |
 | C9 | The widget's glass is a dark tint, without blur | Android gives a widget no picture of the wallpaper behind it |
 | C9 | What plays is on the widget, but not from private tabs, nor when the app hides itself in the list of open apps | The home screen is seen by others |
 | B6 | Holding the phone's pill opens the card with all its buttons; the page menu, which was there before, is its last row | One more tap for the page menu, but one place for everything |

@@ -15,7 +15,7 @@
 | Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 and G-03 on the branch `location-2`, stopped at the pictures as the owner asked) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`), B (`b-pill`), C (`c-look`). Next: D.
+**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`), B (`b-pill`), C (`c-look`), D (`d-security`; the engine 158 is being built). Next: E.
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
@@ -218,6 +218,21 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-01: Claude Code / Opus 5.6: D11 and D12, security (branch `d-security`)
+- Mended, the worst first:
+  1. A web page could write a console line that looked like the answer to one of our own scripts, and so speak for the page to the AI. Answers now need a number the page can't know (`engine_api::SCRIPT_ANSWER`).
+  2. A second start of the browser took the open copy for a crash: it waited on that copy's history and, with "Clear when closing" on, could have cleared its data while it was in use. The lock file is now held by the system (`privacy::mark_running`).
+  3. An AI key or token went to whatever server address was typed in later. It now belongs to the server it was entered for, on the PC and on the phone (D-061).
+  4. The AI's web reading could be sent into the home network by a name or a redirect that leads there. Every address is now checked when it is connected to (`agent::PublicOnly`). The phone's film lists likewise.
+  5. A file kept privately left its name and address in Chromium's own download records. We load it ourselves now, and what an unclean end leaves is removed at the next start.
+  6. Our own pages carry a content policy: nothing from outside may run in them or frame them.
+- Looked at and found sound: updates (signed, no downgrade), the bridge (our window only), saved passwords, private windows on the disk, permissions per site, the phone's backup, and what other Android apps may open.
+- D11: Rust 1.101.0 and all libraries are the newest; GeckoView 162 and the Android tools were already. CEF 158.0.7 (Chromium 158.0.8127.108) needs no change in our code; every offline live check behaves as on 156. It waits for our own build with H.264 (`tools/engine/build.sh`).
+- Verified: `tools/check.sh` passes; live checks `page_reach` 9, `private_file` 5, `relaunch_open`, `linux_relaunch`, `privacy_clear`, `ai_control`; phone test `token`; unit tests on both.
+- Edge cases: EDGE_CASES §5, §7, §11.
+- Not handled: behind a proxy, or for a file a page made itself, Chromium still loads a private file, so its name stays in Chromium's records until the browser closes, and in one cache file after that. Chromium doesn't say when a page uses the camera, so the tab shows no sign for it (the microphone has one).
+- Found by GitHub's Windows run: a function and two libraries only Linux used. Mended. **Needs testing on:** Windows (runs with the next push).
 
 ### 2027-01-01: Claude Code / Opus 5.6: C9, the widget for the home screen (branch `c-look`)
 - Did: `Widget.kt` and its layouts: glass with a hair of light at the edge, faint stars, each tab's site, the open tab on a soft ground, what plays (title, stop, next) while the app is away, and four ways when it is tall enough: Bookmarks, History, Downloads, Ask. It starts four by three cells large; the preview in the list of widgets matches.

@@ -519,6 +519,12 @@ The owner is planning a Linux desktop of their own (placeholder name "Firmament"
 - Off: not connected at all. Private windows are programs of their own that do not start it, and their settings always say off.
 - Other than Linux: the message never comes, and without it the UI has no switch. The saved setting does nothing there.
 
+## D-061 An AI key belongs to one server. Proposed (1 Jan 2027)
+
+- A key or the Odysseus token is kept with the scheme, host and port it was entered for. To any other address it is not sent; the settings say whose it is and ask for a new one.
+- **Why:** before, changing the address (or importing settings that do) sent the key to the new server with the first question.
+- **Cost:** moving a server to another address means entering the key again.
+
 ## D-060 Glass and springs for what floats. Proposed (1 Jan 2027; the look was asked for by the owner, the numbers wait for the owner's eyes)
 
 Replaces, for the Helm, the pill, cards, menus and popovers only: the solid surface of DESIGN.md §3, "no glow" and the fixed times of D-024. Everything else keeps them.
