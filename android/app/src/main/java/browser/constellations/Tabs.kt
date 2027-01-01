@@ -26,6 +26,11 @@ class Tab(val id: Int, var parent: Int = 0, var url: String = "", var title: Str
     var track = ""
     var cover: android.graphics.Bitmap? = null
     var offers = 0L
+    /** The film it is about, once that has played. */
+    var film: Film? = null
+    /** How high the page's own bar at the lower edge is, in pixels; or one of `foot.js`'s signs below 0. And the colour there. */
+    var foot = 0
+    var ground = 0
     /** Of the video that fills the screen. */
     var shape: android.util.Rational? = null
     var desktop = false

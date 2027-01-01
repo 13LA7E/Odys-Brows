@@ -5,6 +5,7 @@ on:
     branches:
       - Constellations
       - firmament
+      - phone-pill
       - star-settings-browser
       - location
 

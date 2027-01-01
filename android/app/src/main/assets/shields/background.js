@@ -163,6 +163,8 @@ function whole(d) {
   const page = newPage(d.url);
   pages.set(d.tabId, page);
   heard.delete(d.tabId);
+  frames.delete(d.tabId); tellFilm(d.tabId);
+  feet.delete(d.tabId);
   if (page.free) return {};
   const pruned = filters.pruned(filters.request(d.url, d.type, d.url));
   if (pruned && d.method === 'GET') return { redirectUrl: pruned };
@@ -193,11 +195,13 @@ function decide(d) {
   return d.type === 'sub_frame' ? scriptsFor(d.url) : {};
 }
 browser.webRequest.onBeforeRequest.addListener((d) => (waiting ? start.then(() => decide(d)) : decide(d)), { urls: ['<all_urls>'] }, ['blocking']);
-browser.tabs.onRemoved.addListener((id) => { pages.delete(id); films.delete(id); heard.delete(id); });
+browser.tabs.onRemoved.addListener((id) => { pages.delete(id); frames.delete(id); feet.delete(id); heldIn.delete(id); heard.delete(id); });
 
 // --- What a page plays, so that it can be kept: whole files, and lists of pieces ---
 
 const heard = new Map(); // tab -> address -> what it is
+const sent = new Map(); // a request that was sent on to another address -> the one it began with
+browser.webRequest.onBeforeRedirect.addListener((d) => { if (!sent.has(d.requestId)) sent.set(d.requestId, d.url); if (sent.size > 60) sent.delete(sent.keys().next().value); }, { urls: ['<all_urls>'], types: ['media', 'xmlhttprequest'] });
 const headOf = (d, name) => d.responseHeaders?.find((h) => h.name.toLowerCase() === name)?.value || '';
 browser.webRequest.onResponseStarted.addListener((d) => {
   if (d.tabId < 0 || d.statusCode >= 400 || /(^|\.)googlevideo\.com$/.test(hostOf(d.url))) return;
@@ -213,8 +217,9 @@ browser.webRequest.onResponseStarted.addListener((d) => {
   if (!kind) return;
   if (!heard.has(d.tabId)) heard.set(d.tabId, new Map());
   const all = heard.get(d.tabId);
-  all.delete(d.url); all.set(d.url, { url: d.url, kind, type, size });
-  if (all.size > 24) all.delete(all.keys().next().value);
+  all.delete(d.url); all.set(d.url, { url: d.url, kind, type, size, asked: sent.get(d.requestId) || d.url, frame: d.frameId, media: d.type === 'media' });
+  // A list with many previews must not push the film out: what a <video> asked for goes first.
+  if (all.size > 40) all.delete([...all.values()].find((x) => x.media)?.url ?? all.keys().next().value);
 }, { urls: ['<all_urls>'], types: ['media', 'xmlhttprequest', 'object', 'other'] }, ['responseHeaders']);
 
 browser.webRequest.onHeadersReceived.addListener((d) => {
@@ -284,6 +289,7 @@ browser.runtime.onMessage.addListener(async (m, sender) => {
   if (m.proceed) { if (sender.url?.startsWith(browser.runtime.getURL('danger.html')) && sender.frameId === 0) risky.add(hostOf(m.proceed)); return; }
   const tab = sender.tab?.id;
   if (m.video) return film(m.video, tab, sender.frameId);
+  if ('foot' in m) { if (sender.frameId === 0) { feet.set(tab, { foot: +m.foot || 0, colour: +m.colour }); tellFoot(tab); } return; }
   if (m.look) { if (reading.has(tab) && sender.frameId === 0) try { const l = JSON.parse(m.look); app.postMessage({ look: { size: +l.size || 0, light: l.light === true } }); } catch { /* nothing of ours */ } return; }
   if (tab === undefined || !sender.url) return;
   if (m.named) { if (!sender.tab.incognito) named.set(tab, { name: String(m.named).slice(0, 200), host: hostOf(sender.url), at: Date.now() }); return; }
@@ -302,13 +308,26 @@ const OVER_ALL = `[data-constellations-film] { ${Object.entries({
   margin: '0', padding: '0', border: '0', 'border-radius': '0', transform: 'none', translate: 'none', scale: 'none', rotate: 'none',
   'object-fit': 'contain', 'object-position': 'center', background: '#000', display: 'block', visibility: 'visible', opacity: '1',
   filter: 'none', 'clip-path': 'none', transition: 'none', animation: 'none',
-}).map(([k, v]) => `${k}: ${v} !important`).join('; ')} } [data-constellations-film]::backdrop { background: #000 !important }`;
-const films = new Map(); // tab -> the frame with the video
+}).map(([k, v]) => `${k}: ${v} !important`).join('; ')} } [data-constellations-fill] [data-constellations-film] { object-fit: cover !important } [data-constellations-film]::backdrop { background: #000 !important }`;
+const { LEAST, files } = globalThis.constellationsFilm; // film.js
+/** Tab -> part of the page -> what plays there. A page can have videos in frames; the one that weighs most is its film. */
+const frames = new Map();
+const filmOf = (tab) => { let top = null; for (const [frame, f] of frames.get(tab) || []) if (!top || f.weight > top.weight) top = { ...f, frame }; return top; };
+const heldIn = new Map(); // tab -> the part of the page with the video that the owner held last
+const feet = new Map(); // tab -> how high the bar at its lower edge is (foot.js)
+async function tellFoot(tab) { if (tab !== await front()) return; const url = await pageAt(tab); app.postMessage({ foot: 0, colour: -1, ...feet.get(tab), url }); }
+const taken = new Map(); // tab -> the frame whose video our player has
+const frameOf = (tab) => taken.get(tab) ?? filmOf(tab)?.frame ?? 0;
+// Both say which page they are about: by the time they arrive another tab may be in front.
+const pageAt = async (tab) => (await browser.tabs.get(tab).catch(() => null))?.url || '';
+async function tellFilm(tab) { if (tab !== await front()) return; const url = await pageAt(tab), f = filmOf(tab); app.postMessage({ film: f && f.weight >= LEAST ? f : {}, url }); }
 async function film(v, tab, frame) {
   if (tab === undefined) return;
   if (v.may) return settings.player;
   if (v.style) { await browser.tabs.insertCSS(tab, { code: OVER_ALL, frameId: frame, cssOrigin: 'user', runAt: 'document_start', matchAboutBlank: true }); return true; }
-  if (v.here || v.on) films.set(tab, frame);
+  if (v.film) { if (!frames.has(tab)) frames.set(tab, new Map()); frames.get(tab).set(frame, v.film); return tellFilm(tab); }
+  if (v.held) { heldIn.set(tab, frame); if (tab === await front()) app.postMessage({ video: v }); return; }
+  if (v.on) taken.set(tab, frame); else if (v.on === false) taken.delete(tab);
   // The part of the page that the video is in has to fill the page as well.
   if (v.raise) browser.tabs.sendMessage(tab, { player: 'raise', value: frame }).catch(() => {});
   if (v.on === false) browser.tabs.sendMessage(tab, { player: 'lower' }).catch(() => {});
@@ -362,16 +381,22 @@ const asks = {
   async player(m) {
     const tab = await front();
     if (tab === undefined) return {};
+    // Something plays that no part of the page has told of.
+    if (m.to === 'look') { browser.tabs.sendMessage(tab, { player: 'look' }).catch(() => {}); return {}; }
     if (m.to === 'leave') browser.tabs.sendMessage(tab, { player: 'lower' }).catch(() => {});
-    browser.tabs.sendMessage(tab, { player: m.to, value: m.value }, { frameId: films.get(tab) ?? 0 }).catch(() => { if (m.to === 'take') app.postMessage({ video: { on: false, none: true } }); });
+    browser.tabs.sendMessage(tab, { player: m.to, value: m.value }, { frameId: m.value === 'held' ? heldIn.get(tab) ?? 0 : frameOf(tab) }).catch(() => { if (m.to === 'take') app.postMessage({ video: { on: false, none: true } }); });
+    if (m.to === 'leave') taken.delete(tab);
     return {};
   },
-  /** What the page in front plays, the newest first. */
-  async films() {
-    const tab = await front();
-    const v = await browser.tabs.sendMessage(tab, { player: 'source' }, { frameId: films.get(tab) ?? 0 }).catch(() => null);
-    return { list: [...(heard.get(tab)?.values() || [])].reverse(), source: v?.source || '', page: v?.page || '', title: (await browser.tabs.get(tab)).title || v?.title || '', guarded: !!v?.guarded };
+  /** The page's film, or the video that was held (`held`), as files (`mine`), and what else it loaded, the newest first. */
+  async films(m) {
+    const tab = await front(), frame = m.held ? heldIn.get(tab) ?? 0 : frameOf(tab);
+    const v = await browser.tabs.sendMessage(tab, { player: 'source', value: m.held ? 'held' : '' }, { frameId: frame }).catch(() => null);
+    const { mine, rest } = files([...(heard.get(tab)?.values() || [])].reverse(), v && { ...v, frame });
+    return { mine, rest, length: v?.length || 0, page: v?.page || '', title: (await browser.tabs.get(tab)).title || '', guarded: !!v?.guarded };
   },
+  /** The page in front was changed: what does it play? */
+  async film() { const tab = await front(); tellFilm(tab); tellFoot(tab); return {}; },
   /** The icons that the page in front names, the largest first. */
   async icons() {
     const [r] = await browser.scripting.executeScript({ target: { tabId: await front() }, func: () => [...document.querySelectorAll('link[rel~="icon"], link[rel^="apple-touch-icon"]')].filter((l) => !/svg/.test(l.type + l.href.split('?')[0].slice(-4))).map((l) => [Math.max(...String(l.sizes || '').match(/\d+/g)?.map(Number) || [/apple/.test(l.rel) ? 180 : 32]), l.href]).sort((a, b) => b[0] - a[0]).map((l) => l[1]).concat(`${location.origin}/apple-touch-icon.png`, `${location.origin}/favicon.ico`).slice(0, 8) });

@@ -29,6 +29,9 @@ object Engine {
     private val main = Handler(Looper.getMainLooper())
     /** Told how far a page's video is while our player is open on it. */
     var film: (JSONObject) -> Unit = {}
+    /** Told what the page in front plays when that changes (empty: nothing), and how high its own bar at the lower edge is. */
+    var shows: (JSONObject, String) -> Unit = { _, _ -> }
+    var foot: (Int, Int, String) -> Unit = { _, _, _ -> }
     /** Where our own extension's pages are: the warning before a dangerous site. */
     var base = ""
         private set
@@ -79,7 +82,7 @@ object Engine {
                     p.setDelegate(object : WebExtension.PortDelegate {
                         override fun onPortMessage(message: Any, from: WebExtension.Port) {
                             val m = message as? JSONObject ?: return
-                            if (m.optBoolean("hello")) { base = m.optString("base"); tell() } else if (m.has("video")) film(m.getJSONObject("video")) else if (m.has("look")) m.getJSONObject("look").let { Prefs.readingSize = it.optInt("size", 1).coerceIn(0, 5); Prefs.readingLight = it.optBoolean("light") } else waiting.remove(m.optInt("id"))?.invoke(m)
+                            if (m.optBoolean("hello")) { base = m.optString("base"); tell() } else if (m.has("video")) film(m.getJSONObject("video")) else if (m.has("film")) shows(m.getJSONObject("film"), m.optString("url")) else if (m.has("foot")) foot(m.optInt("foot"), m.optInt("colour", -1), m.optString("url")) else if (m.has("look")) m.getJSONObject("look").let { Prefs.readingSize = it.optInt("size", 1).coerceIn(0, 5); Prefs.readingLight = it.optBoolean("light") } else waiting.remove(m.optInt("id"))?.invoke(m)
                         }
                         override fun onDisconnect(gone: WebExtension.Port) { if (port === gone) port = null }
                     })

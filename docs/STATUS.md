@@ -19,6 +19,8 @@
 
 **On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Done: the owner approved the pictures and tried it on the real desktop (31 Dec). **Merged into `firmament` on 31 Dec 2026** (owner's yes); `Constellations` does not have it. Stages 5 and 6 of the owner's plan (Plasma's accent, the Fedora package) are built in the other project; the browser needs nothing for them.
 
+**On the branch `phone-pill` (31 Dec 2026, made from the released 0.2.1): M-11, the phone app.** The page goes down to the screen's edge, the bar is a live pill, the page's film is told from banners, any video can be held, the player and the downloads have a new look. Built and tested on simulated phones; the pictures, a try on the real phone, the merge and a release (`android-v0.0.9`) wait for the owner.
+
 ## Gate 0 check (19 Nov 2026, autopilot)
 
 Gate 0 needs: D-003, D-007 and D-009 Accepted, D-015 with results, BENCHMARKS.md with a baseline.
@@ -79,6 +81,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
+- **M-11:** the pictures `out/for-owner/M-11-*.png`: is the look right? May `phone-pill` be merged and published as `android-v0.0.9` after a try with "Constellations test"?
 - ~~Release 0.2.0 (G-00)~~ **Answered (31 Dec): skip 0.2.0, release 0.2.1 only**, if the Windows checks, the builds and the installer rehearsal pass on the exact release code, and if the one Windows failure of 0.2.0 (`translate_offline`, WinError 10048) is no fault of the browser. Q-72 is for the next version. Then G-02 and G-03 on a new branch, up to the pictures.
 - **D-058 (G-01):** no location for any site on Linux until G-03. Right like this?
 - ~~Release 0.2.0, Q-70, S-04, Q-71~~ **Answered (31 Dec):** go for the merge and the release; the page for a broken interface and "Other programs on this computer" are approved; Q-71 comes in 0.2.1. Then location on Linux: `docs/LOCATION.md`, Phase G.
@@ -199,6 +202,22 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2026-12-31: Claude Code / Opus 5.6: M-11, the phone app: live pill, main video, player, viewing modes (branch `phone-pill`)
+- Did, page and pill: the strip of sky below the page is gone (`MainActivity`, `Helm`, `Live.kt`); `foot.js` + `foot.css` tell what a page keeps at its own bottom, so that nothing of it lies under the pill. The pill and a card above the bar show what plays (page, other tab, file) or is being downloaded.
+- Did, videos: `film.js` weighs a page's videos (size, length, sound, touched, looped, in a link, called advertisement or preview) and parts the loaded files into the film's and the rest; of several streams the one as long as the film is taken (`Stream.fitting`). `video.js` catches a held video, also through the buttons of its player, and offers download, full screen, play.
+- Did, player: floating panels, the star on the line, up to 20 s and more with further taps, twice as fast while held, two fingers or a button to fill the screen, a picture of the place while going through a file, repeat, what plays next, save a picture, time left. Files: list or side by side, four sizes (buttons or two fingers), kept for each page; a held film shows a moving preview without sound; 60 files at a time.
+- Found on the way: Gecko does not give a page more length when `setDynamicToolbarMaxHeight` is set and nothing is clipped, so a page's last line stayed behind the pill: long pages get room at their end instead. `ScaleGestureDetector` takes two taps for the beginning of a zoom unless `isQuickScaleEnabled` is off.
+- Verified, on simulated phones (Nord 5's screen with Android 17; Android 11): `node test/test_film.js`, `test_match.js`, 37 unit tests and lint pass. `phone.py`, every group but `renew*`, each on at least one of the two; on the last build `player nap film file views live subs` 80/80 on Android 17, `player nap film views bottom scroll live` 82/83 on Android 11. The one: three quick taps go back 10 seconds and not 20, because that simulated phone stands still while the film jumps and the third tap comes 640 to 790 ms after the second (measured with `getevent`); on Android 17 it passes. On Android 11 these fail **in the same way in the released 0.0.8**: `bring`, `widget`, `handed`, one part of `lock`; `copied` is not offered below Android 12. One run of `stream` there lacked one more picture than allowed (78 of 80), the next four runs were fine: not explained.
+- Smoothness (`smooth.py`, both versions one after the other on the same simulated phone; late frames new / released): sideways 8.8 / 9.0 %, trail 9.1 / 7.3 %, menu 11.0 / 9.3 %, typing 25.9 / 20.2 %, scrolling 16.7 / 16.7 % (only 18 frames). One run each for trail, menu and typing, so small differences mean nothing. The script finds the bar itself now.
+- Two fingers are now tried by the suite as well (`pinch()` in `phone.py`; needs `adb root`, so a simulated phone). It found two faults, both mended: the downloads heard two fingers only on the files, because a touch on empty ground was claimed by nobody and Android then sends no more of it; and the player did not hear them when one landed on its buttons.
+- Android 11 only, also in the released 0.0.8: the first touch after a film filled the screen was lost. Android 11 drops `systemBarsBehavior` with every later change to the window (here `FLAG_KEEP_SCREEN_ON`), falls back to "show the bars by touch" and lays `nav_input_consumer` over everything (`DisplayPolicy.updateHideNavInputEventReceiver`, read in the source of 11.0.0_r1; seen in `dumpsys window`: the window lacks BEHAVIOR_CONTROLLED). Mended with the old flag `IMMERSIVE_STICKY` on that version. The suite sends its quick taps by hand now: `input` is too slow there for a double tap.
+- Looked at on real sites (Android 17, simulated): Vimeo (the live pill, the film offered with its length), the Internet Archive (held: its video by name). YouTube (its cookies declined): the pill shows the film with name and length, held it offers "Full screen" and "Pause"; no download there, as before (it only sends pieces).
+- Found by the suite and mended: a message about one tab could reach the app when another was in front already (they name their page now); a quick second swipe along the bar missed it when the first page has a bar of its own at the bottom (the bar keeps its height for 1.2 s). `ads` failed on the simulated Android 17 because of a proxy setting left in it by an earlier session: removed.
+- Edge cases: EDGE_CASES "The live pill, the film of a page, viewing modes": handled + tested, but for these, by the code only: a video that a notice covers, live and protected films.
+- Not verified: other video sites, above all those with many banners, which the owner meant; a real phone; battery use; a screen reader on the new pill; `renew*` with this version; whole downloads from real sites (only the question was looked at). A film in pieces of the DASH kind is still not offered.
+- Decisions proposed: none. The page to the edge replaces M-09's strip of sky (owner, 31 Dec).
+- Next: the owner looks at `out/for-owner/M-11-*.png` and tries "Constellations test"; then merge and `android-v0.0.9`, only with their yes.
 
 ### 2026-12-31: Claude Code / Opus 5.6: release 0.2.1
 - Owner: skip 0.2.0, release 0.2.1 if everything passes on the exact code and the Windows failure of 0.2.0 is no fault of the browser.
