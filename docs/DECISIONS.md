@@ -555,6 +555,8 @@ The portal: as good, it says "no", and it is the way meant for programs. It give
 
 **Known limit:** with DevTools open on a page, choosing "No override" under Sensors takes our place away; if the page then asks, the browser ends. An extension with the `debugger` permission could do the same. Goes away with a CEF that has the fix. Closing DevTools is handled.
 
+**Changed 1 Jan 2027 (A5):** "No override" in our DevTools now sets an override that says there is no place, so the browser no longer ends (`location_devtools.js`, tested in `linux_location_edges.py`). Still open: an extension with the `debugger` permission.
+
 **Cities for a fixed place:** Natural Earth's populated places (7,342, public domain, names from Wikidata, CC0), `tools/make_cities.py`, 380 KB, loaded only when something is typed. A city counts as right to 10 km, typed numbers to 100 m.
 
 ## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, by the owner)

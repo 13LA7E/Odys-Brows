@@ -2,16 +2,16 @@
 
 Asked for by the owner on 1 Jan 2027. It replaces earlier requests; finished work stays. The state of each item is kept here, details go in the session log in STATUS.md.
 
-**Rules for all of it.** Phone and PC both, unless an item says otherwise. One branch per letter (`a-bugs`, `b-pill`, `c-look`, `d-security`, `e-speed`), each merged into the test branch `test-0101` when its checks pass. Nothing is published or released. Choices are made without asking and written down here; what is stuck is noted and passed over. Related checks while building, all checks at the end. No feature, animation, design detail, edge case, test or security check on this list may be dropped to save code. Real sites used as test cases are never named in this repository, and A1 stays out of the release notes.
+**Rules for all of it.** Phone and PC both, unless an item says otherwise. One branch per letter (`a-bugs`, `b-pill`, `c-look`, `d-security`, `e-speed`, then F to J below), each merged into the test branch `test-0101` when its checks pass. Nothing is published or released. Choices are made without asking and written down here; what is stuck is noted and passed over. Related checks while building, all checks at the end. No feature, animation, design detail, edge case, test or security check on this list may be dropped to save code. Real sites used as test cases are never named in this repository, and A1 stays out of the release notes.
 
 State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason beside it).
 
 ## A. Faults (`a-bugs`)
 
-- [ ] **A1** A video download ends with the message that the pieces do not fit into the file. Find the cause, mend it, try other sites.
+- [~] **A1** A video download ends with the message that the pieces do not fit into the file. Find the cause, mend it, try other sites.
 - [ ] **A2** Opening the app again turns a search into the search engine's start page. The whole search must come back.
 - [ ] **A3** The AI entry disappears when a search is long. It stays at any length.
-- [ ] **A4** What a page fixes to its lower edge (banners, cookie boxes, video controls, chat buttons, input bars) lies under the pill or the Helm. It must be visible and tappable above it: at the end of the page, with the keyboard open, after turning the phone, in full screen; on every site, and the page must not jump.
+- [x] **A4** What a page fixes to its lower edge (banners, cookie boxes, video controls, chat buttons, input bars) lies under the pill or the Helm. It must be visible and tappable above it: at the end of the page, with the keyboard open, after turning the phone, in full screen; on every site, and the page must not jump.
 - [ ] **A5** Q-72 (notch after moving the window), Q-73 (checks that fail now and then), the crash with "No override", the update check that misses its message.
 
 ## B. Pill and motion (`b-pill`)
@@ -29,7 +29,7 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 ## C. Look (`c-look`), in the look of B8
 
 - [ ] **C9** A richer widget for the home screen (phone).
-- [ ] **C10** A richer AI page: suggested prompts, recent chats, attaching a page or a picture, choosing the model.
+- **C10** Dropped on 1 Jan 2027: replaced by H9 and by part I.
 
 ## D. Security (`d-security`)
 
@@ -40,6 +40,40 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 
 - [ ] **E13** Start, loading of pages, memory, processor at rest, scrolling and battery against Chrome, Brave and Firefox, with the glass on and off. Mend the biggest costs without weakening security. Numbers before and after.
 
+## F. Fixes (`f-fixes`)
+
+Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one night without waiting for answers. For all of them: a commit and a line in STATUS.md after every item, a branch per letter with full checks at its end, nothing published and nothing merged into `Constellations`. What is stuck or needs the owner's password is noted and passed over. Only our own build files are cleared away, and only when less than 20 GB is free. Each is tested with the keyboard, TalkBack, small screens and reduced motion; processor at rest and memory must not grow.
+
+- [ ] **F1** Jagged curves at the top and bottom of the floating rail, at the notch in the top right corner and at the page corners. Find the cause; every rounded part smooth at 100 to 200 % scaling, on light and on dark pages.
+- [ ] **F2** PC: Settings scrolls only with the pointer near the middle. The whole area beside the rail must scroll.
+- [ ] **F3** A slim scrollbar of our own at the far right of our own pages: blends in, brightens under the pointer, can be dragged, hides when idle. Websites keep theirs.
+- [ ] **F4** Settings, Notes and the AI page stand around the rail in every mode (floating, attached, narrow, wide, hidden). Nothing lies under the rail, the notch or the Helm, such as the button that clears all history on the AI page.
+
+## G. Pinned apps as free stars (`g-stars`)
+
+- [ ] **G5** A pinned app floats in the sky with no line to the trail, also when it is open and after a restart. It joins only through a real link: a tab opened from it, or it was itself opened from a tab of the trail. Only that line is drawn, and it fades when the last linked tab closes. Unpinning returns it to the trail. Closing tabs never loses a pin.
+- [ ] **G6** Each app keeps its icon and a fixed, slightly scattered place. Draggable. Shows open, asleep, playing and new. No overlaps with 1, 5 or 20 pins. Private windows have their own. Pins from before survive.
+
+(These are not G-01 to G-04 in PHASES.md, which are about location.)
+
+## H. Pages (`h-pages`), in our black, stars, font, shapes, glass and springs; calm, spacious, one focal point, never crowded
+
+- [ ] **H7** Settings: search, clear groups, live previews, soft icons; the empty right side is used.
+- [ ] **H8** Notes (the page is blank now): quick notes, search, pin, folders, checklists, Markdown, pictures, saving by itself, undo, trash, export. A quotation or a page is saved with its link. Kept on this device; nothing from private windows without asking.
+- [ ] **H9** The AI page: a warmer start, with the extra tools tucked away.
+
+## I. What the AI can do (`i-ai`)
+
+- [ ] **I10** Show what the AI can see as chips that can be removed, and how full its context is.
+- [ ] **I11** Searching the web with sources, and a list of the tools used.
+- [ ] **I12** MCP servers: add, test, switch off, remove. Ask before anything that sends, buys, deletes or changes something. Pages, files and the results of tools are not trusted. Keys stay in the secure store.
+- [ ] **I13** Only what the chosen model supports is shown. Nemotron 3 Nano Omni reads pictures, video and sound but answers in text only. Tabs for pictures and video appear only with a model that can make them.
+- [ ] **I14** Stop, edit, retry, branch and export chats. Never saved in private windows.
+
+## J. Location
+
+- [ ] **J** Stage 4 of the location work (G-04 in PHASES.md), if it is not done. Nothing is installed.
+
 ## At the end
 
 What works and what does not on phone and PC, pictures, a short film of each animation, and a labelled test version for both.
@@ -48,4 +82,10 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 
 | Item | Choice | Why |
 |---|---|---|
+| A1 | Pieces that are MP4 already are joined by our own code (`Fragments.kt`), not by a new library | Android's own writer refuses some pictures; only headers are rewritten, so any picture and sound goes in |
+| A2 | When the search engine drops a search because its conversation has run out, the same search is made again without the conversation | The words are what was meant to come back. Only when the page does it by itself, right after it was opened again |
+| A3 | The PC gets the same "Ask" entry in its suggestions as the phone | It had none at all there |
+| A4 | Phone: the engine lifts what is fixed to the bottom; a page's own bar stands above the pill. PC: a script in the page shifts those parts up while the Helm is there, and gives them back exactly | The page is not laid out anew, so it does not jump. A part that is shifted by its own page already is left alone |
+| A5 | `location-2` is merged into `a-bugs`; `one-window` (Q-74) is not | The crash with "No override" is in the code of `location-2`; the flicker check of `one-window` still fails |
+| C10 | Left out | H9 and part I replace it (owner) |
 

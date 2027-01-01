@@ -73,6 +73,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Enter pressed while a page is loading; Esc while typing; IME input (Chinese, Japanese, Korean) must not submit early.
 - No network when searching.
 - Sums, units and currencies (Q-53): dates, telephone numbers, versions, addresses and ordinary searches ("made in china", "windows 11") get no answer; "in" is an inch as well as a word; pounds are money or weight depending on the other side; no internet; rates of two sources are never mixed; Enter still searches unless the answer was chosen.
+- Opened again, a search whose conversation the search engine has forgotten comes back as its bare start page: the search is made again without it, once, and only when the page did it by itself right after it was opened again.
+- "Ask" among the suggestions: at any length, with a full list, large letters, a small window, right after a start; on a phone on its side with its keyboard there is no room for a list, so it stands in the bar. Not for an address, not without an AI.
 
 ## §4 Pages and the engine
 
@@ -352,6 +354,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Nothing in the pill may change its text while it stands still, or the tests can't read the screen: how far it is is only drawn.
 - YouTube, live and protected films: shown in the pill, without a download button. Private downloads: "A private download".
 - A preview of a held file: without sound, ends when the card goes, none for harmful files; hundreds of files: 60 at a time.
+- What a page keeps at its bottom (notices, two on top of each other, a chat's line, sticky rows, late ones, its own shift, a sheet over all) stands above the bar, the pill and the PC's Helm, can be tapped, and goes back exactly. Full screen, a Helm at the top, the phone on its side, the end of the page. The phone turns only with `cmd window user-rotation lock 1`; a test that merely sets the system setting proves nothing.
+- Streams in MP4 pieces: a picture Android cannot write itself (VP9, AV1), sound in a list beside it, a new head in the middle, a clock that begins again, protected or damaged pieces.
 
 ### The app renews itself (M-06)
 
