@@ -27,6 +27,7 @@ mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
 #[cfg(target_os = "linux")]
+mod live;
 mod location;
 mod logins;
 mod made_files;
@@ -63,7 +64,7 @@ use engine_cef::{CefEngine, Hole, Overlays};
 use history::HistoryStore;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -363,6 +364,10 @@ pub struct Tab {
     pub pinned: bool,
     pub sleeping: bool,
     pub has_audio: bool,
+    /// The documents in it that use the camera or the microphone right now.
+    pub captures: HashSet<String>,
+    /// The address of the picture of what plays there.
+    cover: String,
     pub has_form_input: bool,
     pub last_active: i64,
     /// Restored from the last session but not loaded yet; loads when first shown (lazy restore).
@@ -390,6 +395,8 @@ impl Tab {
             pinned,
             sleeping: false,
             has_audio: false,
+            captures: HashSet::new(),
+            cover: String::new(),
             has_form_input: false,
             last_active: now,
             restore_pending: false,
@@ -3244,6 +3251,7 @@ impl Shell {
         !(self.on_screen(tab.view)
             || tab.pinned
             || tab.has_audio
+            || !tab.captures.is_empty()
             || tab.has_form_input
             || downloading.contains(&tab.view)
             || self.waits_for_a_popup(tab.view)
@@ -3538,6 +3546,16 @@ impl Shell {
                             opener: Some(view),
                         },
                     );
+                }
+            }
+            FromUi::LiveDo {
+                view,
+                press,
+                frame,
+                by,
+            } => {
+                if self.contains(view) {
+                    engine.tell_live(view, &live::word(press, &frame, by));
                 }
             }
             FromUi::MuteTab { view, muted } => {
@@ -3918,6 +3936,7 @@ impl Shell {
                         bottom: (r.y + r.height) as f32,
                         radius: r.radius as f32,
                         colour: colour(r.colour),
+                        always: r.always,
                     })
                     .collect();
                 engine.set_overlays(Overlays {
@@ -4562,6 +4581,7 @@ impl Shell {
                         && !on_screen
                         && !tab.pinned
                         && !tab.has_audio
+                        && tab.captures.is_empty()
                         && !tab.has_form_input
                     {
                         tab.sleeping = true;
@@ -5734,6 +5754,37 @@ fn connect(
                     t.has_audio = *playing;
                 }
             }
+            engine_api::Event::PageLive { view, json } => {
+                let to = || {
+                    let settings = load_settings_or_default(&dirs::config());
+                    settings["translateTo"]
+                        .as_str()
+                        .unwrap_or("English")
+                        .to_string()
+                };
+                let Some(tab) = s.tabs.iter_mut().find(|t| t.view == *view) else {
+                    return;
+                };
+                if let Some((msg, art)) = live::read(*view, json, to) {
+                    CefEngine.send_to_ui(&bridge::to_json(&msg));
+                    match &msg {
+                        ToUi::LiveUses { frame, uses: 0, .. } => {
+                            tab.captures.remove(frame);
+                        }
+                        ToUi::LiveUses { frame, .. } if tab.captures.len() < 64 => {
+                            tab.captures.insert(frame.clone());
+                        }
+                        ToUi::LiveGone { .. } => tab.captures.clear(),
+                        _ => {}
+                    }
+                    if json.is_empty() || (art.is_none() && matches!(msg, ToUi::LiveMedia { .. })) {
+                        tab.cover.clear();
+                    } else if let Some(art) = art.filter(|a| *a != tab.cover) {
+                        CefEngine.fetch_cover(*view, &art);
+                        tab.cover = art;
+                    }
+                }
+            }
             engine_api::Event::AppClosing => {
                 if !s.quitting {
                     // Save the session as it is now, then ignore the pages closing after it.
@@ -5816,6 +5867,7 @@ fn connect(
                 | engine_api::Event::TitleChanged { .. }
                 | engine_api::Event::FaviconChanged { .. }
                 | engine_api::Event::AudioChanged { .. }
+                | engine_api::Event::PageLive { .. }
                 | engine_api::Event::Download(_)
                 | engine_api::Event::FormInputChanged { .. }
                 | engine_api::Event::Login { .. }
@@ -5854,6 +5906,8 @@ fn connect(
             | engine_api::Event::FaviconChanged { view, .. }
             | engine_api::Event::LoadingChanged { view, .. }
             | engine_api::Event::AudioChanged { view, .. }
+            | engine_api::Event::PageLive { view, .. }
+            | engine_api::Event::CoverChanged { view, .. }
             | engine_api::Event::FormInputChanged { view, .. }
             | engine_api::Event::ShieldsCountChanged { view, .. } => events_shell
                 .try_borrow()

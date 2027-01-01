@@ -5,6 +5,7 @@
 
 import { createSky } from './sky.js';
 import { renderCollapsedRail, renderExpandedRail, railPins, spaceMotion } from './rail.js';
+import { goings, looks, readShare, renderDeck, renderLive, renderSign, tickDeck } from './deck.js';
 import { paintLoading, renderHelm, renderDownloadsPopover, renderAnswerCard, setSearchEngine } from './helm.js';
 import { renderSettings, applyAccent, saveSettings } from './settings.js';
 import { placeStill, stillSoon } from './still.js';
@@ -464,6 +465,8 @@ let renderedTab = null; // the tab the window was last drawn for
 
 function captureFocus(root) {
   const a = document.activeElement;
+  const live = a?.closest?.('.deck') ? '.deck' : a?.closest?.('.helm-live') ? '.helm-live' : '';
+  if (live) return { live, name: a.getAttribute('aria-label') || a.textContent };
   if (!a || !root.contains(a) || !(a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return null;
   // The address field was just put away: it keeps the focus until the next frame.
   if (a.classList.contains('helm-input') && a.style.display === 'none') return null;
@@ -475,6 +478,12 @@ function captureFocus(root) {
 
 function restoreFocus(root, f) {
   if (!f) return;
+  if (f.live) { // a button that is the same one drawn anew, "Pause" that has become "Play" too
+    const other = { Play: 'Pause', Pause: 'Play' }[f.name], of = (b) => b.getAttribute('aria-label') || b.textContent;
+    const list = [...root.querySelectorAll(`${f.live} button`)];
+    (list.find((b) => of(b) === f.name) || list.find((b) => other && of(b) === other))?.focus({ preventScroll: true });
+    return;
+  }
   const target = [...root.querySelectorAll(f.tag.toLowerCase())]
     .find((e) => e.className === f.cls && e.placeholder === f.ph);
   if (!target) return;
@@ -1210,7 +1219,10 @@ export function renderShell(root, state) {
     ? { ...helm, download: activeDl ? (activeDl.progress ?? 0) : 1, downloadDone: !activeDl && !!recentlyDone, downloadCount: shownDls.length }
     : (helm || { kind: 'empty' });
   // The ring's progress is updated in place below (so it can animate), not by rebuilding the Helm.
-  const helmSig = { ...helmState, download: helmState.download != null ? 'ring' : null, downloadDone: !!helmState.downloadDone };
+  const goesOn = state.live ? looks(goings(state)) : [];
+  const redraw = () => renderShell(root, state);
+  const openDownloads = () => { state.deckOpen = false; state.downloadsOpen = !state.downloadsOpen; redraw(); };
+  const helmSig = { ...helmState, goesOn: goesOn[0], deck: !!state.deckOpen, download: helmState.download != null ? 'ring' : null, downloadDone: !!helmState.downloadDone };
   add(region('helm', helmSig, () => renderHelm(helmState, {
     onBack: () => {
       if (typeof window.odysseyBridge === 'function') {
@@ -1244,10 +1256,8 @@ export function renderShell(root, state) {
         }
       }
     },
-    onOpenDownloads: () => {
-      state.downloadsOpen = !state.downloadsOpen;
-      renderShell(root, state);
-    },
+    onOpenDownloads: openDownloads,
+    live: state.live ? () => renderLive(state, { redraw, onDownloads: openDownloads, onDeck: () => { state.deckOpen = !state.deckOpen; state.downloadsOpen = false; redraw(); } }) : null,
     onToggleAsk: () => toggleAsk(root, state),
     canAsk: () => !!state.aiConfig?.provider && state.aiConfig.provider !== 'none',
     onAsk: (question) => {
@@ -1275,6 +1285,12 @@ export function renderShell(root, state) {
       }
     },
   })));
+
+  // What goes on, with all its buttons
+  if (state.deckOpen && state.live) {
+    add(region('deck', looks(goings(state, true)), () => renderDeck(state, { redraw, onDownloads: openDownloads, onClose: () => { state.deckOpen = false; redraw(); focusLive(root); } }), { enter: true, exit: true }));
+  }
+  if (goesOn[0]?.kind === 'uses') add(region('live-sign', goesOn[0], () => renderSign(state, redraw), { enter: true }));
 
   // Downloads popover (Browsing board)
   if (state.downloadsOpen && shownDls.length) {
@@ -1389,6 +1405,11 @@ export function renderShell(root, state) {
     ring.setAttribute('stroke-dasharray', `${d.toFixed(1)} ${(69.1 - d).toFixed(1)}`);
   }
   paintLoading(!!state.isLoading && state.page === 'web');
+  if (state.live) {
+    tickDeck(root, state, () => root.dataset.helm !== 'hidden' || !!state.deckOpen);
+    const read = root.querySelector('.helm-read rect'), share = readShare(state);
+    if (read) { read.parentNode.classList.toggle('on', share > .02 && !state.isLoading); read.setAttribute('stroke-dasharray', `${((share || 0) * 100).toFixed(1)} 100`); }
+  }
   restoreFocus(root, focused);
   watchOverlays(root, state);
 }
@@ -1424,6 +1445,9 @@ function setHidden(name, hidden) {
   clearTimeout(overlayTimer);
   overlayTimer = setTimeout(settleOverlays, 30);
 }
+
+/** The card was closed: the keyboard goes back to where it was opened. */
+const focusLive = (root) => requestAnimationFrame(() => root.querySelector('.helm-live-name')?.focus());
 
 let helmSaid = false;
 /** Pages lift what they keep at their bottom while the Helm lies there (page_lift.js). */
@@ -1490,7 +1514,7 @@ function syncNotch(root, state) {
   if (!onWeb && helmSaid) helmOver(false);
   const want = onWeb && !state.shieldsOpen
     && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted' || p.kind === 'run-file');
-  helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen;
+  helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen || !!state.deckOpen;
   const railWasBusy = railBusy;
   railBusy = !!state.tabMenu; // its menu is open
   if (!hiderWired && state.live) {
@@ -1579,7 +1603,7 @@ function syncNotch(root, state) {
 // Page windows cover our UI, so each open popover or card tells Rust where it is and a hole is
 // cut there. A DOM observer keeps it current for things drawn outside renderShell (find bar,
 // hover previews).
-const OVERLAY_SELECTOR = '.tab-menu, .helm-suggest, .notch-grip, .downloads-popover, .answer-card, .shields-popover, .find-bar, .closed-preview-card, .permission-card, .helm, .helm-grip, #app[data-rail-float="1"] .rail, .rail-grip';
+const OVERLAY_SELECTOR = '.live-sign, .deck, .deck-hint, .tab-menu, .helm-suggest, .notch-grip, .downloads-popover, .answer-card, .shields-popover, .find-bar, .closed-preview-card, .permission-card, .helm, .helm-grip, #app[data-rail-float="1"] .rail, .rail-grip';
 let overlayObserver = null;
 let lastOverlayJson = '{"rects":[]}';
 let lastNotchHeight = 34;
@@ -1613,7 +1637,7 @@ function reportOverlays(moving = false) {
     // As drawn: scaled with the interface, and never rounder than half the box.
     const css = (parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0) * interfaceScale();
     const radius = Math.min(css, r.width / 2, r.height / 2);
-    return { x: fine(r.left), y: fine(r.top), width: fine(r.width), height: fine(r.height), radius: fine(radius), colour: radius >= 2 ? edgeColour(e) : null };
+    return { x: fine(r.left), y: fine(r.top), width: fine(r.width), height: fine(r.height), radius: fine(radius), colour: radius >= 2 ? edgeColour(e) : null, ...(e.classList.contains('live-sign') ? { always: true } : {}) };
   }).filter((r) => r.width > 0 && r.height > 0);
   // How much of the notch is showing (it slides away): the page window's notch hole follows.
   const notch = document.querySelector('.notch');

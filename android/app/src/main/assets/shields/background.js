@@ -284,12 +284,15 @@ function withoutVideoAds(d) {
 
 /** Tab -> the name typed last to sign in with. Only in memory, and only for some minutes. */
 const named = new Map();
-browser.tabs.onRemoved.addListener((tab) => named.delete(tab));
+const capturing = new Set(); // tabs that were given the camera or the microphone
+browser.tabs.onRemoved.addListener((tab) => { named.delete(tab); capturing.delete(tab); });
 browser.runtime.onMessage.addListener(async (m, sender) => {
   if (m.proceed) { if (sender.url?.startsWith(browser.runtime.getURL('danger.html')) && sender.frameId === 0) risky.add(hostOf(m.proceed)); return; }
   const tab = sender.tab?.id;
   if (m.video) return film(m.video, tab, sender.frameId);
   if ('foot' in m) { if (sender.frameId === 0) { feet.set(tab, { foot: +m.foot || 0, colour: +m.colour }); tellFoot(tab); } return; }
+  if (m.capture) { capturing.add(tab); return; }
+  if ('read' in m) { if (sender.frameId === 0 && tab === await front()) app.postMessage({ read: +m.read, left: +m.left || 0, url: sender.url }); return; }
   if (m.look) { if (reading.has(tab) && sender.frameId === 0) try { const l = JSON.parse(m.look); app.postMessage({ look: { size: +l.size || 0, light: l.light === true } }); } catch { /* nothing of ours */ } return; }
   if (tab === undefined || !sender.url) return;
   if (m.named) { if (!sender.tab.incognito) named.set(tab, { name: String(m.named).slice(0, 200), host: hostOf(sender.url), at: Date.now() }); return; }
@@ -396,7 +399,9 @@ const asks = {
     return { mine, rest, length: v?.length || 0, page: v?.page || '', title: (await browser.tabs.get(tab)).title || '', guarded: !!v?.guarded };
   },
   /** The page in front was changed: what does it play? */
-  async film() { const tab = await front(); tellFilm(tab); tellFoot(tab); return {}; },
+  async film() { const tab = await front(); tellFilm(tab); tellFoot(tab); browser.tabs.sendMessage(tab, { read: 'again' }, { frameId: 0 }).catch(() => {}); return {}; },
+  /** The camera and the microphone of the page at `url` are let go of. */
+  async capture(m) { for (const tab of capturing) if (capturing.size === 1 || await pageAt(tab) === m.url) browser.tabs.sendMessage(tab, { capture: 'stop' }).catch(() => {}); return {}; },
   /** The icons that the page in front names, the largest first. */
   async icons() {
     const [r] = await browser.scripting.executeScript({ target: { tabId: await front() }, func: () => [...document.querySelectorAll('link[rel~="icon"], link[rel^="apple-touch-icon"]')].filter((l) => !/svg/.test(l.type + l.href.split('?')[0].slice(-4))).map((l) => [Math.max(...String(l.sizes || '').match(/\d+/g)?.map(Number) || [/apple/.test(l.rel) ? 180 : 32]), l.href]).sort((a, b) => b[0] - a[0]).map((l) => l[1]).concat(`${location.origin}/apple-touch-icon.png`, `${location.origin}/favicon.ico`).slice(0, 8) });

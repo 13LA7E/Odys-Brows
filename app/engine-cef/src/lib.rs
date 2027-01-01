@@ -26,10 +26,12 @@ mod danger;
 mod dtpipe;
 #[cfg(any(target_os = "linux", test))]
 mod ico;
+mod live;
 #[cfg(target_os = "linux")]
 pub mod location;
 mod logins;
 mod page_guard;
+mod page_script;
 #[cfg(target_os = "linux")]
 mod sandbox;
 mod shape;
@@ -563,6 +565,8 @@ pub struct Hole {
     pub radius: f32,
     /// Its colour at the edge (0xRRGGBB), if that is one plain colour: its corners are smooth then.
     pub colour: Option<u32>,
+    /// Seen over a page in full screen too: that the camera or the microphone is in use.
+    pub always: bool,
 }
 
 /// What our UI shows over the pages.
@@ -636,6 +640,8 @@ struct PageSpan {
     height: i32,
     /// How far the main window goes on to the right of this page: the notch is in its corner.
     beyond: i32,
+    /// In full screen: only what must never be covered shows through.
+    full: bool,
 }
 
 /// Cut everything of ours out of a page window. Returns the corners that are to be drawn on it
@@ -658,7 +664,7 @@ fn update_page_window_region(
     // its bottom left corner is rounded (--r-notch: 0 0 0 14px).
     let or = |n: f32, usual: f32| if n > 0.0 { n } else { usual };
     let shown = or(s.notch_height, 34.0);
-    if shown > 0.05 {
+    if shown > 0.05 && !span.full {
         cuts.push(shape::Cut {
             left: w as f32 - px(or(s.notch_width, 224.0) - span.beyond as f32),
             top: 0.0,
@@ -669,7 +675,8 @@ fn update_page_window_region(
         });
     }
     // Our UI's open overlays (Helm, popovers, cards, find bar), reported as they slide.
-    cuts.extend(s.overlays.holes.iter().map(|hole| shape::Cut {
+    let seen = s.overlays.holes.iter().filter(|h| h.always || !span.full);
+    cuts.extend(seen.map(|hole| shape::Cut {
         left: px(hole.left - span.x as f32),
         top: px(hole.top),
         right: px(hole.right - span.x as f32),
@@ -680,7 +687,11 @@ fn update_page_window_region(
     // Rounded left corners (DESIGN.md §4: 16 0 0 16), unless the page starts at the window's edge
     // (floating trail).
     let corner = shape::Corner {
-        radius: if span.x == 0 { 0.0 } else { 16.0 * scale },
+        radius: if span.x == 0 || span.full {
+            0.0
+        } else {
+            16.0 * scale
+        },
         colour: around,
     };
     let bands = shape::visible(w, h, corner, &cuts);
@@ -816,23 +827,27 @@ fn refresh_holes() {
         let Some(main) = s.main.as_ref() else { return };
         let c = main.client_area_bounds_in_screen();
         // Popups are whole little windows of their own, with nothing of ours showing through.
-        // A full-screen page has no holes, and a ghost is not seen at all: `place` shapes both.
-        let plain = |(id, p): &(&ViewId, &Page)| {
-            p.visible && p.popup.is_none() && !p.ghost && s.full_page != Some(**id)
-        };
+        // A ghost is not seen at all: `place` shapes it.
+        let plain = |(_, p): &(&ViewId, &Page)| p.visible && p.popup.is_none() && !p.ghost;
         for (id, page) in s.pages.iter().filter(plain) {
+            let full = s.full_page == Some(*id);
             let Some(win) = page.window.as_ref() else {
                 continue;
             };
             let b = page.bounds;
-            let (x, width) = page_span(&s, *id, b.x, c.width - b.x - side_inset(&s));
+            let (x, width) = if full {
+                (0, c.width.max(1))
+            } else {
+                page_span(&s, *id, b.x, c.width - b.x - side_inset(&s))
+            };
             let span = PageSpan {
                 x,
                 width,
                 height: c.height.max(1),
                 beyond: c.width - x - width,
+                full,
             };
-            let found = update_page_window_region(win, &span, &s, is_resizable(main));
+            let found = update_page_window_region(win, &span, &s, !full && is_resizable(main));
             corners.push((*id, win.clone(), found));
         }
     });
@@ -1054,7 +1069,7 @@ fn place(id: ViewId) {
         );
         // The page beside one in full screen makes way for it.
         if page.visible && (full || s.full_page.is_none()) {
-            if full || page.ghost {
+            if page.ghost || (full && !s.overlays.holes.iter().any(|h| h.always)) {
                 shape_whole_page(win, pw, ph, page.ghost);
                 corners = Some((win.clone(), (Vec::new(), 1.0)));
             } else {
@@ -1063,8 +1078,9 @@ fn place(id: ViewId) {
                     width: pw,
                     height: ph,
                     beyond: c.width - px - pw,
+                    full,
                 };
-                let found = update_page_window_region(win, &span, &s, is_resizable(main));
+                let found = update_page_window_region(win, &span, &s, !full && is_resizable(main));
                 corners = Some((win.clone(), found));
             }
             show_page_window(win);
@@ -1729,12 +1745,11 @@ wrap_render_process_handler! {
             message: Option<&mut ProcessMessage>,
         ) -> i32 {
             let Some(message) = message else { return 0 };
-            #[cfg(target_os = "linux")]
             if source_process == ProcessId::BROWSER
-                && CefString::from(&message.name()).to_string() == location::MESSAGE
+                && CefString::from(&message.name()).to_string() == page_script::MESSAGE
             {
                 if let Some(frame) = frame {
-                    location::told(frame, message);
+                    page_script::told(frame, message);
                 }
                 return 1;
             }
@@ -1767,7 +1782,7 @@ wrap_render_process_handler! {
             context: Option<&mut V8Context>,
         ) {
             if let Some(context) = context {
-                location::released(context);
+                page_script::released(context);
             }
         }
 
@@ -1779,6 +1794,7 @@ wrap_render_process_handler! {
         ) {
             let (Some(frame), Some(context)) = (frame, context) else { return };
             guard_page(context);
+            live::guard(context);
             #[cfg(target_os = "linux")]
             {
                 location::guard(context);
@@ -2285,9 +2301,12 @@ wrap_life_span_handler! {
 /// The side of a site icon, and the largest picture kept (a 32 px PNG is a few KB).
 const ICON_PIXELS: u32 = 32;
 const ICON_MAX_BYTES: usize = 24 * 1024;
+/// The picture of what plays.
+const COVER_PIXELS: u32 = 160;
+const COVER_MAX_BYTES: usize = 160 * 1024;
 
 wrap_download_image_callback! {
-    struct PageIcon { id: ViewId }
+    struct PageIcon { id: ViewId, cover: bool }
 
     impl DownloadImageCallback {
         fn on_download_image_finished(&self, _image_url: Option<&CefString>, _status: ::std::os::raw::c_int, image: Option<&mut Image>) {
@@ -2295,13 +2314,13 @@ wrap_download_image_callback! {
             let png = image.and_then(|i| i.as_png(1.0, 1, Some(&mut width), Some(&mut height)));
             let url = png.and_then(|png| {
                 let mut bytes = vec![0; png.size()];
-                if bytes.is_empty() || bytes.len() > ICON_MAX_BYTES || png.data(Some(&mut bytes), 0) != bytes.len() {
+                if bytes.is_empty() || bytes.len() > (if self.cover { COVER_MAX_BYTES } else { ICON_MAX_BYTES }) || png.data(Some(&mut bytes), 0) != bytes.len() {
                     return None;
                 }
                 use base64::Engine as _;
                 Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
             });
-            emit(Event::FaviconChanged { view: self.id, url });
+            emit(if self.cover { Event::CoverChanged { view: self.id, url } } else { Event::FaviconChanged { view: self.id, url } });
         }
     }
 }
@@ -2334,7 +2353,7 @@ wrap_display_handler! {
                 emit(Event::FaviconChanged { view: self.id, url: None });
                 return;
             };
-            let mut callback = PageIcon::new(self.id);
+            let mut callback = PageIcon::new(self.id, false);
             host.download_image(Some(&CefString::from(url.as_str())), 1, ICON_PIXELS, 0, Some(&mut callback));
         }
 
@@ -2383,6 +2402,10 @@ wrap_display_handler! {
                         p.scroll_y = y;
                     }
                 });
+                return 1;
+            }
+            if let Some(v) = text.strip_prefix(live::SAYS) {
+                live::heard(self.id, v);
                 return 1;
             }
             if let Some(v) = text.strip_prefix("__ody_audio__:") {
@@ -2464,6 +2487,7 @@ wrap_load_handler! {
             #[cfg(target_os = "linux")]
             location::left(self.id);
             lift_page(self.id);
+            emit(Event::PageLive { view: self.id, json: String::new() });
             shields_page::at_start(self.id, f);
             #[cfg(target_os = "linux")]
             {

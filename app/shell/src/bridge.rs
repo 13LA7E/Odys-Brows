@@ -59,6 +59,9 @@ pub struct OverlayRect {
     /// Its colour at the edge, if that is one plain colour: its corners are smooth then.
     #[serde(default)]
     pub colour: Option<[u8; 3]>,
+    /// Over a page in full screen too.
+    #[serde(default)]
+    pub always: bool,
 }
 
 /// Messages our UI sends to Rust.
@@ -201,6 +204,15 @@ pub enum FromUi {
     /// The tab's right-click menu (N-14).
     DuplicateTab {
         view: ViewId,
+    },
+    /// A button of the Helm's card (live.rs).
+    LiveDo {
+        view: ViewId,
+        press: crate::live::Press,
+        #[serde(default)]
+        frame: String,
+        #[serde(default)]
+        by: i32,
     },
     MuteTab {
         view: ViewId,
@@ -810,6 +822,40 @@ pub enum ToUi {
         view: ViewId,
         title: String,
     },
+    /// What goes on in a tab, for the Helm and its card (live.rs).
+    LiveMedia {
+        view: ViewId,
+        frame: String,
+        media: Option<crate::live::Media>,
+    },
+    LiveRead {
+        view: ViewId,
+        read: Option<f64>,
+        left: f64,
+    },
+    /// The page is in another language than the owner's.
+    LiveLanguage {
+        view: ViewId,
+        name: String,
+    },
+    /// It is read as it is.
+    LivePassed {
+        view: ViewId,
+    },
+    /// A new page began there.
+    LiveGone {
+        view: ViewId,
+    },
+    LiveCover {
+        view: ViewId,
+        cover: Option<String>,
+    },
+    /// 1: the camera, 2: the microphone, 3: both.
+    LiveUses {
+        view: ViewId,
+        frame: String,
+        uses: u8,
+    },
     /// The tab's site icon (a small `data:image/png` URL), or none.
     Icon {
         view: ViewId,
@@ -1283,6 +1329,8 @@ pub fn event_to_ui(e: &Event) -> Option<ToUi> {
         Event::UrlChanged { view, url } => ToUi::Url { view, url },
         Event::TitleChanged { view, title } => ToUi::Title { view, title },
         Event::FaviconChanged { view, url } => ToUi::Icon { view, icon: url },
+        Event::CoverChanged { view, url } => ToUi::LiveCover { view, cover: url },
+
         Event::LoadingChanged {
             view,
             loading,

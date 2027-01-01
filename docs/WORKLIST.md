@@ -16,7 +16,7 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 
 ## B. Pill and motion (`b-pill`)
 
-- [ ] **B6** M-12 in the phone's pill and in the PC's Helm, with the same live activities and the same card: music with next and previous, skipping by 10 s, how far an article is read, camera and microphone in use with "Stop", "Translate". The camera and microphone sign cannot be hidden; for a private tab it shows without naming the site. Stopping works without loading the page again if that is possible, otherwise the app warns first. A hint, shown once, says how the card is opened. Works with TalkBack and with the keyboard. The reading script stores nothing.
+- [x] **B6** M-12 in the phone's pill and in the PC's Helm, with the same live activities and the same card: music with next and previous, skipping by 10 s, how far an article is read, camera and microphone in use with "Stop", "Translate". The camera and microphone sign cannot be hidden; for a private tab it shows without naming the site. Stopping works without loading the page again if that is possible, otherwise the app warns first. A hint, shown once, says how the card is opened. Works with TalkBack and with the keyboard. The reading script stores nothing.
 - [ ] **B7** Video download and private download on both.
 - [ ] **B8** Glass and jelly look for the pill, the Helm, cards, menus and popovers only; there it replaces the solid surfaces of DESIGN.md.
   - Frosted glass, a soft glowing edge, a light tint of the accent. Black, the stars and our shapes stay. Our own design, no copied icons or assets.
@@ -88,4 +88,8 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | A4 | Phone: the engine lifts what is fixed to the bottom; a page's own bar stands above the pill. PC: a script in the page shifts those parts up while the Helm is there, and gives them back exactly | The page is not laid out anew, so it does not jump. A part that is shifted by its own page already is left alone |
 | A5 | `location-2` is merged into `a-bugs`; `one-window` (Q-74) is not | The crash with "No override" is in the code of `location-2`; the flicker check of `one-window` still fails |
 | C10 | Left out | H9 and part I replace it (owner) |
+| B6 | Holding the phone's pill opens the card with all its buttons; the page menu, which was there before, is its last row | One more tap for the page menu, but one place for everything |
+| B6 | On the PC the Helm gets a small piece at its right: the button and the name; the name opens the card | The Helm is there by pointing anyway, so nothing has to be held |
+| B6 | On the PC a small sign at the top in the middle says that the camera or the microphone is in use, over every page and in full screen; on the phone it shows wherever neither pill nor bar can be seen | The Helm hides by itself on the PC, and the sign must not |
+| B6 | "Stop" ends the page's own recording without loading it again; only if it goes on all the same is loading again offered, with a warning | Nothing typed is lost |
 

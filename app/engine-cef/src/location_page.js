@@ -144,7 +144,8 @@
   addEventListener('pagehide', () => { left = true; tell(); });
   addEventListener('pageshow', () => { left = false; tell(); });
 
-  return (lost) => {
+  return (word) => {
+    const lost = word === 'lost';
     failed = lost;
     if (!lost) said = false;
     else {

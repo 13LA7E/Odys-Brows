@@ -225,6 +225,9 @@ export function renderHelm(state, handlers = {}) {
     // Drawn again while loading (the address changes then), the light goes on where it was.
     ring.style.setProperty('--phase', `-${Math.round(performance.now()) % LAP}ms`);
     h.append(ring);
+    const read = svg('svg', { class: 'helm-read', 'aria-hidden': 'true' });
+    read.append(svg('rect', { pathLength: 100 }));
+    h.append(read);
   }
 
   if (state.kind === 'asking') {
@@ -668,6 +671,9 @@ export function renderHelm(state, handlers = {}) {
   window._focusHelm = activateInput;
 
   h.append(addressBox);
+
+  // What goes on in the tabs (deck.js)
+  if (handlers.live) { const l = handlers.live(); if (l) h.append(l); }
 
   // Reload button
   const reloadBtn = el('button', 'helm-btn helm-reload');

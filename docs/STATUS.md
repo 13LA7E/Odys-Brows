@@ -219,6 +219,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-01: Claude Code / Opus 5.6: B6, the pill and the Helm do more (branch `b-pill`)
+- Did, phone: the pill held opens a card (`Live.kt`, `Deck`): music with previous and next, 10 seconds back and on, the camera and the microphone with Stop, how far an article is read, translating; `capture.js` and `read.js` in pages; a sign at the top where neither pill nor bar is seen; said once how the card is opened; the pill's hold has a name for TalkBack.
+- Did, PC: the same in the Helm (`ui/deck.js`, `app/engine-cef/src/live.rs`, `live_page.js`, `page_script.rs`, `app/shell/src/live.rs`). `film.js` and `read.js` are the phone's own files. The camera sign is cut into the page window, in full screen too.
+- Found on the way: our script runs before some classes stand on `window`; the phone tests now put a simulated phone upright first.
+- Verified: PC `deck` 40 of 40, unit tests of `live.rs`; phone `deck` 31 of 32, the last one a page of the test that was too short (mended, run again with the next). Part A's sweep: 131 of 137 in a space without internet, 3 more with it (`devices`, `translate_offline`, `ui_broken`); `ext_flash` and `prompts_overlays` are for Windows, `update_flow` needs a Python module that is not here.
+- Edge cases: EDGE_CASES §13b. **Needs testing on:** Windows; a real phone with a real call; a real screen reader.
+- Next: B7.
+
 ### 2027-01-01: Claude Code / Opus 5.6: work list, part A (branch `a-bugs`)
 - Did, A1: pieces that are MP4 already are joined by our own code (`android/.../Fragments.kt`); Android's writer refuses some pictures, VP9 among them.
 - Did, A2: a search that the search engine gives up because its conversation has run out is made again with the same words (`search_again` on the PC, `Address.searchAgain` on the phone).

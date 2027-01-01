@@ -52,6 +52,8 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
         fun edit()
         fun trail()
         fun menu()
+        /** The pill is held: its card. */
+        fun deck()
         /** The page follows the finger sideways; `speed` (points a second, to the right) when it lifts. */
         fun slide(dx: Float, speed: Float?)
         /** A finger is on the bar. */
@@ -259,7 +261,7 @@ class Helm(c: Context, private val on: Actions) : FrameLayout(c) {
     private var startY = 0f
     private var way = 0 // 0 not yet, 1 up, 2 sideways, 3 over
     private var speed: VelocityTracker? = null
-    private val hold = Runnable { way = 3; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); on.menu() }
+    private val hold = Runnable { way = 3; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); if (small >= .5f) on.deck() else on.menu() }
 
     override fun onInterceptTouchEvent(e: MotionEvent) = mode == Mode.SHOW && small < .5f
 
@@ -372,17 +374,19 @@ fun drawLight(canvas: Canvas, w: Float, h: Float, paint: Paint, share: Float, al
  * downloaded, how far it is, and a button for each of the two things most often wanted. The bar draws the shape behind it.
  */
 @SuppressLint("ViewConstructor")
-class Pill(c: Context, private val helm: Helm, private val shaped: () -> Unit, tap: () -> Unit) : FrameLayout(c) {
+class Pill(c: Context, private val helm: Helm, private val shaped: () -> Unit, private val deck: () -> Unit, tap: () -> Unit) : FrameLayout(c) {
     private val name: TextView = c.text("", 13f)
     private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.ACCENT; style = Paint.Style.STROKE; strokeWidth = dp(1.5f); strokeCap = Paint.Cap.ROUND }
     private var share = 1f
     private val body = object : LinearLayout(c) {
-        override fun dispatchDraw(canvas: Canvas) { super.dispatchDraw(canvas); if (share < 1f) drawLight(canvas, width.toFloat(), height.toFloat(), light, share, 1f) }
+        override fun dispatchDraw(canvas: Canvas) { super.dispatchDraw(canvas); if (share < 1f) drawLight(canvas, width.toFloat(), height.toFloat(), light, share, 1f) else if (read > .02f) drawLight(canvas, width.toFloat(), height.toFloat(), light, read, .7f) }
     }
     private val ring = Ring(c)
     private val title = c.text("", 13f, Look.TEXT, 500)
     private val note = c.text("", 11f, Look.MUTED)
-    private val save = c.button("Download the video", Icon(c, Look.SAVE, 18, Look.SOFT)) { live?.save?.invoke() }
+    private val save = c.button("Download the video", Icon(c, Look.SAVE, 18, Look.SOFT)) { live?.let { l -> l.save?.invoke() ?: l.side?.run?.invoke() } }
+    /** How much of the page's article is read, drawn around the site's name. */
+    private var read = -1f
     private val more = LinearLayout(c)
     var live: Live? = null
         private set
@@ -416,6 +420,15 @@ class Pill(c: Context, private val helm: Helm, private val shaped: () -> Unit, t
         elevation = dp(11f) // before the bar's shape
         contentDescription = "Show the bar"
         setOnClickListener { tap() }
+        // By touch this is the bar's own gesture; here for a keyboard and for TalkBack.
+        setOnLongClickListener { deck(); true }
+        accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, "Show all it can do"))
+            }
+        }
+        isFocusable = true
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
     }
 
@@ -430,6 +443,7 @@ class Pill(c: Context, private val helm: Helm, private val shaped: () -> Unit, t
         name.text = Address.name(tab.url).ifEmpty { tab.name }
         name.setCompoundDrawablesWithIntrinsicBounds(Icon(context, if (fine) Look.LOCK else Look.UNLOCKED, 12, if (fine) Look.MUTED else Look.WARN), null, null, null)
         share = tab.progress / 100f
+        read = tab.read
         body.invalidate()
     }
 
@@ -442,7 +456,10 @@ class Pill(c: Context, private val helm: Helm, private val shaped: () -> Unit, t
             if (l != null) {
                 title.text = l.title; note.text = l.note; note.visibility = if (l.note.isEmpty()) GONE else VISIBLE
                 ring.sign(l.sign); ring.contentDescription = l.does
-                save.visibility = if (l.save != null) VISIBLE else GONE
+                ring.colour = if (l.kind == Live.Kind.USES) Look.WARN else Look.ACCENT
+                val side = if (l.save != null) Act(Look.SAVE, "Download the video", l.save) else l.side
+                save.visibility = if (side != null) VISIBLE else GONE
+                if (side != null) { save.contentDescription = side.name; (save as android.widget.ImageView).setImageDrawable(Icon(context, side.sign, 18, Look.SOFT)) }
             }
             if (was != (l != null)) {
                 val (out, into) = if (was) more to body else body to more

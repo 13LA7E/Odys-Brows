@@ -33,7 +33,9 @@
         "page.js",
         "film.js",
         "video.js",
-        "foot.js"
+        "foot.js",
+        "capture.js",
+        "read.js"
       ],
       "run_at": "document_start",
       "all_frames": true,

@@ -2,6 +2,7 @@
 import { interfaceScale } from './interface.js';
 import { renderShell, requestRender, revealHelm, toggleAsk, wireAskEscape, edgeHover } from './shell.js';
 import { onMessage } from './bridge.js';
+import { deckHears, deckHint } from './deck.js';
 import { focusHelm } from './pagebasics.js';
 import { helmFiles, helmRates, helmSuggestions, paintLoading } from './helm.js';
 import { initShortcuts, setShortcutTable } from './shortcuts.js';
@@ -214,7 +215,10 @@ export async function startLive() {
 
   onMessage((msg) => {
     if (!msg || typeof msg !== 'object') return;
-    if (msg.type === 'view-opened') {
+    if (deckHears(state, msg)) {
+      renderShellLive();
+      deckHint(app, state);
+    } else if (msg.type === 'view-opened') {
       if (!state.tabs) state.tabs = [];
       let tab = state.tabs.find((t) => t.id === msg.view);
       if (!tab) {

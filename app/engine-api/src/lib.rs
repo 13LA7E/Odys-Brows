@@ -160,6 +160,10 @@ pub enum Event {
     },
     /// The page started or stopped playing audio.
     AudioChanged { view: ViewId, playing: bool },
+    /// What goes on in a page, as its script says it (JSON, not to be trusted); empty: a new page began.
+    PageLive { view: ViewId, json: String },
+    /// The picture of what plays there, as a small `data:image/png`.
+    CoverChanged { view: ViewId, url: Option<String> },
     /// Something about signing in, in a document of this view.
     Login {
         view: ViewId,

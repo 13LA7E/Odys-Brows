@@ -34,6 +34,9 @@
   --accent-rose: #ff8fa3;
   --accent: var(--accent-sea);
 
+  /* Somebody is being seen or heard */
+  --warn: #f2c46d;
+
   /* White overlays (#fff at the given opacity) */
   --w-trail: rgba(255, 255, 255, .16);
   --w-constellation: rgba(255, 255, 255, .18);

@@ -63,6 +63,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     private lateinit var pill: Pill
     /** What goes on right now, above the bar. */
     private lateinit var now: LiveCard
+    private lateinit var eye: android.widget.TextView
     lateinit var extensions: Extensions
         private set
     val vault get() = Engine.vault
@@ -95,6 +96,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         dress()
         build()
         Engine.film = ::filmed
+        Engine.read = ::reads
         Engine.shows = ::shows
         Engine.foot = { h, c, url -> tabs.active.let { if (!isDestroyed && !it.isHome && ours(url) && (it.foot != h || it.ground != c)) { it.foot = h; it.ground = c; place() } } }
         Now.told = { root.removeCallbacks(liven); root.post(liven) }
@@ -232,8 +234,9 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             if (!open && repaint) { repaint = false; root.post { rebuild() } }; if (!open && tabs.active.isHome) home.fill(tabs); bars(); place() }
         player = Player(this).apply { elevation = dp(15f) }
         helm = Helm(this, this)
-        pill = Pill(this, helm, { if (!morph.isRunning) morph.put(morph.at) }) { shrink(false) }
-        now = LiveCard(this)
+        pill = Pill(this, helm, { if (!morph.isRunning) morph.put(morph.at) }, ::deck) { shrink(false) }
+        now = LiveCard(this, ::deck)
+        eye = text("", 13f, Look.WARN, 600).apply { gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(16), 0); background = floating(dp(18f)); elevation = dp(20f); visibility = View.INVISIBLE; alpha = 0f; tag = false; setCompoundDrawablesWithIntrinsicBounds(Icon(context, Look.CAMERA, 16, Look.WARN), null, null, null); compoundDrawablePadding = dp(8) }
         pill.visibility = View.INVISIBLE
         notice = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = floating(dp(20f)); elevation = dp(12f); visibility = View.INVISIBLE; alpha = 0f; tag = false; setPadding(dp(18), 0, dp(8), 0) }
         root.addView(behind, -1, dp(80))
@@ -253,6 +256,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         dock.addView(notice, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
         dock.addView(helm, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         dock.addView(pill, FrameLayout.LayoutParams(-2, dp(48), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        root.addView(eye, FrameLayout.LayoutParams(-2, dp(36), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         setContentView(root)
         // The bar and what stands on it ride on the keyboard while that comes and goes.
         root.setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(DISPATCH_MODE_STOP) {
@@ -323,6 +327,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         player.room(left, top, right, bottom)
         sheets.room(left, top, right, max(keyboard, bottom) + dp(32))
         pill.put { bottomMargin = pillLow }
+        eye.put { topMargin = top + dp(8) }
         trail.put { height = minOf(dp(716) + bottom, max(dp(280), root.height - top - dp(16))); leftMargin = left + if (side > dp(12)) side - dp(12) else 0; rightMargin = right + if (side > dp(12)) side - dp(12) else 0 }
         trail.room(under + dp(68))
         bars()
@@ -351,8 +356,18 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         helm.shrink(s, pill.wide, pill.high, lower)
         pill.alpha = ((s - .5f) * 2).coerceAtLeast(0f)
         pill.visibility = if (s > .5f && !hiddenNow) View.VISIBLE else View.INVISIBLE
+        if (s == 1f) hint()
+        if (s == 0f || s == 1f) watched()
         lift()
     }
+
+    /** Said once, when the first pill has stood for a moment. */
+    private fun hint() {
+        if (hinted || Prefs.note("deckhint").isNotEmpty()) { hinted = true; return }
+        hinted = true
+        root.postDelayed({ if (!isDestroyed && pill.visibility == View.VISIBLE && !cards.isOpen && notice.tag != true) { Prefs.note("deckhint", "1"); say("Hold this to see all it can do") } else hinted = false }, 1200)
+    }
+    private var hinted = false
 
     private var kept = -1
     private var lifted = 1
@@ -395,7 +410,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val there = web.session != null && web.session === t.session && web.visibility == View.VISIBLE && !t.isHome
         if (covered != null && covered !== t) { covered = null; stage.away() }
         if (web.session != null && web.session !== t.session) {
-            web.session?.let { s -> Engine.runtime.webExtensionController.setTabActive(s, false); if (!before.playing) s.setActive(false); s.setFocused(false); s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT) }
+            web.session?.let { s -> Engine.runtime.webExtensionController.setTabActive(s, false); if (!before.playing && before.uses == 0) s.setActive(false); s.setFocused(false); s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT) }
             web.releaseSession()
         }
         if (full) { full = false; systemBars(true) }
@@ -439,35 +454,46 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     /** Sound from elsewhere that was seen here goes on being shown when it is stopped, until another tab is opened. */
     private var heardLast: Playing? = null
     private val liven = Runnable { liven() }
-    private val pulse = object : Runnable { override fun run() { pill.tick(); now.tick(); if (lives.any { it.going } && resumed) root.postDelayed(this, 1000) } }
+    private val pulse = object : Runnable { override fun run() { pill.tick(); now.tick(); deck?.tick(); if (lives.any { it.going } && resumed) root.postDelayed(this, 1000) } }
 
     private fun liven() {
         if (isDestroyed) return
         lives = goings()
         // The room above the bar follows, and the pill is as large as what it says.
-        pill.state(lives.firstOrNull()); now.fill(lives)
+        pill.state(lives.firstOrNull()); now.fill(lives.filter { it.kind != Live.Kind.SPEAKS }.take(2)); deck?.let(::refill)
         place()
         root.removeCallbacks(pulse); pulse.run()
     }
 
     /** What goes on stands above the bar, unless something else is there or the bar is a pill, which says it itself. */
-    private fun nowPlaying() { now.appear(!hiddenNow && !pilled && !trail.isOpen && !cards.isOpen && helm.mode == Helm.Mode.SHOW && notice.tag != true && lives.isNotEmpty(), dp(12f)) }
+    private fun nowPlaying() { now.appear(!hiddenNow && !pilled && !trail.isOpen && !cards.isOpen && helm.mode == Helm.Mode.SHOW && notice.tag != true && lives.any { it.kind != Live.Kind.SPEAKS }, dp(12f)); watched() }
 
-    private fun goings(): List<Live> {
+    /** Everything that goes on, what matters most first. `all`: for the card, which also says what the pill only hints at. */
+    private fun goings(all: Boolean = false): List<Live> {
         val t = tabs.active; val f = t.film; val p = Now.playing; val l = ArrayList<Live>()
         val turns = { on: Boolean -> if (on) Look.PAUSE to "Pause" else Look.PLAY to "Play" }
+        fun around(next: Boolean, before: Boolean, far: Boolean, go: (Int) -> Unit, skip: (Int) -> Unit) = listOfNotNull(
+            Act(Look.PREVIOUS, "Previous") { go(-1) }.takeIf { before }, Act(Look.BACK10, "Back 10 seconds") { skip(-10) }.takeIf { far },
+            Act(Look.ON10, "On 10 seconds") { skip(10) }.takeIf { far }, Act(Look.NEXT, "Next") { go(1) }.takeIf { next })
+        // First, and never left out: somebody is being seen or heard.
+        for (u in tabs.open.filter { it.uses != 0 }) l += Live(u.id to "uses", using(u), if (u.private) "A private tab" else Address.site(u.url), true, null, { -1f }, Look.HALT, "Stop ${using(u).lowercase().substringBefore(" in use").let { "the $it" }}", { halt(u) },
+            kind = Live.Kind.USES, open = if (u !== t && u in tabs.open) ({ show(u) }) else null)
         if (f != null && !f.ended && !t.isHome) {
             val (sign, does) = turns(f.going)
             val note = listOf(Address.site(t.url), if (f.live) "Live" else if (f.length > 0) clock(f.length) else "").filter { it.isNotEmpty() }.joinToString("  ")
+            val m = t.media; val can = { what: Long -> m != null && t.offers and what != 0L }
+            val acts = around(can(org.mozilla.geckoview.MediaSession.Feature.NEXT_TRACK), can(org.mozilla.geckoview.MediaSession.Feature.PREVIOUS_TRACK), !f.live && f.length > 0, { if (it > 0) m?.nextTrack() else m?.previousTrack() },
+                { t.film?.let { now -> Engine.ask("player", "to" to "to", "value" to ((now.now + it * 1000L).coerceIn(0, now.length) / 1000.0)) { } } })
             l += Live(t, t.track.ifEmpty { t.name }, note, f.going, t.cover, { if (f.length > 0) f.now / f.length.toFloat() else -1f }, sign, does,
-                { val m = t.media; if (m != null) { if (f.going) m.pause() else m.play() } else Engine.ask("player", "to" to if (f.going) "pause" else "play") { } },
-                if (f.guarded || f.live || Address.host(t.url).endsWith("youtube.com")) null else ({ films(t) }), { Engine.ask("player", "to" to "take") { } })
+                { if (m != null) { if (f.going) m.pause() else m.play() } else Engine.ask("player", "to" to if (f.going) "pause" else "play") { } },
+                if (f.guarded || f.live || Address.host(t.url).endsWith("youtube.com")) null else ({ films(t) }), { Engine.ask("player", "to" to "take") { } }, acts = acts, side = acts.find { it.sign == Look.NEXT })
         } else if (p != null && p.broken.isEmpty()) {
             if (p.going || p.waits) heardLast = p
             if (heardLast === p) {
                 val (sign, does) = turns(p.going); val from = (p as? PagePlay)?.tab
+                val acts = around(p.hasNext, p.hasPrevious, p.length > 0 && !p.live, { if (it > 0) p.next() else p.previous() }, { p.look(); p.seek((p.at + it * 1000L).coerceIn(0, p.length)) })
                 l += Live(p, if (p.hidden) "Private" else p.title, if (p.hidden) "" else p.from, p.going, if (p.hidden) null else p.cover, { p.look(); if (p.length > 0) p.at / p.length.toFloat() else -1f }, sign, does, { p.turn() }, null,
-                    if (from === t) null else if (from != null) ({ if (from in tabs.open) show(from) }) else ({ player.open(p) }))
+                    if (from === t) null else if (from != null) ({ if (from in tabs.open) show(from) }) else ({ player.open(p) }), acts = acts, side = acts.find { it.sign == Look.NEXT })
             }
         }
         val busy = downloads!!.jobs.filter { it.running }
@@ -475,11 +501,59 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             val one = busy.singleOrNull(); val known = busy.filter { it.size > 0 }
             // What is private is not named here either.
             l += Live(busy.map { it.id }, if (one == null) "${busy.size} downloads" else if (one.locked || one.private) "A private download" else one.name, "Downloading", busy.any { it.state == Downloads.State.RUNNING }, null,
-                { if (known.isEmpty()) -1f else known.sumOf { it.done } / known.sumOf { it.size }.toFloat() }, Look.SAVE, "Show the download", { downloadsPage() }, null, { downloadsPage() })
+                { if (known.isEmpty()) -1f else known.sumOf { it.done } / known.sumOf { it.size }.toFloat() }, Look.SAVE, "Show the download", { downloadsPage() }, null, { downloadsPage() }, kind = Live.Kind.LOADS)
         }
-        // What stands still elsewhere comes after what is coming in.
-        return if (l.size > 1 && l[0].of is Playing && !l[0].going) l.reversed() else l
+        if (!t.isHome) {
+            val lang = t.foreign
+            if (lang != null && (all || !t.passed && !t.translated)) { val name = java.util.Locale.forLanguageTag(lang).getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { lang }
+                l += if (t.translated) Live(t.id to "speaks", "Translated from $name", "", false, null, { -1f }, Look.GLOBE, "Show the original", { t.session?.sessionTranslation?.restoreOriginalPage() }, kind = Live.Kind.SPEAKS)
+                else Live(t.id to "speaks", "This page is in $name", "", false, null, { -1f }, Look.GLOBE, "Translate the page", { translate(t) }, kind = Live.Kind.SPEAKS) }
+            // In the pill it is a light around the site's name.
+            if (all && t.read >= 0) l += Live(t.id to "reads", "Reading, ${(t.read * 100).toInt()} %", if (t.left > 1) "About ${t.left} minutes left" else if (t.read < .98f) "About a minute left" else "Read to the end", false, null, { t.read }, Look.PAGE, "", { }, kind = Live.Kind.READS)
+        }
+        // What stands still elsewhere comes after everything else.
+        val first = l.count { it.kind == Live.Kind.USES }
+        if (l.getOrNull(first)?.let { it.of is Playing && !it.going } == true) l.add(l.removeAt(first))
+        return l
     }
+
+    private fun using(t: Tab) = when (t.uses) { 1 -> "Camera in use"; 2 -> "Microphone in use"; else -> "Camera and microphone in use" }
+
+    /** Ends what the page sees and hears. If it goes on all the same, only loading the page again helps, and that is asked first. */
+    private fun halt(t: Tab) {
+        Engine.ask("capture", "url" to t.url) { }
+        root.postDelayed({
+            if (isDestroyed || t.uses == 0 || t !in tabs.open) return@postDelayed
+            cards.question("${using(t)} by ${if (t.private) "a private tab" else Address.site(t.url)}", "This page lets go of it only when it is loaded again. A call ends, and what you typed there is lost.", buttons = listOf("Cancel" to { }, "Load it again" to { t.session?.reload() }))
+        }, 1500)
+    }
+
+    override fun uses(tab: Tab) { if (!isDestroyed) { liven(); watched() } }
+
+    /** Where neither bar nor pill is to be seen (full screen, the player, a menu), a sign of its own says that the camera or the microphone is in use. */
+    private fun watched() {
+        val t = tabs.open.firstOrNull { it.uses != 0 }
+        val said = now.tag == true || pill.visibility == View.VISIBLE
+        if (t != null) { eye.text = using(t); eye.contentDescription = "${using(t)}. Stop"; eye.setOnClickListener { cards.question(using(t), if (t.private) "A private tab uses it." else "${Address.site(t.url)} uses it.", buttons = listOf("Go on" to { }, "Stop" to { halt(t) })) } }
+        eye.appear(t != null && !said, -dp(8f))
+    }
+
+    private var deck: Deck? = null
+    override fun deck() {
+        if (cards.isOpen) return
+        val d = Deck(this) { cards.close(true); menu() }
+        d.fill(goings(true)); deck = d
+        cards.open(d) { deck = null }
+    }
+
+    private fun reads(share: Float, left: Int, url: String) {
+        if (isDestroyed || tabs.active.isHome || url.substringBefore('#') != tabs.active.url.substringBefore('#')) return
+        tabs.active.read = share; tabs.active.left = left
+        pill.state(tabs.active); deck?.let { refill(it) }
+    }
+
+    /** The open card follows what goes on, and stays where it is while only numbers change. */
+    private fun refill(d: Deck) { if (!cards.isOpen || d.parent == null) { deck = null; return }; if (d.fill(goings(true))) cards.open(d, update = true) { deck = null } }
 
     /** Whether a message is about the page in front, and not about the one that was there a moment ago. If not, it is asked for again. */
     private fun ours(url: String): Boolean {
@@ -895,6 +969,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         moved += d
         root.removeCallbacks(pictureSoon); root.postDelayed(pictureSoon, 700)
         if (kotlin.math.abs(moved) > dp(24)) shrink(true)
+        if (!tab.passed && tab.foreign != null && y > root.height * 4 / 5) { tab.passed = true; liven() }
     }
 
     // --- Page menu ---

@@ -405,6 +405,16 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Switched off on one side only, one kind without the others.
 - The first time with a long history and hundreds of bookmarks; other kinds of addresses, endless texts, thousands of visits from a device that is not itself any more.
 
+## §13b What goes on: the pill, the Helm and their card (B6)
+- Nothing plays; one thing; several in different tabs; what stands still; a silent banner; a call's own picture (it is no film); a sound of less than 6 seconds.
+- Music without "next", without a length (live), with its player outside the page (`new Audio()`), paused and gone on with from the card.
+- The camera and the microphone: only one of them; in another tab; in full screen; while the trail, a menu or the Helm is away; a private tab (not named); the page stops by itself, makes copies, or holds on to it; the sign can't be put away.
+- **Known limit (PC):** CEF does not tell of the camera when Chromium itself asks for the permission, so our script in the page says it. A page that was allowed the camera and goes out of its way to change the browser's own functions first could hide it. The phone hears it from the engine.
+- A page writes into the console what our script would: nonsense, too much, HTML in a title.
+- An article that grows, a short page, one without paragraphs; the page is left and come back to.
+- Another language: the page is scrolled on (the offer goes), translated, back to the original.
+- By keyboard and screen reader: the card opens, its buttons have names, the keyboard stays on the same button when "Pause" becomes "Play", Escape goes back to where it was.
+
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 
 - `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.

@@ -31,7 +31,7 @@ button:active:not(:disabled) { box-shadow: inset 0 0 0 100vmax var(--press-wash)
 
 /* Cards and popovers: rise and fade in once, fade out before they leave the DOM. */
 .enter { animation: ody-rise var(--dur-base) var(--ease-out) both; }
-.downloads-popover.enter, .shields-popover.enter, .find-bar.enter, .closed-preview-card.enter { animation-name: ody-rise-small; }
+.downloads-popover.enter, .deck.enter, .live-sign.enter, .shields-popover.enter, .find-bar.enter, .closed-preview-card.enter { animation-name: ody-rise-small; }
 .page-dim.enter { animation-name: ody-fade; }
 .leaving {
   opacity: 0; transform: translateY(var(--rise-small)); pointer-events: none;
