@@ -25,10 +25,9 @@ const HOLD_MS: i64 = 1000;
 const STILL_MS: i64 = 36;
 /// How soon it would have been at the edge when it seemed to stop dead on its way there.
 const FROZEN_MS: i64 = 30;
-/// It is looked at often until it has been still for this long.
+/// It is looked at often until it has been still for this long, and then not before it moves again
+/// where the desktop tells us (`CefEngine::when_pointer_moves`).
 const SETTLE_MS: i64 = 150;
-/// Still for this long: no need to look before it moves again.
-const REST_MS: i64 = 1000;
 /// Under XWayland the last position seen is from before it left, up to about this long ago.
 const AHEAD_MS: i64 = 30;
 
@@ -112,9 +111,16 @@ impl Edges {
         let from = self.last;
         self.last = p.over.then_some((p.x, p.y));
         let moved = from.is_some_and(|(x, y)| (p.x - x).abs() + (p.y - y).abs() > 1.0);
-        // How long the way from the place before took.
-        let took = (self.still_ms + elapsed).max(1);
-        self.still_ms = if moved { 0 } else { took };
+        // How long the way from the place before took. One that had stopped set off after the last
+        // look: with its rest counted in, a quick flick seemed too slow to get to the edge (Q-72).
+        let still = self.still_ms + elapsed;
+        let took = if self.still_ms < STILL_MS {
+            still
+        } else {
+            elapsed
+        }
+        .max(1);
+        self.still_ms = if moved { 0 } else { still.max(1) };
         match from {
             Some((x, y)) if moved => {
                 self.speed = ((p.x - x) / took as f32, (p.y - y) / took as f32);
@@ -173,7 +179,7 @@ impl Edges {
     /// until it moves.
     pub fn resting(&self) -> bool {
         self.held.is_empty()
-            && self.still_ms >= REST_MS
+            && self.still_ms >= SETTLE_MS
             && (self.still_ms >= COVERED_HOLD_MS
                 || self
                     .last
@@ -440,6 +446,22 @@ mod tests {
         assert_eq!(e.step(gone(960.0, -200.0)).0, "top");
         while e.step(gone(960.0, -200.0)).0 == "top" {
             assert!(!e.edges.resting());
+        }
+    }
+
+    /// Q-72: after a rest the whole way can lie between two looks.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_flick_after_a_rest_counts() {
+        for rest in [200, 500, 900, 3000] {
+            let mut e = Edges::default();
+            e.look(at(400.0, 300.0), SLOW_MS);
+            for _ in 0..rest / SLOW_MS {
+                e.look(at(400.0, 300.0), SLOW_MS);
+            }
+            assert_eq!(e.look(at(800.0, 40.0), SLOW_MS).0, "page");
+            let seen = (0..4).any(|_| e.look(at(800.0, 40.0), FAST_MS).0 == "top");
+            assert!(seen, "after {rest} ms");
         }
     }
 
