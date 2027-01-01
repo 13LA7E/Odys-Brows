@@ -19,7 +19,7 @@
 
 **On the branch `star-settings-browser` (30 Dec 2026, made from `firmament`): S-06, "Match my system".** Done: the owner approved the pictures and tried it on the real desktop (31 Dec). **Merged into `firmament` on 31 Dec 2026** (owner's yes); `Constellations` does not have it. Stages 5 and 6 of the owner's plan (Plasma's accent, the Fedora package) are built in the other project; the browser needs nothing for them.
 
-**On the branch `phone-pill` (31 Dec 2026, made from the released 0.2.1): M-11, the phone app.** The page goes down to the screen's edge, the bar is a live pill, the page's film is told from banners, any video can be held, the player and the downloads have a new look. Built and tested on simulated phones; the pictures, a try on the real phone, the merge and a release (`android-v0.0.9`) wait for the owner.
+**Merged into `Constellations` on 1 Jan 2027 (owner's go): M-11, the phone app, as Android 0.0.9.** The page goes down to the screen's edge, the bar is a live pill, the page's film is told from banners, any video can be held, the player and the downloads have a new look. Tested on simulated phones only; the owner has not tried it on the real phone yet.
 
 ## Gate 0 check (19 Nov 2026, autopilot)
 
@@ -81,7 +81,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Questions for the owner
 
-- **M-11:** the pictures `out/for-owner/M-11-*.png`: is the look right? May `phone-pill` be merged and published as `android-v0.0.9` after a try with "Constellations test"?
+- ~~M-11~~ **Answered (1 Jan 2027): "just publish it as is", go for the merge and `android-v0.0.9`.** More for the pill comes later (M-12, a proposal, not started): held, it opens into a card; music with next and previous; how far an article is read; camera and microphone in use with "Stop"; "Translate". To decide then: which of them, whether the tab menu (now: hold the pill) moves into the card, and from what length articles count.
 - ~~Release 0.2.0 (G-00)~~ **Answered (31 Dec): skip 0.2.0, release 0.2.1 only**, if the Windows checks, the builds and the installer rehearsal pass on the exact release code, and if the one Windows failure of 0.2.0 (`translate_offline`, WinError 10048) is no fault of the browser. Q-72 is for the next version. Then G-02 and G-03 on a new branch, up to the pictures.
 - **D-058 (G-01):** no location for any site on Linux until G-03. Right like this?
 - ~~Release 0.2.0, Q-70, S-04, Q-71~~ **Answered (31 Dec):** go for the merge and the release; the page for a broken interface and "Other programs on this computer" are approved; Q-71 comes in 0.2.1. Then location on Linux: `docs/LOCATION.md`, Phase G.
@@ -202,6 +202,12 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-01: Claude Code / Opus 5.6: Android 0.0.9 (owner's go for the merge and the release)
+- Did: version 0.0.9 (code 9); `phone-pill` (`62206fa`, pushed, CI green on Linux and Windows) merged into `Constellations`.
+- Verified: 37 unit tests and lint; from the released 0.0.8 to 0.0.9 on a simulated Android 17 (`renew renew_bar renew_alone`): 21 of 23. A damaged file and one with another key are refused, it renews itself when left alone, not in front and not with a private tab open, tabs stay. The two that failed look for "Updated to version 0.0.9", which stands there for three seconds while the page loads; reading the screen waits until nothing moves and came too late. Seen in pictures taken every half second.
+- Not verified: a real phone; real sites with many banners; battery use.
+- Next: what the owner finds on the phone; M-12 (more for the pill) when the owner says so; `one-window` (Q-74) and `location-2` wait for the owner.
 
 ### 2026-12-31: Claude Code / Opus 5.6: M-11, the phone app: live pill, main video, player, viewing modes (branch `phone-pill`)
 - Did, page and pill: the strip of sky below the page is gone (`MainActivity`, `Helm`, `Live.kt`); `foot.js` + `foot.css` tell what a page keeps at its own bottom, so that nothing of it lies under the pill. The pill and a card above the bar show what plays (page, other tab, file) or is being downloaded.
