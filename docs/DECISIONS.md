@@ -366,7 +366,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - Only "Add to Chrome" on the Web Store's own page installs without another question. Before this, any page could get an extension installed just by sending the browser to a `.crx` file. Every other `.crx` now waits for "Install" on the download card.
 - Extensions from the store run under the store's id (the public key from the package is written into their manifest), so what depends on the id works (Plasma's desktop helper).
 - Updates: every few hours the store is asked with the ids and versions; a newer package must come from Google over HTTPS, match the SHA-256 in Google's answer and carry the key that makes the id. It starts at the next launch. Switch in Settings > General, on by default.
-- Added 16 Dec 2026 (owner: "yes add ring"): every package's signatures are verified before it is unpacked, by the rules of Chromium's `crx_verifier.cc` (CRX3 only, every proof right, one by the key the id comes from). A store package also needs Google's publisher signature; only a debug build pointed at a stand-in store (`CONSTELLATIONS_WEBSTORE`) skips that. Unsigned and CRX2 files are refused.
+- Added 16 Dec 2026 (with the owner's yes): every package's signatures are verified before it is unpacked, by the rules of Chromium's `crx_verifier.cc` (CRX3 only, every proof right, one by the key the id comes from). A store package also needs Google's publisher signature; only a debug build pointed at a stand-in store (`CONSTELLATIONS_WEBSTORE`) skips that. Unsigned and CRX2 files are refused.
 - Linux with KDE and `plasma-browser-integration` installed: its extension is fetched once by itself. Removing it is final. `--no-default-extensions` leaves it out.
 
 ## D-041 Extension side panels are a docked window of our own. Proposed (16 Dec 2026)
@@ -389,7 +389,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 
 ## D-044 Pages are translated by Mozilla's offline translator, not by the AI, unless you choose so. Proposed (23 Dec 2026)
 
-- The owner agreed to the component on 23 Dec 2026 ("i want you to add it"); how it is used is proposed here.
+- The owner agreed to the component on 23 Dec 2026; how it is used is proposed here.
 - Engine: Bergamot as Mozilla ships it with Firefox (WebAssembly, MPL-2.0, unchanged, `ui/translator/`, 5 MB, SHA-256 in LICENSE.txt). It runs in workers of our UI, up to four (a third of the cores; one on the battery saver), which end after 30 seconds without work. The page's text goes from the page to the shell to a worker and back; the page gets no way to call any of it, and a worker has no bridge to the shell.
 - Models: 114 directions, pinned with size and SHA-256 in `app/shell/src/translate_models.json` (from Firefox Remote Settings by `tools/update_translation_models.py`). Downloaded from Mozilla on first use, 22 to 70 MB, kept in the cache folder. Mozilla's server thereby sees which language is fetched, once, and never any text.
 - We made no language model of our own: that takes far more data and computing than there is here. What was slow or broke was around the model, and that part is ours.
@@ -397,7 +397,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 
 ## D-045 Fingerprint protection adds invisible noise per website, and is a choice. Proposed (23 Dec 2026)
 
-- Built because the owner asked for "anti fingerprinting" and a stronger "do not track" (23 Dec 2026). How is proposed here.
+- Built because the owner asked for protection against fingerprinting and a stronger Do Not Track (23 Dec 2026). How is proposed here.
 - `app/engine-cef/src/page_guard.js` runs in every frame before the website's scripts, put there by our own code in the web page's process (`on_context_created`), so also in frames of other websites, which DevTools' script injection does not reach. What a page reads back from a canvas, WebGL or an audio buffer differs by one step in some edge pixels or by a few millionths; the same each time on one website, another one on the next website and after a restart (the idea is Brave's "farbling"). Single-coloured areas stay exact. The graphics card is "WebKit WebGL"; cores are 4 or 8 on larger computers; memory at most 8 GB.
 - The rules reach page processes as a switch and a message from the browser process. The way is one-directional: pages still can't send anything to us. Websites with Shields off are exempt and are passed on as numbers, not names.
 - **Off as installed.** Some "are you human" checks look for changed functions. We tried two pages and both worked, but neither proves much (one uses a dummy key), and a sign-in that stops working is worse than a fingerprint for most people. The owner can decide to switch it on for everybody.
@@ -414,7 +414,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 
 ## D-047 PDF to Word and back use the LibreOffice on the computer; the paragraphs are put together by us. Proposed (23 Dec 2026)
 
-- The owner asked for "PDF to Word and back" before 0.1.6. Nothing new is shipped: LibreOffice (350 MB and more) is used when it is installed; if not, the browser says so and links to it. Nothing is sent anywhere.
+- The owner asked for PDF to Word and the way back before 0.1.6. Nothing new is shipped: LibreOffice (350 MB and more) is used when it is installed; if not, the browser says so and links to it. Nothing is sent anywhere.
 - Word to PDF is LibreOffice's own export.
 - PDF to Word through LibreOffice alone gives one text box per line and no tables, which nobody can edit. So LibreOffice only takes the PDF apart (`draw_pdf_import`, a flat drawing with every line's place and typeface), `app/shell/src/pdf_flow.rs` puts columns, paragraphs, headings, lists, tables and pictures together again, and LibreOffice saves that as Word.
 - It is a good guess, never a certainty, and the browser says "Look it over". Forms with many boxes come out rough; charts drawn with lines and text up the side are left out, and the browser says so. A scanned page stays a picture (no text recognition).
@@ -429,7 +429,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - The tab is found by Chromium's own name for the page (`Target.getTargetInfo`, then `chrome.debugger.getTargets` in the panel). Without the `debugger` permission it falls back to the address, then to the tab looked at last.
 - Each open panel is a page of its own and costs the memory of one.
 
-## D-049 The Linux packages carry our own build of CEF, with H.264 and AAC. Accepted (24 Dec 2026, owner: "include this rebuilt engine … if Netflix works")
+## D-049 The Linux packages carry our own build of CEF, with H.264 and AAC. Accepted (24 Dec 2026, by the owner, on the condition that Netflix works)
 
 - The stock CEF has no H.264/AAC, and Netflix asks for nothing else. We build the same CEF branch from unmodified sources with `proprietary_codecs=true ffmpeg_branding=Chrome` (`tools/engine/`).
 - The archive is a release of its own (`engine-linux-156.0.35`, a pre-release, so "latest" stays the browser). `tools/installer/linux_runtime.sh` pins its address and SHA-256; the AppImage, the .deb, the Arch package and `install_local.sh` all take the engine from there. A published engine is never replaced, a new one gets a new name.
@@ -437,7 +437,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **Cost:** each security update of Chromium needs a new build by hand (2 h 33 min on the owner's laptop, 146 GB). If that is not kept up, going back to stock is one line in `build_linux.sh`, and Netflix stops working.
 - **Windows** keeps the stock engine until somebody builds one on Windows.
 
-## D-050 PDF files are read and written by pdf.js, in a sealed frame. The library was approved by the owner (24 Dec 2026, "yes, add pdf.js"); how it is used is Proposed
+## D-050 PDF files are read and written by pdf.js, in a sealed frame. The library was approved by the owner (24 Dec 2026); how it is used is Proposed
 
 - `ui/pdfjs/` holds pdf.js 6.5.438 (Mozilla, Apache-2.0) unchanged from npm, 4.5 MB with its fonts, character maps and picture decoders, each with its licence. Left out: its viewer (the page is ours) and what runs the scripts inside a PDF.
 - pdf.js can highlight, write, draw, fill in forms, copy, reorder and join pages. It can't turn them, so one place in its worker is changed while loading; the files on disk stay as Mozilla made them.
@@ -478,7 +478,7 @@ Extensions are added, turned on and off and removed while the browser runs (no r
 - **Cost:** with the password store gone, the files are gone; they are not in the backup. A program running as you can read the store as well: the folder keeps others out, not malware. A deleted original can be found again on the disk with special tools.
 - **Instead of:** a password of its own (one more to forget, and it would have to be typed to put something in), a hidden folder without encryption (keeps nobody out).
 
-## D-056 The browser and the desktop talk over Varlink, on Linux only. Accepted (29 Dec 2026, owner: "yea to all")
+## D-056 The browser and the desktop talk over Varlink, on Linux only. Accepted (29 Dec 2026, by the owner)
 
 The owner is planning a Linux desktop of their own (placeholder name "Firmament"), whose programs talk to each other over Varlink on Unix sockets. Its file search, `star-index`, is a project of its own.
 
@@ -531,7 +531,7 @@ Found in Chromium's source (156.0.8078.149) and measured: on Linux its location 
 
 **Cost:** until G-02 and G-03 no site gets a location on Linux. Before, it got one through Google. Windows is unchanged: Chromium uses only the system's own location service there (`PlatformOnly`), but on Windows 10 before version 1903 it still uses Google (read in `device_features.cc`, not tried). CEF is not built anew.
 
-## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, owner: "yea approved")
+## D-054 Sync goes directly between devices, without a server. Accepted (26 Dec 2026, by the owner)
 
 - The whole plan is `docs/SYNC.md`. In short: the computer listens, the phone calls; TLS 1.3 with a certificate on each side, exchanged once through a QR code; changes with ids and times, deletions remembered; the phone carries changes between computers that are never on together.
 - **Cost:** both have to be on and reachable; a listening port and a firewall rule on the computer; four small libraries (`rustls` itself in the place of `tokio-rustls`).

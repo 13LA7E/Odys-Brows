@@ -1,6 +1,6 @@
 # Constellations on a phone
 
-The design (M-01), approved by the owner on 25 Dec 2026 ("looks good, we can polish it later"), and what the trial app in `android/` has of it (M-02).
+The design (M-01), approved by the owner on 25 Dec 2026, with polish to follow, and what the trial app in `android/` has of it (M-02).
 
 ## What the app has (0.0.3, M-04)
 
@@ -29,7 +29,7 @@ The desktop's features, in its words, on whole-screen pages with one column. Eve
 - **Passwords (M-09):** also noticed without a form, over two pages (the name from the first), and when a password is changed.
 - **Not there:** passwords in sync, an AI that clicks and types in pages, passkeys ([PASSKEYS.md](PASSKEYS.md), a plan), Word files, chats kept after closing, subtitles for downloaded files.
 
-## How it moves (0.0.2, after the owner's first try: "rough, no transitions")
+## How it moves (0.0.2, after the owner's first try: it was rough and had no transitions)
 
 All times and curves are in `android/.../Motion.kt` and match `ui/tokens.css` (120 and 200 ms). What a finger lets go of runs on at the finger's speed and stops without swinging. "Remove animations" in Android's settings is respected.
 

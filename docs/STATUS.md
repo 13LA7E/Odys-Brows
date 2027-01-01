@@ -393,7 +393,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 ### 2026-12-28: Claude Code / Opus 5.6: M-09 (phone: faster, lighter, video), Q-60 (desktop passwords), Q-61 (desktop Downloads: films, private folder)
 - The owner's list of 28 Dec: the phone app is slow and fills the memory; the lower edge of the screen is broken; a page shows its name for 5 s; YouTube and video sites; the player's faults; films in the private folder; `.php` instead of the film; the film of a page as MP4; a new tab at each start; websites on the home screen; passwords on both; Downloads on the desktop as well.
 - **Why the phone was slow:** at each start the blocker read its lists of rules anew, and no page was let through before that was done; the page's name stood there meanwhile. The rules are now packed once (`compile.js`) and only loaded. Released 0.0.7 against this, both as release builds on the same simulated phone: first page drawn after a cold start 5.1 s → 3.0 s, one small page 513 → 406 MB, YouTube open 710 → 591 MB (BENCHMARKS). An older measurement of the debug build had 7 to 14 s before.
-- **Phone, the rest:** the page above the bar ends where the bar begins, in one strip (`MainActivity`, the owner's "lower part"); the player gets a page's video, its size and subtitles in the right order and asks less often; quality of YouTube in the player; films through scripts and in pieces (`Stream.kt`); "Add files" moves; `Pin.kt`; "When you open the app"; the name typed on the page before a password page is kept (`page.js`, only in memory, 3 minutes).
+- **Phone, the rest:** the page above the bar ends where the bar begins, in one strip (`MainActivity`, the lower part the owner spoke of); the player gets a page's video, its size and subtitles in the right order and asks less often; quality of YouTube in the player; films through scripts and in pieces (`Stream.kt`); "Add files" moves; `Pin.kt`; "When you open the app"; the name typed on the page before a password page is kept (`page.js`, only in memory, 3 minutes).
 - **Desktop:** `engine-cef/src/logins.rs` with `login_*.js`, `shell/src/logins.rs`; `ui/media.js`, `shell/src/playing.rs`, `shell/src/private_folder.rs` (D-055), `ui_scheme.rs` answers for parts of a file.
 - Checked on the phone (simulated, Android 17 and 15, debug build): `forms` 7/7, `stream` 12/12, `film` and `again` 13/13, `safe`, `widget`, `marks`, `pause`, `read`, `lock`, `addon`, `translate`, `brain`, `money`, `ask pick apps powers full type closed spaces pin` 33/33, `pages subs player file down float error`, `work` 6/6, `anew`, `anew_link`, `home`, `bring`, `script`, `scroll`, `ads`: no failure left. Unit tests, `test_match.js` and lint clean.
 - Checked on the desktop (Linux): `tools/check.sh` passes; live: `passwords_forms` 23/23, `passwords` 19/19, `passwords_page` 4/4, `films` 29/29, `downloads_page` 28/28.
@@ -404,7 +404,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 - Next: the owner's OK on the pictures; then Android 0.0.8 and a desktop release if the owner says so. Needs testing on: Windows (`passwords_forms`, `films` are in the CI list).
 
 ### 2026-12-27: Claude Code / Opus 5.6: M-08, the app's side of passkeys through Google
-- The owner: "yes, publish 0.0.7 and start on the google approval".
+- The owner approved publishing 0.0.7 and starting on Google's approval.
 - Two permissions and the hook for Google's passkey window; details, what the form needs and a fault found in GeckoView: [PASSKEYS.md](PASSKEYS.md).
 - Checked: `phone.py passkey` 4 of 4 on simulated Android 17 and 11; unit tests and lint clean. **Not in 0.0.7.**
 - Edge cases: a second request while one is open, the window closed: in the code, **not tried**; refused by Google: tried.
@@ -424,7 +424,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 - Needs testing on Windows: nothing.
 
 ### 2026-12-27: Claude Code / Opus 5.6: M-06, a new version shows how far it is (Android 0.0.6)
-- The owner: "Version 0.0.5 could not be fetched" on the phone, and once it was installed: "no installation loading bar at all". Publishing 0.0.6 is approved.
+- The owner reported: on the phone "Version 0.0.5 could not be fetched", and once it was installed, nothing had shown how far the installation was. Publishing 0.0.6 is approved.
 - **Cause:** 20 s after the start the app fetches a new version by itself; Install tapped meanwhile gave up at once. Reproduced on the simulated phone with the released 0.0.4.
 - **Did:** `Updates.kt`: Install waits for the download that is under way; a card with a thin bar ("64 of 128 MB", then "Installing"); a notification from the new version when it was asked for by hand (`Updates.Ready`, hears `MY_PACKAGE_REPLACED`); what Android says about an older installation, given up for a new one, is no longer taken for the present one. `Net.file` tells how much is there. The desktop is unchanged. No new dependency.
 - **Verified (simulated phone, Android 17):** `phone.py renew` and `renew_alone` 15 of 15, `renew_bar` 10 of 10, `pages` 16 of 16; unit tests, lint. Pictures: `out/phone/renew-half.png`, `renew-told.png`.
@@ -438,7 +438,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 - Commit: `1f54a22`  Pushed: yes
 
 ### 2026-12-27: Claude Code / Opus 5.6: M-03c bookmarks and history, M-03d security review, versions 0.1.12 and Android 0.0.5
-- The owner: "build the rest then publish both". Passwords (M-03e) are not part of it (Q-57).
+- The owner: first the rest, then publish both. Passwords (M-03e) are not part of it (Q-57).
 - **Did, computer:** `app/sync/src/parts.rs`, `marks.rs`, `app/history/src/shared.rs`, `devices.rs`, the switches in Settings > Devices, the card before many deletions, `tools/live_check/devices_sync.py`. **Phone:** `Merge.kt`, `Visits.kt`, `Book.kt`, `Shared.kt`, `Devices.kt`; `MergeTest.kt`, `android/test/link_sync.py`. How it works, the review and its ten findings (all fixed): SYNC.md. No new dependency.
 - **Different from the plan:** deletions are remembered by number and time (20,000 bookmarks; a year for visits), clocks more than a day apart stop it, the phone keeps no copy of its bookmarks from before the first sync (the computer does, 30 days).
 - **Also:** on Linux the profile folder is now for its user only. The phone's bookmarks stand by the time they were added; an import keeps the order of its file.
@@ -523,7 +523,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 - Next, all asked for by the owner on 26 Dec: M-05 (a downloads page and a video player like Aloha's), then M-03 (sync), which needs a plan and a security review first, as the desktop needs its half.
 
 ### 2026-12-26: Claude Code / Opus 5.6: M-02 the Android app moves properly (0.0.2)
-- The owner tried 0.0.1 on their phone: "working but rough, buggy, no transitions or animations". Paired with the phone over Wi-Fi with their OK, and filmed each gesture.
+- The owner tried 0.0.1 on their phone: it works, but is rough, has faults and no transitions. Paired with the phone over Wi-Fi with their OK, and filmed each gesture.
 - **What it was:** not speed (0 to 3% of frames late in 0.0.1). Tabs switched through a black screen; sideways only the bar's text moved, and near the edge Android took the swipe for Back; the bar jumped to the keyboard; the trail ran ahead of the finger and was rebuilt at every step of a loading page, which could swallow taps; cards changed size at once; a sleeping tab said "Not secure"; no pull to reload.
 - **Did:** `Motion.kt`, `Stage.kt`, `Web.kt`, and changes in the others; the table is in MOBILE.md. A second copy of the app for tests on a real phone (`beside`), and `test/smooth.py`.
 - **Checked on the owner's phone (Nord 5, Android 17):** films of every movement looked at frame by frame; `phone.py move` 9 of 9, `scroll type pick` pass; 2 to 5% of frames late, nothing drawn at rest, cold start 0.34 to 0.36 s. **On the simulated phone:** all parts of `phone.py` pass; the keyboard check failed once there in the first run (over 4 s) and passed when repeated, and takes 0.2 to 0.5 s on the real phone. Unit tests, lint, `test_match.js` pass.
@@ -575,7 +575,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 - **Windows run of `c43e06a`:** 76 of 77 pass. `window_start` 5/7: the test machine's screen (1024x720) is smaller than our normal window, and the check went by the size; it now asks Windows whether the window is maximised. Passes there since `a36c01b` (7/7).
 
 ### 2026-12-25: Claude Code / Opus 5.6: Q-47 spaces no longer mix, Q-48 their own look, Q-49 black window preview
-- The owner calls the spaces "profiles". They confirmed: Flightradar24 works, pins work in a private window.
+- The owner calls the spaces profiles. They confirmed: Flightradar24 works, pins work in a private window.
 - **Q-47, causes:** the new tab page drew the tabs of every space; closing the last tab of a space showed a page of another space while you stayed in the empty one; showing a pinned tab of another space did not go there. All fixed. The rail's buttons now look for an open tab in the space you are in only.
 - **Q-48:** setting `spaces` (name up to 20 letters, accent, theme; empty = as the browser), Settings > Appearance > Spaces. A space's own colour goes before its theme's accent. Names show when pointing at the dots and in the wide trail. Sign-ins, history and bookmarks stay shared, and Settings says so.
 - **Q-49, cause:** a page is a window of its own above ours (D-017) and KDE's previews draw one window. A JPEG of the page is kept in memory and drawn behind the page's window (`ui/still.js`, `take_still`): after loading, on a tab switch, when you leave the page, and every 30 s (not while saving power). One costs 55 to 75 ms of processor time at 1280x800, about 0.2 %. Not in a split view. Opening Overview does not count as leaving, so a playing video can be up to 30 s old there.
@@ -655,7 +655,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 
 ### 2026-12-24: Claude Code / Opus 5.6: version 0.1.9 prepared
 
-- The owner tried the fix of Q-41 on their laptop, signed in: "yt opens fast now, publish it as 0.1.9".
+- The owner tried the fix of Q-41 on their laptop, signed in: YouTube opens fast. Approved as 0.1.9.
 - Version set in all places, release notes written, `check.sh` exit 0. The tag follows when CI, the release rehearsal and the Windows live checks of this commit are green; then `update_github.py`.
 
 ### 2026-12-24: Claude Code / Opus 5.6: Q-41: YouTube hung because of us (service workers held at their start)
@@ -753,7 +753,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 
 ### 2026-12-24: Claude Code / Opus 5.6: version 0.1.8 prepared
 
-- Owner's yes: "yes, publish it as 0.1.8 once the windows tests pass".
+- Owner's yes to 0.1.8, once the Windows tests pass.
 - Windows live checks of `5a06344` (run `51549967829`): all 65 pass, among them `pdf_page` 36/36, `ai_cloud` 13/13, `pictures_page` 20/20, `webp_to_jpg` 17/17, `downloads_options` 17/17, `downloads_race` 3/3, `download_safety`. CI `51549967885` green on both systems. Q-30 ticked; Q-34 waits for the owner's own provider.
 - Did: version 0.1.8 in `Cargo.toml`, `Cargo.lock`, `installer.nsi`, `PKGBUILD` and the About page; release notes, which say that 0.1.0 to 0.1.7 need this one installed by hand.
 - Verified on Linux: `check.sh` exit 0.
@@ -884,7 +884,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 - Next: the owner updates their copies; test the rebuilt engine (no crash, H.264/AAC, protected video, Netflix with the owner's sign-in).
 
 ### 2026-12-23: Claude Code / Opus 5.6: version 0.1.6, ready to release
-- Did: version 0.1.6 everywhere, release notes. The owner approved the release ("Okay, release it", after Q-18 to Q-21).
+- Did: version 0.1.6 everywhere, release notes. The owner approved the release (after Q-18 to Q-21).
 - Next: when CI and every Windows live check of this commit pass, tag `v0.1.6`. Then check that "Update manifest" signed `releases/latest.json` with the key that belongs to `PUBLIC_KEY_B64` (`updater.rs`).
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-21: PDF to Word and back
@@ -918,7 +918,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 - Needs testing on Windows: `fingerprint` (in the list).
 
 ### 2026-12-23: Claude Code / Opus 5.6: Q-18: sites that are always forgotten
-- Owner: the new wishes (Q-18 to Q-21) come **before** 0.1.6 is released; the release itself is approved ("Okay, release it", then "I want these features before the release").
+- Owner: the new wishes (Q-18 to Q-21) come **before** 0.1.6 is released; the release itself is approved (with these features in it).
 - Did: "Forget on close" now also keeps a site out of the history, the closed tabs and `session.json`, and clears it when its last tab closes (`forget_data` in `engine-cef`: cookies of the whole domain, storage of the places visited). After closing, `privacy::forget_sites` takes the site out of Chromium's own `History` and `Favicons` and removes its other files that name sites (`NAME_SITES`, `segmentation_platform`); after a crash at the next start. "Forget this site" uses it too. Deleted history is now overwritten (`secure_delete`, journal emptied).
 - Verified (Linux): `forget_on_close.py` 20/20 twice; it searches every file of the profile for the site's name. Unit tests for the files.
 - Edge cases: two tabs of the site on different hosts; an open tab when the browser closes; the site chosen after it was visited.
@@ -1084,7 +1084,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 - **Not verified:** that look-ups really go to Quad9 / Cloudflare / Mullvad (only that Chromium took and kept the setting), and the effect on a real video call.
 - Needs testing on: Windows (same code).
 
-### 2026-12-23: Claude Code / Opus 5.6: N-12b, the Claude panel's real cause (owner report: "same issue as before")
+### 2026-12-23: Claude Code / Opus 5.6: N-12b, the Claude panel's real cause (owner report: unchanged)
 
 - **State found:** the Claude extension is not in the owner's profile (`extensions.json` lists only Plasma Integration) and the only app run in the log lasted 5 s (22 Dec), so there was no new evidence there. Worked from the store's current package (1.0.122) in a throwaway profile, with a local HTTPS page standing in for claude.ai (`--host-resolver-rules`, own certificate), and from Chromium's source.
 - **The diagnosis of 17 Dec ("claude.ai in the panel has no `chrome.runtime`") was wrong.** That was read in CEF's `OnContextCreated`, which runs before Chromium adds its extension functions; a moment later the frame has the real, native `sendMessage`. `frame_shim.js` and its test are **removed**.
@@ -1097,7 +1097,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 ### 2026-12-19 (evening): Claude Code / Sonnet 5.5: owner tried the Claude panel and Netflix with the logging build
 
 - **Netflix, confirmed by the log (`[constellations] eme:` lines, two attempts, 15:03 and 20:04):** Netflix asks Widevine only for H.264 video (`avc1.4d401e`, `avc1.4d0028`, `avc1.640028`) with `persistentState: required`, and AAC audio (`mp4a.40.5`, `mp4a.40.42`). `MediaSource.isTypeSupported` says false for every one of them, and every `requestMediaKeySystemAccess` answers `NotSupportedError`. So the cause of M7701-1003 is the missing H.264/AAC in stock CEF (Q-08). Not a Widevine problem. The fix is a CEF build with proprietary codecs: large, patent licensing, owner's decision. Nothing else to try in code.
-- **Claude panel:** the owner removed it ("not at all working"). The log of that run holds no `CIC_` and no `frame:` lines at all, so the panel never reached the worker in that run, and the Claude extension is no longer in `extensions.json`. The last two fixes (worker stand-in, claude.ai frame stand-in) are unproven on the owner's signed-in session and stay in the code. No further work on the panel without the owner asking. Known gap: Claude's side panel does not work on Linux.
+- **Claude panel:** the owner removed it, because it did not work. The log of that run holds no `CIC_` and no `frame:` lines at all, so the panel never reached the worker in that run, and the Claude extension is no longer in `extensions.json`. The last two fixes (worker stand-in, claude.ai frame stand-in) are unproven on the owner's signed-in session and stay in the code. No further work on the panel without the owner asking. Known gap: Claude's side panel does not work on Linux.
 - **Log note (unverified cause):** the `chrome_debug.log` on disk was only 224 bytes (a zygote "Broken pipe" error, 15:45) while the running app still held the real log as a deleted file (read through `/proc/<pid>/fd`). Something started at 15:45 (most likely a second launch of the app while it was running) replaced the file. A second start should not replace the first one's log. Not fixed.
 - Docs only; no code change. Needs testing on: nothing new.
 
@@ -1144,7 +1144,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 
 ### 2026-12-17: Claude Code / Sonnet 5.5: N-15 Release 0.1.5
 
-- Owner: "publish it as 0.1.5 and also always give me a after action report". Version 0.1.5 in `Cargo.toml`, `installer.nsi`, `ui/settings.js`, `PKGBUILD`; release notes cover the side-panel fix and the hiding-rule fix. **Released:** tag `v0.1.5` on `cce3739`. CI, release rehearsal and the Windows live checks of the code commit `752f9cb` were green (the Windows run of `cce3739`, a version-text-only change, was still running when I tagged). The Release workflow succeeded and attached `Constellations-Setup-0.1.5.exe`, `Constellations-0.1.5-x86_64.AppImage`, `constellations_0.1.5_amd64.deb`. Still no `UPDATE_SIGNING_KEY` secret, so installed copies are not offered the update.
+- Owner: to be published as 0.1.5; a report after every task from now on. Version 0.1.5 in `Cargo.toml`, `installer.nsi`, `ui/settings.js`, `PKGBUILD`; release notes cover the side-panel fix and the hiding-rule fix. **Released:** tag `v0.1.5` on `cce3739`. CI, release rehearsal and the Windows live checks of the code commit `752f9cb` were green (the Windows run of `cce3739`, a version-text-only change, was still running when I tagged). The Release workflow succeeded and attached `Constellations-Setup-0.1.5.exe`, `Constellations-0.1.5-x86_64.AppImage`, `constellations_0.1.5_amd64.deb`. Still no `UPDATE_SIGNING_KEY` secret, so installed copies are not offered the update.
 - The owner's installed copy is the local release build of `752f9cb` (installed 17 Dec after they closed the app); it reports 0.1.4 until they install 0.1.5.
 - Owner wants an after-action report at the end of every piece of work (saved to memory; given in chat).
 
@@ -1163,7 +1163,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 
 ### 2026-12-17: Claude Code / Sonnet 5.5: N-15 Release 0.1.4
 
-- **Released (owner: "yes, publish it as 0.1.4 once the Windows checks pass"):** tag `v0.1.4` on `af0e8ff`: extension signature checks and the sign-in pop-up fix. CI, release rehearsal and all 34 Windows live checks green. `helm_autohide` failed one line on the first Windows run ("stays while the address bar has focus"); it passed on the rerun and 3 times on Linux (cause not found).
+- **Released (owner's yes, once the Windows checks pass):** tag `v0.1.4` on `af0e8ff`: extension signature checks and the sign-in pop-up fix. CI, release rehearsal and all 34 Windows live checks green. `helm_autohide` failed one line on the first Windows run ("stays while the address bar has focus"); it passed on the rerun and 3 times on Linux (cause not found).
 - Still no `UPDATE_SIGNING_KEY` secret: installed copies are not offered it.
 - The owner's installed copy is the 0.1.4 build from **before** the sign-in fix: run `bash tools/installer/install_local.sh` once the app is closed.
 
@@ -1176,14 +1176,14 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-11 finished, extension signatures are checked
 
-- Owner: "yes add ring". `ring` is now a direct dependency of the shell (it was already built in through TLS). `webstore::verify` follows Chromium's `components/crx_file/crx_verifier.cc` (read from the source today): CRX3 only, every proof verified, developer key required, Google's publisher key required for store packages. Verified and unpacked from the same bytes in memory.
+- `ring`: owner's yes. `ring` is now a direct dependency of the shell (it was already built in through TLS). `webstore::verify` follows Chromium's `components/crx_file/crx_verifier.cc` (read from the source today): CRX3 only, every proof verified, developer key required, Google's publisher key required for store packages. Verified and unpacked from the same bytes in memory.
 - Tested: unit tests (tampered, impostor, unsigned, CRX2, every truncation); extensions_update 11/11, downloads_card 15/15, ext_live 14/14, ext_persist 4/4, extensions 4/4 (now with really signed packages, `tools/live_check/crx.py`, plain Python). **Real store, publisher signature required:** linux_webstore 6/6 (Dark Reader), linux_plasma 3/3. side_panel 11/11, linux_extensions 11/11, check.sh PASS.
 - **Not in v0.1.3** and not in the owner's installed copy: it needs the next release or `install_local.sh`.
 - Not covered: unpacked folders you load yourself and packages already installed are not re-checked. Needs testing on: Windows (CI live checks).
 
 ### 2026-12-16: Claude Code / Sonnet 5.5: N-15 Release 0.1.3
 
-- **Released (owner: "finish it and publish the release"):** tag `v0.1.3` on `98e41d7`; `Constellations-Setup-0.1.3.exe`, `.AppImage`, `.deb`. Before the tag: CI, the release rehearsal and all 33 Windows live checks green. The downloaded files themselves were not tried by hand; not signed.
+- **Released (owner's yes):** tag `v0.1.3` on `98e41d7`; `Constellations-Setup-0.1.3.exe`, `.AppImage`, `.deb`. Before the tag: CI, the release rehearsal and all 33 Windows live checks green. The downloaded files themselves were not tried by hand; not signed.
 - **Not offered to installed copies:** there is no `UPDATE_SIGNING_KEY` secret, so `releases/latest.json` was not made (the job still shows success, with a warning). Commands in `docs/UPDATES.md`, with `-f tag=v0.1.3`.
 - Seen once each on the way: the rehearsal's uninstall left the program behind (the script now waits for the program to exit, and says what is left if it happens again; cause not proven); `passwords.py` 8/18 on one Windows run, 18/18 on the runs before and after (the first login prompt never came: looks like start-up timing, **not proven**).
 - The owner's installed copy (`~/.local/opt/constellations`) is at 0.1.3 (program matches the build; not launched by the agent).
@@ -1277,7 +1277,7 @@ The owner asked for the reason of the `tab_find` failure, and wants to say go be
 
 ### 2026-12-15: Claude Code / Sonnet 5.5: P9-01 v0.1.2 release prep
 
-- Owner: "yea to all, ship and prep the next version release". Version 0.1.2 set in `Cargo.toml`/`Cargo.lock`, `installer.nsi`, the About page (`ui/settings.js`) and the PKGBUILD (the release workflow checks the first three). `update_flow.py` now reads the current version from `Cargo.toml` instead of a fixed 0.1.1.
+- Owner: yes to all, and prepare the next release. Version 0.1.2 set in `Cargo.toml`/`Cargo.lock`, `installer.nsi`, the About page (`ui/settings.js`) and the PKGBUILD (the release workflow checks the first three). `update_flow.py` now reads the current version from `Cargo.toml` instead of a fixed 0.1.1.
 - `tools/installer/RELEASE_NOTES.md` rewritten for 0.1.2: the two 0.1.1 privacy bugs (AUDIT-45, AUDIT-43) with what to do about the old folder, install steps for Windows and Linux, what changed, known limits.
 - `release.yml`: release title is "Constellations <version>"; a new job `publish_linux` attaches the AppImage and the `.deb` to the release after both builds pass (tag pushes only). Linux packages are unsigned and were started on Ubuntu 24.04 in CI only.
 - `bash tools/check.sh`: PASS. Before tagging: CI, the Release rehearsal and the 21 Windows live checks were green on `eaf386f` (`update_flow` 15/15 with the new version).
