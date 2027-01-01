@@ -88,7 +88,6 @@ class Widget : AppWidgetProvider() {
             val rim = if (Glass.level == 0) View.GONE else View.VISIBLE
             val quiet = Look.QUIET
             v.setInt(R.id.pill, "setColorFilter", Glass.body()); v.setViewVisibility(R.id.rim, rim)
-            for (i in listOf(R.id.rim, R.id.edge)) v.setInt(i, "setColorFilter", Look.blend(-1, Look.ACCENT, .45f))
             v.setContentDescription(R.id.hint, HINT)
             v.setImageViewBitmap(R.id.star, c.star(22).drawn()); v.setImageViewBitmap(R.id.moon, Icon(c, Look.MOON, 20, Look.SOFT).drawn())
             v.setOnClickPendingIntent(R.id.star, go(c, Intent.ACTION_MAIN)); v.setOnClickPendingIntent(R.id.hint, go(c, FRESH)); v.setOnClickPendingIntent(R.id.moon, go(c, HIDDEN))
