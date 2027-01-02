@@ -5,6 +5,8 @@
     <string name="widget_open">Open Constellations</string>
     <string name="widget_private">New private tab</string>
     <string name="widget_next">Next</string>
+    <string name="widget_turn">Play or pause</string>
+    <string name="widget_song">What is playing</string>
     <string name="widget_marks">Bookmarks</string>
     <string name="widget_past">History</string>
     <string name="widget_loads">Downloads</string>

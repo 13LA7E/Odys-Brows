@@ -1,5 +1,6 @@
 package browser.constellations
 
+import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.net.ConnectivityManager
@@ -197,7 +198,8 @@ class Downloads(c: Context) {
         }
         throw IOException("sent on too often")
     }
-    private fun fetch(url: String, j: Job?, vararg heads: Pair<String, String>, more: Int = 0): WebResponse {
+    @SuppressLint("WrongConstant") // these are bits that go together; the engine only forgot to say so for lint
+    private fun fetch(url: String, j: Job?, vararg heads: Pair<String, String>, @GeckoWebExecutor.FetchFlags more: Int = GeckoWebExecutor.FETCH_FLAGS_NONE): WebResponse {
         val q = WebRequest.Builder(url).apply { for ((k, v) in heads) header(k, v); j?.page?.takeIf(Address::isWeb)?.let { referrer(it) } }.build()
         return web.fetch(q, more or if (j?.private == true) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE).poll(60_000) ?: throw IOException("no answer")
     }

@@ -6,8 +6,8 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical">
         <LinearLayout android:id="@+id/trail" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="8dp" android:paddingBottom="4dp" />
         <LinearLayout android:id="@+id/plays" android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="8dp" android:visibility="gone">
-            <ImageView android:id="@+id/turn" android:layout_width="48dp" android:layout_height="48dp" android:scaleType="center" />
-            <ImageView android:id="@+id/song" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="4dp" android:scaleType="fitStart" />
+            <ImageView android:id="@+id/turn" android:layout_width="48dp" android:layout_height="48dp" android:scaleType="center" android:contentDescription="@string/widget_turn" />
+            <ImageView android:id="@+id/song" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="4dp" android:scaleType="fitStart" android:contentDescription="@string/widget_song" />
             <ImageView android:id="@+id/next" android:layout_width="48dp" android:layout_height="48dp" android:scaleType="center" android:contentDescription="@string/widget_next" />
         </LinearLayout>
         <LinearLayout android:id="@+id/ways" android:layout_width="match_parent" android:layout_height="60dp" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="8dp" android:visibility="gone">
