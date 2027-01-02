@@ -15,6 +15,10 @@ BOX = "(e=>(b=>[b.x,b.y,b.right,b.bottom,parseFloat(getComputedStyle(e).%s)])(e.
 px = lambda v: int(v + .5)
 
 
+# Windows draws a line of its own around the window.
+EDGE = 1 if os.name == 'nt' else 0
+
+
 def off(im, box, r, which, page, ours, outside=False):
     """The worst difference from the ideal curve in the square around one corner."""
     x0, y0, x1, y1 = box; worst = 0
@@ -22,7 +26,7 @@ def off(im, box, r, which, page, ours, outside=False):
         for i in range(int(r + .999)):
             x, y = (x0 + i if 'l' in which else x1 - 1 - i), (y0 + j if 't' in which else y1 - 1 - j)
             share = max(0., min(1., r + .5 - ((r - i - .5) ** 2 + (r - j - .5) ** 2) ** .5))
-            if not (0 <= x < im.width and 0 <= y < im.height) or share == 1: continue
+            if not (EDGE <= x < im.width - EDGE and EDGE <= y < im.height - EDGE) or share == 1: continue
             if outside: share = 1 - share
             worst = max(worst, max(abs(g - (o * share + p * (1 - share))) for g, o, p in zip(im.getpixel((x, y)), ours, page)))
     return round(worst)
@@ -60,7 +64,7 @@ def look(scale):
 
 
 try:
-    for s in ([os.environ['SCALE']] if os.environ.get('SCALE') else ['1', '1.25', '1.5', '2']): look(s)
+    for s in ([os.environ['SCALE']] if os.environ.get('SCALE') else ['1'] if os.name == 'nt' else ['1', '1.25', '1.5', '2']): look(s)   # Windows: our side asks the system, which the switch doesn't change
 finally:
     srv.shutdown()
 bad = [r for r in results if not r[1]]

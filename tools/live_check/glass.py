@@ -31,7 +31,9 @@ def contrast(words, ground): a, b = sorted((light(words), light(ground)), revers
 
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); wait(lambda: page_ws('tunes.html'), 15); time.sleep(1.5)
-    ev(page_ws('tunes.html'), 'a.play().then(()=>1)', True); wait(lambda: ui("!!document.querySelector('.helm-live-name')"), 6); time.sleep(4.5); show_helm(); time.sleep(.8)
+    ev(page_ws('tunes.html'), 'a.play().then(()=>1)', True); wait(lambda: ui("!!document.querySelector('.helm-live-name')"), 6); time.sleep(4.5)
+    if ui("matchMedia('(prefers-reduced-motion: reduce)').matches"): settings(reduceMotion='Off')   # as Windows servers ask for
+    show_helm(); time.sleep(.8)
     check('Glass is Light until someone chooses', ui('document.documentElement.dataset.glass') == 'light' and ui('document.documentElement.dataset.springs') == 'on')
     f = watch(OPEN); card = [x for x in f if x[1] is not None]; end = card[-1]
     helm = ui("(()=>{const r=document.querySelector('.helm').getBoundingClientRect();return [r.top,r.bottom,r.width]})()")

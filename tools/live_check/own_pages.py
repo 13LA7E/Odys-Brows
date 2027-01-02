@@ -59,7 +59,7 @@ try:
     top = lambda: ui("document.querySelector('.settings-content').scrollTop")
     for name, x, y in (('the menu', 200, 200), ('the left edge', 70, 600), ('the gap', 330, 500), ('the middle', 600, 400), ('the empty right side', 1150, 300), ('the far right', 1268, 500)):
         ui("document.querySelector('.settings-content').scrollTop = 0; 1")
-        mouse('mouseWheel', x, y, deltaX=0, deltaY=240); time.sleep(.5)
+        mouse('mouseWheel', x, y, deltaX=0, deltaY=240); wait(lambda: top() > 100, 3, .1)
         check(f'the wheel scrolls Settings over {name}', top() > 100, top())
     thumb = "getComputedStyle(document.querySelector('.settings-content')).getPropertyValue('--thumb')"
     alpha = lambda: V(f"(v=>v.includes('/')?parseFloat(v.split('/')[1]):/rgba/.test(v)?parseFloat(v.split(',')[3]):1)({thumb})")

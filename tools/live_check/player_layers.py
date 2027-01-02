@@ -21,9 +21,9 @@ try:
     page('downloads'); button('Add files'); wait(lambda: ui("!!document.querySelector('.downloads-row')"), 10); time.sleep(.5)
     play(); check('the player is in front', front() and answers('.rail') != True, answers('.rail'))
     for combo, what, css in (('ctrl+l', 'the address', '.helm-input'), ('ctrl+f', 'the search in the page', '.find-bar input'), ('ctrl+j', 'a question to the assistant', '.helm')):
-        at = film('v.currentTime'); keys(combo); has = V("document.activeElement?.className + ' ' + document.activeElement?.localName")
+        at = film('v.currentTime'); keys(combo); wait(lambda: not front(), 6, .1); time.sleep(.3); has = V("document.activeElement?.className + ' ' + document.activeElement?.localName")
         check('%s over the player answers and has the keyboard' % what, not front() and answers(css) is True and ('input' in has or 'textarea' in has), (front(), answers(css), has))
-        host.press('space'); time.sleep(.6); now = film('[v.paused, v.currentTime]')
+        host.press('space'); wait(lambda: film('v.currentTime') > at + .5, 4, .1); now = film('[v.paused, v.currentTime]')
         check('... and the film goes on, its keys are not heard', now and now[0] is False and now[1] > at, (at, now))
         if combo == 'ctrl+f' or combo == 'ctrl+j': keys(combo)
         else: keys('Escape')
