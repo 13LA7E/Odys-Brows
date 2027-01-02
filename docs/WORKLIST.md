@@ -94,6 +94,8 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | D11 | CEF 158 comes only with our own build of it | The ready-made engine has no H.264 and AAC; most sites' films would stop playing on Linux |
 | D12 | A key typed in before stays with the address set at the time of the update | It was working with that server; no one has to type it again |
 | D12 | The AI may not read addresses of the home network, whoever names them | A page could otherwise send it to a router |
+| D12 | The page you were on when you asked may be read even if it is in your own network | You ask about it on purpose; only leading the AI there is the danger |
+| D12 | With a proxy in the system's settings videos can't be saved on the PC, and it says so | As with a VPN extension: our downloader would go past it |
 | F3 | On the phone the bar shows but is not dragged | One scrolls with the finger there, and a slim bar at the edge is too small to catch |
 | F4 | While our own pages are open the floating trail is docked | They have room beside it; it floats over websites only, as before |
 | C9 | The widget's glass is a dark tint, without blur | Android gives a widget no picture of the wallpaper behind it |

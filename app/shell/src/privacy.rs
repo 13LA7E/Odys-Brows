@@ -240,11 +240,18 @@ pub fn forget_sites(profile: &Path, cache: &Path, sites: &[String]) {
 /// and of those you took off our list. Nothing reads it. Only while it is not running.
 pub fn forget_chromiums_downloads(profile: &Path) {
     let folder = profile.join("Default");
-    if let Err(e) = history::forget_downloads_in_chromium(&folder) {
-        eprintln!("Chromium's downloads: {e}");
-    }
     let mut report = Report::default();
+    if let Err(e) = history::forget_downloads_in_chromium(&folder) {
+        // Then the whole list goes: our own history is in another file.
+        eprintln!("Chromium's downloads: {e}");
+        for name in ["History", "History-journal"] {
+            remove(&folder.join(name), &mut report);
+        }
+    }
     remove(&folder.join("DownloadMetadata"), &mut report);
+    if !report.failed.is_empty() {
+        eprintln!("Couldn't forget everything: {:?}", report.failed);
+    }
 }
 
 /// On Linux every cached file starts with the addresses it belongs to. On Windows they share big
@@ -679,5 +686,16 @@ mod tests {
             ),
             Report::default()
         );
+    }
+
+    #[test]
+    fn a_list_of_chromiums_that_cannot_be_read_goes_as_a_whole() {
+        let dir = std::env::temp_dir().join(format!("privacy-list-{}", std::process::id()));
+        let folder = dir.join("Default");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("History"), "not a database, but a name.pdf").unwrap();
+        forget_chromiums_downloads(&dir);
+        assert!(!folder.join("History").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

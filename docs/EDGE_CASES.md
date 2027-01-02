@@ -254,6 +254,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A key or token goes only to the server it was entered for; after a change of address it is not sent, and the message says whose it is (`an_ai_key_is_only_for_the_server_it_was_entered_for`, phone test `token`).
 - A name, a redirect or an odd spelling of an address that leads into the home network or this computer is refused for the AI's web reading (unit tests in `agent.rs`, `AddressTest`).
 - A page that writes our own console marks is not believed (`page_reach.py`).
+- The assistant follows a link, a form or "back" to a page in the home network: it is not read, shown or touched, unless the person was on that server when they asked (`a_page_at_home_is_not_read_unless_the_person_was_on_it`). A proxy that itself stands at home still works.
+- An old key whose server is not known goes to none (`an_old_key_of_an_unknown_server_goes_to_none`).
 
 ## §11b Saved passwords and keys (the system keyring on Linux)
 
@@ -429,6 +431,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A list on the web that points at this computer or its network: refused.
 - Paused before the last piece (it must not finish by itself), cancelled while it is put together, the line is gone for long (it waits, paused), the browser is closed (nothing is left), the link has run out (open the page again).
 - Private: never in Downloads, in the list on the disk or under its name anywhere; the password store is locked or the question who it is was cancelled; harmful (deleted); a crash in between (cleared at the next start); a private window.
+- Private and large: no note of it while it loads; a second start, a helper program or a start while the last one still closes leaves it alone; a link that works once; a site that wants a name and password; a proxy in the system's settings (`private_large.py`).
 
 The player and what opens over it (F5):
 

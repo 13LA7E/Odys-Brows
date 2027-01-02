@@ -447,7 +447,11 @@ fn uses_key(config: &ai::AiConfig) -> bool {
 /// For request threads: puts the stored key into the config. The secure store can be slow or
 /// waiting for its password there without freezing the window.
 fn with_key(mut config: ai::AiConfig) -> Result<ai::AiConfig, String> {
-    if uses_key(&config) && !ai::key_fits(&config) && config.key_stored != Some(false) {
+    if uses_key(&config)
+        && !ai::key_fits(&config)
+        && config.key_for.as_deref() != Some("")
+        && config.key_stored != Some(false)
+    {
         return Err(format!(
             "The saved key belongs to {}. Enter the one for {} under Settings > Odysseus.",
             config.key_for.as_deref().unwrap_or_default(),
@@ -456,6 +460,13 @@ fn with_key(mut config: ai::AiConfig) -> Result<ai::AiConfig, String> {
     }
     if uses_key(&config) && config.api_key.is_none() && config.key_stored != Some(false) {
         config.api_key = vault::secrets::get(AI_KEY_NAME)?;
+    }
+    if uses_key(&config) && config.key_for.as_deref() == Some("") && config.api_key.take().is_some()
+    {
+        return Err(format!(
+            "There is a saved key, but not for which server. Enter the one for {} under Settings > Odysseus.",
+            ai::key_home(&config)
+        ));
     }
     Ok(config)
 }
@@ -479,10 +490,14 @@ fn apply_ai_config(
         Some(k) => KeyChange::Set(k.trim().to_string()),
     };
     incoming.key_stored = current.key_stored;
-    incoming.key_for = current.key_for.clone();
-    if incoming.key_for.is_none() && uses_key(&incoming) && incoming.key_stored != Some(false) {
-        incoming.key_for = Some(ai::key_home(&incoming));
-    }
+    // A key from before it was noted whose it is: only the server it is used with right now can be that.
+    // Without one (the models were on this computer) nobody knows, and it goes to none.
+    incoming.key_for = match &current.key_for {
+        Some(home) => Some(home.clone()),
+        None if current.key_stored == Some(false) => None,
+        None if uses_key(current) => Some(ai::key_home(current)),
+        None => Some(String::new()),
+    };
     incoming.api_key = current
         .api_key
         .clone()
@@ -2329,7 +2344,11 @@ impl Shell {
                     return;
                 };
                 self.agent_pending.insert(id, (view, tx));
-                engine.run_page_script(view, &script);
+                engine.run_page_script_apart(view, script);
+            }
+            R::Where => {
+                let at = self.agent_target().and_then(|v| self.tab_urls.get(&v));
+                let _ = tx.send(at.cloned().unwrap_or_default());
             }
             R::ListTabs => {
                 let mut out = String::new();
@@ -3649,9 +3668,9 @@ impl Shell {
                     } else {
                         "This computer has no voice. Install speech-dispatcher and espeak-ng, then start Constellations again."
                     };
-                    engine.run_page_script(
+                    engine.run_page_script_apart(
                         view,
-                        &format!(
+                        format!(
                             "{}({look}, (l) => console.debug('__ody_agent__:{id}:' + JSON.stringify(l)), {no_voice:?});",
                             include_str!("reading.js").trim_end()
                         ),
@@ -6952,6 +6971,41 @@ mod tests {
         }
         // The UI shows a stored key without it having been read.
         assert!(ai::AiSettingsUi::from(&current).has_key);
+    }
+
+    #[test]
+    fn an_old_key_of_an_unknown_server_goes_to_none() {
+        let cloud = |endpoint: &str| ai::AiConfig {
+            provider: ai::ProviderKind::Cloud,
+            endpoint: endpoint.into(),
+            ..ai::AiConfig::default()
+        };
+        // From before it was noted whose it is, and last the models were on this computer.
+        for key_stored in [Some(true), None] {
+            let current = ai::AiConfig {
+                key_stored,
+                api_key: Some("sk-old".into()),
+                provider: ai::ProviderKind::Local,
+                ..ai::AiConfig::default()
+            };
+            let (moved, _) = apply_ai_config(&current, cloud("https://new.example/v1"));
+            assert_eq!(moved.api_key, None);
+            assert_eq!(moved.key_for.as_deref(), Some(""));
+        }
+        // Used with a server right now: it is that one's, and stays so.
+        let current = ai::AiConfig {
+            key_stored: Some(true),
+            ..cloud("https://one.example/v1")
+        };
+        let (moved, _) = apply_ai_config(&current, cloud("https://new.example/v1"));
+        assert_eq!(moved.key_for.as_deref(), Some("https://one.example"));
+        // None at all: nothing to ask for.
+        let none = ai::AiConfig {
+            key_stored: Some(false),
+            ..ai::AiConfig::default()
+        };
+        let (moved, _) = apply_ai_config(&none, cloud("https://new.example/v1"));
+        assert_eq!(with_key(moved).unwrap().api_key, None);
     }
 
     #[test]

@@ -601,7 +601,10 @@ pub fn forget_downloads_in_chromium(folder: &Path) -> Result<(), HistoryError> {
         "downloads",
     ] {
         // Its tables change over time: what isn't there is left out.
-        let _ = conn.execute(&format!("DELETE FROM {table}"), []);
+        match conn.execute(&format!("DELETE FROM {table}"), []) {
+            Err(e) if !e.to_string().contains("no such table") => return Err(e.into()),
+            _ => {}
+        }
     }
     Ok(())
 }

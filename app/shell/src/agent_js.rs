@@ -2,8 +2,8 @@
 //! the user is looking at when the assistant asks (and only then).
 //!
 //! Each call is `LIB` plus a line that runs one action and reports the answer through the console
-//! (`__ody_agent__:<id>:<json>`), which the engine turns into an `AgentResult` event. The page gets
-//! no function it can call to reach us. Passwords, card numbers and one-time codes are refused
+//! (`__ody_agent__:<id>:<json>`), which the engine turns into an `AgentResult` event. It runs in a
+//! world of its own (`run_page_script_apart`), so the page's scripts neither see nor change it. Passwords, card numbers and one-time codes are refused
 //! here, and `peek` marks elements whose label sounds like buying, sending, deleting and so on so
 //! the shell can ask you first.
 

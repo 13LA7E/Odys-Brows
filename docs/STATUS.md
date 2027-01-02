@@ -219,6 +219,20 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02: Claude Code / Opus 5.6: fresh review of D, and what it found (branch `d-review`)
+- A second reader went over D's work and named 15 points; all are mended. The worst:
+  1. A large file kept privately left a note with its address and place on the disk while it loaded; now nothing is written down about it (`segdl::Request.private`).
+  2. A second start of the browser, or one of its helper programs, deleted private downloads that were still running. Only the copy that holds the profile tidies up now, and a start during the last seconds of the one before waits for it (`privacy::take_lock`, `closing.mark`).
+  3. Our own downloader went past a proxy set in the system. It is asked for now (`system_proxy.rs`), and then Chromium loads the file, or the video is refused with a reason.
+  4. A private download asked a site up to three times, so links that work once were used up before the file came. One request now.
+  5. The assistant could be led into the home network by a link or a redirect inside a tab. Before each look at a page the address is checked, and what its name leads to; the page the person was on when they asked is theirs to show (`agent::may_see`). Through a proxy the web reading now checks every step itself.
+  6. A key from before D12 could be tied to the wrong server if the models were on this computer at the time. It then has to be typed in again once.
+- Also: film lists on phone and PC follow no redirect into the home network; odd spellings of such addresses on the phone; keys follow no redirect to another server, and "same server" means scheme, name and port; the assistant's, the translator's and the reading view's scripts run in a world of their own, where the page neither sees nor changes them; our pages load pictures only from themselves; if Chromium's list of downloads can't be cleaned, it goes as a whole.
+- The entry for D12 below said of 5 and of private files more than was true then; it holds now, with these limits: an automatic proxy found by the network itself (WPAD) is not seen; behind a proxy Chromium loads private files, so the name is in its records until the next start.
+- Not looked at by the reader: updates, saved passwords, permissions per site, the phone's backup, the versions of libraries.
+- Verified: `tools/check.sh` passes; unit tests (39 + 18 + 199); live checks `private_large` 12, `private_file` 5, `privacy_clear` 17, `keep_film` 27, `ai_control` 22, `ai_chat` 31, `ai_cloud` 13, `private_ai` 9, `reading_view` 20, `translate_page` 13. The sweep of all live checks was cut off after 25 when the computer ran out of memory (02:12) and is run again.
+- Edge cases: EDGE_CASES §5, §11, §13c. **Needs testing on:** Windows (GitHub), a computer with a real proxy.
+
 ### 2027-01-02: Claude Code / Opus 5.6: F5, the player lets go when something else opens (branch `f-fixes`)
 - **Reproduced first.** Phone: a site's video in our player, its download's message "Show": Downloads lay *under* the player, whose ground is clear over a site's video, so the page was seen and the player took every tap (new test `over`, 5 of 7 failing on the old version). PC: the player is a modal dialog, and the address bar, search, questions and the assistant opened under it, dead.
 - **Cause.** Nobody told the player that something else had come to the front. It only knew "open" and "closed".
