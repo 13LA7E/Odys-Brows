@@ -60,20 +60,20 @@ Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one ni
 ## H. Pages (`h-pages`), in our black, stars, font, shapes, glass and springs; calm, spacious, one focal point, never crowded
 
 - [x] **H7** Settings: search, clear groups, live previews, soft icons; the empty right side is used.
-- [ ] **H8** Notes (the page is blank now): quick notes, search, pin, folders, checklists, Markdown, pictures, saving by itself, undo, trash, export. A quotation or a page is saved with its link. Kept on this device; nothing from private windows without asking.
-- [ ] **H9** The AI page: a warmer start, with the extra tools tucked away. (Built on both; the phone tests `notes` and `talk` still have to run.)
+- [x] **H8** Notes (the page is blank now): quick notes, search, pin, folders, checklists, Markdown, pictures, saving by itself, undo, trash, export. A quotation or a page is saved with its link. Kept on this device; nothing from private windows without asking.
+- [x] **H9** The AI page: a warmer start, with the extra tools tucked away.
 
 ## I. What the AI can do (`i-ai`)
 
-- [ ] **I10** Show what the AI can see as chips that can be removed, and how full its context is.
-- [ ] **I11** Searching the web with sources, and a list of the tools used.
-- [ ] **I12** MCP servers: add, test, switch off, remove. Ask before anything that sends, buys, deletes or changes something. Pages, files and the results of tools are not trusted. Keys stay in the secure store.
-- [ ] **I13** Only what the chosen model supports is shown. Nemotron 3 Nano Omni reads pictures, video and sound but answers in text only. Tabs for pictures and video appear only with a model that can make them.
-- [ ] **I14** Stop, edit, retry, branch and export chats. Never saved in private windows.
+- [x] **I10** Show what the AI can see as chips that can be removed, and how full its context is.
+- [x] **I11** Searching the web with sources, and a list of the tools used.
+- [x] **I12** MCP servers: add, test, switch off, remove. Ask before anything that sends, buys, deletes or changes something. Pages, files and the results of tools are not trusted. Keys stay in the secure store.
+- [x] **I13** Only what the chosen model supports is shown. Nemotron 3 Nano Omni reads pictures, video and sound but answers in text only. Tabs for pictures and video appear only with a model that can make them.
+- [x] **I14** Stop, edit, retry, branch and export chats. Never saved in private windows.
 
 ## J. Location
 
-- [ ] **J** Stage 4 of the location work (G-04 in PHASES.md), if it is not done. Nothing is installed.
+- [x] **J** Stage 4 of the location work (G-04 in PHASES.md), if it is not done. Nothing is installed.
 
 ## At the end
 
@@ -125,3 +125,5 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | I12 | Every use of a tool is asked about, with all it is given. Only for a tool that says it just reads can the question be switched off, by hand | What a server says about its tools can't be trusted |
 | I13 | Nobody says what a model can do: pictures are offered, sound and film are not. Films are made only through OpenRouter; picture and film tabs only with a model that makes them | The only interface for films that is documented and still running |
 | I14 | The phone keeps conversations now, on the phone only; before they were gone with the app. "Ask again" replaces the answer there; the PC keeps the versions. At most 100, the oldest that isn't pinned goes | The phone has little room for versions |
+| I | An address the assistant made up itself is asked about once it has seen a page, a file or the answer of a tool server; one that stands there word for word, or leads to the same site, is not | Otherwise a page or a mail could make it carry something private away |
+| I | Sending any form is asked about, except searches and plain forms that only fetch a page | "Asks before anything that sends" now holds for every form, not only those with a telling word |

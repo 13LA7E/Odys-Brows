@@ -630,7 +630,7 @@ export function renderChatPage(container, state, actions) {
       const bar = el('div', 'chat-full');
       if (most) { bar.append(el('i')); bar.firstChild.style.width = `${Math.min(100, (used / most) * 100)}%`; pop.append(bar); }
       if (a.tab) pop.append(switchRow(a.tab[1] || a.tab[0], 'Your last web page. It may look at it by itself.', !draft.handsOff, (v) => { draft.handsOff = !v; refreshComposer(); }));
-      for (const p of a.pieces || []) pop.append(switchRow(p.name, `About ${about(p.tokens)} tokens`, p.seen, (v) => actions.seen(p.at, p.piece, v)));
+      for (const p of a.pieces || []) pop.append(switchRow(p.name, p.tokens === 1 ? 'About 1 token' : `About ${about(p.tokens)} tokens`, p.seen, (v) => actions.seen(p.at, p.piece, v)));
       if ((a.servers || []).length) pop.append(el('div', 'chat-pop-note plain', `It can also use the tools of ${a.servers.join(', ')}. You are asked first.`));
       place(roomBtn);
     } else if (kind === 'plus') {

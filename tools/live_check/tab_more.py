@@ -41,6 +41,23 @@ def go(page):
     return w
 
 
+def apart(w, js):
+    """In the world of our own scripts: the page's world sees nothing of the reading view."""
+    s = cdp.ws_connect(w)
+    def ask(i, method, params):
+        cdp.send(s, {'id': i, 'method': method, 'params': params})
+        while True:
+            m = cdp.recv(s)
+            if m.get('id') == i: return m.get('result', {})
+    try:
+        frame = ask(1, 'Page.getFrameTree', {})['frameTree']['frame']['id']
+        world = ask(2, 'Page.createIsolatedWorld', {'frameId': frame, 'worldName': 'constellations'})['executionContextId']
+        r = ask(3, 'Runtime.evaluate', {'expression': js, 'contextId': world, 'returnByValue': True, 'awaitPromise': True})
+        return r['result'].get('value', r)
+    finally:
+        s.close()
+
+
 def visits():
     ui('window.__uiState.history = null; 1')
     bridge({'type': 'query-history'})
@@ -51,22 +68,22 @@ def visits():
 p = launch(['--urls-file=' + os.path.join(prof, 'urls.txt')], prof)
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); wait(lambda: page_ws('/a.html'), 15); time.sleep(2)
-    w = go('story.html'); ev(w, SPY)
+    w = go('story.html'); apart(w, SPY)
     menu('Reading view')
-    text = ev(w, "window.__layer ? window.__layer.querySelector('.column').innerText : ''")
+    text = apart(w, "window.__layer ? window.__layer.querySelector('.column').innerText : ''")
     check('the article is there: heading, text, second heading', 'The harbour' in text and 'quiet sky' in text and 'Later' in text, text[:80])
     check('the heading is there once', text.count('The harbour') == 1, text[:80])
-    check('...without the menu, the form and the footer', not any(x in text for x in ('Menu', 'Foot')) and ev(w, "window.__layer.querySelectorAll('input,script,nav').length") == 0)
-    check('a link that runs code is no link; a real one is', ev(w, "[...window.__layer.querySelectorAll('a')].map(a => a.getAttribute('href'))") == [None, base + 'b.html'], ev(w, "[...window.__layer.querySelectorAll('a')].map(a => a.getAttribute('href'))"))
-    check('nothing of the page ran again', ev(w, 'window.ran') == 1 and ev(w, "window.__layer.querySelector('p[onclick]')") is None)
-    check('it has our look although the page forbids styles', ev(w, "getComputedStyle(window.__layer.querySelector('.layer')).backgroundColor") == 'rgb(10, 12, 15)')
+    check('...without the menu, the form and the footer', not any(x in text for x in ('Menu', 'Foot')) and apart(w, "window.__layer.querySelectorAll('input,script,nav').length") == 0)
+    check('a link that runs code is no link; a real one is', apart(w, "[...window.__layer.querySelectorAll('a')].map(a => a.getAttribute('href'))") == [None, base + 'b.html'], apart(w, "[...window.__layer.querySelectorAll('a')].map(a => a.getAttribute('href'))"))
+    check('nothing of the page ran again', ev(w, 'window.ran') == 1 and apart(w, "window.__layer.querySelector('p[onclick]')") is None)
+    check('it has our look although the page forbids styles', apart(w, "getComputedStyle(window.__layer.querySelector('.layer')).backgroundColor") == 'rgb(10, 12, 15)')
     if not WINDOWS: host.capture(os.path.join(ROOT, 'out', 'live', 'reading-view'), 1)
     menu('Reading view')
-    check('the same again closes it', ev(w, "!window.__layer.host.isConnected") is True)
-    w = go('b.html'); ev(w, SPY); menu('Reading view')
-    check('a page with no article says so', 'no article' in ev(w, "window.__layer.querySelector('.column').innerText"))
+    check('the same again closes it', apart(w, "!window.__layer.host.isConnected") is True)
+    w = go('b.html'); apart(w, SPY); menu('Reading view')
+    check('a page with no article says so', 'no article' in apart(w, "window.__layer.querySelector('.column').innerText"))
     ev(w, "window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); 1")
-    check('Esc closes it', ev(w, "!window.__layer.host.isConnected") is True)
+    check('Esc closes it', apart(w, "!window.__layer.host.isConnected") is True)
 
     # Save as picture: the whole page at its own size, and a page too long for one picture.
     from PIL import Image

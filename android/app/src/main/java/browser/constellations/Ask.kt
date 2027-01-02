@@ -182,7 +182,7 @@ fun MainActivity.askPage(): Unit = sheets.open("Ask", { Talk.plain.run?.stop(); 
     val fresh = t.words.isEmpty()
     top.addView(back, dp(48), dp(48)); top.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
     top.addView(button("More", Icon(context, Look.MORE, 20, Look.SOFT)) { askMore() }, dp(48), dp(48))
-    addView(top, LinearLayout.LayoutParams(-1, dp(48)).apply { marginStart = dp(8); marginEnd = dp(8); topMargin = dp(8) })
+    hold(top, dp(48), dp(8), dp(8), 0)
     if (fresh) {
         addView(View(context), LinearLayout.LayoutParams(1, 0, 2f))
         addView(android.widget.ImageView(context).apply { setImageDrawable(star(34)) }, LinearLayout.LayoutParams(-1, dp(40)))
@@ -338,7 +338,7 @@ private fun MainActivity.seesCard(t: Talk) {
     words(if (most == null) "This conversation takes about ${short(n)} tokens. The model doesn’t say how many fit." else "This conversation takes about ${short(n)} of ${short(most)} tokens." + if (n > most * .6) " Soon the oldest messages are left out. A new conversation starts empty." else "", 14f, Look.SOFT)
     if (most != null) col.addView(android.widget.FrameLayout(this).apply { background = round(0x1FFFFFFF, dp(2f)); val share = (n.toFloat() / most).coerceIn(0f, 1f)
         addView(LinearLayout(context).apply { addView(View(context).apply { background = round(Look.ACCENT, dp(2f)) }, LinearLayout.LayoutParams(0, -1, share)); addView(View(context), LinearLayout.LayoutParams(0, -1, 1 - share)) }) }, LinearLayout.LayoutParams(-1, dp(3)).apply { setMargins(dp(18), dp(2), dp(18), dp(10)) })
-    for (p in t.words.filter { it.role == "user" }.flatMap { it.pieces }) { val s = Cards.Switch(this, p.seen); col.addView(cards.item(Icon(this, sign(p), 20, Look.SOFT), p.name, "${short(p.tokens)} tokens", s) { s.on = !s.on; p.seen = s.on; t.keep(this); gauge?.invoke() }) }
+    for (p in t.words.filter { it.role == "user" }.flatMap { it.pieces }) { val s = Cards.Switch(this, p.seen); col.addView(cards.item(Icon(this, sign(p), 20, Look.SOFT), p.name, if (p.tokens == 1L) "1 token" else "${short(p.tokens)} tokens", s) { s.on = !s.on; p.seen = s.on; t.keep(this); gauge?.invoke() }) }
     Mcp.all().filter { it.on }.let { l -> if (l.isNotEmpty() && Prefs.aiTools && Prefs.aiProvider != "odysseus") words("It can also use the tools of ${l.joinToString(", ") { it.name }}. You are asked first.", 13f, Look.MUTED) }
     cards.open(col)
 }

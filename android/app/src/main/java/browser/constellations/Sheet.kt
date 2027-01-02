@@ -102,7 +102,7 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
 /** Keeps one of its parts at the top while the rest goes by below it, where there is the height for it. */
 private class Scroll(c: Context) : ScrollView(c) {
     var held: View? = null
-    private fun holds() = held != null && height > dp(560)
+    private fun holds() = held?.let { height > dp(560) || it.height < dp(72) } == true
     private fun place() { held?.let { h -> h.translationY = if (holds()) maxOf(0, scrollY - h.top).toFloat() else 0f; h.isActivated = h.translationY > 0f } }
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) { super.onScrollChanged(l, t, oldl, oldt); place() }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); place() }
@@ -119,7 +119,7 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
     private var inGroup = ""
 
     /** Stays at the top while the page goes by. */
-    fun hold(v: View, height: Int) {
+    fun hold(v: View, height: Int, side: Int = dp(24), above: Int = dp(4), below: Int = dp(12)) {
         val under = android.graphics.Paint()
         val box = object : FrameLayout(ui) {
             // Up to the very top, also behind the phone's own signs there.
@@ -127,7 +127,7 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
             override fun dispatchSetActivated(on: Boolean) { super.dispatchSetActivated(on); invalidate() }
         }
         box.setWillNotDraw(false); box.outlineProvider = null; box.translationZ = dp(1f)
-        box.setPadding(dp(24), dp(4), dp(24), dp(12))
+        box.setPadding(side, above, side, below)
         box.addView(v, FrameLayout.LayoutParams(-1, height, Gravity.CENTER))
         clipChildren = false
         addView(box, LayoutParams(-1, -2))
