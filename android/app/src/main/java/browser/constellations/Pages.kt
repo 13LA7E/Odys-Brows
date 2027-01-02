@@ -89,6 +89,7 @@ class Pages(private val tabs: Tabs, private val ui: Ui) {
     private fun played(tab: Tab) = (Now.playing as? PagePlay)?.takeIf { it.tab === tab }
 
     private fun tie(tab: Tab, s: GeckoSession) {
+        (ui as? MainActivity)?.let { s.selectionActionDelegate = Chosen(it, tab) }
         tab.session = s
         s.contentDelegate = Content(tab)
         s.navigationDelegate = Navigation(tab)

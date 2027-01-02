@@ -6,6 +6,13 @@ import os, sys, base64, struct, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
 
+def add(name):
+    """The plus at the field, and one of its entries."""
+    ui("document.querySelector('.chat-plus').click(); 1"); time.sleep(0.3)
+    ui("[...document.querySelectorAll('.chat-pop-item')].find(b=>b.textContent.startsWith(%s)).click(); 1" % json.dumps(name))
+
+
+
 S = lambda e: ui('JSON.stringify(%s)' % e)
 V = lambda e: json.loads(S(e))
 requests_seen = []
@@ -140,7 +147,7 @@ try:
     check('the saved conversation matches (4 messages, edited text)', len(saved) == 4 and saved[2]['text'] == 'edited question', [m['text'][:20] for m in saved])
 
     # ---- title, pin, rename
-    ui("document.querySelector('.chat-pin-btn').click(); 1"); time.sleep(0.8)
+    ui("document.querySelector('.chat-more-btn').click(); 1"); time.sleep(0.3); ui("[...document.querySelectorAll('.chat-pop-item')].find(b=>b.textContent.startsWith('Pin')).click(); 1"); time.sleep(0.8)
     check('Pin keeps it at the top under Pinned', 'Pinned' in V("document.querySelector('.chat-list').textContent") and json.load(open(os.path.join(prof, 'Constellations', 'chats.json')))['chats'][0]['pinned'] is True)
     ui("document.querySelector('.chat-title').click(); 1"); time.sleep(0.3)
     ui("(()=>{const i=document.querySelector('.chat-title-input'); i.value='Fruit questions'; i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); return 1})()"); time.sleep(1)
@@ -187,8 +194,7 @@ try:
     check('a text file is refused politely', True)
 
     # ---- screenshots of the page you were on (this is a chat tab; the web tab is in the background)
-    ui("document.querySelector('.chat-capture-btn').click(); 1"); time.sleep(0.3)
-    ui("[...document.querySelectorAll('.chat-cap-item')].find(b=>b.textContent.startsWith('Visible')).click(); 1")
+    add('Screenshot of what')
     wait(lambda: count('.chat-attach .chat-thumb') == 1, 20)
     wait(lambda: count('.chat-attach .chat-thumb') == 1, 20)
     check('Visible part: a screenshot of your last web page is attached', count('.chat-attach .chat-thumb') == 1, V("document.querySelector('.chat-toast').textContent"))
@@ -198,8 +204,7 @@ try:
         ui("(document.querySelector('.chat-attach .chat-thumb-x')||{click(){}}).click(); 1"); time.sleep(0.3)
     check('the composer is empty before the next capture', count('.chat-attach .chat-thumb') == 0)
     ui("window.__lastCapture = null; 1")
-    ui("document.querySelector('.chat-capture-btn').click(); 1"); time.sleep(0.3)
-    ui("[...document.querySelectorAll('.chat-cap-item')].find(b=>b.textContent.startsWith('The whole')).click(); 1")
+    add('Screenshot of the whole')
     if not WINDOWS:   # the page is brought up to draw: it must not be seen or take anything
         main = host.main_window()
         ghost = wait(lambda: [w for w in host.windows() if w[0] != main[0]], 5, 0.05)
@@ -221,8 +226,7 @@ try:
     if not WINDOWS:   # going to that very tab while it is being captured
         chat_tab = V('window.__uiState.activeTab')
         web_tab = [t for t in V('window.__uiState.tabs.map(t => ({id: t.id, url: t.url || ""}))') if 'tall.html' in t['url']][0]['id']
-        ui("document.querySelector('.chat-capture-btn').click(); 1"); time.sleep(0.3)
-        ui("[...document.querySelectorAll('.chat-cap-item')].find(b=>b.textContent.startsWith('The whole')).click(); 1")
+        add('Screenshot of the whole')
         time.sleep(0.4)
         bridge({'type': 'show', 'view': web_tab}); time.sleep(9)
         main = host.main_window()
@@ -235,16 +239,16 @@ try:
         ui("[...document.querySelectorAll('.chat-attach .chat-thumb-x')].forEach(b=>b.click()); 1"); time.sleep(0.3)
 
     # ---- "this page" as reference
-    ui("document.querySelector('.chat-page-chip').click(); 1"); time.sleep(0.2)
-    check('the This page chip turns on', V("document.querySelector('.chat-page-chip').getAttribute('aria-pressed')") == 'true')
+    add('The page you were on'); time.sleep(0.2)
+    check('the This page chip turns on', V("document.querySelector('.chat-page-chip').offsetWidth") > 0)
     type_send('what is this page about?'); wait_idle(30)
     sysmsg = requests_seen[-1]['messages'][0]['content']
     check('the page text reaches the model as reference', 'Tall Page' in sysmsg and 'The very end' in sysmsg, sysmsg[-300:])
-    check('the chip turns itself off after sending', V("document.querySelector('.chat-page-chip').getAttribute('aria-pressed')") == 'false')
+    check('the chip turns itself off after sending', V("document.querySelector('.chat-page-chip').offsetWidth") == 0)
     check('the answer lists the "Reading this page" step', 'Reading this page' in V("document.querySelector('.chat-msg.assistant:last-of-type').textContent") or V("window.__uiState.chat.messages.slice(-1)[0].steps.includes('Reading this page')"))
 
     # ---- tools switches
-    ui("document.querySelector('.chat-tools-btn').click(); 1"); time.sleep(0.4)
+    ui("document.querySelector('.chat-plus').click(); 1"); time.sleep(0.4)
     check('the tools button shows two switches', count('.chat-pop-switch') == 2)
     ui("document.querySelectorAll('.chat-pop-switch button')[1].click(); 1"); time.sleep(1)
     check('turning off Control the page is saved', json.load(open(os.path.join(prof, 'Constellations', 'settings.json'))).get('aiControl') is False)
@@ -263,7 +267,7 @@ try:
     ui("document.querySelector('.chat-lightbox').click(); 1"); time.sleep(0.2)
     check('and it closes again', count('.chat-lightbox') == 0)
     ui("document.querySelector('.chat-side-toggle').click(); 1"); time.sleep(0.6)
-    check('the chat list can be hidden', V("document.querySelector('.chat-side').getBoundingClientRect().width") < 5)
+    check('the chat list can be hidden', V("document.querySelector('.chat-side').getBoundingClientRect().right <= document.querySelector('.chat-page').getBoundingClientRect().left + 5"))
     ui("document.querySelector('.chat-side-toggle').click(); 1"); time.sleep(0.6)
 
     # ---- delete removes the pictures too

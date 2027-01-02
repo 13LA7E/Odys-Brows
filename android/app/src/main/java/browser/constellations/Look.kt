@@ -144,6 +144,15 @@ object Look {
     const val TRASH = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"
     const val HAND = "M12 21c-4 0-6-3-7-7l-1-3 2-.5 2 3V5.500a1.300 1.300 0 0 1 2.600 0V11M10.600 11V4.500a1.300 1.300 0 0 1 2.600 0V11M13.200 11V5.500a1.300 1.300 0 0 1 2.600 0V12M15.800 12V8a1.300 1.300 0 0 1 2.600 0v6c0 4-2.400 7-6.400 7"
     const val FINGER = "M7 19c1-2 1.500-4 1.500-7a3.500 3.500 0 0 1 7 0c0 3-.3 5.500-1.200 8M12 12c0 4-.6 6.500-2 9M5 16.500c.4-1.300.5-2.800.5-4.500a6.500 6.500 0 0 1 11-4.700M18.400 10c.2.700.2 1.300.2 2 0 2.500-.2 4.500-.7 6.500M7 5.300A9 9 0 0 1 17 5"
+    const val CHECK = "M5 5h14v14H5zM8.5 12l2.500 2.500 4.500-5"
+    const val HEAD = "M6 5v14M18 5v14M6 12h12"
+    const val BOLD = "M8 5h5a3.500 3.500 0 0 1 0 7H8zM8 12h6a3.500 3.500 0 0 1 0 7H8z"
+    const val SLANT = "M10 5h7M7 19h7M14 5l-4 14"
+    const val QUOTE = "M6 5v14M11 8h8M11 12h8M11 16h5"
+    const val LINK = "M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"
+    const val UNDO = "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"
+    const val REDO = "M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"
+    const val PEN = "M5 19l1-4L16 5l3 3L9 18zM14 7l3 3"
     const val PRINT = "M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"
 
     private val fonts = HashMap<Int, Typeface>()

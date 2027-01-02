@@ -17,7 +17,7 @@ import android.widget.TextView
 /** Whole-screen pages of the app itself: settings, history, bookmarks, passwords. One lies on the other; Back goes one down. */
 @SuppressLint("ViewConstructor")
 class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Unit) : FrameLayout(ui) {
-    private class Leaf(val name: String, val fill: Sheet.() -> Unit, val gone: () -> Unit) { var view: View? = null; var at = 0 }
+    private class Leaf(val name: String, val fill: Sheet.() -> Unit, val gone: () -> Unit) { var view: View? = null; var foot: View? = null; var at = 0 }
     private val pile = ArrayList<Leaf>()
     private val pad = android.graphics.Rect()
     val isOpen get() = pile.isNotEmpty()
@@ -37,7 +37,7 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
 
     fun open(name: String, gone: () -> Unit = {}, fill: Sheet.() -> Unit) {
         if (peeking) { peeked = name to fill; return }
-        pile.lastOrNull()?.let { l -> l.at = (l.view as ScrollView).scrollY; l.view?.visibility = GONE }
+        pile.lastOrNull()?.let { l -> l.at = (l.view as ScrollView).scrollY; l.view?.visibility = GONE; l.foot?.visibility = GONE }
         val l = Leaf(name, fill, gone)
         pile += l
         put(l, true)
@@ -46,7 +46,7 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
 
     private fun put(l: Leaf, coming: Boolean) {
         val col = Sheet(ui, this).apply { orientation = LinearLayout.VERTICAL }
-        l.view?.let(::removeView)
+        l.view?.let(::removeView); l.foot?.let(::removeView); l.foot = null
         val s = Scroll(context).apply { slimBar(); clipToPadding = false; setPadding(pad.left, pad.top, pad.right, pad.bottom); isFillViewport = true }
         s.addView(col, ViewGroup.LayoutParams(-1, -2))
         l.view = s
@@ -58,19 +58,32 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
         if (coming && Motion.on && pile.size > 1) { s.alpha = 0f; s.translationX = dp(24f); s.animate().alpha(1f).translationX(0f).setDuration(Motion.CALM).setInterpolator(Motion.OUT).start() }
     }
 
+    /** A strip that stays at the lower edge, above the keyboard, while the page on top scrolls. */
+    fun foot(v: View) {
+        val l = pile.last()
+        v.setBackgroundColor(Look.BG); v.isClickable = true
+        l.foot = v; addView(v, LayoutParams(-1, dp(52), android.view.Gravity.BOTTOM)); inset(l)
+    }
+    private fun inset(l: Leaf) {
+        // The pill is not there while a page is open, so the strip needs no room for it.
+        val b = (pad.bottom - dp(32)).coerceAtLeast(0)
+        l.view?.setPadding(pad.left, pad.top, pad.right, if (l.foot == null) pad.bottom else b + dp(52))
+        l.foot?.let { f -> f.setPadding(pad.left, 0, pad.right, 0); (f.layoutParams as LayoutParams).let { if (it.bottomMargin != b) { it.bottomMargin = b; f.layoutParams = it } } }
+    }
+
     /** Draws the page on top anew, where it was scrolled to. */
     fun refresh() { pile.lastOrNull()?.let { l -> l.at = l.view?.scrollY ?: 0; put(l, false) } }
 
     fun back() {
         val l = pile.removeLastOrNull() ?: return
         ui.hideKeyboard()
-        if (pile.isEmpty()) { appear(false, dp(24f)); val v = l.view; postDelayed({ removeView(v) }, Motion.QUICK + 20); changed(false) } else { removeView(l.view); refresh(); pile.last().view?.visibility = VISIBLE }
+        if (pile.isEmpty()) { appear(false, dp(24f)); val v = l.view; val f = l.foot; postDelayed({ removeView(v); removeView(f) }, Motion.QUICK + 20); changed(false) } else { removeView(l.view); removeView(l.foot); refresh(); pile.last().view?.visibility = VISIBLE }
         l.gone()
     }
 
     fun closeAll() { while (isOpen) back() }
 
-    fun room(l: Int, t: Int, r: Int, b: Int) { pad.set(l, t, r, b); for (x in pile) x.view?.setPadding(l, t, r, b) }
+    fun room(l: Int, t: Int, r: Int, b: Int) { pad.set(l, t, r, b); pile.forEach(::inset) }
 }
 
 /** Keeps one of its parts at the top while the rest goes by below it, where there is the height for it. */
@@ -107,6 +120,8 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
         addView(box, LayoutParams(-1, -2))
         post { (parent as? Scroll)?.let { it.clipChildren = false; it.held = box; it.requestLayout() } }
     }
+
+    fun foot(v: View) = sheets.foot(v)
 
     /** Two fingers drawn apart (1) or together (-1) on it. */
     var pinched: ((Int) -> Unit)? = null
