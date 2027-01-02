@@ -33,12 +33,16 @@ def start():
     p = launch([], prof)
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(2)
     bridge({'type': 'open', 'url': BASE})
-    return p, wait(lambda: page_ws(BASE), 10)
+    ws = wait(lambda: page_ws(BASE), 10)
+    # Its address is there before its document is: a question asked in between is lost with the document it was asked in.
+    early = ev(ws, '[document.title, document.readyState, location.href]'); print('   the page at first:', early)
+    wait(lambda: ev(ws, "document.readyState + document.title") == 'completeFiles', 10, .1)
+    return p, ws
 
 
 p, ws = start()
 try:
-    check('400 MB of files are loaded', ev(ws, GET % (0, 100)) > 400_000_000)
+    got = ev(ws, GET % (0, 100)); check('400 MB of files are loaded', isinstance(got, int) and got > 400_000_000, got)
     time.sleep(2)
     ev(ws, GET % (0, 5))
     check('the first ones are still kept', all(ASKED[f'/f{i}'] == 1 for i in range(5)), [ASKED[f'/f{i}'] for i in range(5)])
