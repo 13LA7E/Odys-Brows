@@ -185,6 +185,7 @@ class Trail(c: Context, private val on: Actions) : FrameLayout(c) {
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (!finds(isOpen, e)) return false
         touched = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
         val r = super.dispatchTouchEvent(e)
         // After the tap itself, which Android hands out a moment later.

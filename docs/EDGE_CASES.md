@@ -430,6 +430,13 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Paused before the last piece (it must not finish by itself), cancelled while it is put together, the line is gone for long (it waits, paused), the browser is closed (nothing is left), the link has run out (open the page again).
 - Private: never in Downloads, in the list on the disk or under its name anywhere; the password store is locked or the question who it is was cancelled; harmful (deleted); a crash in between (cleared at the next start); a private window.
 
+The player and what opens over it (F5):
+
+- From the moment something else comes to the front the player gets no finger, swipe, key or focus: also while it fades, for a finger that lay on it already, with animations slowed down or off, and for a screen reader.
+- What plays goes on under the phone's pages and under the computer's cards; another page on the computer ends it, as before. Back: the same point, speed and sound; buttons, subtitles, full picture and the turned screen with it.
+- Several pages over it, closed one by one; opened from Downloads and covered by Downloads again; another film opened from the page that lies over it; its tab closed; a link from another app or from History; the site leaves full screen meanwhile; the phone turned; the app left (no small window of a player nobody sees); the private folder (nothing kept).
+- A layer on its way out lets a new finger through at once. On the computer a card that is going keeps its hole in the page for the 0.15 s it needs: a click there goes nowhere. Not handled: the system gives the hole's place to our window.
+
 ## §13d Glass and springs (B8)
 
 - Behind it: white, black, one strong colour, words, a page that changes without scrolling, another tab (nothing of the page before may stay in the glass), a private tab, no page at all, the keyboard open.

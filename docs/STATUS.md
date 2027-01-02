@@ -219,6 +219,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02: Claude Code / Opus 5.6: F5, the player lets go when something else opens (branch `f-fixes`)
+- **Reproduced first.** Phone: a site's video in our player, its download's message "Show": Downloads lay *under* the player, whose ground is clear over a site's video, so the page was seen and the player took every tap (new test `over`, 5 of 7 failing on the old version). PC: the player is a modal dialog, and the address bar, search, questions and the assistant opened under it, dead.
+- **Cause.** Nobody told the player that something else had come to the front. It only knew "open" and "closed".
+- **Phone.** The player now also knows "behind": `Sheets.open` tells it that a page lies over it, `Sheets.back` that the page is gone. Behind, it takes no finger, no key and no focus from that moment (also while it fades; a finger still on it lets go), gives back the screen's turning, light and status bar, is not read out and does not become a small window. What plays goes on. Back, it is there with its buttons at the same point. A link from another app or an address opened from History closes it. Everything else that goes away (cards, trail, bar, messages, pages) leaves new fingers to what lies under it at once (`finds` in Motion.kt).
+- **Also fixed on the way:** a change of the look (battery saver, dark mode) while a film played drew the app anew and lost the player; it waits now.
+- **PC** (`ui/media.js`, `ui/live.js`): a card, menu, question, the search or the Helm being typed in puts the player aside, and it returns when that is gone; another page or tab ends it as before, and coming back shows it again at the same point and speed, standing still. From the private folder nothing is kept.
+- Verified: phone `over` and `ways` (see below for the rest), also with animations ten times as long; PC `player_layers` 23 of 23, `films` 29, `downloads_page` 28, `deck` 40. Edge cases: EDGE_CASES §13c. **Needs testing on:** a real phone; Windows (`player_layers` is on its list).
+
 ### 2027-01-02: Claude Code / Opus 5.6: F1 to F4, curves, scrolling and room (branch `f-fixes`)
 - **F1, jagged curves.** Three causes, none of them the drawing itself: (1) the engine cut the notch and the page's corners for an interface at 100%; at 110% (or 90, 125) the curves did not meet, and in the gap an older picture of the page showed as a broken line; (2) the trail's width slides as a property of `#app`, which nobody watched, so its cut-out kept the width of the first frame; (3) at a scaled screen the page's left edge fell between two pixels. The interface now reports its real size and place, and the trail ends on a whole pixel (up to 2 units narrower or wider, only when the interface is scaled).
 - **F2:** all of Settings scrolls, wherever the pointer is; the menu stays put and scrolls by itself when the window is low.

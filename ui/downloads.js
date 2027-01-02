@@ -181,10 +181,10 @@ function privatePage(page, folder, callbacks) {
   page.append(list, foot);
 }
 
-/** The page is left, or the folder closed by hand: the player ends, and nothing of the folder stays here. */
+/** The page is left, or the folder closed by hand: nothing of the folder stays here, what plays from it neither. */
 export function leaveDownloads(state) {
-  closePlayer();
   if (!state.privateFolder) return;
+  closePlayer();
   forget(state.privateFolder.items);
   state.privateFolder = null;
   window.odysseyBridge?.(JSON.stringify({ type: 'private-lock' }));

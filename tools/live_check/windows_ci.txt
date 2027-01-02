@@ -103,3 +103,4 @@ page_reach
 private_file
 corners_sizes
 own_pages
+player_layers
