@@ -29,13 +29,23 @@
     }
     return still ? small : null;
   }
+  /** A film's own page: the film fills the window and nothing scrolls. Its player shows and hides its buttons by itself; they stay where
+      they are. (Silent and endless is a moving background, not a film.) */
+  const watching = () => (document.scrollingElement?.scrollHeight ?? 0) <= innerHeight + 4 && [...document.querySelectorAll('video')].some((v) => {
+    const r = v.getBoundingClientRect();
+    return r.height >= innerHeight * .8 && r.width >= innerWidth * .8 && !(v.muted && v.loop);
+  });
   const useful = (el) => el.matches(USE) || !!el.querySelector(USE) || !!el.shadowRoot;
   /** Where it would be without us. */
   const place = (el) => { const r = el.getBoundingClientRect(), up = moved.has(el) ? -parseFloat(getComputedStyle(el).translate.split(' ')[1] || 0) : 0; return { left: r.left, right: r.right, top: r.top + up, bottom: r.bottom + up }; };
 
   function look() {
     clearTimeout(me.timer);
-    if (!me.room || document.fullscreenElement) { down(); return; }
+    if (!me.room || document.fullscreenElement || watching()) {
+      down();
+      if (me.room) me.timer = setTimeout(look, 400);
+      return;
+    }
     const [l, r, t] = me.room, top = innerHeight * t, up = innerHeight - top + GAP, found = new Set();
     const scan = (x0, x1, y0, y1) => {
       for (let i = 0; i <= 6; i++) for (let j = 0; j <= 4; j++) {

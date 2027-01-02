@@ -18,8 +18,11 @@ PAGES = {
     # A film over the whole window, in wrappers that have no height of their own.
     'film': '<style>html,body{margin:0;height:100%;background:#000}</style><div id=app><div><div><div id=v style="position:absolute;left:0;top:0;width:100%;height:100%;background:#25c"></div>'
             '<div id=it style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#c32"><button id=go onclick="window.hit=1" style="display:block;margin:20px auto;width:120px;height:40px">Pause</button></div></div></div></div>',
-    'film2': '<style>html,body{margin:0;height:100%;background:#000}</style><div id=app><div style="position:absolute;left:0;right:0;bottom:0;height:90px"><video id=v style="position:fixed;left:0;top:0;width:100%;height:100%;background:#25c"></video>'
+    'film2': '<style>html,body{margin:0;height:100%;background:#000}</style><div id=app><div style="position:absolute;left:0;right:0;bottom:0;height:90px"><video id=v muted loop style="position:fixed;left:0;top:0;width:100%;height:100%;background:#25c"></video>'
              '<div id=it style="position:absolute;inset:0;background:#c32"><button id=go onclick="window.hit=1" style="display:block;margin:20px auto;width:120px;height:40px">Pause</button></div></div></div>',
+    # A film's own page: its player's buttons stay where they are (owner, 2 Jan 2027).
+    'player': '<style>html,body{margin:0;height:100%;background:#000}</style><video id=v style="position:fixed;left:0;top:0;width:100%;height:100%;background:#25c"></video>'
+              '<div id=it style="position:fixed;left:0;right:0;bottom:0;height:90px;background:#c32"><button id=go>Pause</button></div>',
     'own': f'{LONG}<div id=it style="{BAR};translate:0 -3px"><button id=go>Own</button></div>',
 }
 for name, body in PAGES.items():
@@ -84,6 +87,8 @@ try:
     # What is to be left alone.
     w = show('plain'); time.sleep(2)
     check('a bar at the side and a clear sheet stay', box(w, '#side')[3] == tall(w) and box(w, '#it')[3] == tall(w), (box(w, '#side'), box(w, '#it')))
+    w = show('player'); time.sleep(2)
+    check("a film's own page: the player's buttons stay where they are", helm() == 'shown' and box(w, '#it')[3] == tall(w), (helm(), box(w, '#it'), tall(w)))
     w = show('own'); time.sleep(2)
     check("a page's own shift is not touched", ev(w, "document.querySelector('#it').style.translate") == '0px -3px', ev(w, "document.querySelector('#it').style.translate"))
     # Full screen, and a Helm at the top.
