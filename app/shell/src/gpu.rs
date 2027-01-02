@@ -15,8 +15,12 @@
 //! Integrated: GLVND's EGL vendor file of Mesa, `__GLX_VENDOR_LIBRARY_NAME=mesa` and Mesa's
 //! `DRI_PRIME=<the chip's PCI name>`. Dedicated: NVIDIA's EGL vendor file and PRIME render offload.
 //! Anything the user has set already is kept.
+//!
+//! The integrated chip also decodes films. On X11 Chromium takes the NVIDIA chip for the one in use,
+//! cannot decode with it and never looks at the other, so it has to be named
+//! (`media/gpu/vaapi/vaapi_wrapper.cc`, `PreSandboxInitialization`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Want {
@@ -50,6 +54,8 @@ struct Card {
     vendor: String,
     pci: String,
     screen: bool,
+    /// `/dev/dri/renderD128`, where films are decoded.
+    render: Option<PathBuf>,
 }
 
 fn cards() -> Vec<Card> {
@@ -87,6 +93,12 @@ fn cards() -> Vec<Card> {
                 vendor,
                 pci: pci_name(&name),
                 screen: has_screen(&card),
+                render: std::fs::read_dir(dev.join("drm")).ok().and_then(|d| {
+                    d.flatten()
+                        .map(|e| e.file_name())
+                        .find(|n| n.to_string_lossy().starts_with("renderD"))
+                        .map(|n| Path::new("/dev/dri").join(n))
+                }),
             })
         })
         .collect();
@@ -124,6 +136,18 @@ pub fn apply(args: &[String]) -> &'static str {
     if !is_hybrid(&vendors) {
         return "gpu: one graphics chip, nothing to choose";
     }
+    let chip = cards
+        .iter()
+        .find(|c| !c.vendor.trim().eq_ignore_ascii_case("0x10de"));
+    let films = || {
+        if let Some(node) = chip.and_then(|c| c.render.clone()) {
+            let _ = engine_cef::FILM_CHIP.set(node);
+        }
+    };
+    // Started by ourselves (after an update, say): this is what we set below.
+    if chip.is_some_and(|c| std::env::var("DRI_PRIME").is_ok_and(|v| v == c.pci)) {
+        films();
+    }
     if std::env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_some()
         || std::env::var_os("__GLX_VENDOR_LIBRARY_NAME").is_some()
         || std::env::var_os("DRI_PRIME").is_some()
@@ -144,10 +168,7 @@ pub fn apply(args: &[String]) -> &'static str {
             let Some(mesa) = glvnd_file("50_mesa.json") else {
                 return "gpu: no Mesa driver files; the system's choice is kept";
             };
-            let Some(chip) = cards
-                .iter()
-                .find(|c| !c.vendor.trim().eq_ignore_ascii_case("0x10de"))
-            else {
+            let Some(chip) = chip else {
                 return "gpu: no integrated chip found";
             };
             // The desktop draws on the chip the screen hangs on; a page drawn by the other chip
@@ -158,6 +179,7 @@ pub fn apply(args: &[String]) -> &'static str {
             set("__EGL_VENDOR_LIBRARY_FILENAMES", &mesa);
             set("__GLX_VENDOR_LIBRARY_NAME", "mesa");
             set("DRI_PRIME", &chip.pci);
+            films();
             "gpu: integrated chip (Mesa)"
         }
     }
