@@ -227,8 +227,8 @@ Copy this template for each session:
 - **"CEF 156" in Settings > About** was a written number; it now comes from the program. The number sent to the Chrome Web Store for extension updates was 156 as well, now 158.
 - **Something white when the trail slides out** (sixth report): for a frame or two a strip of up to 10 px ahead of it showed what lies behind the page. The trail's own colour lies there now; measured at full speed, `linux_rail_slide.py` 19/19 (strip seen in 3 of 19 pictures before).
 - **Assistant with a real model:** see the commit before; faults fixed: questions about an attached page, endless use of tools, lists on pages.
-- **Checks:** page_bottom 45/45, floating_rail 39/39, glass 23/23, own_pages 57/57, free_stars 35/35, helm_autohide 15/15, notch_autohide 9/9, helm_position 30/30, settings_page 28/28, corners_sizes 40/40, bars_apart 12/12, player_layers 23/23, all seven boards, 264 unit tests, clippy and fmt. **Not yet:** the full sweep, Windows.
-- **Next:** the owner picks one of three designs for the Helm (pictures); then a release with their yes.
+- **Checks:** page_bottom 45/45, floating_rail 39/39, glass 23/23, own_pages 57/57, free_stars 35/35, helm_autohide 15/15, notch_autohide 9/9, helm_position 30/30, settings_page 28/28, corners_sizes 40/40, bars_apart 12/12, player_layers 23/23, all seven boards, 264 unit tests, clippy and fmt. Full Linux sweep on `3c53ae9`: 150 of 157 passed; the other seven stop before they check anything (`ext_flash`, `prompts_overlays`, `windows_location`: Windows only; `ai_real`: no key; `translate_offline`: no network there; `update_flow`: needs the Python package cryptography; `ui_broken`: needs a packaged program). **Not yet:** Windows.
+- **Next:** the three Helm designs were turned down; six bolder, moving ones are with the owner as a private page. None is built before they pick. Then a release with their yes.
 
 ### 2027-01-02 · Claude Code / Opus 5.6 · Release 0.3.0 (owner's go)
 
