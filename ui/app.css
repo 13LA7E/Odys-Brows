@@ -23,6 +23,11 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   transition: transform var(--dur-slow) var(--ease-in-out);
 }
 #app[data-rail-float='1'][data-rail='hidden'] .rail { transform: translateX(calc(-100% - 8px)); }
+/* Its opening in the page's window can be a frame ahead of the drawing: what shows there is the trail's own colour, not the page's ground. */
+#app[data-rail-float='1'][data-over-page='1']::before {
+  content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: calc(var(--rail-w) + 8px); z-index: 1;
+  border-radius: 0 var(--r-popover) var(--r-popover) 0; background: var(--bg); pointer-events: none;
+}
 /* The free stars (G5, G6): shortcuts and pinned tabs in the sky beside the trail. */
 .rail-stars { position: absolute; left: 0; width: 100%; }
 .rail-stars[data-scrolls] { overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }

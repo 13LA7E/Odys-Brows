@@ -304,6 +304,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Bars that can share a corner (Helm at the left, floating trail) must not lie over each other at any interface size (`bars_apart.py`).
 - A player over the whole window inside wrappers without a height of their own: what stands at its lower edge may be moved for the Helm, never something that holds the film. Moved, a wrapper becomes what the film measures itself by, and it is gone (`page_bottom.py`, `film`, `film2`).
 - The floating trail over our own pages too, opened first or after others, in small windows, at every interface size; it must leave them free once it has slid away (`floating_rail.py`, `own_pages.py`).
+- While a bar slides out over a page, its opening in the page's window is a frame ahead of the drawing: what lies there must have the bar's own colour (`linux_rail_slide.py`).
 - The light under the pointer on the Helm: entering at one edge, leaving at the other, coming back while it fades (`glass.py`).
 - A version shown to people or sent to others comes from the program, never from a number written into a page (`engine_cef::version`).
 - Round corners over a page (Q-52): a screen scale with half pixels, a window whose size is not whole pixels, a page that changes colour, something sliding, full screen, a split view, a card that sticks out of the page.
