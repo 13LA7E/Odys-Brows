@@ -8,6 +8,8 @@ set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ "${1:-}" == --inside ]]; then
     ip link set lo up && mount -t tmpfs -o mode=1777 tmpfs /tmp/.X11-unix || exit 1
+    # This check shows the computer's address in the home network; in here there is none.
+    [[ $2 != devices ]] || ip addr add 10.77.0.5/32 dev lo
     # The virtual screen's socket is named after its process number, which is the same in every space.
     # The real sound server is out of reach too: host.py starts one for each check.
     mount -t tmpfs -o mode=0700 tmpfs /mnt && export XDG_RUNTIME_DIR=/mnt

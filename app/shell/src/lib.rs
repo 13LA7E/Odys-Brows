@@ -2549,7 +2549,7 @@ impl Shell {
                     return;
                 };
                 self.agent_pending.insert(id, (view, tx));
-                engine.run_page_script_apart(view, script);
+                engine.run_page_script_apart(view, script, 1000);
             }
             R::Where => {
                 let at = self.agent_target().and_then(|v| self.tab_urls.get(&v));
@@ -3997,6 +3997,7 @@ impl Shell {
                             "{}({look}, (l) => console.debug('__ody_agent__:{id}:' + JSON.stringify(l)), {no_voice:?});",
                             include_str!("reading.js").trim_end()
                         ),
+                        60_000, // it only reads
                     );
                 }
             }

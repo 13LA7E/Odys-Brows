@@ -480,6 +480,7 @@ The player and what opens over it (F5):
 
 ## §13i What the assistant sees, uses and keeps (I)
 
+- A page that is busy for longer than we wait (long tasks, a big page still loading): what only reads arrives afterwards, what acts on the page doesn't (`tab_more`, `translate_offline`).
 - **Seen**: a piece that was taken out is never sent again, also after a restart, and can come back; a picture of an earlier version of an answer stays as long as that version. Unknown size of the model: no share is shown, only about how many tokens. Too long: the oldest messages go and the answer says so; the last question always stays.
 - **Model**: another one chosen while the answer about the first is on its way; a server that doesn't say what it can do; an old server that answers 404; a tab for pictures goes when the model can't make them; sound or film for a model that takes none is refused before it is read.
 - **Sources**: a number without a source stays plain text; numbers inside code are left alone; the same address twice has one number; more than eight.
