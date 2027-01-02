@@ -1,0 +1,11 @@
+[package]
+name = "g1-glass"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone spike, not part of any workspace.
+[workspace]
+
+[dependencies]
+cef = { version = "=158.1.1", default-features = false }

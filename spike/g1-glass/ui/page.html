@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>page</title><style>body{margin:0;font:28px/1.5 serif}.s{height:120px;padding:10px 40px;color:#fff}video{position:fixed;left:520px;top:480px;width:520px;height:292px}</style>
+<div id=a></div><video id=v src=film.webm muted autoplay loop></video><script>
+for(let i=0;i<60;i++)a.insertAdjacentHTML('beforeend',`<div class=s style="background:hsl(${i*47} 80% 45%)">Line ${i}: some of the light you see on a clear night left its star long before anyone looked up</div>`);
+if(location.hash=='#scroll'||location.search.includes('scroll')){let y=0;(function f(){y=(y+4)%5000;scrollTo(0,y);requestAnimationFrame(f)})()}
+const q=new URLSearchParams(location.search);if(q.has('novideo'))v.remove();
+if(q.has('report')){const t=[];let l=0;(function f(n){if(l)t.push(n-l);l=n;requestAnimationFrame(f)})(performance.now());setTimeout(()=>{t.length=0},2500);setTimeout(()=>{t.sort((a,b)=>a-b);const k=window.v?.getVideoPlaybackQuality?.();fetch('http://127.0.0.1:8899/?'+new URLSearchParams({frames:t.length,p50:t[t.length>>1]?.toFixed(1),p99:t[Math.floor(t.length*.99)]?.toFixed(1),late:t.filter(x=>x>25).length,dropped:k?.droppedVideoFrames}),{mode:'no-cors'})},10500)}
+</script>
