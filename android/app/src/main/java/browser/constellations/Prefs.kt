@@ -51,6 +51,8 @@ object Prefs {
     var greetingName by Kept("greetingName", "")
     var trailHint by Kept("showTrailHint", true)
     var wallpaperDim by Kept("wallpaperDim", 40)
+    /** The task and the link the app was begun by, as a number. Not in a backup. */
+    var begunBy by Kept("_begunBy", "")
     // Shields
     var shields by Kept("shieldsEnabled", true)
     var hideCookieNotices by Kept("hideCookieNotices", true)

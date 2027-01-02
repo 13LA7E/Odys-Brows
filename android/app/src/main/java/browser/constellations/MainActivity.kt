@@ -107,7 +107,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         Shared.begin(this, tabs.book)
         Shared.watcher = ::arrivals
         root.postDelayed({ if (!isDestroyed && resumed) Updates.look(this, false) }, 20_000)
-        if (saved != null || !open(intent)) { show(tabs.active); if (saved == null) touched(intent) }
+        if (saved != null || opened(intent) || !open(intent)) { show(tabs.active); if (saved == null) touched(intent) }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Sound.PLAYER) Now.playing?.let { p -> if (p is PagePlay && p.tab in tabs.open) show(p.tab) else if (p is FilePlay) player.open(p) } else if (intent.action == Keep.DOWNLOADS) { closeAll(); if (player.inFront) downloadsPage() else if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else if (intent.action == Intent.ACTION_MAIN) begun = true else if (!touched(intent)) open(intent) }
@@ -143,6 +143,18 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             }
             else -> return false
         }
+        return true
+    }
+
+    /** Android hands the link that began the app over again when the app was renewed meanwhile. It was opened then: its tab, if there still is one, is shown. */
+    private fun opened(i: Intent?): Boolean {
+        val url = i?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return false
+        val by = "$taskId ${url.hashCode()}"
+        val was = Prefs.begunBy == by
+        Prefs.begunBy = by
+        if (was || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return true
+        // 0.0.10 kept no note of it: an address that is open already isn't opened twice at a start.
+        show(tabs.open.filter { !it.private && it.url == url }.maxByOrNull { it.used } ?: return false)
         return true
     }
 

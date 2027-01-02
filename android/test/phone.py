@@ -2021,18 +2021,28 @@ def t_upgrade():
     PAGES["/sign"] = "<h1>Sign</h1><script>const a=document.cookie+'|'+localStorage.seat+'|';if(location.search){document.cookie='sign=7;path=/;max-age=999999';localStorage.seat='8'}say('was '+a)</script>"
     start = lambda: sh("am start -W -n %s/browser.constellations.MainActivity" % APP)
     files = lambda: set(sh("run-as %s ls files shared_prefs" % APP).split())
+    def open_tabs():
+        """The tabs as the app keeps them: [(number, address)]. An empty address is a new tab."""
+        sh("input keyevent HOME"); time.sleep(2)
+        return [(t.get("id"), t.get("url", "")) for t in json.loads(sh("run-as %s cat files/tabs.json" % APP))["open"]]
     sh("am force-stop " + APP); adb("uninstall", APP); adb("install", os.path.join(up, "old.apk")); sh("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)
     sh("locksettings set-pin 1111")
     try:
         go("/sign?in"); heard("was "); time.sleep(1)
         go("/login"); f = see("Enter"); sh("input tap %d %d" % (W * .4, f[2] - 180 * D)); time.sleep(1); sh("input text captain")
         sh("input keyevent TAB"); time.sleep(.4); sh("input text s3cret-Star"); time.sleep(.4); sh("input keyevent ENTER"); kept = see("Keep this password?", 8); tap("Save"); see("Saved", 12); time.sleep(2.5)
-        go("/two"); go("/tall"); time.sleep(2); before = see("Open the trail"); had = files()
-        sh("input keyevent HOME"); time.sleep(2)
+        go("/two"); go("/tall"); time.sleep(2); made = open_tabs()
+        # A plain restart of the old one: by default the app begins with a new tab beside those that were open.
+        sh("am force-stop " + APP); start(); see("Open the trail", 15); before = open_tabs(); had = files()
+        check("the old one, started again, keeps its tabs", len(made) >= 4 and [t for t in before if t[1]] == [t for t in made if t[1]], (made, before))
+        # Begun by a link from another app, and that is how Android remembers it when the new one is there.
+        sh("am force-stop " + APP); go("/ground?246"); time.sleep(2); before = open_tabs()
         said_by = adb("install", "-r", os.path.join(up, "new.apk"), out=True)
         check("the new one installs over the old one", "Success" in said_by, said_by[-200:])
-        start(); after = see("Open the trail", 15)
-        check("the same tabs are open", before and after and before[0] == after[0], (before, after))
+        start(); see("Open the trail", 15); after = open_tabs(); start()
+        check("a link that is open already, opened again: shown, not opened twice", after and (sh("am force-stop " + APP), go("/ground?246"), time.sleep(2), open_tabs() == before)[-1]); start()
+        sh("am force-stop " + APP); go("/ground?135"); time.sleep(2); check("a new link opens a tab of its own", len(open_tabs()) == len(before) + 1); start()
+        check("the same tabs are open, no more and no fewer", after == before, (before, after))
         check("no file of the old one is gone", had <= files(), had - files())
         go("/sign"); check("still signed in on the site, and its own store is there", heard("was sign=7|8|") or any("sign=7" in x and "|8|" in x for x in said), said)
         open_page("Passwords"); check("the kept password is in the list", kept and see("127.0.0.1", 6), kept); leave()

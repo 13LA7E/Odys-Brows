@@ -221,6 +221,7 @@ Copy this template for each session:
 
 ### 2027-01-02 (evening): Claude Code / Opus 5.6: the last fixes of Android 0.0.11, and a test of the update
 - **Fixed on the phone:** the free stars stand in straight lines; the trail stays open when a tab is closed in it; on its side the pill is in the middle of the page; the assistant says so when it has used all its tool steps, instead of showing a raw call.
+- **Found by the new test, and fixed:** Android hands the link that began the app over once more when the app was renewed meanwhile, and it opened a second time (0.0.10 does so too). A note of the task and the link keeps it from that; coming from 0.0.10, an address that is open already is shown instead.
 - **New test `upgrade`:** installs the last release, signs in on a site, keeps a password, opens tabs, puts the new version over it, and looks whether all of that is still there and opens.
 - **Checked on GitHub for `ed63097`:** CI (Linux and Windows) passed. Windows live checks: 111 of 112 scripts; `notch_autohide` 8 of 9 (the opening for the top right bar was not seen at the first look; it passed in the six runs before). The workflow is green even when a script fails: read its summary. The check now says what it saw and after how long.
 - **Owner's word on versions:** Android 0.0.11 and the PC's 0.3.1 (the faults of 0.3.0) come first, without the new clear glass. The glass comes after them as PC 0.3.2 and Android 0.2. 0.3.0 stays as it is.
