@@ -171,6 +171,6 @@ GeckoView 162 has `GeckoWebExecutor.speculativeConnect`. Called for the search e
 
 - **Glass costs next to nothing:** off, light and full differ by less than the rounds do, in every row (before: 104, 105, 111 % for the film).
 - **The film:** on X11 Chromium takes the NVIDIA chip for the one in use, cannot decode with it, and never looks at the Intel one (`vaapi_wrapper.cc`, `PreSandboxInitialization`). Brave decodes in software too when it is made to run on X11. `gpu.rs` names the chip that draws (`--hardware-video-device-path`). `linux_film_chip.py` checks it. On a computer with one chip nothing changes; not tried on one with AMD.
-- **Its colours:** Chromium converts HD films with the older standard there, on purpose (`native_pixmap_egl_binding.cc`): full red is 231 instead of 253. Brave shows the same. No switch changes it, only one line in our own engine would.
+- **Its colours:** Chromium doesn't tell the graphics chip that a film is HD (`VaapiWrapper::BlitSurface`), so full red is 231 instead of 253, in Brave too. Since 2 Jan 2027 our own engine does (`tools/engine/film-colours.patch`): 253 for HD, 254 for SD (`linux_film_chip.py`).
 - **The heavy page:** the blocker costs 0 to 10 ms of it (measured with it off). The rest is in the engine; our build leaves out ThinLTO for want of memory, which may be the reason (unverified).
 - **Battery:** the processor's power counter showed no difference bigger than what ran beside it. A gain is likely from the processor time, but **not measured**.

@@ -1,6 +1,29 @@
-Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. **Two important fixes:** on Linux, the browser no longer sends details of nearby Wi-Fi networks to Google, and on both systems typed text can no longer end up at Google through a hidden window. New on Linux: find files from the address bar, and let the browser match your system's look; **each needs a separate program** (see below). There was no public version 0.2.0; everything planned for it is in this one. It also includes everything from 0.1.14 and earlier, listed below.
+Constellations 0.3.0, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. The largest update so far: pinned apps as free stars, notes, new settings, an assistant that shows what it sees and asks before it acts, films that need much less of the processor on Linux, location on Linux, and a newer engine. It also includes everything from 0.2.1 and earlier, listed below.
 
 **You have 0.1.8 or later?** It offers this version in Settings > About. Older versions need to be updated by hand, once (see "Install").
+
+## New in 0.3.0
+
+**For Windows and Linux**
+
+- **Pinned apps are free stars.** They float beside the trail, each in its own place, which you can change by dragging. You see which are open, asleep, playing or have something new. A line to the trail appears only for tabs opened from them.
+- **Notes.** Write, tick off, search, pin and sort them into folders, with Markdown and pictures. They save themselves, and have undo and a trash. Keep a page or a quotation with its link from any website. New note: Ctrl+Alt+N. Nothing is written from private windows without asking you.
+- **Settings in groups**, with a search and a live preview of the look.
+- **A glass look** for the command bar, cards and menus, which now move like springs. Settings > Appearance > "Glass": Full, Light or Off. Battery saver and reduced motion switch it off.
+- **Controls for what plays** in the command bar: previous and next, 10 seconds back or on, how far you have read, translate. A small sign shows over every page while the camera or microphone is in use, with a button that stops it.
+- **Save videos** from the card of what plays, from the page's menu or with Ctrl+Shift+Y. "Download privately" puts files straight into the private folder. Not for YouTube or copy-protected videos.
+- **The assistant** shows what it sees as chips you can remove, and how full the conversation is. It can search the web and numbers its sources. You can add tool servers (MCP); every use is asked about first, unless you allow a tool that only reads. Answers can be stopped, edited, asked again, branched and exported.
+- **Nothing lies under the command bar any more.** What a website fixes to the lower edge, such as cookie questions, input lines and video controls, moves above it.
+- **The backup file holds your notes too.** Conversations are not in it.
+- **Smooth round corners** at every screen scaling, a slim scrollbar on the browser's own pages, and Settings scroll wherever the pointer is.
+- **Translation and the reading view work on busy pages.** A page that was occupied for more than a second got neither.
+- **Security:** a review of what websites, downloads, updates, private windows and the assistant can reach, with everything that was found mended. A key for an AI service now belongs to its address and is never sent to another one.
+
+**For Linux only**
+
+- **Films need much less of the processor.** They are decoded by the graphics chip, also on laptops with two of them: on our test computer 45 % of one core instead of 105 %. Their colours are exact.
+- **Location works.** It comes from GeoClue, the location service of your system, or from a place you choose yourself (Settings > Privacy). Only websites you allow get it, and a small sign shows while it is used.
+- **The engine is Chromium 158**, built by us with H.264 and AAC.
 
 ## New in 0.2.1
 
@@ -144,12 +167,12 @@ Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars 
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.2.1.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.3.0.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.2.1_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.2.1_amd64.deb`.
-- `Constellations-0.2.1-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.3.0_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.3.0_amd64.deb`.
+- `Constellations-0.3.0-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
 **Coming from 0.1.8 or later?** Settings > About offers this version. **Coming from an earlier one? Install this one by hand, once.** Versions 0.1.0 to 0.1.7 cannot update themselves: they stop with "The update address is not allowed." Close the browser and install this version over the old one; your tabs, bookmarks and passwords stay. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` instead. After that, new versions are offered in Settings > About.
@@ -158,7 +181,10 @@ Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars 
 
 - `star-index` and `star-settings` do not come with the browser, and there is no public download for them yet.
 - On Windows there is no file search: text that begins with a colon is an ordinary search there, as before.
-- Linux: location does not work yet. No website gets one, also not one you allowed.
+- Linux: the automatic location needs GeoClue, which is not installed everywhere. Without it, choose a place by hand.
+- Over websites the glass is tinted, not blurred.
+- With a proxy or a VPN extension on, videos can't be saved: the download would go past it. The browser says so.
+- Heavy pages and many open tabs still need more memory than in Brave.
 - An extension that needs more than two seconds to start can still be missing in the first page. Reload it then.
 - Linux: right after the window was moved and resized, a very fast movement over its top edge does not always bring back the buttons there. Reach for them again.
 - Translations come from small models: now and then a word is wrong. Between two languages other than English it is slower and less exact.
@@ -174,4 +200,4 @@ Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars 
 - Faster downloads were measured on a simulated line, not on a real 1 Gbps one.
 - Claude's side panel passed our automated checks; nobody has yet had it do something on a page while signed in.
 - Rules that match on a page's text (`:has-text`) are not run, and YouTube changes its page often, so some ads can still show.
-- Linux: no hardware video decoding yet, and only X11 or XWayland.
+- Linux: only X11 or XWayland. Decoding by the graphics chip was tried on one laptop (Intel and NVIDIA).

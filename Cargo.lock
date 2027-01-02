@@ -91,7 +91,7 @@ dependencies = [
 
 [[package]]
 name = "ai"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "futures-util",
  "reqwest",
@@ -469,9 +469,9 @@ dependencies = [
 
 [[package]]
 name = "cef"
-version = "156.7.0+156.0.31"
+version = "158.1.1+158.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "292ba28510070fe38679adb866cb0dc2f8b5ccced8fd29e56e561ccda98b8cfb"
+checksum = "cda3f0e9aeb51f330a523b065cb3d5cf393e71a8552b3699f4f617c19de3a9b1"
 dependencies = [
  "cef-dll-sys",
  "libloading",
@@ -481,9 +481,9 @@ dependencies = [
 
 [[package]]
 name = "cef-dll-sys"
-version = "156.7.0+156.0.31"
+version = "158.1.1+158.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bdb47aa0db7e12990e90e37f5295ca7ec54446b35142ee8399442b53b9014f56"
+checksum = "0d2ef22ff483efebbb5eba85d75c56a5854d0ee75e58a68a37af94afc6a05f33"
 dependencies = [
  "anyhow",
  "cc",
@@ -812,7 +812,7 @@ checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
 
 [[package]]
 name = "desktop"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "dbus",
@@ -959,11 +959,11 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine-api"
-version = "0.2.1"
+version = "0.3.0"
 
 [[package]]
 name = "engine-cef"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "cef",
@@ -1311,7 +1311,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "history"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -2553,7 +2553,7 @@ dependencies = [
 
 [[package]]
 name = "segdl"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "aes",
  "cbc",
@@ -2675,7 +2675,7 @@ dependencies = [
 
 [[package]]
 name = "shell"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "ai",
  "base64 0.22.1",
@@ -2706,7 +2706,7 @@ dependencies = [
 
 [[package]]
 name = "shields"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "adblock",
  "base64 0.22.1",
@@ -2854,7 +2854,7 @@ dependencies = [
 
 [[package]]
 name = "sync"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "rcgen",
@@ -3379,7 +3379,7 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "vault"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "keyring",

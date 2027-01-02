@@ -25,7 +25,7 @@ object Backup {
     }
     fun lock(text: String, password: String, rounds: Int = ROUNDS): ByteArray {
         val head = ByteBuffer.allocate(HEAD).order(ByteOrder.LITTLE_ENDIAN).put(MAGIC).putInt(rounds).put(ByteArray(28).also { SecureRandom().nextBytes(it) }).array()
-        return head + cipher(Cipher.ENCRYPT_MODE, head, rounds, password).doFinal(text.toByteArray())
+        return (head + cipher(Cipher.ENCRYPT_MODE, head, rounds, password).doFinal(text.toByteArray())).also { check(it.size <= LARGEST) } // it could not be opened again
     }
     /** Null when the password is wrong or the file is damaged. Throws when it is no such file. */
     fun open(file: ByteArray, password: String): String? {
@@ -37,7 +37,7 @@ object Backup {
 }
 
 fun MainActivity.backupPage() = sheets.open("Backup") {
-    words("One file with your settings, bookmarks and, if you like, passwords, for another phone. Constellations on a computer opens it too and takes the bookmarks and passwords.")
+    words("One file with your settings, bookmarks, notes and, if you like, passwords, for another phone. Constellations on a computer opens it too and takes all but the settings. Conversations are not in it.")
     var with = false
     switch("With the passwords", "Needs your fingerprint or screen lock.", false) { with = it }
     button("Save a backup", true) {
@@ -52,17 +52,20 @@ fun MainActivity.backupPage() = sheets.open("Backup") {
         val bytes = runCatching { contentResolver.openInputStream(uri)?.use { it.readNBytesUpTo(Backup.LARGEST + 1) } }.getOrNull()
         if (bytes == null) say("That file can’t be read") else restore(bytes)
     } } }
-    words("Restoring replaces the settings and adds bookmarks and passwords that are not here yet.", 13f)
+    words("Restoring replaces the settings and adds bookmarks, notes and passwords that are not here yet.", 13f)
 }
 
 private fun MainActivity.write(password: String, passwords: Boolean) {
     say("Locking the backup")
     val phone = JSONObject(Prefs.all().mapValues { (_, v) -> if (v is Set<*>) JSONArray(v.toList()) else v })
     val marks = JSONArray(tabs.book.marks().map { JSONObject().put("url", it.url).put("title", it.title).put("folder", it.folder) })
-    Net.aside({ Backup.lock(JSONObject().put("phone", phone).put("bookmarks", marks).apply { if (passwords) put("passwords", vault.file()) }.toString(), password) }) { r ->
+    val notes = Notes.of(this)
+    notes.load { val some = notes.all.values.filter { it.trashed == 0L }.map { Note(it.id, it.text, it.folder, it.pinned, it.made, it.changed) }; var left = 0
+    Net.aside({ Backup.lock(JSONObject().put("phone", phone).put("bookmarks", marks).apply { if (passwords) put("passwords", vault.file()); left = notes.pack(some, this, Backup.LARGEST / 2) }.toString(), password) }) { r ->
         val file = r.getOrNull() ?: return@aside say("The backup could not be made")
         saveAs("constellations.backup", "application/octet-stream") { it.write(file) }
-    }
+        if (left > 0) cards.question("Not every picture fits", "$left of the pictures in your notes are not in the backup. The notes are. “Export all notes” in Notes saves every picture.", buttons = listOf("OK" to {}))
+    } }
 }
 
 private fun MainActivity.restore(file: ByteArray) {
@@ -76,11 +79,13 @@ private fun MainActivity.restore(file: ByteArray) {
             val have = book.marks().map { it.url }.toHashSet()
             var marks = 0
             o.optJSONArray("bookmarks")?.let { l -> for (i in l.length() - 1 downTo 0) l.optJSONObject(i)?.let { m -> if (Address.isWeb(m.optString("url")) && have.add(m.optString("url"))) { book.mark(m.optString("url"), m.optString("title"), m.optString("folder")); marks++ } } }
+            val notes = Notes.of(this); notes.load { val written = notes.unpack(o)
             // Settings of a computer have other meanings here; only those of a phone are taken.
             o.optJSONObject("phone")?.let { Prefs.put(it); Engine.apply(); Engine.tell(); restyle(); again() }
             val csv = if (o.isNull("passwords")) "" else o.optString("passwords")
-            fun told(n: Int) = say("Restored: $marks bookmarks" + if (n > 0) ", $n passwords" else "")
+            fun told(n: Int) = say("Restored: " + listOf(marks to "bookmark", written to "note", n to "password").filter { it.first > 0 || it.second == "bookmark" }.joinToString { (k, w) -> "$k $w" + if (k == 1) "" else "s" })
             if (csv.isEmpty()) told(0) else if (!vault.possible(this)) say("The passwords need a screen lock on this phone first") else Net.aside({ vault.bring(csv) ?: 0 }) { told(it.getOrDefault(0)) }
+            }
         }
     }))
 }

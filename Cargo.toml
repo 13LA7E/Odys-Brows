@@ -14,14 +14,14 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 # Licence not decided yet (Q-05): keep the crates unpublished until it is.
 publish = false
 
 [workspace.dependencies]
 # Pinned exactly: the CEF version follows the crate version (D-003, P0-02).
-cef = { version = "=156.7.0", default-features = false }
+cef = { version = "=158.1.1", default-features = false }
 engine-api = { path = "app/engine-api" }
 engine-cef = { path = "app/engine-cef" }
 segdl = { path = "app/segdl" }

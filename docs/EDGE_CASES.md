@@ -27,6 +27,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Both OSes. Linux: **Wayland and X11** behave differently for frameless windows, dragging, always-on-top windows and clipboard. Test both or say which you tested.
 - Paths with spaces, non-ASCII user names and long paths (Windows MAX_PATH 260).
 - Corrupted or half-written settings or database files: write atomically (write a temp file, then rename), recover with defaults, keep a backup, and tell the user.
+- A backup with notes: a note that is there already is never overwritten; pictures first, then the note; names from the file are checked (16 hex digits), so it can't write elsewhere; pictures that don't fit are counted and said; one from before the notes still opens; a file larger than can be opened again is not made.
 - Upgrading from an older version's data (schema migrations); downgrade not supported but must not crash.
 - Two copies of the app launched: single instance; a second launch opens its URL in the running app.
 - Linux keeps settings, data and caches in three folders (D-033): whatever reads or deletes a file names the right one, and clearing covers the cache folder too. A live check that puts the folders inside each other sees Chromium mirror the cache path; give them separate folders.

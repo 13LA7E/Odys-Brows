@@ -840,11 +840,14 @@ fn backup_done(result: Result<(String, Option<String>), String>) {
 
 /// Locks the backup and writes it to the downloads folder, readable by you alone.
 fn write_backup(
-    backup: &backup::Backup,
+    mut backup: backup::Backup,
     password: &str,
 ) -> Result<(String, Option<String>), String> {
     use std::io::Write;
-    let file = backup::lock(backup, password)?;
+    let left;
+    (backup.notes, backup.note_pictures, left) =
+        notes::Notes::new(profile_dir().join("notes")).pack(backup::LARGEST / 2);
+    let file = backup::lock(&backup, password)?;
     let path = segdl::unique_path(&segdl::default_download_dir(), "constellations.backup");
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -855,7 +858,11 @@ fn write_backup(
         .and_then(|mut f| f.write_all(&file).and_then(|()| f.sync_all()))
         .map_err(|e| format!("Not saved: {e}"))?;
     let path = path.to_string_lossy().into_owned();
-    Ok((format!("Saved {path}"), Some(path)))
+    let but = match left {
+        0 => String::new(),
+        n => format!(". Pictures in notes that did not fit: {n}"),
+    };
+    Ok((format!("Saved {path}{but}"), Some(path)))
 }
 
 fn bookmark_note(text: String, added: Option<usize>, path: Option<String>) {
@@ -2430,6 +2437,16 @@ impl Shell {
         match added {
             Ok(n) => done.push(count(n, "bookmark")),
             Err(e) => return backup_done(Err(e)),
+        }
+        if !backup.notes.is_empty() {
+            match self.notes.unpack(&backup.notes, &backup.note_pictures) {
+                Ok(n) => done.push(count(n, "note")),
+                Err(e) => {
+                    let done = done.join(", ");
+                    return backup_done(Err(format!("Restored: {done}. The notes were not: {e}")));
+                }
+            }
+            self.send_notes();
         }
         let Some(csv) = backup.passwords else {
             return backup_done(Ok((format!("Restored: {}.", done.join(", ")), None)));
@@ -4008,13 +4025,13 @@ impl Shell {
                 let backup = backup::Backup {
                     settings: load_settings_or_default(&dirs::config()),
                     bookmarks: self.bookmarks.list().to_vec(),
-                    passwords: None,
+                    ..Default::default()
                 };
                 let hwnd = engine.main_window_handle();
                 let vault = self.vault.clone();
                 std::thread::spawn(move || {
                     if !passwords {
-                        return backup_done(write_backup(&backup, &password));
+                        return backup_done(write_backup(backup, &password));
                     }
                     // Nothing is decrypted before you are verified, as for the export.
                     match auth::verify(hwnd, "Put saved passwords in a backup") {
@@ -4024,7 +4041,7 @@ impl Shell {
                                     passwords: Some(csv),
                                     ..backup
                                 };
-                                write_backup(&backup, &password)
+                                write_backup(backup, &password)
                             }));
                         }),
                         auth::Auth::Cancelled => backup_done(Err("Not verified".into())),

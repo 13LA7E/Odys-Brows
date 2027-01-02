@@ -16,9 +16,9 @@
 
 # The engine in the packages: built with tools/engine/ and kept as a release of its own. A new engine
 # gets a new name; a published one is never replaced.
-ENGINE_NAME="cef-linux64-156.0.35-h264"
-ENGINE_SHA256="90ef902cedc6c65de3344729158f2dff2ffaf55b606c63da1b92f528cecc5f57"
-ENGINE_URL="https://github.com/13LA7E/Odys-Brows/releases/download/engine-linux-156.0.35/$ENGINE_NAME.tar.xz"
+ENGINE_NAME="cef-linux64-158.0.7-h264"
+ENGINE_SHA256="4cfeaf673552a60084be9b6b70aa0f162a3e5a345393a890764f942e537c754b"
+ENGINE_URL="https://github.com/13LA7E/Odys-Brows/releases/download/engine-linux-158.0.7/$ENGINE_NAME.tar.xz"
 
 linux_engine_dir() {
     local store="$1/out/engine" archive

@@ -4,7 +4,7 @@
 
 use crate::wallpaper;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -293,6 +293,71 @@ impl Notes {
         Some(format!("data:{mime};base64,{data}"))
     }
 
+    /// For the backup: every note that is not in the trash, and its pictures as far as there is `room`
+    /// (bytes of base64). The number is of the pictures that did not fit or could not be read.
+    pub fn pack(&self, mut room: usize) -> (Vec<Note>, BTreeMap<String, String>, usize) {
+        use base64::Engine as _;
+        let notes: Vec<Note> = self.list().into_iter().filter(|n| n.trashed == 0).collect();
+        let (mut pictures, mut left) = (BTreeMap::new(), 0);
+        for name in notes.iter().flat_map(|n| pictures_in(&n.text)) {
+            if pictures.contains_key(name) {
+                continue;
+            }
+            let path = self.dir.join(name);
+            let size = std::fs::metadata(&path).map_or(usize::MAX, |m| m.len() as usize);
+            let data = (size < room / 4 * 3)
+                .then(|| std::fs::read(&path).ok())
+                .flatten()
+                .map(|b| base64::engine::general_purpose::STANDARD.encode(b));
+            match data {
+                Some(d) if d.len() <= room => {
+                    room -= d.len();
+                    pictures.insert(name.to_string(), d);
+                }
+                _ => left += 1,
+            }
+        }
+        (notes, pictures, left)
+    }
+
+    /// From a backup: adds the notes that are not here yet, and their pictures. What is here stays as it
+    /// is. Returns how many were added.
+    pub fn unpack(
+        &self,
+        notes: &[Note],
+        pictures: &BTreeMap<String, String>,
+    ) -> Result<usize, String> {
+        use base64::Engine as _;
+        let mut added = 0;
+        let here = self.list().len();
+        for n in notes {
+            let path = self.file(&n.id)?;
+            if path.exists() || n.text.len() > MAX_TEXT {
+                continue;
+            }
+            if here + added >= MAX_NOTES {
+                return Err("there are too many notes".into());
+            }
+            // The pictures first: a note must not show one that isn't there.
+            for name in pictures_in(&n.text) {
+                let to = self.dir.join(name);
+                if let Some(data) = pictures.get(name).filter(|_| !to.exists())
+                    && let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data)
+                {
+                    std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+                    write(&to, &bytes)?;
+                }
+            }
+            self.put(&Note {
+                folder: n.folder.chars().take(40).collect(),
+                trashed: 0,
+                ..n.clone()
+            })?;
+            added += 1;
+        }
+        Ok(added)
+    }
+
     /// Writes notes as Markdown: one without pictures as a file, more as a folder. Returns what was made.
     pub fn export(&self, ids: &[String], into: &Path) -> Result<PathBuf, String> {
         let notes: Vec<Note> = self
@@ -474,5 +539,45 @@ mod tests {
         );
         assert!(n.export(&[], &out).is_err());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_backup_brings_what_is_missing_and_changes_nothing_else() {
+        let at =
+            |n: &str| std::env::temp_dir().join(format!("cons-pack-{n}-{}", std::process::id()));
+        let (a, b) = (Notes::new(at("a")), Notes::new(at("b")));
+        let pic = "00000000000000aa.png";
+        std::fs::create_dir_all(&a.dir).unwrap();
+        std::fs::write(a.dir.join(pic), b"picture").unwrap();
+        let (one, two, gone) = ("0000000000000001", "0000000000000002", "0000000000000003");
+        a.save(one, &format!("One ![x](note:{pic})"), "Work", true)
+            .unwrap();
+        a.save(two, "Two", "", false).unwrap();
+        a.save(gone, "Gone", "", false).unwrap();
+        a.trash(gone, true).unwrap();
+        b.save(two, "Two, written on", "", false).unwrap();
+
+        let (notes, pictures, left) = a.pack(10_000);
+        assert_eq!((notes.len(), pictures.len(), left), (2, 1, 0));
+        assert_eq!(a.pack(4).2, 1); // no room for the picture, and it says so
+        assert_eq!(b.unpack(&notes, &pictures), Ok(1));
+        assert_eq!(b.unpack(&notes, &pictures), Ok(0));
+        let all = b.list();
+        let text = |id: &str| all.iter().find(|n| n.id == id).unwrap();
+        assert_eq!(text(two).text, "Two, written on");
+        assert_eq!(
+            (text(one).folder.as_str(), text(one).pinned),
+            ("Work", true)
+        );
+        assert_eq!(std::fs::read(b.dir.join(pic)).unwrap(), b"picture");
+        // A made-up file names no other place.
+        let bad = Note {
+            id: "../../x".into(),
+            ..Default::default()
+        };
+        assert!(b.unpack(&[bad], &pictures).is_err());
+        for n in [a, b] {
+            let _ = std::fs::remove_dir_all(n.dir);
+        }
     }
 }

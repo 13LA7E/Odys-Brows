@@ -50,7 +50,7 @@ APP=browser.constellations.android.beside python test/phone.py move scroll type
 python test/smooth.py                      # frames drawn and frames late for each gesture
 ```
 
-To try an update: `up/old.apk` is built with `-Preleases=http://127.0.0.1:8765/releases`, `up/new.apk` with `-Pas=0.0.10` as well, and `up/foreign.apk` is `new.apk` signed with any other key (all `assembleX64Debug`; both switches work in debug builds only). Then `UP=<folder> python test/phone.py renew renew_bar renew_alone`.
+To try an update: `up/old.apk` is built with `-Preleases=http://127.0.0.1:8765/releases`, `up/new.apk` with `-Pas=0.0.11` as well, and `up/foreign.apk` is `new.apk` signed with any other key (all `assembleX64Debug`; both switches work in debug builds only). Then `UP=<folder> python test/phone.py renew renew_bar renew_alone`.
 
 ## Signing
 

@@ -123,7 +123,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **ClamAV's service has limits of its own** (100 MB a file, 400 MB unpacked, unless changed) and does not say when something is over them. We ask it only for files up to 95 MB; a small archive that unpacks to more than its limit can still be called clean. Off on the owner's laptop, where `clamscan` does it all (about 6 s and 1 GB of memory a scan).
 - ClamAV 1.5.5 missed the EICAR file in a zip whose first entry is it and whose next one has a zip64 header (exit code 0, an error on stderr). Ordinary zips of the same size are fine. Its fault, not ours.
 - **Linux, file dialog without a desktop portal:** in the GTK dialog Chromium then shows, Enter closes it with nothing chosen; the Open and Save buttons work. Cause **unverified** (we have no dialog code). With a portal (KDE, GNOME) the desktop's own dialog is used; that one is **untested** (the test session can't run a portal).
-- **Linux, films on the NVIDIA chip** (`--gpu=dedicated`) are decoded in software; on the Intel or AMD chip the chip does it since E13, with HD reds a little too dark, as in Chrome and Brave (BENCHMARKS.md).
+- **Linux, films on the NVIDIA chip** (`--gpu=dedicated`) are decoded in software; on the Intel or AMD chip the chip does it since E13 (BENCHMARKS.md).
 - **Linux, not tried:** a real microphone, a real printer (no CUPS). IME was tried on 15 Dec (`linux_ime.py`, fcitx5 + Pinyin, 6/6).
 - **`tools/test_helm.py` fails at its last step** ("Navigation event was not fired"), with and without L-11. The input classification part passes. Not looked into.
 - **Only one private window at a time:** asking again brings the open one forward instead of opening a second (seen on Linux; older than AUDIT-45).
@@ -219,6 +219,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02 · Claude Code / Opus 5.6 · Exact film colours, notes in the backup, versions 0.3.0 and Android 0.0.11 (branch `speed-158`)
+
+- **HD reds on Linux (E13): mended in our engine.** The first idea, `native_pixmap_egl_binding.cc`, was wrong: the film never passes there. With lines in the log: `VaapiImageProcessorBackend` turns every frame into RGB on the chip, and `VaapiWrapper::BlitSurface` sends `VAProcColorStandardNone`, which the driver takes for BT.601. Now BT.709 is named when the frame says so. Red 231 → 253 (HD), 254 (SD, as before). `tools/engine/film-colours.patch`, applied by `tools/engine/build.sh`; `linux_film_chip.py` 4 of 4 with our engine, and it still accepts 231 from the stock one.
+- **Engine `158.0.7`** packed (`tools/engine/pack.sh`) and pinned in `tools/installer/linux_runtime.sh`. This is D11.
+- **Notes are in the backup file** (computer and phone, the same form): every note that is not in the trash, with its pictures up to 16 MB, and it says when some did not fit. Restoring adds what is missing and changes nothing that is there. A file too large to be opened again is not made. Conversations are not in it: the two programs keep them in different forms, and their pictures and films are large. Tests: `backup.rs`, `notes.rs`, `backup_file.py`, `phone.py backup`.
+- Version 0.3.0 with its release notes; Android 0.0.11.
+
 ### 2027-01-02 · Claude Code / Opus 5.6 · A page that is busy for more than a second (branch `e-speed`, in `test-0101`)
 - **A real fault, from the review of part D (8):** our scripts reach a page through two questions to Chromium, and each was given up after one second. A page busy for longer never got the script: the translation stopped half way, the reading view did not open, without a word. Now translation and the reading view wait up to a minute. **The assistant still gives up after a second**, on purpose: what acts on a page must not arrive when it may be another one.
 - **Why it was not seen:** `translate_offline` needs the internet, which the sealed-off session has not, and its failures had been put down to that. On Windows it failed in every run for another reason (the test listened in the page's script world; ours is a separate one since D). Corrected; `tab_more` has a busy page now.
@@ -236,6 +243,11 @@ Copy this template for each session:
 - **The biggest cost was films:** 105 % of a core against 43 %. The cause, unknown since L-16: on X11 Chromium looks for a decoder on the NVIDIA chip only. Now 45 %. `linux_film_chip.py` is new (who decodes, the colours, the NVIDIA chip).
 - **Looked at and left:** 75 ms more for a very heavy page (in the engine, not the blocker); 0.5 % of a core at rest.
 - **Not verified:** battery (the differences were smaller than what ran beside it), Chrome and Firefox (not installed), a computer with an AMD chip, H.264 films on the chip.
+### 2027-01-02 · Claude Code / Opus 5.6 · D11: the engine, CEF 158 (branch `engine-158`, not merged)
+- **What:** `cef` 158.1.1 (Chromium 158.0.8127.108) instead of 156; our own build of it with H.264 and AAC lies in `out/engine/` on the owner's computer, its SHA-256 is pinned. No change to our code was needed.
+- **Checked (Linux, with our own build):** the same live checks pass as with 156 (146 of 153, the rest as before: Windows, internet, a missing module, one that only runs in the source folder); `linux_codecs.py` is new: a film in H.264 with AAC plays to its end, 75 frames, with sound.
+- **Waits for the owner:** publishing the engine as the release `engine-linux-158.0.7`. Until then the packages can't be built from this branch on another computer, so it stays out of `test-0101`.
+- **Not verified:** a streaming site with Widevine on this engine.
 
 ### 2027-01-02 · Claude Code / Opus 5.6 · I10 to I14, G-04 and the phone tests of H8 and H9 (branch `i-ai`, not released)
 - **I, on both:** chips for what the assistant sees, each with a cross, and how full the conversation is; sources by number, in the text too; the tools it used; MCP servers by their web address (add, test, switch off, remove; asked before each use with everything they are given; keys in the secure store); only what the model can do is offered, tabs for pictures and films only with a model that makes them; stop, edit, ask again, branch, export. The phone keeps conversations now (new page "Conversations"); private ones are never written down, on neither.
