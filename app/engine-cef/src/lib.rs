@@ -3975,37 +3975,47 @@ impl CefEngine {
     /// A page that is busy for longer than `patience` ms never gets it. What acts on a page must not
     /// wait long: by then it could be another page.
     pub fn run_page_script_apart(&self, view: ViewId, script: String, patience: i64) {
-        ask_tools(patience, Some(view), "Page.getFrameTree", &[], move |tree| {
-            let Some(frame) = tree.pointer("/frameTree/frame/id").and_then(|f| f.as_str()) else {
-                return;
-            };
-            let which = [("frameId", frame), ("worldName", "constellations")];
-            ask_tools(
-                patience,
-                Some(view),
-                "Page.createIsolatedWorld",
-                &which,
-                move |world| {
-                    let Some(world) = world["executionContextId"].as_i64() else {
-                        return;
-                    };
-                    with_browser(view, |b| {
-                        let (Some(host), Some(mut params)) = (b.host(), dictionary_value_create())
-                        else {
+        ask_tools(
+            patience,
+            Some(view),
+            "Page.getFrameTree",
+            &[],
+            move |tree| {
+                let Some(frame) = tree.pointer("/frameTree/frame/id").and_then(|f| f.as_str())
+                else {
+                    return;
+                };
+                let which = [("frameId", frame), ("worldName", "constellations")];
+                ask_tools(
+                    patience,
+                    Some(view),
+                    "Page.createIsolatedWorld",
+                    &which,
+                    move |world| {
+                        let Some(world) = world["executionContextId"].as_i64() else {
                             return;
                         };
-                        params
-                            .set_string(Some(&"expression".into()), Some(&script.as_str().into()));
-                        params.set_int(Some(&"contextId".into()), world as i32);
-                        host.execute_dev_tools_method(
-                            shields_page::next_id(),
-                            Some(&"Runtime.evaluate".into()),
-                            Some(&mut params),
-                        );
-                    });
-                },
-            );
-        });
+                        with_browser(view, |b| {
+                            let (Some(host), Some(mut params)) =
+                                (b.host(), dictionary_value_create())
+                            else {
+                                return;
+                            };
+                            params.set_string(
+                                Some(&"expression".into()),
+                                Some(&script.as_str().into()),
+                            );
+                            params.set_int(Some(&"contextId".into()), world as i32);
+                            host.execute_dev_tools_method(
+                                shields_page::next_id(),
+                                Some(&"Runtime.evaluate".into()),
+                                Some(&mut params),
+                            );
+                        });
+                    },
+                );
+            },
+        );
     }
 
     /// A script of ours that needs a person's click behind it (picture in picture): the person
