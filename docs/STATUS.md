@@ -219,6 +219,12 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02 · Claude Code / Opus 5.6 · D11: the engine, CEF 158 (branch `engine-158`, not merged)
+- **What:** `cef` 158.1.1 (Chromium 158.0.8127.108) instead of 156; our own build of it with H.264 and AAC lies in `out/engine/` on the owner's computer, its SHA-256 is pinned. No change to our code was needed.
+- **Checked (Linux, with our own build):** the same live checks pass as with 156 (146 of 153, the rest as before: Windows, internet, a missing module, one that only runs in the source folder); `linux_codecs.py` is new: a film in H.264 with AAC plays to its end, 75 frames, with sound.
+- **Waits for the owner:** publishing the engine as the release `engine-linux-158.0.7`. Until then the packages can't be built from this branch on another computer, so it stays out of `test-0101`.
+- **Not verified:** a streaming site with Widevine on this engine.
+
 ### 2027-01-02 · Claude Code / Opus 5.6 · I10 to I14, G-04 and the phone tests of H8 and H9 (branch `i-ai`, not released)
 - **I, on both:** chips for what the assistant sees, each with a cross, and how full the conversation is; sources by number, in the text too; the tools it used; MCP servers by their web address (add, test, switch off, remove; asked before each use with everything they are given; keys in the secure store); only what the model can do is offered, tabs for pictures and films only with a model that makes them; stop, edit, ask again, branch, export. The phone keeps conversations now (new page "Conversations"); private ones are never written down, on neither.
 - **Reviewed** by a fresh read-only sub-agent for security and bugs: 12 points, all fixed with tests. The weightiest: page control sent some forms without asking; a page could have made the assistant carry private text away in an address; on the phone a new key could have gone to a server's old address; deleted conversations came back when an answer was still on its way.
