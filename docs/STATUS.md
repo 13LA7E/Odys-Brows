@@ -219,6 +219,12 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02: Claude Code / Opus 5.6: the computer ran out of memory at 02:12 (branch `d-review`)
+- What happened: `systemd-oomd` ended the terminal's tab, because memory and swap were over 90% full. The agent had run the engine build, all live checks, the phone simulator and a build of the phone app at the same time.
+- Lost: only running work. The sweep of the live checks stopped after 25, the phone simulator and one build of the phone app with it. The engine build went on by itself in its own unit. No file was damaged: `git fsck` and a look at every changed file found nothing; the open work was committed here and, as WIP, on `h-pages` (not pushed).
+- The engine build was stopped cleanly at 33,449 of about 49,000 files and goes on from there in the scope `engine-build`: at most 18 GB of memory and 4 GB of swap, 4 jobs (`SISO_LIMITS=local=4`), one link at a time (`concurrent_links=1`). If it runs out of memory, only it ends. A second unit, `engine-watch`, stops it while the processor is too hot and sets the power profile back at the end.
+- **Rule from the owner:** the engine build never runs beside the phone simulator, all the live checks or another large build; free memory is looked at before each of them.
+
 ### 2027-01-02: Claude Code / Opus 5.6: fresh review of D, and what it found (branch `d-review`)
 - A second reader went over D's work and named 15 points; all are mended. The worst:
   1. A large file kept privately left a note with its address and place on the disk while it loaded; now nothing is written down about it (`segdl::Request.private`).
