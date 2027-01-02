@@ -38,7 +38,7 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 
 ## E. Speed (`e-speed`)
 
-- [ ] **E13** Start, loading of pages, memory, processor at rest, scrolling and battery against Chrome, Brave and Firefox, with the glass on and off. Mend the biggest costs without weakening security. Numbers before and after.
+- [x] **E13** Start, loading of pages, memory, processor at rest, scrolling and battery against Chrome, Brave and Firefox, with the glass on and off. Mend the biggest costs without weakening security. Numbers before and after.
 
 ## F. Fixes (`f-fixes`)
 
@@ -127,3 +127,5 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | I14 | The phone keeps conversations now, on the phone only; before they were gone with the app. "Ask again" replaces the answer there; the PC keeps the versions. At most 100, the oldest that isn't pinned goes | The phone has little room for versions |
 | I | An address the assistant made up itself is asked about once it has seen a page, a file or the answer of a tool server; one that stands there word for word, or leads to the same site, is not | Otherwise a page or a mail could make it carry something private away |
 | I | Sending any form is asked about, except searches and plain forms that only fetch a page | "Asks before anything that sends" now holds for every form, not only those with a telling word |
+| E13 | Films are decoded by the graphics chip, although HD reds come out a little too dark | The same as Chrome and Brave on Linux, for less than half the processor time; exact colours would need one changed line in our own engine |
+| E13 | Compared with Brave only | Chrome and Firefox are not installed, and nothing is to be installed |

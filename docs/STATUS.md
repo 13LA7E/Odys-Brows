@@ -123,7 +123,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **ClamAV's service has limits of its own** (100 MB a file, 400 MB unpacked, unless changed) and does not say when something is over them. We ask it only for files up to 95 MB; a small archive that unpacks to more than its limit can still be called clean. Off on the owner's laptop, where `clamscan` does it all (about 6 s and 1 GB of memory a scan).
 - ClamAV 1.5.5 missed the EICAR file in a zip whose first entry is it and whose next one has a zip64 header (exit code 0, an error on stderr). Ordinary zips of the same size are fine. Its fault, not ours.
 - **Linux, file dialog without a desktop portal:** in the GTK dialog Chromium then shows, Enter closes it with nothing chosen; the Open and Save buttons work. Cause **unverified** (we have no dialog code). With a portal (KDE, GNOME) the desktop's own dialog is used; that one is **untested** (the test session can't run a portal).
-- **Linux, no hardware video decoding** (VP8, VP9, AV1 all in software) on either GPU, although VA-API works on the Intel one; cause unknown (BENCHMARKS.md, GPU on Linux).
+- **Linux, films on the NVIDIA chip** (`--gpu=dedicated`) are decoded in software; on the Intel or AMD chip the chip does it since E13, with HD reds a little too dark, as in Chrome and Brave (BENCHMARKS.md).
 - **Linux, not tried:** a real microphone, a real printer (no CUPS). IME was tried on 15 Dec (`linux_ime.py`, fcitx5 + Pinyin, 6/6).
 - **`tools/test_helm.py` fails at its last step** ("Navigation event was not fired"), with and without L-11. The input classification part passes. Not looked into.
 - **Only one private window at a time:** asking again brings the open one forward instead of opening a second (seen on Linux; older than AUDIT-45).
@@ -218,6 +218,12 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-02 · Claude Code / Opus 5.6 · E13: speed against Brave, and films on the graphics chip (branch `e-speed`, not released)
+- **Measured** with the new `tools/bench/compare.py` (table in BENCHMARKS.md): we start faster than Brave and need less memory for one page, a little more for ten tabs; scrolling is level; the glass costs next to nothing.
+- **The biggest cost was films:** 105 % of a core against 43 %. The cause, unknown since L-16: on X11 Chromium looks for a decoder on the NVIDIA chip only. Now 45 %. `linux_film_chip.py` is new (who decodes, the colours, the NVIDIA chip).
+- **Looked at and left:** 75 ms more for a very heavy page (in the engine, not the blocker); 0.5 % of a core at rest.
+- **Not verified:** battery (the differences were smaller than what ran beside it), Chrome and Firefox (not installed), a computer with an AMD chip, H.264 films on the chip.
 
 ### 2027-01-02 · Claude Code / Opus 5.6 · I10 to I14, G-04 and the phone tests of H8 and H9 (branch `i-ai`, not released)
 - **I, on both:** chips for what the assistant sees, each with a cross, and how full the conversation is; sources by number, in the text too; the tools it used; MCP servers by their web address (add, test, switch off, remove; asked before each use with everything they are given; keys in the secure store); only what the model can do is offered, tabs for pictures and films only with a model that makes them; stop, edit, ask again, branch, export. The phone keeps conversations now (new page "Conversations"); private ones are never written down, on neither.

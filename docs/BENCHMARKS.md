@@ -63,7 +63,7 @@ What the GPU process reports (DevTools `SystemInfo.getInfo`, the same data as `c
 - **Page drawing is accelerated on both GPUs.** The GPU process is sandboxed and never crashed in these runs.
 - **Chosen by the owner (15 Dec 2026): Intel by default, NVIDIA when wanted.** `app/shell/src/gpu.rs` does it at start (Chromium cannot switch while running): on a machine with an NVIDIA chip next to an Intel or AMD one it sets Mesa's EGL vendor file, `__GLX_VENDOR_LIBRARY_NAME=mesa` and `DRI_PRIME=<the integrated chip's PCI name>`; with `--gpu=dedicated` (or `CONSTELLATIONS_GPU=dedicated`; the app-menu entry has an action for it) it sets NVIDIA's vendor file and PRIME offload. Anything the user already set in the environment is kept; one-chip machines are untouched. `linux_gpu.py` 4/4: default draws on `ANGLE (Intel, Mesa Intel(R) Graphics (RPL-P) ...`, `--gpu=dedicated` on `ANGLE (NVIDIA ... OpenGL 4.5.0 NVIDIA 620.85.02)`.
 - **Without those variables, today's system default is not the table's "NVIDIA" column:** on 15 Dec the GPU process picked Mesa's Zink (OpenGL on top of NVIDIA's Vulkan) when nothing was forced. Forcing NVIDIA's own EGL driver gives the native OpenGL 4.5 of the table. (Cause of the change since the first measurement: unknown.)
-- **Hardware video decoding does not work.** VA-API itself works here (`vainfo` lists H.264, VP9 and AV1 on the Intel GPU through `iHD`), the feature flags did reach Chromium, and the GPU log says only that it skipped the NVIDIA device. **Cause unknown**; tried: the flags above and two ANGLE back-ends. Software decoding plays everything but costs CPU and battery. H.264 and Widevine are L-17.
+- **Since 2 January 2027 it works on the Intel chip, see E13 below; what follows is what was known in December.** VA-API itself works here (`vainfo` lists H.264, VP9 and AV1 on the Intel GPU through `iHD`), the feature flags did reach Chromium, and the GPU log says only that it skipped the NVIDIA device. **Cause unknown**; tried: the flags above and two ANGLE back-ends. Software decoding plays everything but costs CPU and battery. H.264 and Widevine are L-17.
 
 ## Memory and idle CPU on Linux (L-18, 15 Dec 2026)
 
@@ -153,3 +153,24 @@ Tried and left out: R8 (unused code removed). 12 MB smaller to download, 5 to 8 
 ## Tried and left out: connecting to a site while you type (M-10, 28 Dec 2026, phone)
 
 GeckoView 162 has `GeckoWebExecutor.speculativeConnect`. Called for the search engine while a search is typed, no connection showed up in the phone's list for 6 s, also with `network.http.speculative-parallel-limit` set to 6; the connection came after Enter. Cause unknown.
+
+## Against Brave, before and after E13 (2 Jan 2027, Linux)
+
+`tools/bench/compare.py`, release builds, our own engine 158.0.7, i7-13620H, private session, window of a million points, three rounds by turns, each with a profile that had been used once. Median (least to most). **Chrome and Firefox were not measured:** they are not installed here. Steam and Discord ran beside it, the same for all.
+
+| | Ours before | Ours after | Brave |
+|---|---|---|---|
+| Start until the page is drawn | 297 ms (282 to 315) | 319 ms (302 to 330) | 488 and 480 ms |
+| One page, memory | 439 MB | 444 MB | 518 and 512 MB |
+| Ten tabs, memory | 1210 MB | 1207 MB | 1135 and 1131 MB |
+| At rest, of a core | 0.5 % | 0.6 % | 0.0 and 0.1 % |
+| A heavy page (20 scripts, 1500 pictures) | 542 ms | 543 ms | 469 and 448 ms |
+| Scrolling, of a core | 115 % | 115 % | 108 and 104 % |
+| Scrolling, late pictures of 360 | 0 (0 to 1) | 0 (0 to 1) | 0 (0 to 1) |
+| **A film (VP9, 720p, 30 a second), of a core** | **105 % (97 to 109)** | **45 % (41 to 53)** | 43 and 38 % |
+
+- **Glass costs next to nothing:** off, light and full differ by less than the rounds do, in every row (before: 104, 105, 111 % for the film).
+- **The film:** on X11 Chromium takes the NVIDIA chip for the one in use, cannot decode with it, and never looks at the Intel one (`vaapi_wrapper.cc`, `PreSandboxInitialization`). Brave decodes in software too when it is made to run on X11. `gpu.rs` names the chip that draws (`--hardware-video-device-path`). `linux_film_chip.py` checks it. On a computer with one chip nothing changes; not tried on one with AMD.
+- **Its colours:** Chromium converts HD films with the older standard there, on purpose (`native_pixmap_egl_binding.cc`): full red is 231 instead of 253. Brave shows the same. No switch changes it, only one line in our own engine would.
+- **The heavy page:** the blocker costs 0 to 10 ms of it (measured with it off). The rest is in the engine; our build leaves out ThinLTO for want of memory, which may be the reason (unverified).
+- **Battery:** the processor's power counter showed no difference bigger than what ran beside it. A gain is likely from the processor time, but **not measured**.
