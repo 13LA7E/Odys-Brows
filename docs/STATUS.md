@@ -195,11 +195,6 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 
 ## Session log (newest first)
 
-### 2 Jan 2027 · Claude Code / Opus 5.6 · PC 0.3.1 released
-- **Released on the owner's go:** tag `v0.3.1` on `a9217b4`. What it mends is in `tools/installer/RELEASE_NOTES.md`. 0.3.0 and older stay on GitHub.
-- **Checked before, for that commit:** CI on both systems; `notch_autohide` 9 of 9 on Windows; all Windows live checks, 111 of 112 in one go. `cache_size` broke off there, because its question to the page came back as an error that it didn't print. Repeated: 9 of 9 unchanged on the same commit, 9 of 9 in a version that prints the error. **The cause is not known**; that the page wasn't ready yet was a guess, and was not confirmed. The check prints the error from now on.
-- **Checked after:** the published 0.3.0 updated itself from GitHub on Linux, `linux_real_update.py` 12 of 12 (`LIVE_SRV=8799` beside the phone tests). Not tried: the same on Windows; the film that went blank on the film website itself (needs a sign-in).
-
 ### 31 Dec 2026 · Claude Code / Opus 5.6 · G-02 and G-03: a real location on Linux, and its settings (branch `location-2`)
 - **G-02:** the place comes from the desktop's location portal, asked by our own code, because Chromium 156's own way ends the whole browser (D-059). Only while a shown page of an allowed site wants it.
 - **G-03:** Settings > Privacy > Location (Linux): Off (default), Automatic (after "Who gets what"), Fixed place (list of 7,342 cities in the program, or two numbers), the websites with an answer and Remove, a pin on the tab and in the address bar while a page gets the location (at least 5 seconds). Private windows have no such settings and ask every time.
@@ -223,6 +218,11 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-02 (evening, later): Claude Code / Opus 5.6: PC 0.3.1 released
+- **Released on the owner's go:** tag `v0.3.1` on `a9217b4`. What it mends is in `tools/installer/RELEASE_NOTES.md`. 0.3.0 and older stay on GitHub.
+- **Checked before, for that commit:** CI on both systems; `notch_autohide` 9 of 9 on Windows; all Windows live checks, 111 of 112 in one go. `cache_size` broke off there, because its question to the page came back as an error that it didn't print. Repeated: 9 of 9 unchanged on the same commit, 9 of 9 in a version that prints the error. **The cause is not known**; that the page wasn't ready yet was a guess, and was not confirmed. The check prints the error from now on.
+- **Checked after:** the published 0.3.0 updated itself from GitHub on Linux, `linux_real_update.py` 12 of 12 (`LIVE_SRV=8799` beside the phone tests). Not tried: the same on Windows; the film that went blank on the film website itself (needs a sign-in).
 
 ### 2027-01-02 (evening): Claude Code / Opus 5.6: the last fixes of Android 0.0.11, and a test of the update
 - **Fixed on the phone:** the free stars stand in straight lines; the trail stays open when a tab is closed in it; on its side the pill is in the middle of the page; the assistant says so when it has used all its tool steps, instead of showing a raw call.
