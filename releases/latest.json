@@ -1,19 +1,19 @@
 {
-  "version": "0.2.1",
-  "notes": "Constellations 0.2.1, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. **Two important fixes:** on Linux, the browser no longer sends details of nearby Wi-Fi networks to Google, and on both systems typed text can no longer end up at Google through a hidden window. New on Linux: find files from the address bar, and let the browser match your system's look; **each needs a separate program** (see below). There was no public version 0.2.0; everything planned for it is in this one. It also includes everything from 0.1.14 and earlier, listed below.",
-  "pub_date": "2026-12-31T15:47:09Z",
+  "version": "0.3.0",
+  "notes": "Constellations 0.3.0, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. The largest update so far: pinned apps as free stars, notes, new settings, an assistant that shows what it sees and asks before it acts, films that need much less of the processor on Linux, location on Linux, and a newer engine. It also includes everything from 0.2.1 and earlier, listed below.",
+  "pub_date": "2027-01-02T11:55:41Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.2.1/Constellations-Setup-0.2.1.exe",
-      "sha256": "6e277ac2c13d6d183163b3d8b631f184ee9f7fa65918cff8eecb2ebeb8dae10d",
-      "size": 200462830,
-      "signature": "gNfL/LzSGNav83M13aMluHVCnJETrYblUwXKOtIrQTHB9bxpGRAZWsug8JxY0BNWP1ym9EXmVFxqKHbuitmEAg=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.3.0/Constellations-Setup-0.3.0.exe",
+      "sha256": "eabf14a70e8ec670f9ee6fdf2a5d73ec3ed5ffc4c03c3d46d61a10a260755a3e",
+      "size": 207941114,
+      "signature": "7AzMA815faVun3kTwcwGNUbi/3RBrRov5QJHxrwu3n7m+bwFSxWJq5vPbPygmbd2zLfzsqY3RH+SEj9NdRk0DA=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.2.1/Constellations-0.2.1-x86_64.AppImage",
-      "sha256": "2d4ee4c28b4b84c33818e8095a544a4402e490b86c4f12ad3afca0b4d13e743a",
-      "size": 160365048,
-      "signature": "005Wgw5hNRo5tMLsa1ISkd/ACTuOiV/AgBpZxgt7lR8Z+ksGa5oxlE/wu34ji4DRZ7zeiIwlddzE1JLSah0aDg=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.3.0/Constellations-0.3.0-x86_64.AppImage",
+      "sha256": "7ac6e67f07396c8dd8842565c3b1e236693753ae08c0a89c5bbb534e1c5e353a",
+      "size": 166500856,
+      "signature": "URrSPQrrC5ngRSF0he26nItegTtMbWs2rTWXjsEkNRuFdzbXvFv93/tXRlkBlJy+vLwzKjh3ElJfXe5kuiUiBg=="
     }
   }
 }
