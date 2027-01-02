@@ -35,7 +35,7 @@ object Net {
         repeat(6) {
             if (!ok(at)) throw IOException("not asked: $at")
             // What only one server may see does not go along to another.
-            val c = open(at, if (Address.host(at) == Address.host(url)) heads else emptyMap(), wait = wait)
+            val c = open(at, if (Address.origin(at) == Address.origin(url)) heads else emptyMap(), wait = wait)
             try {
                 val code = c.responseCode
                 if (code in 300..399) { at = URL(URL(at), c.getHeaderField("Location") ?: throw IOException("status $code")).toString(); return@repeat }

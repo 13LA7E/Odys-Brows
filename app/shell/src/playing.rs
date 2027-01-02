@@ -192,9 +192,12 @@ pub(crate) fn a_place(hwnd: isize) -> Result<PathBuf, String> {
     Ok(dir.join(name))
 }
 
-/// At the start: what a crash left of unfinished ones, in the clear.
-pub(crate) fn clear_coming() {
-    let _ = std::fs::remove_dir_all(coming());
+/// Once this copy is known to be the only one with this profile: what a crash left of unfinished ones,
+/// in the clear, and the notes that older versions wrote about them.
+pub(crate) fn clear_coming(notes: &std::path::Path) {
+    let coming = coming();
+    segdl::forget_in(notes, &coming);
+    let _ = std::fs::remove_dir_all(coming);
 }
 
 /// A download for the private folder is whole: into it. `then` runs with what to say.

@@ -38,6 +38,7 @@ mod page_script;
 mod sandbox;
 mod shape;
 mod shields_page;
+mod system_proxy;
 #[cfg(target_os = "linux")]
 mod x11;
 /// Other systems have no private DevTools channel: every command says so.
@@ -2824,6 +2825,7 @@ impl Start {
             user_agent: user_agent(),
             expect: u64::try_from(total).ok(),
             replaces,
+            private: private.is_some(),
         };
         with_cookies(&url, move |cookie| {
             let req = segdl::Request { cookie, ..req };
@@ -4385,6 +4387,7 @@ impl CefEngine {
             user_agent: user_agent(),
             expect: Some(state.total),
             replaces: false,
+            private: false,
         };
         with_cookies(&state.url.clone(), move |cookie| {
             segdl::spawn_resume(reports, segdl::Request { cookie, ..req }, state);
@@ -4795,14 +4798,18 @@ fn set_preference(
     }
 }
 
-/// True while pages go through another server that an extension (or a setting) chose.
+/// True while pages go through another server that an extension, a setting or the computer chose.
 fn proxy_in_use() -> bool {
-    private_context()
+    let mode = private_context()
         .or_else(request_context_get_global_context)
         .and_then(|c| c.preference(Some(&"proxy".into())))
         .and_then(|v| v.dictionary())
-        .map(|d| CefString::from(&d.string(Some(&"mode".into()))).to_string())
-        .is_some_and(|mode| mode == "fixed_servers" || mode == "pac_script")
+        .map(|d| CefString::from(&d.string(Some(&"mode".into()))).to_string());
+    match mode.as_deref() {
+        Some("fixed_servers" | "pac_script") => true,
+        Some("direct") => false,
+        _ => system_proxy::is_set(),
+    }
 }
 
 /// For private windows, the one context all their pages share: a context with no cache path is
@@ -5449,6 +5456,8 @@ pub fn set_translation_models(folder: std::path::PathBuf) {
 pub fn run(
     options: impl FnOnce() -> StartOptions,
     on_ready: impl FnOnce(CefEngine) + 'static,
+    // Another copy can start from the shutdown on, while this one still tidies up.
+    on_closing: impl FnOnce(),
 ) -> Result<Role, StartError> {
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let sandbox_info = SANDBOX_INFO.load(std::sync::atomic::Ordering::Relaxed);
@@ -5561,6 +5570,7 @@ pub fn run(
     run_message_loop();
     #[cfg(target_os = "linux")]
     x11::forget_pointer();
+    on_closing();
     shutdown();
     Ok(Role::BrowserFinished)
 }

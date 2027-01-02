@@ -6219,7 +6219,6 @@ pub fn main() {
     }
     engine_cef::set_translation_models(translate_models::folder());
     playing::start(is_private);
-    playing::clear_coming();
     let result = engine_cef::run(
         move || engine_cef::StartOptions {
             // Self-tests use a throwaway profile so they never touch real data.
@@ -6266,6 +6265,9 @@ pub fn main() {
             ),
         },
         move |engine| {
+            // Only here: a helper, or a start that hands over to an open copy, would delete what that one is
+            // fetching.
+            playing::clear_coming(&profile_dir().join(privacy::UNFINISHED));
             if engine_selftest {
                 selftest::start(engine);
             } else {
@@ -6295,6 +6297,11 @@ pub fn main() {
                 }
             }
         },
+        move || {
+            if managed {
+                privacy::mark_closing(&profile_dir());
+            }
+        },
     );
     match result {
         Ok(engine_cef::Role::Helper(code)) => std::process::exit(code),
@@ -6309,7 +6316,7 @@ pub fn main() {
             if is_private {
                 remove_private_folder(&dirs::private_session());
             }
-            if managed {
+            if managed && privacy::holds(&profile_dir()) {
                 let profile = profile_dir();
                 let flags =
                     privacy::Flags::from_settings(&load_settings_or_default(&dirs::config()));

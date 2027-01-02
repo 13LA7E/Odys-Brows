@@ -348,3 +348,143 @@ fn sound_without_packets_and_kinds_we_do_not_take_apart() {
     assert_eq!(put_together(&dir, &["h.ts"]).0, Ok(true));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A small server: each address once, then 410. Says what it was asked.
+fn once(
+    answers: &'static [(&'static str, &'static str, &'static [u8])],
+) -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let (port, seen) = (
+        l.local_addr().unwrap().port(),
+        Arc::new(std::sync::Mutex::new(Vec::new())),
+    );
+    let to = seen.clone();
+    std::thread::spawn(move || {
+        for c in l.incoming().flatten() {
+            let mut head = String::new();
+            let mut from = BufReader::new(&c);
+            while from.read_line(&mut head).is_ok_and(|n| n > 2) {}
+            let path = head.split(' ').nth(1).unwrap_or_default().to_string();
+            let before = to
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|h: &String| h.split(' ').nth(1) == Some(&path));
+            to.lock().unwrap().push(head);
+            let (status, more, body) = match answers.iter().find(|a| a.0 == path) {
+                Some(a) if !before => (
+                    if a.1.starts_with("Location") {
+                        302
+                    } else {
+                        200
+                    },
+                    a.1,
+                    a.2,
+                ),
+                _ => (410, "X: y", &b"gone"[..]),
+            };
+            let more = more.replace("PORT", &port.to_string());
+            let _ = write!(
+                &c,
+                "HTTP/1.1 {status} x\r\n{more}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = (&c).write_all(body);
+        }
+    });
+    (port, seen)
+}
+
+fn from_page(page: String) -> Visitor {
+    Visitor {
+        page,
+        user_agent: "test".into(),
+        cookies: Arc::new(|_, tell| {
+            let _ = tell.send(None);
+        }),
+        referer: |_, _| None,
+        origin: true,
+    }
+}
+
+#[test]
+fn a_link_that_works_once_gives_name_and_file() {
+    let (port, seen) = once(&[(
+        "/f",
+        "Content-Disposition: attachment; filename=\"a b.zip\"",
+        b"all of it",
+    )]);
+    let url = format!("http://127.0.0.1:{port}/f");
+    let (tell, said) = std::sync::mpsc::channel();
+    let page = || from_page("http://localhost/page".into());
+    name_of(page(), url.clone(), move |n| tell.send(n).unwrap());
+    let wait = Duration::from_secs(10);
+    assert_eq!(said.recv_timeout(wait).unwrap().as_deref(), Some("a b.zip"));
+    let to = std::env::temp_dir().join(format!("once-{}", std::process::id()));
+    let (tell, done) = std::sync::mpsc::channel();
+    let emit: Emit = Arc::new(move |r| {
+        if !matches!(r, Report::Progress { .. }) {
+            let _ = tell.send(matches!(r, Report::Done));
+        }
+    });
+    let film = Film {
+        url: url.clone(),
+        ..Default::default()
+    };
+    spawn_file(emit, page(), film, to.clone(), true);
+    assert!(done.recv_timeout(wait).unwrap());
+    assert_eq!(std::fs::read(&to).unwrap(), b"all of it");
+    let _ = std::fs::remove_file(&to);
+    assert_eq!(seen.lock().unwrap().len(), 1, "one request for both");
+    assert!(!seen.lock().unwrap()[0].to_lowercase().contains("origin:"));
+    // Used up: no name, so that the engine can try.
+    let (tell, said) = std::sync::mpsc::channel();
+    name_of(page(), url, move |n| tell.send(n).unwrap());
+    assert_eq!(said.recv_timeout(wait).unwrap(), None);
+}
+
+#[test]
+fn a_page_on_the_web_gets_nothing_from_home() {
+    for home in [
+        "http://127.0.0.1/",
+        "http://0.1.2.3/",
+        "http://100.100.1.1/",
+        "http://192.168.1.1/",
+        "http://[::ffff:10.0.0.1]/",
+        "http://[fe80::1]/",
+        "http://nas.lan/",
+        "http://x.internal./",
+        "http://2130706433/",
+    ] {
+        assert!(at_home(&Url::parse(home).unwrap()), "{home}");
+    }
+    for web in [
+        "https://example.org/",
+        "http://100.128.0.1/",
+        "http://8.8.8.8/",
+    ] {
+        assert!(!at_home(&Url::parse(web).unwrap()), "{web}");
+    }
+    let (port, seen) = once(&[
+        ("/r", "Location: http://127.0.0.1:PORT/secret", b""),
+        ("/h", "Location: http://127.0.0.1:PORT/open", b""),
+        ("/secret", "X: y", b"secret"),
+        ("/open", "X: y", b"open"),
+    ]);
+    let asked = |c: reqwest::Client, url: String| {
+        runtime()
+            .block_on(async move { Ok::<_, reqwest::Error>(c.get(url).send().await?.status()) })
+    };
+    let named = crate::fetch::builder()
+        .resolve("site.example", ([127, 0, 0, 1], port).into())
+        .build()
+        .unwrap();
+    assert!(asked(named, format!("http://site.example:{port}/r")).is_err());
+    assert!(asked(client().clone(), format!("http://127.0.0.1:{port}/h")).is_ok());
+    // A name that leads home, asked for by a page on the web.
+    let outside = runtime().block_on(client_of("http://8.8.8.8/")).clone();
+    assert!(asked(outside, format!("http://localhost:{port}/secret")).is_err());
+    let seen = seen.lock().unwrap();
+    assert!(!seen.iter().any(|h| h.contains("/secret")), "{seen:?}");
+}

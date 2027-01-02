@@ -27,12 +27,27 @@ object Address {
 
     /** An address of this phone or its network, by what is written there. A page on the web has nothing to say about those. */
     fun atHome(url: String): Boolean {
-        val h = host(url).trim('[', ']').trimEnd('.')
+        // As the engine reads it: full-width letters are letters, and what is written with % is hidden on purpose.
+        val h = java.text.Normalizer.normalize(host(url), java.text.Normalizer.Form.NFKC).replace('\u3002', '.').trim('[', ']').trimEnd('.')
+        if ('%' in h) return true
         if (h == "localhost" || h.isEmpty() || listOf(".localhost", ".local", ".internal", ".lan").any { h.endsWith(it) }) return true
-        if (':' in h) return h == "::1" || h == "::" || Regex("^(f[cd]|fe[89ab]|::ffff:)").containsMatchIn(h)
-        val (a, b) = number.matchEntire(h)?.groupValues?.drop(1)?.map { it.toInt() } ?: return Regex("(0x[0-9a-f]*|\\d+)(\\.(0x[0-9a-f]*|\\d+))*").matches(h) // other ways to write a number
-        return a == 127 || a == 10 || a == 0 || a == 169 && b == 254 || a == 192 && b == 168 || a == 172 && b in 16..31 || a == 100 && b in 64..127
+        if (':' in h) return h.any { it !in "0123456789abcdef:." } || runCatching { homeIp(java.net.InetAddress.getByName(h)) }.getOrDefault(true)
+        val parts = number.matchEntire(h)?.groupValues?.drop(1)
+        // Other ways to write a number; 012 is ten.
+        if (parts == null || parts.any { it.length > 1 && it[0] == '0' }) return Regex("(0x[0-9a-f]*|\\d+)(\\.(0x[0-9a-f]*|\\d+))*").matches(h)
+        return parts.any { it.toInt() > 255 } || homeIp(java.net.InetAddress.getByName(h))
     }
+
+    private fun homeIp(ip: java.net.InetAddress): Boolean {
+        val b = ip.address; val a = b[0].toInt() and 255
+        return ip.isLoopbackAddress || ip.isAnyLocalAddress || ip.isLinkLocalAddress || ip.isSiteLocalAddress || if (b.size == 4) a == 0 || a == 100 && b[1].toInt() and 0xC0 == 64 else a and 0xFE == 0xFC
+    }
+
+    /** The same by what its name leads to. Asks for it, so never on the main thread. */
+    fun leadsHome(url: String) = atHome(url) || runCatching { java.net.InetAddress.getAllByName(host(url).trim('[', ']')).any(::homeIp) }.getOrDefault(false)
+
+    /** Scheme, name and port: what one server is to another. */
+    fun origin(url: String) = runCatching { java.net.URL(url).let { "${it.protocol}://${it.host}:${if (it.port < 0) it.defaultPort else it.port}".lowercase() } }.getOrDefault("")
 
     fun schemeOf(url: String) = scheme.matchEntire(url)?.groupValues?.get(1)?.lowercase() ?: ""
 

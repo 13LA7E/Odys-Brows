@@ -156,6 +156,7 @@ fn visitor(page: &str) -> segdl::Visitor {
             });
         }),
         referer: referrer,
+        origin: true,
     }
 }
 
@@ -178,7 +179,13 @@ impl CefEngine {
     }
 
     /// What the file at `url` is called, for a page that leads to it. `then` comes on another thread.
-    pub fn name_of_file(&self, page: &str, url: &str, then: impl FnOnce(String) + Send + 'static) {
+    /// `None`: the site doesn't give it to us.
+    pub fn name_of_file(
+        &self,
+        page: &str,
+        url: &str,
+        then: impl FnOnce(Option<String>) + Send + 'static,
+    ) {
         segdl::name_of(visitor(page), url.to_string(), then);
     }
 
@@ -214,7 +221,7 @@ impl CefEngine {
         });
         let v = visitor(&film.page);
         if film.whole {
-            segdl::spawn_file(reports, v, film, path);
+            segdl::spawn_file(reports, v, film, path, private);
         } else {
             segdl::spawn_film(reports, v, film, path);
         }

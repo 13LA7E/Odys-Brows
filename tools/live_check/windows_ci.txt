@@ -104,3 +104,4 @@ private_file
 corners_sizes
 own_pages
 player_layers
+private_large
