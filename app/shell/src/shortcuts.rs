@@ -92,6 +92,11 @@ pub const COMMANDS: &[Command] = &[
         defaults: &["Ctrl+Shift+O"],
     },
     Command {
+        id: "note",
+        label: "New note",
+        defaults: &["Ctrl+Alt+N"],
+    },
+    Command {
         id: "settings",
         label: "Settings",
         defaults: &["Ctrl+,"],

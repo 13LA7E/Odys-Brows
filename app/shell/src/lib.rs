@@ -32,6 +32,7 @@ mod live;
 mod location;
 mod logins;
 mod made_files;
+mod notes;
 mod office;
 mod password_check;
 mod pdf_flow;
@@ -612,6 +613,11 @@ struct Shell {
     /// Files our own pages are handing over, part by part.
     made_files: made_files::MadeFiles,
     bookmarks: bookmarks::Bookmarks,
+    notes: notes::Notes,
+    /// In a private window: notes may be written from it.
+    notes_allowed: bool,
+    /// Waits for the answer whether it may go into the notes: the page and the text.
+    note_asked: Option<(ViewId, String)>,
     /// The file being restored, until its password is right.
     backup_file: Vec<u8>,
     devices: devices::Devices,
@@ -732,6 +738,9 @@ impl Default for Shell {
             backup_file: Vec::new(),
             devices: devices::Devices::default(),
             bookmarks: Default::default(),
+            notes: Default::default(),
+            notes_allowed: false,
+            note_asked: None,
             saving_power: false,
             privacy_applied: None,
             crx_offers: HashMap::new(),
@@ -791,8 +800,9 @@ fn bookmark_note(text: String, added: Option<usize>, path: Option<String>) {
     to_ui(ToUi::BookmarkNote { text, added, path });
 }
 
-const OUR_PAGES: [&str; 8] = [
+const OUR_PAGES: [&str; 9] = [
     "bookmarks",
+    "notes",
     "history",
     "downloads",
     "settings",
@@ -988,6 +998,10 @@ impl Shell {
                 }
             }
             "bookmarks" => self.handle(engine, open("constellations://bookmarks")),
+            "note" => {
+                self.handle(engine, open("constellations://notes"));
+                to_ui(ToUi::NoteOpen { id: None });
+            }
             "settings" => self.handle(engine, open("constellations://settings")),
             "reload" => {
                 if let Some(v) = v {
@@ -1605,6 +1619,60 @@ impl Shell {
             self.downloads.save();
             self.send_downloads();
         }
+    }
+
+    fn send_notes(&self) {
+        to_ui(ToUi::Notes {
+            items: self.notes.list(),
+            asks: self.is_private && !self.notes_allowed,
+        });
+    }
+
+    /// A private window keeps nothing, unless it was told to.
+    fn may_write_notes(&self) -> Result<(), String> {
+        if self.is_private && !self.notes_allowed {
+            return Err("This window is private, so nothing was saved.".into());
+        }
+        Ok(())
+    }
+
+    fn notes_done(&self, done: Result<(), String>) {
+        if let Err(text) = done {
+            to_ui(ToUi::NoteNote { text, path: None });
+        }
+        self.send_notes();
+    }
+
+    /// "Save to Notes" in a page's menu: the page, or the words selected on it, with the link.
+    fn note_from_page(&mut self, view: ViewId, words: &str) {
+        let url = self.tab_urls.get(&view).cloned().unwrap_or_default();
+        if !bookmarks::allowed(&url) {
+            return;
+        }
+        let page = self.tab_titles.get(&view).cloned().unwrap_or_default();
+        let text = notes::from_page(words, &page, &url);
+        // Asked every time: what is kept says where you were.
+        if self.is_private {
+            let title = notes::title(&text);
+            self.note_asked = Some((view, text));
+            to_ui(ToUi::NoteAsk { view, title });
+        } else {
+            self.keep_note(view, &text);
+        }
+    }
+
+    fn keep_note(&mut self, view: ViewId, text: &str) {
+        let (id, error) = match self.notes.keep(text) {
+            Ok(id) => (id, None),
+            Err(e) => (String::new(), Some(e)),
+        };
+        to_ui(ToUi::NoteKept {
+            view,
+            id,
+            title: notes::title(text),
+            error,
+        });
+        self.send_notes();
     }
 
     fn send_bookmarks(&mut self, sources: Option<Vec<String>>) {
@@ -4413,6 +4481,73 @@ impl Shell {
                     Err(e) => bookmark_note(format!("Not saved: {e}"), None, None),
                 }
             }
+            FromUi::QueryNotes => {
+                if !self.is_private {
+                    self.notes.clean(86_400_000);
+                }
+                self.send_notes();
+            }
+            FromUi::SaveNote {
+                id,
+                text,
+                folder,
+                pinned,
+            } => {
+                let done = self.may_write_notes();
+                let done = done.and_then(|()| self.notes.save(&id, &text, &folder, pinned));
+                to_ui(ToUi::NoteSaved {
+                    id,
+                    error: done.err(),
+                });
+            }
+            FromUi::TrashNote { id, trash } => {
+                let done = self.may_write_notes();
+                self.notes_done(done.and_then(|()| self.notes.trash(&id, trash)));
+            }
+            FromUi::DeleteNotes { ids } => {
+                let done = self.may_write_notes();
+                self.notes_done(done.and_then(|()| self.notes.delete(&ids)));
+            }
+            FromUi::AddNotePicture { request, data } => {
+                let done = self.may_write_notes();
+                let (name, error) = match done.and_then(|()| self.notes.add_picture(&data)) {
+                    Ok(name) => (name, None),
+                    Err(e) => (String::new(), Some(e)),
+                };
+                to_ui(ToUi::NotePicture {
+                    request,
+                    name,
+                    data: error.is_none().then_some(data),
+                    error,
+                });
+            }
+            FromUi::QueryNotePicture { name } => to_ui(ToUi::NotePicture {
+                request: 0,
+                data: self.notes.picture(&name),
+                name,
+                error: None,
+            }),
+            FromUi::ExportNotes { ids } => {
+                let made = self.notes.export(&ids, &segdl::default_download_dir());
+                to_ui(match made.map(|p| p.to_string_lossy().into_owned()) {
+                    Ok(path) => ToUi::NoteNote {
+                        text: format!("Saved {path}"),
+                        path: Some(path),
+                    },
+                    Err(text) => ToUi::NoteNote { text, path: None },
+                });
+            }
+            FromUi::AllowNotes => {
+                self.notes_allowed = true;
+                self.send_notes();
+            }
+            FromUi::AnswerNote { keep } => {
+                if let Some((view, text)) = self.note_asked.take()
+                    && keep
+                {
+                    self.keep_note(view, &text);
+                }
+            }
             FromUi::QueryDownloads => self.send_downloads(),
             FromUi::QueryPerformance => self.send_performance(true),
             FromUi::RemoveDownload { key } => {
@@ -5568,6 +5703,7 @@ fn connect(
             (!is_private).then(|| profile_dir().join("downloads.json")),
         ),
         bookmarks: bookmarks::Bookmarks::load(profile_dir().join("bookmarks.json"), is_private),
+        notes: notes::Notes::new(profile_dir().join("notes")),
         ..Shell::default()
     }));
 
@@ -5849,6 +5985,7 @@ fn connect(
                 Some(url) => s.keep_privately(*view, url.clone()),
                 None => s.find_film(*view, ""),
             },
+            engine_api::Event::NotePressed { view, words } => s.note_from_page(*view, words),
             engine_api::Event::Login { view, page, what } => s.on_login(*view, page, what),
             #[cfg(target_os = "linux")]
             engine_api::Event::LocationWanted { views, exact } => {
@@ -6088,6 +6225,7 @@ fn connect(
                 | engine_api::Event::AudioChanged { .. }
                 | engine_api::Event::PageLive { .. }
                 | engine_api::Event::KeepPressed { .. }
+                | engine_api::Event::NotePressed { .. }
                 | engine_api::Event::Download(_)
                 | engine_api::Event::FormInputChanged { .. }
                 | engine_api::Event::Login { .. }

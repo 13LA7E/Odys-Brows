@@ -219,6 +219,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02: Claude Code / Opus 5.6: H8, Notes on the computer (branch `h-pages`)
+- **The page** (`ui/notes.js`, `ui/noteeditor.js`): notes as a small trail on the left (pinned ones first, with a star), the sheet beside it; opened without notes there is an empty one to write on at once. Search, folders (a menu at the title; rename), checklists, lists that go on by themselves, headings, quotations, code, links, pictures (pasted, dropped, chosen; kept small), undo and redo step by step, trash with Undo and 30 days, Markdown out (one file, or a folder with the pictures). Signs show only where the caret stands. Under 760 wide: list or note, one at a time.
+- **Kept** (`app/shell/src/notes.rs`): each note is a file of its own in the profile's `notes` folder, written whole or not at all, saved 0.6 s after the last letter, on leaving the page and when the window loses the keyboard. Nothing is sent anywhere.
+- **From a page:** right click, "Save this page to Notes" or "Save the selection to Notes", with the link; a card says so and opens it. Ctrl+Alt+N: a new note.
+- **Private windows** show the notes and write nothing (the shell refuses too) until "Write here anyway"; saving from a page asks each time.
+- Verified: `notes` 52 of 52 (also input methods, emoji, pasted markup, a broken file, a restart), 7 unit tests, `keep_film` 27 of 27 (same menu). Edge cases: EDGE_CASES §13g. **Still open:** the phone's page; notes in the backup file. **Needs testing on:** Windows (`notes` is on its list).
+
 ### 2027-01-02: Claude Code / Opus 5.6: H7, Settings (branch `h-pages`)
 - **PC** (`ui/settings.js`, `ui/lookpreview.js`): a search at the top of the menu looks through all sections, also by other words ("dark", "blur", "cookie delete"); what it finds are the real settings, to be changed right there. Quiet icons before the sections. Every longer section has groups. The empty right side: in Appearance and New tab a small live window that wears the chosen colours, stars, trail, Helm place and buttons, window buttons, roundness, glass, size, clock and wallpaper, and goes there with the springs; below it the groups of the page as a trail of stars, the one you are at lit. Under 1130 wide it goes away.
 - **Phone** (`Settings.kt`, `Sheet.kt`, `LookCard.kt`): the same search, sections in groups, and a live card on top of Appearance that stays in sight while the page scrolls (not on low screens). Settings found can be changed in the results.

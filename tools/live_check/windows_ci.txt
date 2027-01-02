@@ -105,3 +105,4 @@ corners_sizes
 own_pages
 free_stars
 settings_page
+notes

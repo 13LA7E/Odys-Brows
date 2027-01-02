@@ -13,6 +13,7 @@ import { setWallpaper, wallpaperVersion } from './newtab.js';
 import { translateTexts } from './translator.js';
 import { turnPicture } from './turnpicture.js';
 import { keepStill, placeStill, stillSoon } from './still.js';
+import { hearNotes, saveNotes } from './notes.js';
 import { leaveDownloads, updateDownloadRow } from './downloads.js';
 import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
 
@@ -80,6 +81,7 @@ export async function startLive() {
     const name = state.page === 'internal' ? (state.pageName || '') : '';
     if (name !== dataPage) {
       if (dataPage === 'downloads') leaveDownloads(state);
+      if (dataPage === 'notes') saveNotes();
       dataPage = name;
       if (name === 'history') {
         state.historyQuery = '';
@@ -89,6 +91,8 @@ export async function startLive() {
       } else if (name === 'downloads') {
         state.downloadQuery = '';
         window.odysseyBridge?.(JSON.stringify({ type: 'query-downloads' }));
+      } else if (name === 'notes') {
+        window.odysseyBridge?.(JSON.stringify({ type: 'query-notes' }));
       } else if (name === 'bookmarks') {
         state.bookmarkQuery = '';
         state.bookmarkNote = null;
@@ -217,6 +221,7 @@ export async function startLive() {
 
   wireAskEscape(app, state);
 
+  hearNotes();
   onMessage((msg) => {
     if (!msg || typeof msg !== 'object') return;
     if (deckHears(state, msg)) {
@@ -490,6 +495,18 @@ export async function startLive() {
       renderShellLive();
       // Ctrl+D on a page: the star beside the address says it worked.
       if (before && before.length !== msg.items.length && state.page === 'web') revealHelm();
+    } else if (msg.type === 'note-kept' || msg.type === 'note-ask') {
+      const card = { kind: msg.type, view: msg.view, id: msg.id, title: msg.title, error: msg.error };
+      state.prompts = [...(state.prompts || []).filter((p) => p.kind !== 'note-kept' && p.kind !== 'note-ask'), card];
+      renderShellLive();
+      // Good news goes by itself.
+      if (msg.type === 'note-kept' && !msg.error) {
+        setTimeout(() => {
+          if (!(state.prompts || []).includes(card)) return;
+          state.prompts = state.prompts.filter((p) => p !== card);
+          renderShellLive();
+        }, 6000);
+      }
     } else if (msg.type === 'bookmark-note') {
       const added = msg.added;
       if (added != null) {

@@ -242,6 +242,7 @@ pub struct Saving {
 
 const VIDEO: i32 = sys::cef_menu_id_t::MENU_ID_USER_FIRST as i32;
 const PRIVATELY: i32 = VIDEO + 1;
+const NOTE: i32 = VIDEO + 2;
 
 wrap_context_menu_handler! {
     pub(crate) struct PageMenu { id: ViewId }
@@ -257,10 +258,18 @@ wrap_context_menu_handler! {
             let (Some(params), Some(model)) = (params, model) else { return };
             let video = params.media_type() == ContextMenuMediaType::VIDEO;
             let file = to_keep(params).is_some();
-            if !(video || file || there_is_one(self.id)) {
+            let words = !CefString::from(&params.selection_text()).to_string().trim().is_empty();
+            let page = CefString::from(&params.page_url()).to_string();
+            // Not in a text field: what is selected there is being written.
+            let note = page.starts_with("http") && params.is_editable() == 0;
+            if !(video || file || note || there_is_one(self.id)) {
                 return;
             }
             model.add_separator();
+            if note {
+                let name = if words { "Save the selection to Notes" } else { "Save this page to Notes" };
+                model.add_item(NOTE, Some(&name.into()));
+            }
             if video || there_is_one(self.id) {
                 model.add_item(VIDEO, Some(&"Download the video…".into()));
             }
@@ -283,6 +292,11 @@ wrap_context_menu_handler! {
                     Some(url) => Some(url),
                     None => return 1,
                 },
+                NOTE => {
+                    let words = params.map(|p| CefString::from(&p.selection_text()).to_string());
+                    emit(Event::NotePressed { view: self.id, words: words.unwrap_or_default() });
+                    return 1;
+                }
                 _ => return 0,
             };
             emit(Event::KeepPressed { view: self.id, url: keep });

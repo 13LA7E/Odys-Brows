@@ -227,6 +227,8 @@ export function renderPromptCard(prompt, onAnswer) {
     'vault-error': () => prompt.text,
     arrived: () => prompt.title || prompt.url,
     'many-deleted': () => `${prompt.count} bookmarks were deleted on ${prompt.name}. Delete them here too?`,
+    'note-kept': () => (prompt.error ? prompt.error : `“${prompt.title}” is in your notes.`),
+    'note-ask': () => `Keep “${prompt.title}” in your notes? This window is private, but the note and its link stay on this computer.`,
     'run-file': () => `“${prompt.name}” can run code on this computer. Open it?`,
   };
   const title = el('div', null, heading[prompt.kind]());
@@ -262,6 +264,13 @@ export function renderPromptCard(prompt, onAnswer) {
     row.append(btn('OK', true, null));
   } else if (prompt.kind === 'arrived') {
     row.append(btn('Discard', false, 'discard'), btn('Keep in the trail', false, 'keep'), btn('Open now', true, 'open'));
+  } else if (prompt.kind === 'note-kept') {
+    title.style.overflowWrap = 'anywhere';
+    row.append(btn('OK', !!prompt.error, null));
+    if (!prompt.error) row.append(btn('Open it', true, true));
+  } else if (prompt.kind === 'note-ask') {
+    title.style.overflowWrap = 'anywhere';
+    row.append(btn('Keep it', false, true), btn('Don’t keep', true, false));
   } else if (prompt.kind === 'many-deleted') {
     row.append(btn('Delete them', false, true), btn('Keep them everywhere', true, false));
   } else if (prompt.kind === 'run-file') {

@@ -48,6 +48,7 @@ Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one ni
 - [x] **F2** PC: Settings scrolls only with the pointer near the middle. The whole area beside the rail must scroll.
 - [x] **F3** A slim scrollbar of our own at the far right of our own pages: blends in, brightens under the pointer, can be dragged, hides when idle. Websites keep theirs.
 - [x] **F4** Settings, Notes and the AI page stand around the rail in every mode (floating, attached, narrow, wide, hidden). Nothing lies under the rail, the notch or the Helm, such as the button that clears all history on the AI page.
+- [ ] **F5** (added 2 Jan) Downloads opened straight from the video player: the player's invisible layer stays on top and takes the taps. Reproduce first, find the cause, don't only hide or reorder the layer. When another page opens, the player gets no taps, clicks, swipes or keys at once, also during the animation; the video goes on or pauses as now. Going back brings player and controls back, working, at the same point. The same everywhere the player can lead: Downloads, the pill's card, Settings, AI, Notes, tabs, menus, full screen, picture-in-picture, rotation, back. Other layers too: closed cards, menus and popovers never block what is under them. A test that taps every button on the Downloads page after coming from the player.
 
 ## G. Pinned apps as free stars (`g-stars`)
 
@@ -102,6 +103,9 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | G6 | "New" means: the number in the title grew while you were elsewhere, as in "Inbox (3)" | The one sign nearly all mail and chat sites give; anything more would need to watch pages |
 | G6 | On the phone, closing all private tabs also closes the pinned private ones | Otherwise something private would stay open after it |
 | H7 | The live preview shows the look settings (Appearance, New tab); other sections get their groups there | The others have nothing to see |
+| H8 | A saved page is its name and link (and the words you selected), not a copy of the page | A copy goes out of date and is large; the reading view and PDF are there for that |
+| H8 | New note: Ctrl+Alt+N | Ctrl+N and its neighbours are taken |
+| H8 | Private windows can read the notes | As with bookmarks; they write nothing without a yes |
 | H7 | On the phone, Passwords, Sites, Extensions and Devices are found by name, not searched inside | They ask for a fingerprint or other programs |
 | C9 | The widget's glass is a dark tint, without blur | Android gives a widget no picture of the wallpaper behind it |
 | C9 | What plays is on the widget, but not from private tabs, nor when the app hides itself in the list of open apps | The home screen is seen by others |

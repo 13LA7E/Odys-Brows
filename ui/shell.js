@@ -20,6 +20,7 @@ import { renderBookmarksPage } from './bookmarks.js';
 import { renderPicturesPage } from './pictures.js';
 import { renderPdfPage } from './pdfpage.js';
 import { renderNewTab, wallpaperVersion } from './newtab.js';
+import { renderNotesPage, wantNote } from './notes.js';
 import { renderChatPage, chatUpdate } from './chat.js';
 import { renderErrorPage, renderPromptCard } from './pagebasics.js';
 import { renderExtensionsPage } from './extensions.js';
@@ -413,6 +414,7 @@ function chatActions(root, state) {
 function panelSig(state) {
   // The assistant page updates itself in place (so typing and scrolling survive); it is built once.
   if (isChatPage(state)) return { page: 'chat' };
+  if (state.live && state.page === 'internal' && state.pageName === 'notes') return { page: 'notes' };
   // So does the page you work on a file with; each tab has its own.
   if (WORK_PAGES.has(workPage(state))) return { page: workPage(state), tab: state.activeTab, given: state.given?.url };
   const o = {};
@@ -1057,6 +1059,8 @@ export function renderShell(root, state) {
           onPrivateDelete: (id) => send({ type: 'private-delete', id }),
           onPrivateLock: () => { leaveDownloads(state); renderShell(root, state); send({ type: 'query-downloads' }); },
         });
+      } else if (pageName === 'notes') {
+        renderNotesPage(panel, { onLink: (url) => openLink(state, url) });
       } else if (pageName === 'bookmarks') {
         const send = (msg) => window.odysseyBridge?.(JSON.stringify(msg));
         const say = (text) => { state.bookmarkNote = { text }; renderShell(root, state); };
@@ -1217,7 +1221,9 @@ export function renderShell(root, state) {
       // The same error twice reuses the card on screen, so close every error card.
       state.prompts = state.prompts.filter((p) => p !== prompt && !(prompt.kind === 'vault-error' && p.kind === 'vault-error'));
       // An error card has nothing to answer.
-      if (typeof window.odysseyBridge === 'function' && prompt.kind !== 'vault-error') {
+      if (prompt.kind === 'note-kept') {
+        if (answer) { wantNote(prompt.id); window.odysseyBridge?.(JSON.stringify({ type: 'open', url: 'constellations://notes' })); }
+      } else if (typeof window.odysseyBridge === 'function' && prompt.kind !== 'vault-error') {
         const msgs = {
           permission: { type: 'answer-permission', request: prompt.request, allow: answer },
           certificate: { type: 'answer-certificate', request: prompt.request, proceed: answer },
@@ -1227,6 +1233,7 @@ export function renderShell(root, state) {
           arrived: { type: 'arrived-tab', id: prompt.id, what: answer },
           'many-deleted': { type: 'device-deletes', delete: !!answer },
           'run-file': { type: 'answer-run-file', request: prompt.request, action: answer },
+          'note-ask': { type: 'answer-note', keep: !!answer },
         };
         window.odysseyBridge(JSON.stringify(msgs[prompt.kind]));
       }

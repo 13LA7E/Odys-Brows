@@ -454,6 +454,14 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Groups: fewer than two, none beside the page. The last one is lit at the very end even when it can't reach the top.
 - Phone: the card stays at the top only above 560 dp; what gets the focus is never under it.
 
+## §13g Notes (H8)
+
+- Files: one that can't be read stays and takes only itself away, and then no picture is deleted; ids and picture names from the interface never leave the folder; a private and a normal window at the same time; too long (400 KB) is said and the words stay on the page.
+- Pictures go with the last note that shows them, trash included; one just added is safe for a day.
+- Writing: input methods, emoji, whole words, lists (Enter on an empty entry ends it, Backspace takes the sign first), code stays as it is, pasted markup stays words, a link pasted over words; the window drawn anew meanwhile; undo to the very start and back.
+- Empty notes are never kept. A note open while another window changes it: what is being written here wins.
+- Private windows: nothing written before a yes, and the shell checks it itself.
+
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 
 - `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.
