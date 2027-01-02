@@ -7,15 +7,15 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **The work list of 1 January 2027 ([WORKLIST.md](WORKLIST.md)) is built and lies on `test-0101`**, not merged into `Constellations` and not released. It waits for the owner: trying the test versions (`out/morning/` on the owner's computer), the choices in WORKLIST, and the engine release (`engine-158`). Open before that: [WINDOWS_TEST.md](WINDOWS_TEST.md) parts 4 and 5, Q-43, and **L-21** |
+| Current task | **The work list of 1 January 2027 ([WORKLIST.md](WORKLIST.md)) is built and released as 0.3.0** (the phone's part as Android 0.0.11). Next: what the owner finds in it. Open: the choices in WORKLIST, D-060 and D-061 (Proposed), the pictures of G-03, [WINDOWS_TEST.md](WINDOWS_TEST.md) parts 4 and 5, Q-43, and **L-21** |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.2.1 released 31 Dec 2026** (tag `v0.2.1` on `8b2956e`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.2.1. There is no 0.2.0. **Android 0.0.8** on 28 Dec (pre-release `android-v0.0.8` on `b1784de`; 0.0.4 and later fetch it themselves). |
-| Last agent | Claude Code / Opus 5.6 (31 Dec: release 0.2.1; G-02 and G-03 on the branch `location-2`, stopped at the pictures as the owner asked) |
+| Last pushed commit | See `git log`. **v0.3.0 released 2 Jan 2027** (tag `v0.3.0` on `690dc02`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.3.0. Its Linux engine: pre-release `engine-linux-158.0.7`. |
+| Last agent | Claude Code / Opus 5.6 (2 Jan: exact film colours, notes in the backup, engine 158.0.7, release 0.3.0) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
-**Now (1 Jan 2027): the owner's work list, [WORKLIST.md](WORKLIST.md), replaces earlier requests.** One branch per letter; all meet in `test-0101`. Nothing is published, merged into `Constellations` or installed. Done: A (`a-bugs`), B (`b-pill`), C (`c-look`), D (`d-security`; the engine 158 is being built), F (`f-fixes`). E waits for the engine build, which would spoil its numbers. G (`g-stars`). Next: H.
+**The owner's work list of 1 Jan 2027, [WORKLIST.md](WORKLIST.md), is finished** and merged into `Constellations` on 2 Jan (owner's go). Not installed on the owner's computer: that needs the program closed.
 
 **On the branch `firmament` (29 Dec 2026): Phase S, the browser and the desktop.** S-01 (the client for the file search, `app/desktop`) and S-02 (files in the Helm with `:text`) are built, and so is the browser's own socket (S-03, S-04). **Phase S is built; S-02 is approved (31 Dec), S-04 waits for the owner's OK on the picture**, and merging into `Constellations` for the owner's yes. Tested together with the real `star-index`, and built and started on Fedora 45 (S-05). What needs the owner or a real Fedora is in the session log of S-05. The branch is pushed (owner's yes, 29 Dec).
 
@@ -218,6 +218,14 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-02 · Claude Code / Opus 5.6 · Release 0.3.0 (owner's go)
+
+- **Before it, all on `690dc02`:** CI green on Linux and Windows; Windows live checks 112 of 112, twice (53286834447, 53290476866), the first time with CEF 158; Linux 149 of 155 with our engine 158.0.7. Of the other six, `translate_offline` (25 of 25) and `ui_broken` pass when run the way they need; `ext_flash`, `prompts_overlays` and `windows_location` are for Windows; `update_flow` lacks a Python module here. Rehearsal of the installers green (53290476838).
+- **Published:** pre-release `engine-linux-158.0.7`; `Constellations` moved on to `690dc02`; tag `v0.3.0`; `releases/latest.json` signed (2170604).
+- **After it:** a 0.2.1 from GitHub updated itself to 0.3.0 on Linux, `linux_real_update.py` 12 of 12. The same on Windows was not tried.
+- Not installed on the owner's computer (the program must be closed for that).
+- Next: Android 0.0.11, when its tests are through.
 
 ### 2027-01-02 · Claude Code / Opus 5.6 · Exact film colours, notes in the backup, versions 0.3.0 and Android 0.0.11 (branch `speed-158`)
 

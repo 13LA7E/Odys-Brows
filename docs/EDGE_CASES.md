@@ -365,6 +365,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Nothing in the pill may change its text while it stands still, or the tests can't read the screen: how far it is is only drawn.
 - YouTube, live and protected films: shown in the pill, without a download button. Private downloads: "A private download".
 - A preview of a held file: without sound, ends when the card goes, none for harmful files; hundreds of files: 60 at a time.
+- A phone on its side has its camera at one end, so the page's middle is not the screen's: the pill's shape and its name both stand in the middle of the page (2 Jan 2027: the name did not).
 - What a page keeps at its bottom (notices, two on top of each other, a chat's line, sticky rows, late ones, its own shift, a sheet over all) stands above the bar, the pill and the PC's Helm, can be tapped, and goes back exactly. Full screen, a Helm at the top, the phone on its side, the end of the page. The phone turns only with `cmd window user-rotation lock 1`; a test that merely sets the system setting proves nothing.
 - Streams in MP4 pieces: a picture Android cannot write itself (VP9, AV1), sound in a list beside it, a new head in the middle, a clock that begins again, protected or damaged pieces.
 
