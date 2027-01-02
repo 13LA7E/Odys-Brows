@@ -222,9 +222,9 @@ Copy this template for each session:
 ### 2027-01-02 (evening): Claude Code / Opus 5.6: the last fixes of Android 0.0.11, and a test of the update
 - **Fixed on the phone:** the free stars stand in straight lines; the trail stays open when a tab is closed in it; on its side the pill is in the middle of the page; the assistant says so when it has used all its tool steps, instead of showing a raw call.
 - **New test `upgrade`:** installs the last release, signs in on a site, keeps a password, opens tabs, puts the new version over it, and looks whether all of that is still there and opens.
-- **Checked on GitHub for `ed63097`:** CI (Linux and Windows) and all three groups of the Windows live checks passed.
-- **Owner's word on versions:** Android 0.0.11 comes first, without the new clear glass. After the glass: Android 0.2 and a PC version 0.3 with new files. **To solve before that:** the PC updater offers only a higher number, so a replaced 0.3.0 would reach nobody who has 0.3.0 already.
-- **0.0.11 is not released:** the owner tries the signed file on their phone first and then says so.
+- **Checked on GitHub for `ed63097`:** CI (Linux and Windows) passed. Windows live checks: 111 of 112 scripts; `notch_autohide` 8 of 9 (the opening for the top right bar was not seen at the first look; it passed in the six runs before). The workflow is green even when a script fails: read its summary. The check now says what it saw and after how long.
+- **Owner's word on versions:** Android 0.0.11 and the PC's 0.3.1 (the faults of 0.3.0) come first, without the new clear glass. The glass comes after them as PC 0.3.2 and Android 0.2. 0.3.0 stays as it is.
+- **The owner's go for both** (2 Jan, afternoon): PC 0.3.1 and Android 0.0.11 are published as soon as their checks pass.
 
 ### 2027-01-02 (afternoon): Claude Code / Opus 5.6: five faults of 0.3.0 reported by the owner, and the assistant tried with a real model
 - **Blank film (reported with Netflix):** `page_lift.js` moved a wrapper without a height, and with it the whole player, which then measured itself by it and had no height. It now stops at anything that holds something larger than itself or a large film. Reproduced and fixed with pages built like that; **not checked on Netflix itself** (needs a sign-in).

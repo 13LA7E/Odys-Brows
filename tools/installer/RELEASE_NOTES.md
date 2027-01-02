@@ -1,6 +1,18 @@
-Constellations 0.3.0, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. The largest update so far: pinned apps as free stars, notes, new settings, an assistant that shows what it sees and asks before it acts, films that need much less of the processor on Linux, location on Linux, and a newer engine. It also includes everything from 0.2.1 and earlier, listed below.
+Constellations 0.3.1, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes faults of 0.3.0: a film that went blank when the command bar came up, its light, the floating trail and the icons of pinned apps. It also includes everything from 0.3.0 and earlier, listed below.
 
 **You have 0.1.8 or later?** It offers this version in Settings > About. Older versions need to be updated by hand, once (see "Install").
+
+## New in 0.3.1
+
+**For Windows and Linux**
+
+- **A film no longer goes blank when the command bar comes up.** On some film websites the player lost its height at that moment.
+- **The light on the command bar** follows the pointer smoothly and fades where it is. It no longer jumps or stays behind.
+- **The floating trail floats over Settings, the assistant, notes and the browser's other pages too**, not only over websites.
+- **No light strip any more** ahead of the trail when it slides out.
+- **The icons of pinned apps stand in straight lines.**
+- **Settings > About shows the engine's real version.** It said 156, whatever the engine was. Extension updates are now asked for with the real number too.
+- **The assistant** still knows the page you attached when you ask your next question, no longer uses tools without end, and no longer shows a raw tool call as its answer.
 
 ## New in 0.3.0
 
@@ -167,12 +179,12 @@ Constellations 0.3.0, a desktop web browser with tabs drawn as a trail of stars 
 
 ## Install
 
-**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.3.0.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
+**Windows 10 and 11, 64-bit:** download `Constellations-Setup-0.3.1.exe` below and run it. Windows may show **"Windows protected your PC"** because the setup program is not code-signed yet. Choose **More info**, then **Run anyway**. It installs for your user only (no administrator rights) and can be removed from **Settings > Apps**.
 
 **Linux, 64-bit (early):**
 
-- `constellations_0.3.0_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.3.0_amd64.deb`.
-- `Constellations-0.3.0-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
+- `constellations_0.3.1_amd64.deb`: for Ubuntu 24.04 and recent Debian. Install with `sudo apt install ./constellations_0.3.1_amd64.deb`.
+- `Constellations-0.3.1-x86_64.AppImage`: make it executable and run it. It needs FUSE 2, or start it with `--appimage-extract-and-run`.
 - On Arch, the repository has a `PKGBUILD` (`tools/installer/arch/`) that builds the package from a checkout.
 
 **Coming from 0.1.8 or later?** Settings > About offers this version. **Coming from an earlier one? Install this one by hand, once.** Versions 0.1.0 to 0.1.7 cannot update themselves: they stop with "The update address is not allowed." Close the browser and install this version over the old one; your tabs, bookmarks and passwords stay. A copy installed on Linux from the repository with `install_local.sh` needs `bash tools/installer/install_local.sh --from-github` instead. After that, new versions are offered in Settings > About.

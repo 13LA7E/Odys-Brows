@@ -35,7 +35,10 @@ try:
     dpi = ui('window.devicePixelRatio'); iw = ui('window.innerWidth')
     cx, cy = iw - 110, 17
     check('notch is shown for a moment when the page appears', state() == 'shown', state())
-    check('...its hole is in the page window', covered(cx, cy, dpi) is False)
+    # None: no page window is up yet. The bar stays for 2.5 s, so its opening has to be there well before that.
+    since = time.time(); seen = [covered(cx, cy, dpi)]
+    while seen[-1] is not False and time.time() - since < 1: seen.append(covered(cx, cy, dpi))
+    check('...its hole is in the page window', seen[-1] is False, f'{seen[:4]} after {time.time() - since:.2f} s')
     time.sleep(4.5)
     check('notch slides away after a few seconds over a web page', state() == 'hidden', state())
     check('...the page window now covers the notch area (page controls usable)', covered(cx, cy, dpi) is True)
