@@ -42,7 +42,10 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
         pile += l
         put(l, true)
         if (pile.size == 1) { appear(true, dp(24f)); changed(true) }
+        ui.player.cover(pile.size - 1)
     }
+
+    override fun dispatchTouchEvent(e: android.view.MotionEvent) = finds(isOpen, e) && super.dispatchTouchEvent(e)
 
     private fun put(l: Leaf, coming: Boolean) {
         val col = Sheet(ui, this).apply { orientation = LinearLayout.VERTICAL }
@@ -78,10 +81,11 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
         val l = pile.removeLastOrNull() ?: return
         ui.hideKeyboard()
         if (pile.isEmpty()) { appear(false, dp(24f)); val v = l.view; val f = l.foot; postDelayed({ removeView(v); removeView(f) }, Motion.QUICK + 20); changed(false) } else { removeView(l.view); removeView(l.foot); refresh(); pile.last().view?.visibility = VISIBLE }
+        ui.player.uncover(pile.size)
         l.gone()
     }
 
-    fun closeAll() { while (isOpen) back() }
+    fun closeAll(to: Int = 0) { while (pile.size > to) back() }
 
     fun room(l: Int, t: Int, r: Int, b: Int) { pad.set(l, t, r, b); pile.forEach(::inset) }
 }

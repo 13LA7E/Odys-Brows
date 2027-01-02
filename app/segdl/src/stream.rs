@@ -72,36 +72,100 @@ fn marks(line: &str) -> HashMap<&str, &str> {
     out
 }
 
-/// A page on the web has nothing to say about what this computer and its network give out.
-fn at_home(url: &Url) -> bool {
-    match url.host() {
-        Some(reqwest_host) => {
-            let host = reqwest_host.to_string();
-            let host = host
-                .trim_matches(['[', ']'])
-                .trim_end_matches('.')
-                .to_lowercase();
-            if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
-                return ip.is_loopback()
-                    || ip.is_private()
-                    || ip.is_link_local()
-                    || ip.is_unspecified();
-            }
-            if let Ok(ip) = host.parse::<std::net::Ipv6Addr>() {
-                let first = ip.segments()[0];
-                let old = ip.to_ipv4_mapped();
-                return ip.is_loopback()
-                    || ip.is_unspecified()
-                    || first & 0xFE00 == 0xFC00
-                    || first & 0xFFC0 == 0xFE80
-                    || old.is_some_and(|ip| {
-                        ip.is_loopback() || ip.is_private() || ip.is_link_local()
-                    });
-            }
-            host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local")
+/// An address of this computer or of the network it stands in.
+fn home_ip(ip: std::net::IpAddr) -> bool {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, ..] = ip.octets();
+            // 100.64 to 100.127: also what Tailscale gives out.
+            a == 0
+                || a == 100 && b & 0xC0 == 64
+                || ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
         }
-        None => true,
+        IpAddr::V6(ip) => {
+            let first = ip.segments()[0];
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || first & 0xFE00 == 0xFC00
+                || first & 0xFFC0 == 0xFE80
+                || ip.to_ipv4_mapped().is_some_and(|ip| home_ip(ip.into()))
+        }
     }
+}
+
+/// A page on the web has nothing to say about what this computer and its network give out.
+pub(crate) fn at_home(url: &Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return true;
+    };
+    let host = host
+        .trim_matches(['[', ']'])
+        .trim_end_matches('.')
+        .to_lowercase();
+    match host.parse() {
+        Ok(ip) => home_ip(ip),
+        Err(_) => {
+            host == "localhost"
+                || [".localhost", ".local", ".lan", ".internal"]
+                    .iter()
+                    .any(|end| host.ends_with(end))
+        }
+    }
+}
+
+/// A site on the web can't send us on to something at home.
+pub(crate) fn onward() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|to| {
+        if to.previous().len() > 10 {
+            return to.error("sent on too often");
+        }
+        if at_home(to.url()) && !to.previous().first().is_some_and(at_home) {
+            return to.error(NO);
+        }
+        to.follow()
+    })
+}
+
+/// Finds servers by name, but none that stands at home: a name can be given any address.
+struct NotHome;
+
+impl reqwest::dns::Resolve for NotHome {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let all = tokio::net::lookup_host((name.as_str(), 0)).await?;
+            let all: Vec<_> = all.filter(|a| !home_ip(a.ip())).collect();
+            if all.is_empty() {
+                return Err(NO.into());
+            }
+            Ok(Box::new(all.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+/// Who asks for what a page on the web names. A page that itself is at home, by its address or by
+/// what its name leads to (the site of a company, say), may name its neighbours.
+async fn client_of(page: &str) -> &'static reqwest::Client {
+    static OUTSIDE: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Ok(page) = Url::parse(page) {
+        let port = page.port_or_known_default().unwrap_or(80);
+        let host = page.host_str().unwrap_or_default();
+        if at_home(&page)
+            || tokio::net::lookup_host((host, port))
+                .await
+                .is_ok_and(|mut all| all.any(|a| home_ip(a.ip())))
+        {
+            return client();
+        }
+    }
+    OUTSIDE.get_or_init(|| {
+        crate::fetch::builder()
+            .dns_resolver(Arc::new(NotHome))
+            .build()
+            .expect("http client")
+    })
 }
 
 /// The address `url` means in the list at `base`.
@@ -303,6 +367,8 @@ pub struct Visitor {
     pub cookies: Cookies,
     /// From this page to this address.
     pub referer: fn(&str, &str) -> Option<String>,
+    /// Whether another site is told which one asks, as a page's own player does and a link doesn't.
+    pub origin: bool,
 }
 
 enum No {
@@ -320,7 +386,8 @@ async fn ask(
     let (tell, cookie) = oneshot::channel();
     (v.cookies)(url, tell);
     let cookie = tokio::time::timeout(Duration::from_secs(5), cookie).await;
-    let mut b = client()
+    let mut b = client_of(&v.page)
+        .await
         .get(url)
         .header("User-Agent", &v.user_agent)
         .header("Accept", "*/*")
@@ -329,7 +396,8 @@ async fn ask(
         b = b.header("Referer", r);
     }
     let origin = |u: &str| Url::parse(u).ok().map(|u| u.origin().ascii_serialization());
-    if let Some(from) = origin(&v.page).filter(|o| Some(o) != origin(url).as_ref()) {
+    let other = |o: &String| v.origin && Some(o) != origin(url).as_ref();
+    if let Some(from) = origin(&v.page).filter(other) {
         b = b.header("Origin", from);
     }
     // reqwest itself leaves the cookies out when it is sent on to another host.
@@ -467,19 +535,29 @@ fn called(disposition: &str, url: &str) -> String {
     crate::sanitize_filename(&name.or_else(last).unwrap_or_default())
 }
 
-/// The name of the file at `url`. `then` runs on a thread of its own.
-pub fn name_of(v: Visitor, url: String, then: impl FnOnce(String) + Send + 'static) {
+/// The last answer that only its name was wanted of: the download that follows takes it, as some links
+/// work a single time.
+static OPENED: std::sync::Mutex<Option<(String, Instant, reqwest::Response)>> =
+    std::sync::Mutex::new(None);
+
+fn opened(url: &str) -> Option<reqwest::Response> {
+    let (of, at, r) = OPENED.lock().unwrap().take()?;
+    (of == url && at.elapsed() < Duration::from_secs(20)).then_some(r)
+}
+
+/// The name of the file at `url`; `None` when the site doesn't give it to us. `then` runs on a thread of
+/// its own.
+pub fn name_of(mut v: Visitor, url: String, then: impl FnOnce(Option<String>) + Send + 'static) {
+    v.origin = false;
     runtime().spawn(async move {
-        let asked = ask(&v, &url, None);
-        let name = match tokio::time::timeout(Duration::from_secs(10), asked).await {
-            Ok(Ok(r)) => {
-                let said = r.headers().get("content-disposition");
-                let said = said.map(|h| String::from_utf8_lossy(h.as_bytes()).into_owned());
-                called(&said.unwrap_or_default(), r.url().as_str())
-            }
-            // The download itself will say what is wrong.
-            _ => called("", &url),
-        };
+        let asked = tokio::time::timeout(Duration::from_secs(10), ask(&v, &url, None)).await;
+        let name = asked.ok().and_then(Result::ok).map(|r| {
+            let said = r.headers().get("content-disposition");
+            let said = said.map(|h| String::from_utf8_lossy(h.as_bytes()).into_owned());
+            let name = called(&said.unwrap_or_default(), r.url().as_str());
+            *OPENED.lock().unwrap() = Some((url, Instant::now(), r));
+            name
+        });
         then(name);
     });
 }
@@ -542,10 +620,23 @@ struct Job {
     /// Bytes that are expected, as far as that can be said.
     total: AtomicU64,
     keys: tokio::sync::Mutex<HashMap<String, [u8; 16]>>,
+    /// The answer with the whole file, where there is one already.
+    opened: std::sync::Mutex<Option<reqwest::Response>>,
 }
 
 /// Fetches a film to `path`, on threads of its own. Pause and cancel as with any other download.
 pub fn spawn_film(emit: Emit, v: Visitor, film: Film, path: PathBuf) {
+    start_film(emit, v, film, path, None);
+}
+
+fn start_film(
+    emit: Emit,
+    mut v: Visitor,
+    film: Film,
+    path: PathBuf,
+    opened: Option<reqwest::Response>,
+) {
+    v.origin = !film.whole;
     runtime().spawn(async move {
         let key = path_key(&path.to_string_lossy());
         let ctl = control_of();
@@ -566,6 +657,7 @@ pub fn spawn_film(emit: Emit, v: Visitor, film: Film, path: PathBuf) {
             got: AtomicU64::new(0),
             total: AtomicU64::new(0),
             keys: Default::default(),
+            opened: std::sync::Mutex::new(opened),
         });
         let (stop, mut stopped) = oneshot::channel::<()>();
         let tell = {
@@ -770,7 +862,12 @@ impl Job {
         let (mut at, mut tries) = (0u64, 0);
         loop {
             self.may().await?;
-            let r = match ask(&self.v, &film.url, (at > 0).then_some((at, None))).await {
+            let first = self.opened.lock().unwrap().take();
+            let r = match first {
+                Some(r) => Ok(r),
+                None => ask(&self.v, &film.url, (at > 0).then_some((at, None))).await,
+            };
+            let r = match r {
                 Ok(r) => r,
                 Err(e) => {
                     self.stand(&mut tries, e).await?;
@@ -852,8 +949,20 @@ fn join(from: &[PathBuf], side: &Path, to: &Path, go: mp4::Go) -> Res<bool> {
 }
 
 /// Fetches a whole file over several connections if the server gives parts of it, else in one go.
-pub fn spawn_file(emit: Emit, v: Visitor, film: Film, path: PathBuf) {
+pub fn spawn_file(emit: Emit, v: Visitor, film: Film, path: PathBuf, private: bool) {
     runtime().spawn(async move {
+        let opened = opened(&film.url);
+        // Several connections are for large files that the server gives parts of.
+        if let Some(r) = &opened
+            && (r.content_length().is_none_or(|n| n < crate::MIN_BYTES)
+                || !r.headers().contains_key("accept-ranges"))
+        {
+            let film = Film {
+                whole: true,
+                ..film
+            };
+            return start_film(emit, v, film, path, opened);
+        }
         let (tell, cookie) = oneshot::channel();
         (v.cookies)(&film.url, tell);
         let req = Request {
@@ -864,11 +973,12 @@ pub fn spawn_file(emit: Emit, v: Visitor, film: Film, path: PathBuf) {
             user_agent: v.user_agent.clone(),
             expect: None,
             replaces: false,
+            private,
         };
         let mut parts = true;
         crate::run(emit.clone(), req, |yes| parts = yes).await;
         if !parts {
-            spawn_film(
+            start_film(
                 emit,
                 v,
                 Film {
@@ -876,6 +986,7 @@ pub fn spawn_file(emit: Emit, v: Visitor, film: Film, path: PathBuf) {
                     ..film
                 },
                 path,
+                opened,
             );
         }
     });

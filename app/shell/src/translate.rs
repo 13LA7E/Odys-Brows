@@ -205,7 +205,7 @@ async fn ask_page(view: ViewId, call: String, later: bool) -> Result<Option<Stri
                 } else {
                     agent_js::reporting(PAGE, &call, id)
                 };
-                CefEngine.run_page_script(view, &script);
+                CefEngine.run_page_script_apart(view, script);
             }
         });
     });

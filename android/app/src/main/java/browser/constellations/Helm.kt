@@ -276,6 +276,7 @@ class Helm(c: Context, private val on: Actions, behind: () -> Backdrop?) : Frame
     private var speed: VelocityTracker? = null
     private val hold = Runnable { way = 3; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); if (small >= .5f) on.deck() else on.menu() }
 
+    override fun dispatchTouchEvent(e: MotionEvent) = finds(tag != false, e) && super.dispatchTouchEvent(e)
     override fun onInterceptTouchEvent(e: MotionEvent) = mode == Mode.SHOW && small < .5f
 
     @SuppressLint("ClickableViewAccessibility") // a tap is handed to the button below the finger

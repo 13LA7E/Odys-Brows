@@ -111,15 +111,41 @@ export function forget(items) {
 // --- The player ---
 let open = null;
 
-export function closePlayer() { open?.close(); }
+export function closePlayer() { open?.end(); }
+
+// A modal dialog lets nothing beside it answer, so it must not stay when something else comes to the front (F5).
+const left = new Map(); // tab -> what was played on its page, and where it stood
+
+/** Something else is in front (`aside`), or no longer: the player lets go of pointer and keys at once, and what plays goes on. */
+export function setAside(aside) {
+  if (!open) return;
+  if (aside && open.box.open) { open.aside = true; open.box.close(); }
+  else if (!aside && open.aside) { open.aside = false; open.box.showModal(); if (!open.box.contains(document.activeElement)) open.media.focus(); }
+}
+export const isPlaying = () => !!open;
+
+/** Another page is shown now, that of `view`, which is Downloads or not: the player ends, and is there again where it was once one comes back to its page. */
+export function turnTo(view, downloads) {
+  if (open && (!downloads || open.view !== view)) {
+    const { item, elsewhere, media, view: of } = open;
+    if (!window.__uiState?.privateFolder) left.set(of, { item, elsewhere, at: media.currentTime || 0, sound: media.volume, mute: media.muted, speed: media.playbackRate });
+    closePlayer();
+  }
+  const was = downloads && !open && left.get(view);
+  if (was) play(was.item, was.elsewhere, was);
+}
+/** The tab is closed, or the private folder is: nothing to come back to. */
+export const forgetPlayer = (view) => { left.delete(view); };
 
 /**
  * Plays or shows one file over the whole window. It is a dialog of its own, so a page drawn again underneath
  * (a download that ends) does not start the film anew.
  * `elsewhere`: what to offer when the engine can't play it, as { text, label, run }.
  */
-export function play(item, elsewhere) {
+export function play(item, elsewhere, was) {
   closePlayer();
+  const view = window.__uiState?.activeTab;
+  left.delete(view);
   const kind = kindOf(item.name);
   const box = el('dialog', 'media-player');
   box.setAttribute('aria-label', item.name);
@@ -127,7 +153,7 @@ export function play(item, elsewhere) {
   const media = el(kind === 'picture' ? 'img' : 'video');
   media.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;outline:0;';
   if (kind === 'picture') media.alt = item.name;
-  else { media.controls = true; media.autoplay = true; media.setAttribute('controlslist', 'nodownload noremoteplayback'); }
+  else { media.controls = true; media.autoplay = !was; media.setAttribute('controlslist', 'nodownload noremoteplayback'); }
 
   const head = el('div');
   head.style.cssText = 'position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:16px;padding:14px 20px;font-size:14px;transition:opacity .2s;';
@@ -174,16 +200,21 @@ export function play(item, elsewhere) {
     if (e.key === ' ' && e.target !== shut && media.isConnected && e.target.localName !== 'button') { e.preventDefault(); if (media.paused) media.play(); else media.pause(); }
     e.stopPropagation(); // the window's own keys mean other things
   }, true);
-  box.addEventListener('close', () => {
+  const me = { box, media, item, elsewhere, view, aside: false, end: () => {
+    if (open !== me) return;
+    open = null;
     clearTimeout(rest);
     if (kind !== 'picture') { media.pause(); media.removeAttribute('src'); media.load(); }
+    if (box.open) box.close();
     box.remove();
-    if (open === box) open = null;
-  });
+  } };
+  // Told a moment later: by then it can be aside, or back already.
+  box.addEventListener('close', () => { if (!box.open && !me.aside) me.end(); });
   box.append(media, head);
   document.body.append(box);
-  open = box;
+  open = me;
   box.showModal();
+  if (was && kind !== 'picture') { media.volume = was.sound; media.muted = was.mute; media.addEventListener('loadedmetadata', () => { media.currentTime = was.at; media.playbackRate = was.speed; }, { once: true }); }
   media.src = item.play;
   media.tabIndex = -1;
   if (kind !== 'picture') media.focus();

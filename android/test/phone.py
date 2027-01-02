@@ -56,6 +56,7 @@ PAGES["/written"] = "<div id=b><video id=v playsinline src=/film.mp4 style='widt
 PAGES["/framed"] = "<iframe src=/inner style='width:300px;height:220px;border:0;transform:scale(1)'></iframe><h1>framed</h1>"
 PAGES["/inner"] = "<video id=v src=/film.mp4 style='width:90%'></video><script>onclick=()=>v.play();setInterval(()=>say('in='+v.getBoundingClientRect().width+'x'+innerWidth),400)</script>"
 BIG = bytes(range(256)) * 80000  # 20 MB
+HELD = {}  # seconds until the rest of a file comes, for who loads it as a file
 FILES = {"/big.bin": (BIG, "application/octet-stream"), "/slow.bin": (BIG[:9_000_000], "application/octet-stream"),
          # A Windows program that calls itself a document.
          "/bad.docx": (b"MZ" + bytes(5000), "application/octet-stream"),
@@ -204,6 +205,7 @@ class Site(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
+        if path in HELD and self.headers.get("Sec-Fetch-Dest") != "video": self.wfile.write(body[:1000]); time.sleep(HELD[path]); body = body[1000:]
         self.wfile.write(body)
 
     def drip(self, code, more, body):
@@ -1236,6 +1238,80 @@ def t_film():
     tap("Page menu"); check("the menu offers the player", tap("Play in the player", 3)); time.sleep(1.5); still()
     check("a video inside another page fills the screen", see("Close the player", 4) and any(s.startswith("in=") and float(s[3:].split("x")[0]) > W / D * .9 for s in said[-6:]), said[-3:])
     back(); time.sleep(1); leave()
+
+
+def t_over():
+    """Downloads opened straight from the player: the page gets every finger, the player none, and it is there again afterwards."""
+    clean = lambda: sh("rm -f /sdcard/Download/film* /sdcard/Download/Page*"); clean()
+    list_ = lambda: [x[0] for x in names()]
+    def play():
+        go("/film"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5)); heard("playing"); time.sleep(1.5)
+    def show():
+        """From the player to Downloads, by its message about a file that is still coming."""
+        still(); HELD["/film.mp4"] = 15; tap("Download the video", 3); see("Download Page film.mp4?", 6); tap_exact("Download")
+        ok = tap_exact("Show"); HELD.clear(); return ok
+    play(); check("the message in the player leads to Downloads", show()); sh("input tap %d %d" % (W / 2, H * .55)); time.sleep(1.2); picture("over-downloads")
+    now = list_(); check("Downloads is in front, and nothing of the player", "Downloads" in now and "Back" in now and "Close the player" not in now and "Play" not in now, now[:9])
+    check("... nor did it hear a finger", film_state()[0] == 2, film_state())
+    # Every button there is, each with what it does.
+    sh("locksettings set-pin 1111")
+    def scrolled(name):
+        for _ in range(4):
+            if see(name, 1): return True
+            sh("input swipe %d %d %d %d 300" % (W / 2, H * .75, W / 2, H * .35)); time.sleep(.7)
+        return False
+    def top():
+        for _ in range(3): sh("input swipe %d %d %d %d 200" % (W / 2, H * .3, W / 2, H * .8)); time.sleep(.3)
+        time.sleep(.4)
+    for name, then in (("Videos, 1 file", "Page film.mp4, "), ("From an address", "Download from an address"), ("Settings for downloads", "Downloads settings"), ("Private folder", "PIN|Open the private folder|Enter"), ("Add files", None), ("Android", None)):
+        before = list_() if scrolled(name) else []; top() if not before else None
+        there = tap(name, 1); time.sleep(1.6); after = list_()
+        check("... “%s” answers" % name, there and (any(re.match(then, x) for x in after) if then else after != before), after[:6])
+        for _ in range(3):
+            if any(x.startswith("Videos, 1 file") or x == "Android’s Downloads folder" for x in list_()) and "Cancel" not in list_(): break
+            back(); time.sleep(.9)
+    sh("locksettings clear --old 1111"); top(); tap("Side by side", 2); time.sleep(.6); big = see("Page film.mp4", 2); tap("As a list", 2); time.sleep(.6); small = see("Page film.mp4", 2)
+    check("... “Side by side” and “As a list” answer", big and small and big != small, (big, small))
+    tap("More for Page film.mp4", 2) or press(small[1], small[2]); time.sleep(.8); check("... and a file's own menu", see("Delete the file", 2), list_()[:9]); back(); time.sleep(.6)
+    a = film_state()[1]; top(); back(); time.sleep(1.2)
+    check("back: the player is there again, where it was", see("Close the player", 4) and film_state()[0] == 2 and abs(film_state()[1] - a) < 400, (a, film_state()))
+    tap("Play", 3); time.sleep(1.2); check("... and its buttons work", film_state()[0] == 3, film_state())
+    picture("over-back")
+    still(); back(); time.sleep(1); leave(); clean()
+
+
+def t_ways():
+    """Every other way from the player to somewhere else: who is in front gets the fingers, and the player comes back whole."""
+    sh("rm -f /sdcard/Download/film*"); go("/files"); tap("a film"); tap_exact("Download") if see("Download film.mp4") else None; see("film.mp4 is in Downloads", 10)
+    start = lambda action, more="": (sh("am start -n %s/browser.constellations.MainActivity -a browser.constellations.%s %s" % (APP, action, more)), time.sleep(1.3))
+    gone = lambda: "Close the player" not in [x[0] for x in names()]
+    def play(path="/film"):
+        go(path); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5)); heard("playing"); time.sleep(1.5)
+    play(); still(); a = film_state()[1]
+    for name, action, more in (("Downloads", "DOWNLOADS", ""), ("Bookmarks", "PAGE", "--ei tab 0"), ("History", "PAGE", "--ei tab 1"), ("Ask", "PAGE", "--ei tab 3")):
+        start(action, more); n = see(name, 3); there = n and gone()
+        quick(W / 2, H * .5, 2); time.sleep(.8); check("%s lies over the player and keeps the fingers" % name, there and film_state()[:2] == (2, a), (film_state(), a, [x[0] for x in names()][:6]))
+        sh("input keyevent KEYCODE_DPAD_CENTER; input keyevent KEYCODE_SPACE"); time.sleep(.5); check("... and the keys", film_state()[:2] == (2, a), film_state())
+        for _ in range(4):
+            if not gone(): break
+            back(); time.sleep(1)
+        check("... and back is the player, at the same point", not gone() and film_state()[:2] == (2, a), (film_state(), a))
+    # While it goes: the page is there at once.
+    tap("Play", 2); time.sleep(.5); sh("settings put global animator_duration_scale 10; am start -n %s/browser.constellations.MainActivity -a browser.constellations.DOWNLOADS; for i in 1 2 3 4 5 6; do input tap %d %d; done; settings put global animator_duration_scale 1" % (APP, H * .5, W * .5)); time.sleep(1.5)
+    check("what plays goes on under a page", see("Downloads", 3) and gone() and film_state()[0] == 3, film_state())
+    sh("input keyevent KEYCODE_HOME"); time.sleep(1.5); check("... which doesn't become a small window", "pinned" not in sh("dumpsys activity activities | grep -i 'mode=pinned'"), ""); sh("am start -n %s/browser.constellations.MainActivity" % APP); time.sleep(1.5)
+    turn(True); check("... and can be turned", see("Downloads", 3) and gone()); turn(False)
+    for _ in range(4):
+        if not gone(): break
+        back(); time.sleep(1)
+    still(); check("the player comes back from it", not gone())
+    # Its own menus, closed again, leave nothing behind.
+    tap("More for the player", 2); time.sleep(.6); back(); sh("sleep .1"); tap("Play", 2); time.sleep(1); check("a closed menu is not in the way", film_state()[0] == 3, film_state())
+    still(); back(); time.sleep(1); check("closed, it is gone", gone()); wake(); check("... and the page's bar answers", tap("Page menu") and see("Downloads", 3)); back(); time.sleep(.6)
+    # A file plays, over the page with files itself, and a link comes from another app.
+    tap("Page menu"); tap("Downloads"); time.sleep(1); tap("Videos, "); time.sleep(1); tap("film.mp4, "); time.sleep(2.5); still(); a = film_state()[1]
+    start("DOWNLOADS"); check("the same over a file that plays", see("Latest", 3) and gone()); back(); time.sleep(1.2); check("... and back", not gone() and abs(film_state()[1] - a) < 400, (film_state(), a)); picture("over-file")
+    go("/two"); time.sleep(1); check("a link from another app closes it", gone()); wake(); check("... and its page answers", tap("Page menu") and see("Downloads", 3)); back(); leave(); sh("rm -f /sdcard/Download/film*")
 
 
 def t_subs():

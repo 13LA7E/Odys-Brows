@@ -41,6 +41,10 @@ private fun android.widget.TextView.put(words: CharSequence) { if (text.toString
 class Player(private val ui: MainActivity) : FrameLayout(ui) {
     private var film: Playing? = null
     var isOpen = false; private set
+    /** How many pages there were when one came to lie over the player; -1 while it is in front. */
+    private var under = -1
+    val inFront get() = isOpen && under < 0
+    fun of(t: Tab) = page?.tab === t
     /** The video of a page that filled the screen by itself, so that it has to be told to stop that. */
     private var whole = false
     private val file get() = film as? FilePlay
@@ -191,6 +195,12 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
     // --- Coming and going ---
 
     fun open(p: Playing, whole: Boolean = false) {
+        if (isOpen && !inFront) {
+            if (film === p) { ui.sheets.closeAll(under); return }
+            // Another one is opened from a page that lies over this one.
+            val old = page; isOpen = false; under = -1
+            if (old != null) { old.pause(); leavePage(old) }
+        }
         if (film !== p || !isOpen) { fit = 0 to 0; turned = false; filled = false; fillSign(); if (p is FilePlay && p.job.seen in 5000 until p.job.length - 5000) { val at = p.job.seen; postDelayed({ if (film === p && isOpen) say(Look.CLOCK, "Goes on at ${clock(at)}", 1600) }, 500) } }
         if (!isOpen) wasFlat = ui.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         film = p; this.whole = whole
@@ -204,10 +214,31 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
         cover.visibility = if (page == null && !video) VISIBLE else GONE
         for (v in listOf(rotate, small, fill)) v.visibility = if ((page != null || video) && !(v === small && file?.job?.locked == true)) VISIBLE else GONE
         isOpen = true
+        front()
+    }
+
+    private fun front() {
+        under = -1
+        descendantFocusability = FOCUS_AFTER_DESCENDANTS
         appear(true)
         ui.played(true)
         buttons(true)
         look()
+    }
+
+    /** A page comes to lie over the player, over `pages` others: fingers, keys and the screen are the page's from now on, and what plays goes on. */
+    fun cover(pages: Int) {
+        if (!inFront) return
+        under = pages
+        leave()
+    }
+
+    /** That page is gone again: the player is there as it was. */
+    fun uncover(pages: Int) {
+        if (!isOpen || inFront || pages > under) return
+        if (file?.isSound == false) picture.visibility = VISIBLE
+        fit = 0 to 0; turned = false
+        front()
     }
 
     /** The owner closes it: what plays ends with it, except a page's, which only stops. */
@@ -235,15 +266,24 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
         ui.say("“${p.title.take(40)}” goes on", "Pause") { p.pause() }
     }
 
-    @SuppressLint("SourceLockedOrientationActivity") // for less than a second, then the phone decides again
     private fun away() {
-        isOpen = false; tiny = false
-        removeCallbacks(tick); removeCallbacks(hide); glance(-1); fast = 0f
+        val seen = inFront
+        isOpen = false; tiny = false; under = -1
         Now.watcher = {}
+        if (seen) leave() else ui.played(false)
+    }
+
+    @SuppressLint("SourceLockedOrientationActivity") // for less than a second, then the phone decides again
+    private fun leave() {
+        // A finger that is still on it lets go: nothing runs at twice the speed for ever, and no line is dragged on.
+        val now = android.os.SystemClock.uptimeMillis()
+        MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0).let { super.dispatchTouchEvent(it); it.recycle() }
+        removeCallbacks(tick); removeCallbacks(hide); waiting = false; glance(-1); fast = 0f
+        descendantFocusability = FOCUS_BLOCK_DESCENDANTS; clearFocus()
         appear(false)
         picture.visibility = GONE
         // Back to how the phone was held. Left to itself, Android can keep the screen lying until the phone is moved.
-        if (width > height && !wasFlat) { ui.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; ui.window.decorView.postDelayed({ if (!isOpen) ui.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }, 900) }
+        if (width > height && !wasFlat) { ui.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; ui.window.decorView.postDelayed({ if (!inFront) ui.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }, 900) }
         else ui.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         ui.window.attributes = ui.window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
         ui.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -254,10 +294,10 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
     fun back() { if (locked) buttonsOrLock() else close() }
 
     /** In the small window there is no room for buttons; Android shows its own. */
-    fun small(on: Boolean) { tiny = on; words(); if (on) { removeCallbacks(hide); buttons(false) } else if (isOpen) buttons(true) }
+    fun small(on: Boolean) { tiny = on; words(); if (on) { removeCallbacks(hide); buttons(false) } else if (inFront) buttons(true) }
     /** A film from the private folder is seen nowhere but in the open app. */
     val secret get() = isOpen && file?.job?.locked == true
-    val floats get() = isOpen && !secret && film?.going == true && (page != null || file?.isSound == false)
+    val floats get() = inFront && !secret && film?.going == true && (page != null || file?.isSound == false)
     val shape get() = film?.takeIf { x -> x.wide > 0 && x.high > 0 }?.let { x -> android.util.Rational(x.wide, x.high) }
     /** The app was left and there is no small window: a picture nobody sees stops. */
     fun unseen() { if (isOpen && file?.isSound != true) film?.pause() }
@@ -270,7 +310,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
         removeCallbacks(tick)
         val p = film ?: return
         p.look(); time()
-        if (isOpen && shown && !tiny && p.going) postDelayed(tick, if (p.length in 1..60_000) 200 else ((1000 - p.at % 1000) / p.speed).toLong().coerceIn(100, 1000) + 10)
+        if (inFront && shown && !tiny && p.going) postDelayed(tick, if (p.length in 1..60_000) 200 else ((1000 - p.at % 1000) / p.speed).toLong().coerceIn(100, 1000) + 10)
     }
     private var fit = 0 to 0
     private var turned = false
@@ -287,7 +327,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
 
     private fun look() {
         val p = film ?: return
-        if (!isOpen) return
+        if (!inFront) return
         name.put(p.title); site.put(p.from); site.visibility = if (p.from.isEmpty()) GONE else VISIBLE
         val does = if (p.going) "Pause" else if (p.ended) "Play again" else "Play"
         if (turn.contentDescription != does) { turn.contentDescription = does; turn.setImageDrawable(if (p.going) pauseSign else if (p.ended) againSign else playSign) }
@@ -524,7 +564,7 @@ class Player(private val ui: MainActivity) : FrameLayout(ui) {
 
     private var begun = false
     /** Two fingers are heard wherever they are put, on the buttons too. */
-    override fun dispatchTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_DOWN) begun = false; pinch.onTouchEvent(e); return super.dispatchTouchEvent(e) }
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean { if (!finds(inFront, e)) return false; if (e.actionMasked == MotionEvent.ACTION_DOWN) begun = false; pinch.onTouchEvent(e); return super.dispatchTouchEvent(e) }
     override fun onInterceptTouchEvent(e: MotionEvent) = e.pointerCount > 1 && !locked
 
     @SuppressLint("ClickableViewAccessibility") // every gesture has a button too

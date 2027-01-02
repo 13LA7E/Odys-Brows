@@ -110,7 +110,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         if (saved != null || !open(intent)) { show(tabs.active); if (saved == null) touched(intent) }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Sound.PLAYER) Now.playing?.let { p -> if (p is PagePlay && p.tab in tabs.open) show(p.tab) else if (p is FilePlay) player.open(p) } else if (intent.action == Keep.DOWNLOADS) { closeAll(); if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else if (intent.action == Intent.ACTION_MAIN) begun = true else if (!touched(intent)) open(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Sound.PLAYER) Now.playing?.let { p -> if (p is PagePlay && p.tab in tabs.open) show(p.tab) else if (p is FilePlay) player.open(p) } else if (intent.action == Keep.DOWNLOADS) { closeAll(); if (player.inFront) downloadsPage() else if (sheets.top != "Downloads") { sheets.closeAll(); downloadsPage() } } else if (intent.action == Intent.ACTION_MAIN) begun = true else if (!touched(intent)) open(intent) }
 
     /** The app was opened by its own icon. */
     private var begun = false
@@ -192,10 +192,12 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     }
 
     /** After a change in the settings. */
-    fun restyle() { if (dress()) { val at = sheets.top; val y = at != null; if (!y) rebuild() else repaint = true } }
+    fun restyle() { if (dress()) again() }
     private var repaint = false
     /** Once the app's own pages are closed, everything is drawn anew. */
-    fun again() { if (sheets.isOpen) repaint = true else rebuild() }
+    fun again() { if (sheets.isOpen || player.isOpen) repaint = true else rebuild() }
+    /** What was asked for while a page or the player was open. */
+    private fun renew() { if (repaint && !sheets.isOpen && !player.isOpen) { repaint = false; root.post { rebuild() } } }
 
     // --- Layout ---
 
@@ -236,13 +238,13 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
             if (open && trail.isOpen) trail.settle(false)
             // What lies behind is not read out either.
             for (v in listOf(web, home, helm, trail)) v.importantForAccessibility = if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-            if (!open && repaint) { repaint = false; root.post { rebuild() } }; if (!open && tabs.active.isHome) home.fill(tabs); bars(); place() }
+            renew(); if (!open && tabs.active.isHome) home.fill(tabs); bars(); place() }
         player = Player(this).apply { elevation = dp(15f) }
         pill = Pill(this, helm, { if (!morph.isRunning) morph.put(morph.at) }, ::deck) { shrink(false) }
         now = LiveCard(this, { backdrop }, ::deck)
         eye = text("", 13f, Look.WARN, 600).apply { gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(16), 0); background = floating(dp(18f)); elevation = dp(20f); visibility = View.INVISIBLE; alpha = 0f; tag = false; setCompoundDrawablesWithIntrinsicBounds(Icon(context, Look.CAMERA, 16, Look.WARN), null, null, null); compoundDrawablePadding = dp(8) }
         pill.visibility = View.INVISIBLE
-        notice = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = Pane(this, dp(20f)) { backdrop }; elevation = dp(12f); visibility = View.INVISIBLE; alpha = 0f; tag = false; setPadding(dp(18), 0, dp(8), 0) }
+        notice = object : LinearLayout(this) { override fun dispatchTouchEvent(e: android.view.MotionEvent) = finds(tag != false, e) && super.dispatchTouchEvent(e) }.apply { gravity = Gravity.CENTER_VERTICAL; background = Pane(this, dp(20f)) { backdrop }; elevation = dp(12f); visibility = View.INVISIBLE; alpha = 0f; tag = false; setPadding(dp(18), 0, dp(8), 0) }
         root.addView(behind, -1, dp(80))
         root.addView(wish, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER_HORIZONTAL))
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
@@ -425,7 +427,8 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
 
     /** `how`: HELD when the stage already shows the page. `old`: the tab whose page was there. */
     private fun show(t: Tab, how: Way = Way.FADE, old: Tab = tabs.active) {
-        if (player.isOpen && t !== tabs.active) player.close()
+        // Only the page whose video it plays may lie under it.
+        if (player.isOpen && (t !== tabs.active || !player.of(t))) player.close()
         if (sheets.isOpen) sheets.closeAll()
         val before = tabs.active
         val fromHome = home.visibility == View.VISIBLE
@@ -559,7 +562,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         val t = tabs.open.firstOrNull { it.uses != 0 }
         val said = now.tag == true || pill.visibility == View.VISIBLE
         if (t != null) { eye.text = using(t); eye.contentDescription = "${using(t)}. Stop"; eye.setOnClickListener { cards.question(using(t), if (t.private) "A private tab uses it." else "${Address.site(t.url)} uses it.", buttons = listOf("Go on" to { }, "Stop" to { halt(t) })) } }
-        eye.appear(t != null && !said, -dp(8f))
+        eye.appear(t != null && !said, -dp(8f)); eye.isClickable = eye.tag == true
     }
 
     private var deck: Deck? = null
@@ -792,7 +795,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         when {
             helm.mode != Helm.Mode.SHOW -> cancel()
             cards.isOpen -> cards.close()
-            player.isOpen -> player.back()
+            player.inFront -> player.back()
             sheets.isOpen -> sheets.back()
             trail.isOpen -> trail.settle(false)
             full -> tabs.active.session?.exitFullScreen()
@@ -835,6 +838,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         t.guessed = url != null && !Address.isWeb(text.trim())
         endTyping()
         cards.close()
+        if (player.isOpen) player.close()
         pages.load(t, url ?: Prefs.search(text))
         show(t)
     }
@@ -1298,7 +1302,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         if (android.os.Build.VERSION.SDK_INT < 31 && mayFloatNow) float()
     }
     private fun small() = android.app.PictureInPictureParams.Builder().setAspectRatio((player.shape ?: tabs.active.shape ?: android.util.Rational(16, 9)).let { r -> if (r.toFloat() > 2.39f) android.util.Rational(239, 100) else if (r.toFloat() < .42f) android.util.Rational(42, 100) else r }).apply {
-        if (android.os.Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(mayFloatNow); setSourceRectHint(android.graphics.Rect().also((if (player.isOpen) player else web)::getGlobalVisibleRect)) }
+        if (android.os.Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(mayFloatNow); setSourceRectHint(android.graphics.Rect().also((if (player.inFront) player else web)::getGlobalVisibleRect)) }
     }.build()
     /** Newer Android does it by itself when it knows beforehand. */
     private var floats = false
@@ -1313,12 +1317,13 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
     val isFull get() = full
     /** Our player lies over everything, or no longer does. */
     fun played(on: Boolean) {
-        for (v in listOf(sheets, trail, home, web, helm)) v.importantForAccessibility = if (on) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        for (v in listOf(sheets, trail, home, web, helm)) v.importantForAccessibility = if (on || v !== sheets && sheets.isOpen) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         // Two pictures of their own, the page's and the film's, would lie in each other's way.
         if (!tabs.active.isHome) web.visibility = if (on && !full) View.INVISIBLE else View.VISIBLE
-        if (!full) systemBars(!on)
+        systemBars(!on && (!full || sheets.isOpen))
         mayFloat()
         bars()
+        renew()
     }
     fun unfull(tab: Tab, whole: Boolean) { if (whole) tab.session?.exitFullScreen() else fullscreen(tab, false) }
     /** What the page's side of the player says. */

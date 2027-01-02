@@ -15,6 +15,7 @@ import { turnPicture } from './turnpicture.js';
 import { keepStill, placeStill, stillSoon } from './still.js';
 import { hearNotes, saveNotes } from './notes.js';
 import { leaveDownloads, updateDownloadRow } from './downloads.js';
+import { forgetPlayer, isPlaying, setAside, turnTo } from './media.js';
 import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
 
 /** Which tabs get your location. The sign stays for 5 seconds at least, so that a page that asks only
@@ -105,8 +106,21 @@ export async function startLive() {
         }
       }
     }
+    turnTo(state.activeTab, name === 'downloads');
     requestRender(app, state);
   };
+
+  // What opens over the page opens over the player too: a card, a menu, a question, the Helm once one types there.
+  const overPlayer = () => state.helm?.kind === 'asking' || document.activeElement?.classList.contains('helm-input')
+    || [...app.querySelectorAll('.deck, .tab-menu, .helm-suggest, .downloads-popover, .answer-card, .shields-popover, .find-bar, .permission-card')].some((e) => !e.closest('.leaving'));
+  let back = 0;
+  const lookOver = () => {
+    if (!isPlaying()) return;
+    clearTimeout(back);
+    if (overPlayer()) setAside(true); else back = setTimeout(() => { if (!overPlayer()) setAside(false); }, 200);
+  };
+  new MutationObserver(lookOver).observe(app, { childList: true, subtree: true });
+  app.addEventListener('focusin', lookOver); app.addEventListener('focusout', lookOver);
 
   const timeLeft = (secs) => {
     if (secs < 60) return `${Math.max(1, Math.round(secs))} s left`;
@@ -291,6 +305,7 @@ export async function startLive() {
       state.prompts.push({ kind: 'agent-confirm', view: state.activeTab, request: msg.request, text: msg.text });
       renderShellLive();
     } else if (msg.type === 'toggle-ask') {
+      setAside(true); // nothing can take the keyboard under it
       revealHelm();
       toggleAsk(app, state);
     } else if (msg.type === 'download-note') {
@@ -313,6 +328,7 @@ export async function startLive() {
     } else if (msg.type === 'suggestions') {
       helmSuggestions(msg.query, msg.items);
     } else if (msg.type === 'helm-focus') {
+      setAside(true);
       revealHelm();
       focusHelm();
       const given = document.querySelector('.helm-input')?.value;
@@ -324,10 +340,12 @@ export async function startLive() {
         else input.focus();
       }, 150);
     } else if (msg.type === 'find-in-page-prompt') {
+      setAside(true);
       import('./pagebasics.js').then(({ toggleFindBar }) => {
         toggleFindBar(app, msg.view || state.activeTab);
       });
     } else if (msg.type === 'closed') {
+      forgetPlayer(msg.view);
       if (state.prompts) state.prompts = state.prompts.filter((p) => p.view !== msg.view);
       if (state.tabs) {
         state.tabs = reattachChildrenOnClose(state.tabs, msg.view);

@@ -152,6 +152,7 @@ impl Try {
             user_agent: "test".into(),
             expect: Some(TOTAL),
             replaces: false,
+            private: false,
         };
         let emit: Emit = Arc::new(move |r| to.lock().unwrap().push(r));
         Self {

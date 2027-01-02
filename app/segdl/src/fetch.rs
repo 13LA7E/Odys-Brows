@@ -75,6 +75,8 @@ pub struct Request {
     pub expect: Option<u64>,
     /// There was a file of this name before, which the person chose to replace.
     pub replaces: bool,
+    /// For the private folder: nothing of it is written down elsewhere, so it can't go on after a restart.
+    pub private: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,6 +159,18 @@ pub fn unfinished(path: &Path) -> Option<Unfinished> {
     let text = std::fs::read(state_file(&folder, path)).ok()?;
     let state: Unfinished = serde_json::from_slice(&text).ok()?;
     (state.path == path && state.sound()).then_some(state)
+}
+
+/// Deletes the notes of `folder` on unfinished downloads that were to go into `place`.
+pub fn forget_in(folder: &Path, place: &Path) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let state = std::fs::read(entry.path())
+            .ok()
+            .and_then(|t| serde_json::from_slice::<Unfinished>(&t).ok());
+        if state.is_some_and(|s| s.path.starts_with(place)) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Deletes every unfinished download whose state is in `folder`, and the folder.
@@ -323,15 +337,16 @@ pub(crate) async fn allow(n: u64) {
 
 pub(crate) fn client() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
-    C.get_or_init(|| {
-        reqwest::Client::builder()
-            // HTTP/2 could put all of them into one connection, and with it lose what they are for.
-            .http1_only()
-            .connect_timeout(Duration::from_secs(15))
-            .pool_max_idle_per_host(MOST_CONNECTIONS)
-            .build()
-            .expect("http client")
-    })
+    C.get_or_init(|| builder().build().expect("http client"))
+}
+
+pub(crate) fn builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        // HTTP/2 could put all of them into one connection, and with it lose what they are for.
+        .http1_only()
+        .connect_timeout(Duration::from_secs(15))
+        .pool_max_idle_per_host(MOST_CONNECTIONS)
+        .redirect(crate::stream::onward())
 }
 
 fn host_of(u: &str) -> String {
@@ -732,7 +747,7 @@ async fn fetch(
         .lock()
         .unwrap()
         .clone()
-        .filter(|_| source.validator.is_some());
+        .filter(|_| source.validator.is_some() && !req.private);
     let state = |left| Unfinished {
         url: req.url.clone(),
         path: req.path.clone(),
