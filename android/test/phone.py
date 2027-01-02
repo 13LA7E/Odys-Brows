@@ -1754,7 +1754,8 @@ def t_chats():
     tap("What the assistant sees:"); check("the card says how much of how much", any("of 4.0k tokens" in n[0] or "of 4.1k tokens" in n[0] for n in names()), [n[0] for n in names()][:6]); picture("chats-sees"); back(); time.sleep(.6)
     c = kept_chats(); check("it is kept", len(c) == 1 and len(c[0]["words"]) == 4 and c[0]["title"] == "about mars", [x["title"] for x in c])
     tap("Ask again"); time.sleep(2.5); check("asked again it has one answer, not two", len(kept_chats()[0]["words"]) == 4)
-    question("count slowly", 3.2); tap_exact("Stop"); time.sleep(1); w = kept_chats()[0]["words"]; check("what came before Stop is kept", len(w) == 6 and w[-1]["text"].startswith("one two") and "ten" not in w[-1]["text"], w[-1]["text"])
+    stop = next(n for n in names() if n[0] == "Ask"); question("count slowly", 3.2); sh("input tap %d %d" % stop[1:]); time.sleep(1.5);  # nothing can be read from the screen while words come
+    w = kept_chats()[0]["words"]; check("what came before Stop is kept", len(w) == 6 and w[-1]["text"].startswith("one two") and "ten" not in w[-1]["text"], w[-1]["text"])
     tap("count slowly"); tap("Change it"); time.sleep(.8); f = see("count slowly"); check("a question can be changed", see("You are changing a question"))
     sh("input tap %d %d" % [n for n in names() if n[0].startswith(("Ask on", "count slowly"))][-1][1:]); sh("input keycombination 113 29"); sh("input text 'planets'"); hide(); tap_exact("Ask"); time.sleep(2.5); w = kept_chats()[0]["words"]; check("... and what came after it goes", [x["text"] for x in w if x["role"] == "user"] == ["about mars", "stars", "planets"] and len(w) == 6, [x["text"] for x in w])
     for _ in range(4): sh("input swipe %d %d %d %d 150" % (W / 2, H * .35, W / 2, H * .7))
@@ -1771,7 +1772,7 @@ def t_chats():
 def t_servers():
     """I: tools of MCP servers (asked first, a no reaches nobody, the key stays locked), and pictures where the model makes them."""
     def fill(label, words):
-        scroll_to(label); f = [t for t in names() if t[0].startswith(label)][-1]; sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input keycombination 113 29"); sh("input keyevent 67"); sh("input text '%s'" % words); hide()
+        scroll_to(label); f = [t for t in names() if t[0] == label]; f = f[min(1, len(f) - 1)]; sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input keycombination 113 29"); sh("input keyevent 67"); sh("input text '%s'" % words); hide()
     def calls(): return [u for u in used if u[0] == "tools/call"]
     answers("local", BASE, "little"); used.clear(); go("/two"); open_page("AI and Odysseus"); scroll_to("Add a server"); tap("Add a server"); time.sleep(.6)
     fill("Name", "Desk"); fill("Address", "http://tools.example.com/mcp"); fill("Key", "star-key"); tap("Add and test"); check("an address on the internet needs https", see("No connection", 8) and any("https://" in n[0] for n in names()), [n[0] for n in names()][:5]); tap("OK"); time.sleep(.5)

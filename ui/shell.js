@@ -351,6 +351,8 @@ function isChatPage(state) {
 
 /** What the assistant page can do (it talks to Rust through the bridge). */
 function chatActions(root, state) {
+  // Where a message stands in what is kept: answers that failed are only on the page.
+  const at = (index) => index - (state.chat?.messages || []).slice(0, index).filter((m) => m.failed).length;
   const send = (m) => window.odysseyBridge?.(JSON.stringify(m));
   let captureId = 0;
   return {
@@ -367,21 +369,23 @@ function chatActions(root, state) {
       state.chatStream = { text: '', steps: [], sources: [], tools: [], images: [], done: false };
       state.aiOrigin = 'chat';
       // a new version or answer changes what the saved conversation looks like: reload it afterwards
-      state.chatRefresh = !!(o.regenerate || o.editFrom != null);
+      state.chatRefresh ||= !!(o.regenerate || o.editFrom != null);
       send({
         type: 'ai-ask', prompt: text, chat: state.chat.id,
         images: o.images || [], use_page: !!o.usePage,
         files: (o.files || []).map((f) => ({ name: f.name, data: f.data })),
-        edit_from: o.editFrom ?? null,
+        edit_from: o.editFrom == null ? null : at(o.editFrom),
         regenerate: !!o.regenerate,
         make: o.make || '', hands_off: !!o.handsOff,
       });
       chatUpdate(state);
     },
     stop: () => {
+      // What is kept of it is read again once it is written down.
+      state.chatRefresh = true;
       send({ type: 'ai-cancel' });
       const s = state.chatStream;
-      if (s && s.text) state.chat.messages = [...state.chat.messages, { role: 'assistant', text: s.text, steps: s.steps, sources: s.sources, tools: s.tools, images: s.images, time: Math.floor(Date.now() / 1000) }];
+      if (s && (s.text || s.images?.length)) state.chat.messages = [...state.chat.messages, { role: 'assistant', text: s.text, steps: s.steps, sources: s.sources, tools: s.tools, images: s.images, time: Math.floor(Date.now() / 1000) }];
       state.chatStream = null;
       // A question to you is void with it.
       if (state.prompts?.some((p) => p.kind === 'agent-confirm')) { state.prompts = state.prompts.filter((p) => p.kind !== 'agent-confirm'); renderShell(root, state); }
@@ -398,11 +402,11 @@ function chatActions(root, state) {
     pin: (id, pinned) => { if (state.chat?.id === id) state.chat.pinned = pinned; send({ type: 'chat-pin', id, pinned }); chatUpdate(state); },
     search: (query) => { state.chatQuery = query; if (query) send({ type: 'chat-search', query }); else { state.chatFound = null; chatUpdate(state); } },
     exportChat: (id) => send({ type: 'chat-export', id }),
-    switchAlt: (at, to) => { if (state.chat?.id) send({ type: 'chat-switch-alt', id: state.chat.id, at, to }); },
-    switchVariant: (index, to) => { if (state.chat?.id) send({ type: 'chat-switch-variant', id: state.chat.id, index, to }); },
+    switchAlt: (index, to) => { if (state.chat?.id) send({ type: 'chat-switch-alt', id: state.chat.id, at: at(index), to }); },
+    switchVariant: (index, to) => { if (state.chat?.id) send({ type: 'chat-switch-variant', id: state.chat.id, index: at(index), to }); },
     about: () => send({ type: 'ai-about', chat: state.chat?.id || null }),
     seen: (at, piece, seen) => { if (state.chat?.id) send({ type: 'chat-seen', id: state.chat.id, at, piece, seen }); },
-    branch: (at) => { if (state.chat?.id) send({ type: 'chat-branch', id: state.chat.id, at }); },
+    branch: (index) => { if (state.chat?.id) send({ type: 'chat-branch', id: state.chat.id, at: at(index) }); },
     openTools: () => { state.settingsSection = 'Odysseus'; send({ type: 'open', url: 'constellations://settings' }); },
     transcribe: (audio, mime) => { captureId += 1; send({ type: 'transcribe', audio, mime, request: captureId }); },
     listModels: () => send({ type: 'ai-list-models' }),

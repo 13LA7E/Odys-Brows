@@ -102,7 +102,8 @@ private fun MainActivity.run(t: Talk, show: Shown, before: Said? = null) {
         show.ask("", null)
         // What came before it was stopped, or the connection broke, is kept.
         val (text, made) = r.getOrNull() ?: (last to null)
-        val got = text.isNotBlank() || made != null
+        // Half a new answer does not take the place of a whole old one.
+        val got = (text.isNotBlank() || made != null) && (before == null || r.isSuccess && !run.stopped)
         if (got) t.words += Said("assistant", text, listOfNotNull(made), sources.toList(), used.toList()) else before?.let { t.words += it }
         t.keep(this)
         if (made != null && !t.private) made.bytes = made.bytes.takeIf { made.kind == "image" }
@@ -242,7 +243,8 @@ fun MainActivity.askPage(): Unit = sheets.open("Ask", { Talk.plain.run?.stop(); 
         run(t, Shown({ a.setTextColor(Look.TEXT); a.text = it; sheets.down(true) }, { a.text = it }, { sources(row, it) }, { q, r -> allow(may, q, r); if (r != null) sheets.down() }, { bad ->
             b.contentDescription = "Ask"; b.setImageDrawable(Icon(context, Look.UP, 20, Look.ON_ACCENT))
             coming.removeView(line); coming.removeView(may)
-            if (bad == null) coming.answered(t, t.words.lastIndex, a.apply { text = t.words.last().let { w -> rich(w.text, w.sources, ::visit) } })
+            if (bad != null && before != null) { say(bad); sheets.refresh() }
+            else if (bad == null) coming.answered(t, t.words.lastIndex, a.apply { text = t.words.last().let { w -> rich(w.text, w.sources, ::visit) } })
             else { a.setTextColor(Look.SOFT); a.text = bad; coming.button("Try again") { if (t.run == null) { t.waiting = true; sheets.refresh(); sheets.down() } } }
             fill(); sheets.down(true)
         }), before)
@@ -321,7 +323,7 @@ private fun Sheet.answered(t: Talk, i: Int, view: TextView) { val w = t.words[i]
     fun act(icon: String, name: String, does: () -> Unit) = acts.addView(ui.button(name, Icon(context, icon, 18, Look.MUTED)) { if (t.run == null) does() }, LinearLayout.LayoutParams(dp(48), dp(48)))
     if (made != null) act(Look.SAVE, "Save it") { Net.aside({ Chats.of(ui).bytes(made) }) { r -> r.getOrNull()?.let { b -> ui.saveAs("${made.name}.${made.file.substringAfterLast('.')}", when (made.kind) { "video" -> "video/mp4"; else -> "image/${made.file.substringAfterLast('.').replace("jpg", "jpeg")}" }) { it.write(b) } } ?: ui.say("It is no longer there") } }
     if (w.text.isNotBlank()) act(Look.COPY, "Copy the answer") { ui.copy(w.text, t.private) }
-    if (i == t.words.lastIndex && i > 0) act(Look.AGAIN, "Ask again") { again = t.words.removeAt(t.words.lastIndex); t.waiting = true; sheets.refresh(); sheets.down() }
+    if (i == t.words.lastIndex && i > 0) act(Look.AGAIN, "Ask again") { t.make = made?.kind ?: ""; again = t.words.removeAt(t.words.lastIndex); t.waiting = true; sheets.refresh(); sheets.down() }
     if (!t.private) act(Look.BRANCH, "Go on from here in a new conversation") { val from = t.words.take(i + 1).map { x -> Said(x.role, x.text, x.pieces.map { Piece(it.kind, it.name, it.text, it.file, it.bytes, it.seen) }, x.sources, x.tools) }; val n = "${t.title.take(60)} (branch)"
         t.clear(); t.id = Notes.newId(); t.title = n; t.words += from; t.keep(ui); sheets.refresh(); sheets.down(); ui.say("A new conversation from here") }
     addView(acts)

@@ -162,6 +162,9 @@ try:
     bridge({'type': 'run-command', 'id': 'ask'}); time.sleep(0.6)
     n0 = V('window.__uiState.tabs.length')
     ask('tab run')
+    asked = wait(lambda: V("[...document.querySelectorAll('.permission-card button')].some(b=>b.textContent==='Yes, do it')"), 15)
+    check('an address it made up after seeing your tabs is asked about', asked and 'example.com/x' in V("document.querySelector('.permission-card').textContent"))
+    ui("[...document.querySelectorAll('.permission-card button')].find(b=>b.textContent==='Yes, do it').click(); 1")
     wait(lambda: V("!!document.querySelector('.ans-footer')"), 30)
     tl = [m['content'] for m in requests_seen[-1]['messages'] if m['role'] == 'user' and 'Star Shop' in m['content'] and m['content'].startswith('Tool result') and 'id ' in m['content']]
     check('list_tabs shows your tabs with ids', bool(tl), tl[:1])

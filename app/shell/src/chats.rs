@@ -44,6 +44,8 @@ pub struct Variant {
     pub time: i64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -485,6 +487,25 @@ pub fn append(dir: &Path, id: Option<&str>, msg: Message) -> Result<(String, usi
     Ok(result)
 }
 
+/// Adds the answer to the question at `at`: only while that question is still the last thing said.
+pub fn answer(dir: &Path, id: &str, at: usize, to: &Message, msg: Message) -> Result<(), String> {
+    let msg = clean_message(msg);
+    with_chat(dir, id, |c| {
+        let same = c.messages.len() == at + 1
+            && c.messages[at].role == "user"
+            && (&c.messages[at].text, c.messages[at].time) == (&to.text, to.time);
+        if !same {
+            return Err("The conversation has gone on.".to_string());
+        }
+        c.messages.push(msg);
+        if c.messages.len() > MAX_MESSAGES {
+            c.messages.remove(0);
+        }
+        c.updated = now();
+        Ok(())
+    })?
+}
+
 fn with_chat<T>(dir: &Path, id: &str, f: impl FnOnce(&mut Chat) -> T) -> Result<T, String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut file = load(dir);
@@ -584,11 +605,13 @@ pub fn switch_alt(dir: &Path, id: &str, at: usize, to: usize) -> Result<(), Stri
 pub fn add_variant(dir: &Path, id: &str, msg: Message) -> Result<String, String> {
     let m = clean_message(msg);
     with_chat(dir, id, |c| {
-        let last = c
-            .messages
-            .last_mut()
-            .filter(|l| l.role == "assistant")
-            .ok_or_else(|| "There is no answer to replace.".to_string())?;
+        let last = c.messages.last_mut();
+        let Some(last) = last.filter(|l| l.role == "assistant") else {
+            // The first try failed, so there is none to replace.
+            c.messages.push(m);
+            c.updated = now();
+            return Ok(c.id.clone());
+        };
         if last.variants.is_empty() {
             last.variants.push(Variant {
                 text: last.text.clone(),
@@ -596,6 +619,7 @@ pub fn add_variant(dir: &Path, id: &str, msg: Message) -> Result<String, String>
                 sources: last.sources.clone(),
                 time: last.time,
                 tools: last.tools.clone(),
+                images: last.images.clone(),
             });
         }
         last.variants.push(Variant {
@@ -604,6 +628,7 @@ pub fn add_variant(dir: &Path, id: &str, msg: Message) -> Result<String, String>
             sources: m.sources.clone(),
             time: m.time,
             tools: m.tools.clone(),
+            images: m.images.clone(),
         });
         last.variant = last.variants.len() - 1;
         last.text = m.text;
@@ -611,6 +636,7 @@ pub fn add_variant(dir: &Path, id: &str, msg: Message) -> Result<String, String>
         last.sources = m.sources;
         last.time = m.time;
         last.tools = m.tools;
+        last.images = m.images;
         c.updated = now();
         Ok(c.id.clone())
     })?
@@ -631,6 +657,7 @@ pub fn switch_variant(dir: &Path, id: &str, index: usize, to: usize) -> Result<(
         m.sources = v.sources;
         m.time = v.time;
         m.tools = v.tools;
+        m.images = v.images;
         Ok(())
     })?
 }
@@ -688,8 +715,20 @@ pub fn delete(dir: &Path, id: &str) -> Result<(), String> {
     {
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut f = load(dir);
-        f.chats.retain(|c| c.id != id);
+        let (gone, left): (Vec<_>, Vec<_>) = f.chats.drain(..).partition(|c| c.id == id);
+        f.chats = left;
         save(dir, &f)?;
+        // At once, however new they are; a branch may show the same ones.
+        let used: Vec<String> = f
+            .chats
+            .iter()
+            .flat_map(|c| all_images(&c.messages))
+            .collect();
+        for n in gone.iter().flat_map(|c| all_images(&c.messages)) {
+            if valid_image_name(&n) && !used.contains(&n) {
+                let _ = std::fs::remove_file(images_dir(dir).join(n));
+            }
+        }
     }
     gc_images(dir);
     Ok(())
@@ -793,6 +832,7 @@ fn all_images(messages: &[Message]) -> Vec<String> {
     let mut out = Vec::new();
     for m in messages {
         out.extend(m.images.iter().cloned());
+        out.extend(m.variants.iter().flat_map(|v| v.images.iter().cloned()));
         for v in m.alts.iter().flat_map(|a| &a.all) {
             out.extend(all_images(v));
         }
@@ -802,20 +842,23 @@ fn all_images(messages: &[Message]) -> Vec<String> {
 
 /// Removes pictures no message refers to any more.
 fn gc_images(dir: &Path) {
-    let used: std::collections::HashSet<String> = {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        load(dir)
-            .chats
-            .iter()
-            .flat_map(|c| all_images(&c.messages))
-            .collect()
-    };
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let used: std::collections::HashSet<String> = load(dir)
+        .chats
+        .iter()
+        .flat_map(|c| all_images(&c.messages))
+        .collect();
     let Ok(rd) = std::fs::read_dir(images_dir(dir)) else {
         return;
     };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        if !used.contains(&name) {
+        // A new one may belong to a question that is just being written down.
+        let new = !cfg!(test)
+            && e.metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() < 600));
+        if !used.contains(&name) && !new {
             let _ = std::fs::remove_file(e.path());
         }
     }
@@ -1030,7 +1073,7 @@ mod tests {
         assert!(switch_variant(&d, &id, 1, 9).is_err());
         assert!(add_variant(&d, "nope", m("assistant", "x")).is_err());
         let (id2, _) = append(&d, None, m("user", "only a question")).unwrap();
-        assert!(add_variant(&d, &id2, m("assistant", "x")).is_err());
+        assert!(add_variant(&d, &id2, m("assistant", "x")).is_ok());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1145,6 +1188,43 @@ mod tests {
             get(&d, &a).unwrap().messages[0]
                 .for_model()
                 .contains("secret plan")
+        );
+    }
+
+    #[test]
+    fn an_answer_belongs_to_its_question() {
+        let d = tmp("belongs");
+        let (id, at) = append(&d, None, Message::new("user", "one")).unwrap();
+        let q = get(&d, &id).unwrap().messages[at].clone();
+        let say = |t: &str| Message::new("assistant", t);
+        // The first try failed: asked again there is nothing to replace, and it is kept.
+        add_variant(&d, &id, say("first")).unwrap();
+        assert_eq!(get(&d, &id).unwrap().messages.len(), 2);
+        assert!(answer(&d, &id, at, &q, say("late")).is_err());
+        let (id2, at) = append(&d, None, Message::new("user", "two")).unwrap();
+        let q = get(&d, &id2).unwrap().messages[at].clone();
+        delete(&d, &id2).unwrap();
+        assert!(answer(&d, &id2, at, &q, say("late")).is_err());
+        assert_eq!(list(&d).len(), 1, "a deleted one does not come back");
+    }
+
+    #[test]
+    fn a_made_picture_stays_with_its_version() {
+        let d = tmp("made");
+        let (id, _) = append(&d, None, Message::new("user", "a star")).unwrap();
+        let mut a = Message::new("assistant", "");
+        a.images = vec!["i00000000000000aa.png".into()];
+        add_variant(&d, &id, a).unwrap();
+        let mut b = Message::new("assistant", "");
+        b.images = vec!["i00000000000000bb.png".into()];
+        add_variant(&d, &id, b).unwrap();
+        let c = get(&d, &id).unwrap();
+        assert_eq!(c.messages[1].images, ["i00000000000000bb.png"]);
+        assert!(all_images(&c.messages).contains(&"i00000000000000aa.png".to_string()));
+        switch_variant(&d, &id, 1, 0).unwrap();
+        assert_eq!(
+            get(&d, &id).unwrap().messages[1].images,
+            ["i00000000000000aa.png"]
         );
     }
 }

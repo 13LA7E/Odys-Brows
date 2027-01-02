@@ -5267,8 +5267,7 @@ impl Shell {
                     .filter(|s| tools && s.on && !s.tools.is_empty())
                     .collect();
                 // The browser handle: page control, and reading the page you pointed at.
-                let host: Option<ai::Host> = if control || (save && use_page) || !theirs.is_empty()
-                {
+                let host: Option<ai::Host> = if control || tools || (save && use_page) {
                     Some(Arc::new(|req: ai::HostRequest| {
                         let (tx, rx) = tokio::sync::oneshot::channel();
                         CefEngine.post_ui(move || {
@@ -5410,6 +5409,11 @@ impl Shell {
                 let reply_sink = reply.clone();
                 let cancel_sink = cancel.clone();
                 let chat_for_save = chat_id.clone();
+                // The question as it was written down: an answer belongs to it and to no other.
+                let question = chat_id.as_deref().zip(user_index).and_then(|(id, at)| {
+                    let c = chats::get(&dir, id)?;
+                    Some((at, c.messages.get(at)?.clone()))
+                });
                 let sink: Arc<dyn Fn(ai::AiEvent) + Send + Sync> = Arc::new(move |ev| {
                     match &ev {
                         ai::AiEvent::Delta(t) => reply_sink.lock().unwrap().0.push_str(t),
@@ -5435,18 +5439,8 @@ impl Shell {
                         _ => {}
                     }
                     let done = matches!(ev, ai::AiEvent::Done);
-                    // What was written before you stopped it stays, unless the conversation has gone
-                    // on, or an older answer stands there.
-                    let on_time = || {
-                        !cancel_sink.load(Ordering::Relaxed)
-                            || !regenerate
-                                && chat_for_save
-                                    .as_deref()
-                                    .and_then(|id| chats::get(&profile_dir(), id))
-                                    .is_some_and(|c| {
-                                        Some(c.messages.len()) == user_index.map(|i| i + 1)
-                                    })
-                    };
+                    // What was written before you stopped it stays; an older answer is not replaced by half a one.
+                    let on_time = || !regenerate || !cancel_sink.load(Ordering::Relaxed);
                     let saved = if done && save && on_time() {
                         let (text, steps, sources, tools, images) =
                             reply_sink.lock().unwrap().clone();
@@ -5460,17 +5454,25 @@ impl Shell {
                             m.images = images;
                             if regenerate && let Some(id) = chat_for_save.as_deref() {
                                 chats::add_variant(&profile_dir(), id, m).ok()
-                            } else {
-                                chats::append(&profile_dir(), chat_for_save.as_deref(), m)
+                            } else if let (Some(id), Some((at, to))) =
+                                (chat_for_save.as_deref(), &question)
+                            {
+                                chats::answer(&profile_dir(), id, *at, to, m)
                                     .ok()
-                                    .map(|(id, _)| id)
+                                    .map(|_| id.to_string())
+                            } else {
+                                None
                             }
                         }
                     } else {
                         None
                     };
+                    let over = cancel_sink.clone();
                     CefEngine.post_ui(move || {
-                        CefEngine.send_to_ui(&bridge::to_json(&ToUi::AiEvent { event: ev }));
+                        // The page has moved on: what still comes must not end up in the next answer.
+                        if !over.load(Ordering::Relaxed) {
+                            CefEngine.send_to_ui(&bridge::to_json(&ToUi::AiEvent { event: ev }));
+                        }
                         if let Some(id) = saved {
                             CefEngine.send_to_ui(&bridge::to_json(&ToUi::ChatSaved { id }));
                         }
@@ -5736,6 +5738,7 @@ impl Shell {
                 }
             }
             FromUi::ChatSwitchAlt { id, at, to } => {
+                self.ai_cancel.store(true, Ordering::Relaxed);
                 if !self.is_private {
                     let _ = chats::switch_alt(&profile_dir(), &id, at, to);
                 }
@@ -5747,6 +5750,7 @@ impl Shell {
                 engine.send_to_ui(&bridge::to_json(&ToUi::ChatData { chat }));
             }
             FromUi::ChatSwitchVariant { id, index, to } => {
+                self.ai_cancel.store(true, Ordering::Relaxed);
                 if !self.is_private {
                     let _ = chats::switch_variant(&profile_dir(), &id, index, to);
                 }
@@ -5882,6 +5886,7 @@ impl Shell {
                 engine.send_to_ui(&bridge::to_json(&msg));
             }
             FromUi::ChatDelete { id } => {
+                self.ai_cancel.store(true, Ordering::Relaxed);
                 if !self.is_private {
                     let _ = chats::delete(&profile_dir(), &id);
                 }
@@ -5894,6 +5899,7 @@ impl Shell {
                 }));
             }
             FromUi::ChatClearAll => {
+                self.ai_cancel.store(true, Ordering::Relaxed);
                 if !self.is_private {
                     chats::clear(&profile_dir());
                 }

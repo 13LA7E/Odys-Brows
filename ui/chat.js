@@ -454,7 +454,7 @@ function messageNode(msg, index, ctx, animate) {
     iconButton('copy', 'Copy answer', async () => { const ok = await copyText(msg.text); ctx.toast(ok ? 'Copied' : 'Could not copy'); }),
     iconButton('speaker', 'Read aloud', () => ctx.speak(content.querySelector('.chat-answer')?.textContent || msg.text), 'chat-speak'),
     ...(ctx.saved() ? [iconButton('branch', 'Go on from here in a new chat', () => ctx.actions.branch(index), 'chat-branch')] : []),
-    iconButton('refresh', 'Ask again', () => ctx.actions.send({ regenerate: true, text: ctx.lastUserText(index) }), 'chat-regen'),
+    iconButton('refresh', 'Ask again', () => ctx.actions.send({ regenerate: true, text: ctx.lastUserText(index), make: (msg.images || []).length ? 'picture' : msg.text?.startsWith('The film is in your downloads') ? 'film' : '' }), 'chat-regen'),
   );
   if (msg.time) { const t = el('span', null, clock(msg.time)); t.style.cssText = 'font-size:11.5px;color:var(--text-muted);margin-left:6px;'; acts.append(t); }
   col.append(acts);

@@ -227,7 +227,7 @@ export async function startLive() {
       // A question to you is void once the assistant has finished or been stopped.
       if (state.prompts?.some((p) => p.kind === 'agent-confirm')) state.prompts = state.prompts.filter((p) => p.kind !== 'agent-confirm');
       if (origin === 'chat' && state.chat) {
-        const m = { role: 'assistant', text: target.text || (target.images?.length ? '' : '(No answer)'), steps: target.steps, sources: target.sources, tools: target.tools, images: target.images, time: Math.floor(Date.now() / 1000) };
+        const m = { role: 'assistant', text: target.text || (target.images?.length ? '' : '(No answer)'), steps: target.steps, sources: target.sources, tools: target.tools, images: target.images, time: Math.floor(Date.now() / 1000), failed: !!target.error && target.text.startsWith('Error: ') || !target.text && !target.images?.length };
         state.chat.messages = [...state.chat.messages, m];
         state.chatStream = null;
       } else if (!target.text) {

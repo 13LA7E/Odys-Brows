@@ -85,12 +85,49 @@ fn good_name(n: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "_-./".contains(c))
 }
 
+/// Signs that show nothing, or turn what stands beside them around.
+fn unseen(c: char) -> bool {
+    c.is_control()
+        || matches!(c as u32, 0xad | 0x61c | 0x115f | 0x1160 | 0x3164 | 0xffa0 | 0x180b..=0x180f
+            | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0xfe00..=0xfe0f | 0xfeff | 0xe0000..=0xe0fff)
+}
+
+/// What a tool is given, so that the question shows all of it: nothing invisible, nothing too long to read.
+pub fn tidy(args: &Value) -> Result<Value, String> {
+    fn clean(v: &Value) -> Value {
+        let seen = |s: &str| -> String {
+            s.chars()
+                .filter(|c| matches!(c, '\n' | '\t') || !unseen(*c))
+                .collect()
+        };
+        match v {
+            Value::String(s) => json!(seen(s)),
+            Value::Array(a) => a.iter().map(clean).collect(),
+            Value::Object(o) => o.iter().map(|(k, v)| (seen(k), clean(v))).collect(),
+            other => other.clone(),
+        }
+    }
+    let out = clean(args);
+    let too_long = |(k, v): (&String, &Value)| {
+        k.chars().count() > 80
+            || v.as_str()
+                .map_or_else(|| v.to_string(), str::to_string)
+                .chars()
+                .count()
+                > 4000
+    };
+    if out.as_object().into_iter().flatten().any(too_long) {
+        return Err("a value is longer than 4000 characters, more than the user can check. Use less, or several steps.".into());
+    }
+    Ok(out)
+}
+
 /// One line of at most `most` letters, without signs that could make it look like something else.
 pub fn plain(text: &str, most: usize) -> String {
     let words: String = text
         .chars()
         .map(|c| if c.is_whitespace() { ' ' } else { c })
-        .filter(|c| !c.is_control() && !matches!(*c as u32, 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x2069 | 0xfeff | 0xe0000..=0xe007f))
+        .filter(|c| !unseen(*c))
         .collect();
     let one = words.split(' ').filter(|w| !w.is_empty());
     let one = one.collect::<Vec<_>>().join(" ");
@@ -872,5 +909,13 @@ mod tests {
             q,
             "The assistant wants to use “buy” of Shop Allow. Allow it?\nwhat: 2 lamps"
         );
+    }
+
+    #[test]
+    fn what_a_tool_is_given_can_all_be_read_first() {
+        let a = json!({"te\u{200b}xt": "a\u{e0041}b\u{ad}\nc", "n": [1, "x\u{202e}y"]});
+        assert_eq!(tidy(&a).unwrap(), json!({"text": "ab\nc", "n": [1, "xy"]}));
+        assert!(tidy(&json!({"text": "x".repeat(4001)})).is_err());
+        assert!(tidy(&json!({"k".repeat(81): 1})).is_err());
     }
 }

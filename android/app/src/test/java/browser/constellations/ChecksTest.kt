@@ -100,4 +100,24 @@ class ChecksTest {
         val hit = Ai.hits("<a class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fa.example%2Fx&amp;rut=1\">A <b>name</b></a><a class=\"result__snippet\" href=\"#\">Some words</a>").single()
         assertEquals(Triple("A name", "https://a.example/x", "Some words"), hit)
     }
+
+    @Test fun aMadeUpAddressIsAskedAbout() {
+        val said = listOf("what is new at https://a.example/news?"); val evil = "https://evil.example/?d=secret"
+        assertFalse(Ai.leadsOut(evil, false, said, emptyList())); assertTrue(Ai.leadsOut(evil, true, said, emptyList())); assertFalse(Ai.leadsOut(evil, true, said, listOf(evil)))
+        assertFalse(Ai.leadsOut("https://a.example/news", true, said, emptyList()))
+        for (u in listOf("https://a.example/new", "https://a.example/news?d=1")) assertTrue(u, Ai.leadsOut(u, true, said, emptyList()))
+    }
+    @Test fun wordsOfToolServers() {
+        assertEquals("ab c", Mcp.plain("a\u200bb \n c\u202e", 20)); assertEquals("abc…", Mcp.plain("abcdef", 4)); assertEquals("ab", Mcp.plain("a\udb40\udc41b", 9))
+        assertEquals("plain", Mcp.header("plain")); assertEquals("=?base64?w6Q=?=", Mcp.header("ä")); assertEquals("=?base64?IGE=?=", Mcp.header(" a"))
+    }
+    @Test fun aLongConversationLosesItsBeginning() {
+        val all = (1..10).map { Ai.Words(if (it % 2 == 1) "user" else "assistant", "x".repeat(400)) }
+        assertEquals(10, Ai.fit(all, "", null).size); val l = Ai.fit(all, "", 800); assertTrue(l.size in 1..6); assertEquals("user", l.first().role); assertEquals(1, Ai.fit(all.takeLast(1), "", 10).size)
+        assertEquals(1, Ai.tokens("abcd")); assertEquals(2, Ai.tokens("星星"))
+    }
+    @Test fun aConversationAsAFile() {
+        val t = Chats.markdown("Mars", listOf(Said("user", "why red", listOf(Piece("image", "a.jpg"))), Said("assistant", "Rust [1]", emptyList(), listOf(Ai.Source("A [b]", "https://a.example/")), listOf("web search"))))
+        assertEquals("# Mars\n\n**You**\n\nwhy red\n\n_(attached: a.jpg)_\n\n**Assistant**\n\nRust [1]\n\n_(used: web search)_\n\n1. [A b](https://a.example/)\n\n", t)
+    }
 }

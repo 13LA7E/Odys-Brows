@@ -41,10 +41,19 @@ object Mcp {
         return t
     }
 
+    /** Signs that show nothing, or turn what stands beside them around. */
+    private fun unseen(c: Int) = Character.isISOControl(c) || c in setOf(0xad, 0x61c, 0x115f, 0x1160, 0x3164, 0xffa0, 0xfeff) || c in 0x180b..0x180f || c in 0x200b..0x200f || c in 0x202a..0x202e || c in 0x2060..0x206f || c in 0xfe00..0xfe0f || c in 0xe0000..0xe0fff
+    private fun seen(s: String) = StringBuilder().also { o -> s.codePoints().forEach { c -> if (c == 10 || c == 9 || !unseen(c)) o.appendCodePoint(c) } }.toString()
+    /** What a tool is given, so that the question shows all of it: nothing invisible, nothing too long to read. */
+    fun tidy(args: JSONObject): JSONObject {
+        fun clean(v: Any?): Any? = when (v) { is String -> seen(v); is JSONArray -> JSONArray((0 until v.length()).map { clean(v.get(it)) }); is JSONObject -> JSONObject().also { o -> for (k in v.keys()) o.put(seen(k), clean(v.get(k))) }; else -> v }
+        val out = clean(args) as JSONObject
+        if (out.keys().asSequence().any { it.length > 80 || out.get(it).toString().length > 4000 }) throw Ai.Trouble("a value is longer than 4000 characters, more than the user can check. Use less, or several steps")
+        return out
+    }
     /** One line, without signs that could make it look like something else. */
     fun plain(text: String, most: Int): String {
-        val w = text.map { if (it.isWhitespace()) ' ' else it }.filter { it >= ' ' && it !in '\u007f'..'\u009f' && it !in '\u200b'..'\u200f' && it !in '\u202a'..'\u202e' && it !in '\u2060'..'\u2069' && it != '\ufeff' && it != '\udb40' }
-        val one = w.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+        val one = seen(text).split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
         return if (one.length > most) one.take(most - 1) + "…" else one
     }
     /** A value as a header: as it is, or in the specification's wrapping. */
@@ -214,14 +223,16 @@ fun MainActivity.serverPage(id: String = ""): Unit = sheets.open("Tools") {
         hideKeyboard()
         if (url.isBlank()) return@button say("The address is missing")
         say("Asking for its tools")
-        // A saved key belongs to the address it was typed in for.
-        if (key.isNotBlank()) Vault.keep(s.key, key.trim()) else if (has && Address.origin(url.trim()) != Address.origin(s.url)) Vault.keep(s.key, "")
         val called = Mcp.plain(name, 40).ifEmpty { Address.host(url).ifEmpty { "Server" } }.let { n -> var x = n; var i = 2; while (Mcp.all().any { it.id != s.id && it.name == x }) x = "$n ${i++}"; x }
-        Net.aside({ val t = Mcp.Server(s.id, called, Mcp.address(url), true, free = s.free); val talk = Mcp.Talk(t, Ai.Run()); t.with(tools = try { talk.tools() } finally { talk.close() }) }) { r ->
+        val same = Address.origin(url.trim()) == Address.origin(s.url) && url.trim() == s.url
+        // First the address, switched off, then the key: it never stands beside another server's address, and what was allowed there is not allowed here.
+        if (!Address.isWeb(if ("://" in url) url.trim() else "https://${url.trim()}")) return@button cards.question("No connection", "That address is not valid.", buttons = listOf("OK" to {}))
+        Mcp.put(Mcp.Server(s.id, called, url.trim(), false, if (same) s.tools else emptyList(), if (same) s.free else emptySet()))
+        if (key.isNotBlank()) Vault.keep(s.key, key.trim()) else if (has && Address.origin(url.trim()) != Address.origin(s.url)) Vault.keep(s.key, "")
+        Net.aside({ val t = Mcp.Server(s.id, called, Mcp.address(url), true); val talk = Mcp.Talk(t, Ai.Run()); t.with(tools = try { talk.tools() } finally { talk.close() }) }) { r ->
             val good = r.getOrNull()
-            if (good != null) Mcp.put(good.with(free = good.free.filter { f -> good.tools.any { it.name == f && it.readsOnly } }.toSet()))
-            // What was typed stays, switched off, unless it is no address for a server at all.
-            else if (known || Address.isWeb(if ("://" in url) url.trim() else "https://${url.trim()}")) Mcp.put(s.with(name = called, url = url.trim(), on = false))
+            // Only a tool that is exactly as it was when you allowed it stays allowed.
+            if (good != null && Mcp.all().any { it.id == s.id }) Mcp.put(good.with(free = if (same) good.tools.filter { n -> n.readsOnly && n.name in s.free && s.tools.any { it.name == n.name && it.readsOnly && it.about == n.about && it.schema.toString() == n.schema.toString() } }.map { it.name }.toSet() else emptySet()))
             if (sheets.top == "Tools") { sheets.back(); if (Mcp.all().any { it.id == s.id }) serverPage(s.id) }
             val n = good?.tools?.size ?: 0
             if (good != null) say("It works: $n ${if (n == 1) "tool" else "tools"}") else cards.question("No connection", (r.exceptionOrNull() as? Ai.Trouble)?.message ?: "Something went wrong.", buttons = listOf("OK" to {}))
