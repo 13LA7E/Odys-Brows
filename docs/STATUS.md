@@ -219,6 +219,12 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02 (late evening): Claude Code / Opus 5.6: 0.3.1 tried on the real film website, and one fix
+- **The film that went blank:** checked on the owner's computer, signed in, with 0.3.1: visible in all pictures, with the Helm and the trail over it. Android 0.0.11 is published (`android-v0.0.11`).
+- **Found there and mended:** the player's buttons jumped up when the Helm came (`page_lift.js`). On a film's own page (the film fills the window, nothing scrolls, and it isn't a silent endless background) nothing is lifted any more. `page_bottom.py` 46 of 46; the owner tried it on the website and approved. Not in a release yet. Not run on Windows.
+- **A false alarm, for the next one who takes pictures:** `spectacle -a` (one window) shows black where our interface lies in an opening of the page's window, because it leaves the interface's window out. Only a picture of the whole screen (`-f`, cut to the window) shows what is really there. New check `linux_drawn.py` does it that way: Helm and trail are drawn over a page and a film, also after minimising and after another window.
+- **On the owner's computer** a test copy is installed: 0.3.1 with this fix. The published 0.3.1 lies beside it in `~/.local/opt/constellations-0.3.1-published`.
+
 ### 2027-01-02 (night): Claude Code / Opus 5.6: Android 0.0.11, the last checks
 - **The update from 0.0.10:** 13 of 13 on the simulator (tabs, sign-in, saved password).
 - **All phone tests on the final file:** 560 of 563 in one go. The three others: two were the simulator's fast typing ("catainp" for "captain"; what the app saved and filled in was what had been typed); three repeats passed. "The models of your own server are found" failed in every long run: with the assistant set up before, "Your own model" stands on the page twice, and the test tapped the one behind the open list. The test taps the one in the list now. **No fault of the app in any of the three.**

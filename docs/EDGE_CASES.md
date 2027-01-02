@@ -303,6 +303,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - Nothing may ask again and again while nobody does anything: a pointer at rest, a minimised window. Wait for the event; where there is none, look seldom. The first movement after a rest must still count (`pill_returns.py`).
 - Bars that can share a corner (Helm at the left, floating trail) must not lie over each other at any interface size (`bars_apart.py`).
 - A player over the whole window inside wrappers without a height of their own: what stands at its lower edge may be moved for the Helm, never something that holds the film. Moved, a wrapper becomes what the film measures itself by, and it is gone (`page_bottom.py`, `film`, `film2`).
+- A film's own page (the film fills the window and nothing scrolls): its player's buttons stay where they are when the Helm comes, also when the film is paused or muted. A silent endless film is a background: there a notice is lifted as anywhere.
 - The floating trail over our own pages too, opened first or after others, in small windows, at every interface size; it must leave them free once it has slid away (`floating_rail.py`, `own_pages.py`).
 - While a bar slides out over a page, its opening in the page's window is a frame ahead of the drawing: what lies there must have the bar's own colour (`linux_rail_slide.py`).
 - The light under the pointer on the Helm: entering at one edge, leaving at the other, coming back while it fades (`glass.py`).
