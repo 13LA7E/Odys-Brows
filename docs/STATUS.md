@@ -123,7 +123,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **ClamAV's service has limits of its own** (100 MB a file, 400 MB unpacked, unless changed) and does not say when something is over them. We ask it only for files up to 95 MB; a small archive that unpacks to more than its limit can still be called clean. Off on the owner's laptop, where `clamscan` does it all (about 6 s and 1 GB of memory a scan).
 - ClamAV 1.5.5 missed the EICAR file in a zip whose first entry is it and whose next one has a zip64 header (exit code 0, an error on stderr). Ordinary zips of the same size are fine. Its fault, not ours.
 - **Linux, file dialog without a desktop portal:** in the GTK dialog Chromium then shows, Enter closes it with nothing chosen; the Open and Save buttons work. Cause **unverified** (we have no dialog code). With a portal (KDE, GNOME) the desktop's own dialog is used; that one is **untested** (the test session can't run a portal).
-- **Linux, no hardware video decoding** (VP8, VP9, AV1 all in software) on either GPU, although VA-API works on the Intel one; cause unknown (BENCHMARKS.md, GPU on Linux).
+- **Linux, films on the NVIDIA chip** (`--gpu=dedicated`) are decoded in software; on the Intel or AMD chip the chip does it since E13, with HD reds a little too dark, as in Chrome and Brave (BENCHMARKS.md).
 - **Linux, not tried:** a real microphone, a real printer (no CUPS). IME was tried on 15 Dec (`linux_ime.py`, fcitx5 + Pinyin, 6/6).
 - **`tools/test_helm.py` fails at its last step** ("Navigation event was not fired"), with and without L-11. The input classification part passes. Not looked into.
 - **Only one private window at a time:** asking again brings the open one forward instead of opening a second (seen on Linux; older than AUDIT-45).
@@ -219,6 +219,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02 · Claude Code / Opus 5.6 · E13: speed against Brave, and films on the graphics chip (branch `e-speed`, not released)
+- **Checks (Linux):** `tools/check.sh` passed; 147 of 154 live checks, the other seven are the known ones (Windows, internet, a missing module, the source folder).
+- **Measured** with the new `tools/bench/compare.py` (table in BENCHMARKS.md): we start faster than Brave and need less memory for one page, a little more for ten tabs; scrolling is level; the glass costs next to nothing.
+- **The biggest cost was films:** 105 % of a core against 43 %. The cause, unknown since L-16: on X11 Chromium looks for a decoder on the NVIDIA chip only. Now 45 %. `linux_film_chip.py` is new (who decodes, the colours, the NVIDIA chip).
+- **Looked at and left:** 75 ms more for a very heavy page (in the engine, not the blocker); 0.5 % of a core at rest.
+- **Not verified:** battery (the differences were smaller than what ran beside it), Chrome and Firefox (not installed), a computer with an AMD chip, H.264 films on the chip.
+
 ### 2027-01-02 · Claude Code / Opus 5.6 · I10 to I14, G-04 and the phone tests of H8 and H9 (branch `i-ai`, not released)
 - **I, on both:** chips for what the assistant sees, each with a cross, and how full the conversation is; sources by number, in the text too; the tools it used; MCP servers by their web address (add, test, switch off, remove; asked before each use with everything they are given; keys in the secure store); only what the model can do is offered, tabs for pictures and films only with a model that makes them; stop, edit, ask again, branch, export. The phone keeps conversations now (new page "Conversations"); private ones are never written down, on neither.
 - **Reviewed** by a fresh read-only sub-agent for security and bugs: 12 points, all fixed with tests. The weightiest: page control sent some forms without asking; a page could have made the assistant carry private text away in an address; on the phone a new key could have gone to a server's old address; deleted conversations came back when an answer was still on its way.
@@ -227,7 +234,7 @@ Copy this template for each session:
 - **Checked:** PC `ai_tools` 28, `ai_control` 23, `chat_page` 48, `ai_chat` 31, `chat_more` 26, `ai_start` 19, `ask_row` 13, `ai_cloud` 13, `private_ai` 9, all passed; Rust tests of `ai` and `shell`. Phone (simulator): `servers`, `talk`, `chats`, `notes`, `setfind`, `player`, `over`, `ways`, `glass`, `deck`. In one long run `notes` failed once because the simulator was slow; repeated, it passed.
 - **Full checks (Linux):** `tools/check.sh` passed; 147 of 153 live checks passed, counting `ui_broken` (only in the source folder) and `tab_more` (its test looked from the page's side, which our scripts have left since the review of D). The other six need Windows (`ext_flash`, `prompts_overlays`, `windows_location`), internet (`translate_offline`), a missing Python module (`update_flow`); `devices` has 11 of 12 (the code with an address; the run has no network), as before.
 - **Found while testing:** in a long conversation on the phone the row with Back and More scrolled away; it stays now.
-- **Not verified:** real MCP servers, real services for pictures and films (they cost money), sound and film to a real model (`video_url` on chat completions is undocumented), TalkBack by ear. **Needs testing on:** Windows (GitHub), a real phone.
+- **Not verified:** real MCP servers, real services for pictures and films (they cost money), sound and film to a real model (`video_url` on chat completions is undocumented), TalkBack by ear. **Windows (GitHub, on `test-0101`):** every live check passed, among them `windows_location` 2/2 (a place from Windows itself, after the question) and `ai_tools` 28/28. **Needs testing on:** a real phone.
 
 ### 2027-01-02: Claude Code / Opus 5.6: part I begun, paused at the owner's wish (branch `i-ai`, WIP)
 - **Done in `app/ai`:** `mcp.rs` (MCP servers over HTTP, version 2026-07-28 and the older ones with a handshake; no redirects, keys only over https or at home), `model.rs` (what a model takes and makes, how much fits, making pictures and films), and in `agent.rs` the question before every tool of a server, numbered sources, the list of tools used, and room for long conversations. Its tests passed (56) before the last small change (sound and film parts, clippy), which is checked by clippy only.

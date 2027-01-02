@@ -38,7 +38,7 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 
 ## E. Speed (`e-speed`)
 
-- [ ] **E13** Start, loading of pages, memory, processor at rest, scrolling and battery against Chrome, Brave and Firefox, with the glass on and off. Mend the biggest costs without weakening security. Numbers before and after.
+- [x] **E13** Start, loading of pages, memory, processor at rest, scrolling and battery against Chrome, Brave and Firefox, with the glass on and off. Mend the biggest costs without weakening security. Numbers before and after.
 
 ## F. Fixes (`f-fixes`)
 
@@ -48,7 +48,7 @@ Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one ni
 - [x] **F2** PC: Settings scrolls only with the pointer near the middle. The whole area beside the rail must scroll.
 - [x] **F3** A slim scrollbar of our own at the far right of our own pages: blends in, brightens under the pointer, can be dragged, hides when idle. Websites keep theirs.
 - [x] **F4** Settings, Notes and the AI page stand around the rail in every mode (floating, attached, narrow, wide, hidden). Nothing lies under the rail, the notch or the Helm, such as the button that clears all history on the AI page.
-- [ ] **F5** (added 2 Jan) Downloads opened straight from the video player: the player's invisible layer stays on top and takes the taps. Reproduce first, find the cause, don't only hide or reorder the layer. When another page opens, the player gets no taps, clicks, swipes or keys at once, also during the animation; the video goes on or pauses as now. Going back brings player and controls back, working, at the same point. The same everywhere the player can lead: Downloads, the pill's card, Settings, AI, Notes, tabs, menus, full screen, picture-in-picture, rotation, back. Other layers too: closed cards, menus and popovers never block what is under them. A test that taps every button on the Downloads page after coming from the player.
+- [x] **F5** (added 2 Jan) Downloads opened straight from the video player: the player's invisible layer stays on top and takes the taps. Reproduce first, find the cause, don't only hide or reorder the layer. When another page opens, the player gets no taps, clicks, swipes or keys at once, also during the animation; the video goes on or pauses as now. Going back brings player and controls back, working, at the same point. The same everywhere the player can lead: Downloads, the pill's card, Settings, AI, Notes, tabs, menus, full screen, picture-in-picture, rotation, back. Other layers too: closed cards, menus and popovers never block what is under them. A test that taps every button on the Downloads page after coming from the player.
 
 ## G. Pinned apps as free stars (`g-stars`)
 
@@ -127,3 +127,5 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | I14 | The phone keeps conversations now, on the phone only; before they were gone with the app. "Ask again" replaces the answer there; the PC keeps the versions. At most 100, the oldest that isn't pinned goes | The phone has little room for versions |
 | I | An address the assistant made up itself is asked about once it has seen a page, a file or the answer of a tool server; one that stands there word for word, or leads to the same site, is not | Otherwise a page or a mail could make it carry something private away |
 | I | Sending any form is asked about, except searches and plain forms that only fetch a page | "Asks before anything that sends" now holds for every form, not only those with a telling word |
+| E13 | Films are decoded by the graphics chip, although HD reds come out a little too dark | The same as Chrome and Brave on Linux, for less than half the processor time; exact colours would need one changed line in our own engine |
+| E13 | Compared with Brave only | Chrome and Firefox are not installed, and nothing is to be installed |

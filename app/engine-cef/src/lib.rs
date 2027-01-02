@@ -127,6 +127,10 @@ pub struct PrivacyOptions {
     pub secure_dns: Option<String>,
 }
 
+/// Linux: the device films are decoded on, when Chromium would look at the wrong one (`gpu.rs`).
+#[cfg(target_os = "linux")]
+pub static FILM_CHIP: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
 /// True in a private window (set before CEF starts).
 static PRIVATE_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -5348,6 +5352,16 @@ wrap_app! {
                     cmd.append_switch_with_value(
                         Some(&CefString::from("ozone-platform")),
                         Some(&CefString::from("x11")),
+                    );
+                }
+                #[cfg(target_os = "linux")]
+                if is_browser
+                    && let Some(chip) = FILM_CHIP.get().and_then(|p| p.to_str())
+                    && cmd.has_switch(Some(&"hardware-video-device-path".into())) == 0
+                {
+                    cmd.append_switch_with_value(
+                        Some(&"hardware-video-device-path".into()),
+                        Some(&chip.into()),
                     );
                 }
                 // A private window writes no log file: Chromium would put `chrome_debug.log` (console
