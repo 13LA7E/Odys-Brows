@@ -59,6 +59,14 @@ try:
     press = lambda kind, x, buttons: ui(f"(()=>{{const h=document.querySelector('.helm'),r=h.getBoundingClientRect();h.dispatchEvent(new PointerEvent('{kind}',{{bubbles:true,clientX:r.left+{x},clientY:r.top+20,button:0,buttons:{buttons}}}));return 1}})()")
     show_helm(); time.sleep(.5); press('pointerdown', 200, 1); time.sleep(.3); flat = style('.helm', 'scale'); press('pointermove', 320, 1); time.sleep(.35); drawn = style('.helm', 'translate')
     press('pointerup', 320, 0); time.sleep(.9); check('the Helm gives way under the mouse, is drawn along, and goes back', flat.startswith('0.99') and float(drawn.split('px')[0]) > 4 and style('.helm', 'scale') == 'none' and style('.helm', 'translate') == 'none', [flat, drawn, style('.helm', 'scale')])
+    # The light under the pointer.
+    LIT = '''((steps)=>new Promise(done=>{const h=document.querySelector('.helm'),r=h.getBoundingClientRect(),out=[];const at=(x,o={})=>(o.to||h).dispatchEvent(new PointerEvent(o.kind||'pointermove',{bubbles:true,clientX:r.left+r.width*x,clientY:r.top+20,relatedTarget:o.rel||null}));
+const s=getComputedStyle(h,'::before');let t0=performance.now();steps(at);const go=()=>{out.push([+s.getPropertyValue('--light'),parseFloat(s.getPropertyValue('--light-x'))]);performance.now()-t0<700?requestAnimationFrame(go):done(out)};go()}))'''
+    lit = lambda steps: ui(f'{LIT}({steps})')
+    show_helm(); lit("at=>at(.5,{kind:'pointerout'})"); f = lit("at=>at(.1)"); check('the light comes up where the pointer is', f[0][0] < .2 and f[-1] == [1, 10] and all(abs(x[1] - 10) < .5 for x in f), [f[0], f[-1]])
+    f = lit("at=>at(.9)"); way = [x[1] for x in f]; check('... glides after it, without a jump', way[0] < 30 and f[-1] == [1, 90] and max(b - a for a, b in zip(way, way[1:])) < 40 and len(set(way)) > 5, way[:12])
+    f = lit("at=>at(.9,{kind:'pointerout'})"); check('... and fades where it is when the pointer leaves', f[-1] == [0, 90] and len({x[0] for x in f}) > 5, [f[0], f[-1]])
+    f = lit("at=>at(.1)"); check('... and comes up at the other edge without crossing the bar', all(abs(x[1] - 10) < .5 for x in f) and f[-1][0] == 1, f[:3]); lit("at=>at(.1,{kind:'pointerout'})")
     # Glass: full, off; over our own pages.
     settings(glass='Full'); watch(OPEN); ground = style('.deck', 'background-color'); c = {k: contrast(style(s, 'color'), ground) for k, s in words.items()}; check('Full: still easy to read', min(c.values()) >= 4.5, c); shot('full'); watch(SHUT)
     settings(glass='Off'); show_helm(); check('Off: the plain Helm of the design', style('.helm', 'background-color') == 'rgb(19, 22, 26)' and 'inset' not in style('.helm', 'box-shadow'), style('.helm', 'box-shadow'))

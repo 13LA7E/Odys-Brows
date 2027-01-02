@@ -43,6 +43,7 @@ prof = tempfile.mkdtemp(prefix='cons-prof-')
 p = launch([], prof)
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 40); time.sleep(3)
+    ev(ui_ws(), "import('./shell.js').then(m=>{m.HIDERS.rail.showMs=m.HIDERS.rail.hideAfterMs=300;return 1})", True)
     for size, scale, float_, helm in (((1280, 800), '100%', False, 'Bottom'), ((900, 600), '110%', True, 'Bottom'), ((760, 560), '100%', True, 'Top'), ((1000, 640), '125%', False, 'Bottom left')):
         host.resize(0, 0, *size); choose(uiScale=scale, floatingRail=float_, helmPosition=helm); time.sleep(.6)
         for wide in (False, True):
@@ -50,8 +51,10 @@ try:
                 bridge({'type': 'open', 'url': 'constellations://' + page})
                 wait(lambda: ui('window.__uiState.pageName') == page, 5); time.sleep(.3)
                 ui("document.querySelector('%s')?.click(); 1" % ('.rail-collapsed .rail-logo' if wide else '[aria-label="Collapse trail"]')); time.sleep(.45)
+                # Floating, it lies over the page for a moment (3 s; shorter here) and then the page is free.
+                if float_: wait(lambda: ui("document.getElementById('app').dataset.rail") == 'hidden', 6, .1); time.sleep(.45)
                 bad = V(UNDER % (0, AT_TOP)) + V(UNDER % (1e6, AT_END))
-                check(f'{size[0]}x{size[1]} at {scale}, {"wide" if wide else "narrow"}{" floating" if float_ else ""} trail, Helm {helm}: {page} is all free', not bad and ui("document.querySelector('.page-internal').getBoundingClientRect().left >= document.querySelector('.rail').getBoundingClientRect().right - 1") is True, bad)
+                check(f'{size[0]}x{size[1]} at {scale}, {"wide" if wide else "narrow"}{" floating" if float_ else ""} trail, Helm {helm}: {page} is all free', not bad and (float_ or ui("document.querySelector('.page-internal').getBoundingClientRect().left >= document.querySelector('.rail').getBoundingClientRect().right - 1")) is True, bad)
 
     host.resize(0, 0, 1280, 800); choose(uiScale='100%', floatingRail=False, helmPosition='Bottom')
     bridge({'type': 'open', 'url': 'constellations://settings'}); time.sleep(.5)

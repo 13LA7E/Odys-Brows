@@ -99,6 +99,8 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | D12 | With a proxy in the system's settings videos can't be saved on the PC, and it says so | As with a VPN extension: our downloader would go past it |
 | F3 | On the phone the bar shows but is not dragged | One scrolls with the finger there, and a slim bar at the edge is too small to catch |
 | F4 | While our own pages are open the floating trail is docked | They have room beside it; it floats over websites only, as before |
+| F4 | **Changed 2 Jan 2027 (owner):** the floating trail floats over our own pages too; only on a new tab it stands in the sky | The setting was expected to hold everywhere |
+| G6 | **Changed 2 Jan 2027 (owner):** the free stars stand straight in lines, no longer a little off their places | It looked like a fault |
 | G5 | The shortcuts (Mail, Calendar, Notes, ...) are free stars too: their open tab is on their star and not in the trail | They are the pinned apps of the design; only pinned tabs as free stars would have left half of them on the line |
 | G5 | Typing another site's address into such a tab makes it an ordinary tab; following a link does not | Signing in goes through other sites and must not tear the tab off |
 | G6 | A star is pulled to one of many fixed places (six in a row), not to any point | So nothing can lie on anything, and the same places work in the narrow trail, the wide one and on the phone |

@@ -110,6 +110,20 @@ try:
     time.sleep(1.2)
     check('on the new-tab page it is docked as designed', D('railFloat') == '0' and ui("document.querySelector('.rail').getBoundingClientRect().left") == 0)
 
+    for page in ('settings', 'chat', 'notes', 'history', 'downloads', 'bookmarks'):
+        bridge({'type': 'open', 'url': 'constellations://' + page})
+        check('%s: the trail floats there too' % page, wait(lambda: D('railFloat') == '1' and D('rail') == 'shown' and ui("Math.round(document.querySelector('.page').getBoundingClientRect().left)") == 0, 4, 0.1), (D('railFloat'), D('rail')))
+        if not WINDOWS: host.capture(os.path.join(out, page + '-shown'), 1)
+        real_cursor(700, 300)
+        check('... and slides away', wait(lambda: D('rail') == 'hidden', 8, 0.1), D('rail'))
+        check('... while the Helm and the notch stay', D('helm') == 'shown' and D('notch') == 'shown', (D('helm'), D('notch')))
+        if not WINDOWS: time.sleep(.4); host.capture(os.path.join(out, page + '-hidden'), 1)
+        real_cursor(2, ih // 2)
+        check('... and comes back at the left edge', wait(lambda: D('rail') == 'shown', 4, 0.1), D('rail'))
+        real_cursor(700, 300)
+    bridge({'type': 'open', 'url': ''}); time.sleep(1)
+    check('a new tab after them has it docked again', D('railFloat') == '0' and D('rail') == 'shown', (D('railFloat'), D('rail')))
+
     check('the setting switches off', switch_floating() is False)
     time.sleep(1.0)
     check('off again: docked, and no page window over it', D('railFloat') == '0' and not covered(30, ih // 2, dpi))

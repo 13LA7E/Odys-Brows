@@ -12,13 +12,18 @@
   const USE = 'a[href],button,input,textarea,select,video,audio,iframe,[role=button],[contenteditable=""],[contenteditable=true],[onclick],[tabindex]';
   const scrolls = (el) => el.scrollHeight > el.clientHeight + 4 && /auto|scroll|overlay/.test(getComputedStyle(el).overflowY);
 
+  const film = (el) => [...el.querySelectorAll('video')].some((v) => v.getBoundingClientRect().height >= innerHeight * .6);
   /** The part at the bottom that `hit` belongs to: it stays where it is while the page moves, and isn't the whole page. */
   function part(hit) {
     const root = document.scrollingElement || document.documentElement, still = root.scrollHeight <= innerHeight + 4;
-    let small = null;
+    let small = null, size = null, whole = false;
     for (let el = hit; el && el !== document.body && el !== document.documentElement; el = el.parentElement || el.getRootNode()?.host) {
       if (scrolls(el) && el.getBoundingClientRect().height > innerHeight * .5) return null; // it can be scrolled up
-      if (el.getBoundingClientRect().height < innerHeight * .6) small = el;
+      // What holds something larger than itself (a wrapper without a height round a whole player) holds the page: moved, it would take
+      // the page with it, and what measures itself by the window would be measured by the wrapper, to nothing.
+      const r = el.getBoundingClientRect();
+      if (r.height >= innerHeight * .6 || (size && (r.top > size.top + 1 || r.bottom < size.bottom - 1)) || film(el)) whole = true;
+      if (!whole) { small = el; size = r; }
       const at = getComputedStyle(el).position;
       if (at === 'fixed' || (at === 'sticky' && getComputedStyle(el).bottom !== 'auto')) return small;
     }

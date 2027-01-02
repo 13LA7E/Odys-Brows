@@ -490,6 +490,7 @@ export async function startLive() {
       renderShellLive();
     } else if (msg.type === 'program-version') {
       state.programVersion = msg.version;
+      state.engineVersion = msg.engine;
       renderShellLive();
     } else if (msg.type === 'downloads-go-to') {
       if (state.downloadsFolder !== msg.folder) { state.downloadsFolder = msg.folder; renderShellLive(); }

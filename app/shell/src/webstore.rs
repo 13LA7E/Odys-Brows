@@ -73,7 +73,7 @@ pub fn is_store_page(url: &str) -> bool {
 }
 
 fn chromium_version() -> String {
-    "156.0.0.0".into()
+    format!("{}.0.0.0", engine_cef::CHROMIUM)
 }
 
 /// The fields of a protobuf message that hold bytes: (field number, value). Stops at anything odd.

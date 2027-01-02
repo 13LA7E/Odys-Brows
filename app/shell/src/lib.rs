@@ -4460,6 +4460,7 @@ impl Shell {
                 engine.send_to_ui(&bridge::to_json(&ToUi::SettingsLoaded { settings }));
                 engine.send_to_ui(&bridge::to_json(&ToUi::ProgramVersion {
                     version: updater::current_version(),
+                    engine: engine_cef::version(),
                 }));
                 engine.send_to_ui(&bridge::to_json(&ToUi::Scanners {
                     names: scan::names(),

@@ -1069,9 +1069,10 @@ pub enum ToUi {
         /// The service can not be reached or makes no sense.
         missing: bool,
     },
-    /// The version of the program itself, for Settings > About (the interface is separate files).
+    /// The version of the program itself and of its engine, for Settings > About (the interface is separate files).
     ProgramVersion {
         version: String,
+        engine: String,
     },
     /// Where downloads go now.
     DownloadsGoTo {

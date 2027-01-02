@@ -219,6 +219,16 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02 (afternoon): Claude Code / Opus 5.6: five faults of 0.3.0 reported by the owner, and the assistant tried with a real model
+- **Blank film (reported with Netflix):** `page_lift.js` moved a wrapper without a height, and with it the whole player, which then measured itself by it and had no height. It now stops at anything that holds something larger than itself or a large film. Reproduced and fixed with pages built like that; **not checked on Netflix itself** (needs a sign-in).
+- **Light on the Helm:** glides after the pointer, fades where it is when the pointer leaves, comes up at the other edge without crossing the bar.
+- **Floating trail** over Settings, chat, notes and all our own pages; on a new tab it stays in the sky.
+- **Icons of the free stars** stand in straight lines (phone: written, built with 0.0.11).
+- **"CEF 156" in Settings > About** was a written number; it now comes from the program. The number sent to the Chrome Web Store for extension updates was 156 as well, now 158.
+- **Assistant with a real model:** see the commit before; faults fixed: questions about an attached page, endless use of tools, lists on pages.
+- **Checks:** page_bottom 45/45, floating_rail 39/39, glass 23/23, own_pages 57/57, free_stars 35/35, helm_autohide 15/15, notch_autohide 9/9, helm_position 30/30, settings_page 28/28, corners_sizes 40/40, bars_apart 12/12, player_layers 23/23, all seven boards, 264 unit tests, clippy and fmt. **Not yet:** the full sweep, Windows.
+- **Next:** the owner picks one of three designs for the Helm (pictures); then a release with their yes.
+
 ### 2027-01-02 · Claude Code / Opus 5.6 · Release 0.3.0 (owner's go)
 
 - **Before it, all on `690dc02`:** CI green on Linux and Windows; Windows live checks 112 of 112, twice (53286834447, 53290476866), the first time with CEF 158; Linux 149 of 155 with our engine 158.0.7. Of the other six, `translate_offline` (25 of 25) and `ui_broken` pass when run the way they need; `ext_flash`, `prompts_overlays` and `windows_location` are for Windows; `update_flow` lacks a Python module here. Rehearsal of the installers green (53290476838).

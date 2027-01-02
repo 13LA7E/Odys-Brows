@@ -15,6 +15,11 @@ PAGES = {
     'sticky': f'<div style="height:3000px">long</div><div id=it style="position:sticky;bottom:0;height:60px;background:#426"><button id=go onclick="window.hit=1" style="display:block;margin:auto;width:120px;height:40px">Buy</button></div>',
     'late': f'{LONG}<script>setTimeout(()=>{{document.body.insertAdjacentHTML("beforeend",`<div id=it style="{BAR}"><button id=go onclick="window.hit=1" style="position:absolute;left:50%;top:10px;width:120px;height:40px;margin-left:-60px">Late</button></div>`)}},1500)</script>',
     'plain': f'{LONG}<div id=it style="position:fixed;inset:0;pointer-events:none"></div><div id=side style="position:fixed;left:0;top:0;bottom:0;width:120px;background:#333"><a href="#">side</a></div>',
+    # A film over the whole window, in wrappers that have no height of their own.
+    'film': '<style>html,body{margin:0;height:100%;background:#000}</style><div id=app><div><div><div id=v style="position:absolute;left:0;top:0;width:100%;height:100%;background:#25c"></div>'
+            '<div id=it style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#c32"><button id=go onclick="window.hit=1" style="display:block;margin:20px auto;width:120px;height:40px">Pause</button></div></div></div></div>',
+    'film2': '<style>html,body{margin:0;height:100%;background:#000}</style><div id=app><div style="position:absolute;left:0;right:0;bottom:0;height:90px"><video id=v style="position:fixed;left:0;top:0;width:100%;height:100%;background:#25c"></video>'
+             '<div id=it style="position:absolute;inset:0;background:#c32"><button id=go onclick="window.hit=1" style="display:block;margin:20px auto;width:120px;height:40px">Pause</button></div></div></div>',
     'own': f'{LONG}<div id=it style="{BAR};translate:0 -3px"><button id=go>Own</button></div>',
 }
 for name, body in PAGES.items():
@@ -54,10 +59,11 @@ def rest(w, sel='#it', bottom=None):
 
 try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(2)
-    for name in ('banner', 'stack', 'chat', 'sticky', 'late'):
+    for name in ('banner', 'stack', 'chat', 'sticky', 'late', 'film', 'film2'):
         w = show(name)
         wait(lambda: ev(w, "!!document.querySelector('#it')"), 5, 0.2)
         check(f'{name}: above the Helm', up(w), (box(w, '#it'), edge()))
+        if name.startswith('film'): check(f'{name}: the film fills the window as before', box(w, '#v') == [0, 0, ev(w, 'innerWidth'), tall(w)], box(w, '#v'))
         if name == 'stack':
             check('stack: what stood on it still does', box(w, '#above')[3] <= box(w, '#it')[1], (box(w, '#above'), box(w, '#it')))
         b = box(w, '#go')

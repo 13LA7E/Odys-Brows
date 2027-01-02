@@ -59,6 +59,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 #app { --clear-bottom: 104px; --clear-top: 42px; --helm-w: min(560px, 100% - var(--rail) - var(--panel, 0px) - 32px); }
 #app[data-rail-float="1"] { --helm-w: min(560px, 100% - var(--beside) - var(--panel, 0px) - 16px); }
 #app[data-helm-at^='top'] { --clear-bottom: 28px; --clear-top: 12px; }
+@property --light { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --light-x { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
 /* The left edge and the width of a page's column: less of both where there is little room. */
 .page-internal > * { --page-left: 120px; --page-w: min(660px, 100cqw - var(--page-left) - 40px); --page-side: 880px; --page-side-top: 236px; }
 @container page (max-width: 1190px) { .page-internal > * { --page-side: var(--page-left); --page-side-top: 200px; } .history-row ~ .history-side-panel { display: none; } }
@@ -467,8 +469,11 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   :root:is([data-glass='light'], [data-glass='full']) #app[data-over-page='0'] .helm { background-color: transparent !important; }
   :root:is([data-glass='light'], [data-glass='full']) .helm::before {
     content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-    background: radial-gradient(70% 130% at var(--light-x, 50%) 0, color-mix(in srgb, var(--accent) calc(var(--glass-glow) * .6), transparent), color-mix(in srgb, var(--accent) 0%, transparent));
+    transition: --light var(--dur-slow) var(--ease-out);
+    background: radial-gradient(70% 130% at var(--light-x) 0, color-mix(in srgb, var(--accent) calc(var(--glass-glow) * .6 * var(--light)), transparent), color-mix(in srgb, var(--accent) 0%, transparent));
   }
+  /* The light under the pointer: it follows with a little give, and fades where it is when the pointer leaves (spring.js). */
+  :root:is([data-glass='light'], [data-glass='full']) .helm[data-lit]::before { --light: 1; transition: --light var(--dur-base) var(--ease-out), --light-x var(--dur-base) var(--ease-out); }
   :root:is([data-glass='light'], [data-glass='full']) #app[data-over-page='0'] .helm::before {
     background-color: color-mix(in srgb, var(--glass) var(--glass-body), transparent);
     backdrop-filter: blur(var(--glass-blur)) saturate(1.7) brightness(var(--glass-dim));

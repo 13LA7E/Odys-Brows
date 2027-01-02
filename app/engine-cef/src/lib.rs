@@ -2712,6 +2712,22 @@ fn own_reports(known: Known) -> segdl::Emit {
     })
 }
 
+/// The Chromium this program is built with.
+pub const CHROMIUM: i32 = sys::CHROME_VERSION_MAJOR;
+
+/// "CEF 158.0.7, Chromium 158.0.8127.108".
+pub fn version() -> String {
+    format!(
+        "CEF {}.{}.{}, Chromium {CHROMIUM}.{}.{}.{}",
+        sys::CEF_VERSION_MAJOR,
+        sys::CEF_VERSION_MINOR,
+        sys::CEF_VERSION_PATCH,
+        sys::CHROME_VERSION_MINOR,
+        sys::CHROME_VERSION_BUILD,
+        sys::CHROME_VERSION_PATCH
+    )
+}
+
 /// What Chromium itself calls itself, for our own downloader: a site may tie a link to it.
 fn user_agent() -> String {
     let system = if cfg!(windows) {
@@ -2719,7 +2735,7 @@ fn user_agent() -> String {
     } else {
         "X11; Linux x86_64"
     };
-    let major = sys::CHROME_VERSION_MAJOR;
+    let major = CHROMIUM;
     format!(
         "Mozilla/5.0 ({system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36"
     )

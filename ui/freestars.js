@@ -8,10 +8,6 @@ const FIRST = ['Mail', 'Calendar', 'Notes', 'Files', 'Maps', 'AI', 'Odysseus'];
 const ROW = 42;
 export const SIZE = 32;
 
-/** A number from 0 to 1 that is always the same for the same place. */
-const chance = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
-const swing = (n, by) => Math.round((chance(n) * 2 - 1) * by);
-
 /** How many news a title speaks of: "Inbox (3)" says three. */
 export const newsIn = (title) => Number(/\((\d{1,5})\+?\)/.exec(title || '')?.[1] || 0);
 
@@ -43,8 +39,8 @@ export function settle(apps) {
 }
 
 /**
- * Where the stars stand, in units from the top left of their part of the sky. Wide: six in a row, each
- * a little off its place; rows nobody stands in are left out. Narrow: one below the other, or two
+ * Where the stars stand, in units from the top left of their part of the sky. Wide: six in a row, straight
+ * in lines; rows nobody stands in are left out. Narrow: one below the other, or two
  * beside each other when one column would take more than `room`.
  */
 export function layOut(apps, wide, room) {
@@ -54,8 +50,8 @@ export function layOut(apps, wide, room) {
     const rows = [...new Set(stars.map((a) => Math.floor(a.place / 6)))];
     for (const a of stars) {
       at.set(a.key, {
-        x: 13 + 41 * (a.place % 6) + swing(a.place + 1, 4),
-        y: 5 + ROW * rows.indexOf(Math.floor(a.place / 6)) + swing(a.place + 77, 5),
+        x: 13 + 41 * (a.place % 6),
+        y: 5 + ROW * rows.indexOf(Math.floor(a.place / 6)),
         w: SIZE, h: SIZE,
       });
     }
@@ -64,8 +60,8 @@ export function layOut(apps, wide, room) {
   const two = stars.length * 36 > room;
   const w = two ? 26 : SIZE;
   stars.forEach((a, i) => at.set(a.key, {
-    x: two ? 2 + 26 * (i % 2) : 12 + swing(a.place + 1, 5),
-    y: two ? 3 + 33 * Math.floor(i / 2) + swing(a.place + 77, 2) : 2 + 36 * i + swing(a.place + 77, 2),
+    x: two ? 2 + 26 * (i % 2) : 12,
+    y: two ? 3 + 33 * Math.floor(i / 2) : 2 + 36 * i,
     w, h: w,
   }));
   return { stars, at, rows: null, height: two ? Math.ceil(stars.length / 2) * 33 : stars.length * 36 };

@@ -13,7 +13,7 @@ import { sharedLook, shownSettings } from './systemlook.js';
 import { applySavedTheme, forgetAppliedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
 import { applyInterface, interfaceScale, WINDOW_BUTTON_LOOKS } from './interface.js';
 import { watchScrollbars } from './scrollbars.js';
-import { flowIn, flowOn, flowOut, jelly, onSprings, springsMove, springy } from './spring.js';
+import { dim, flowIn, flowOn, flowOut, jelly, onSprings, springsMove, springy } from './spring.js';
 import { renderHistory, formatDayGroups } from './history.js';
 import { leaveDownloads, renderDownloadsPage, updateDownloadRow } from './downloads.js';
 import { renderBookmarksPage } from './bookmarks.js';
@@ -705,6 +705,11 @@ export function renderShell(root, state) {
   root.classList.toggle('private', !!state.private);
   if (placeStill(root, state)) stillSoon(state);
   root.dataset.overPage = state.page === 'web' ? '1' : '0';
+  // Floating trail (a setting): over a page, a website or one of ours, it takes no width and floats above it. On a new tab
+  // there is only the sky, which is where it stands anyway.
+  const floating = state.live === true && !!state.settings?.floatingRail;
+  const floatNow = floating && (state.page === 'web' || state.page === 'internal');
+  root.dataset.railFloat = floatNow ? '1' : '0';
   syncNotch(root, state);
   setSearchEngine(state.settings);
   const shown = shownSettings(state);
@@ -716,10 +721,6 @@ export function renderShell(root, state) {
   // Room for an extension's side panel: its width is in window units, our CSS may be scaled.
   root.style.setProperty('--panel', `${(state.sidePanel?.width || 0) / interfaceScale()}px`);
   const railCss = wholePixels((state.rail === 'expanded' ? 264 : 56) * interfaceScale()) / interfaceScale();
-  // Floating trail (a setting): over a web page it takes no width and floats above the page.
-  const floating = state.live === true && !!state.settings?.floatingRail;
-  const floatNow = floating && state.page === 'web';
-  root.dataset.railFloat = floatNow ? '1' : '0';
   root.style.setProperty('--rail', `${floatNow ? 0 : railCss}px`);
   root.style.setProperty('--rail-w', `${railCss}px`);
   // The page windows sit right of the rail on the screen, so tell Rust the width as drawn (scaled).
@@ -1387,14 +1388,14 @@ export function renderShell(root, state) {
     }), { enter: true, exit: true, flow: true }));
   }
 
-  if (floatNow && autoHideOn && state.settings?.showGuideBar !== false) {
+  if (floatNow && state.settings?.showGuideBar !== false) {
     add(region('rail-grip', 1, () => {
       const grip = el('div', 'rail-grip');
       grip.append(el('span'));
       return grip;
     }));
   }
-  if (autoHideOn && state.live && state.settings?.showGuideBar !== false) {
+  if (HIDERS.helm.auto && state.live && state.settings?.showGuideBar !== false) {
     add(region('notch-grip', 1, () => {
       const grip = el('div', 'notch-grip');
       grip.append(el('span'));
@@ -1472,14 +1473,13 @@ export function renderShell(root, state) {
 // as it goes: the slide is visible instead of a black box vanishing.
 // Exported for the live checks only.
 export const HIDERS = {
-  notch: { hidden: false, timer: 0, hover: false, edge: false, showMs: 2500, hideAfterMs: 700, sel: '.notch, .notch-grip' },
-  helm: { hidden: false, timer: 0, hover: false, edge: false, showMs: 4500, hideAfterMs: 1200, sel: '.helm, .helm-grip' },
-  // The floating trail; only the setting's CSS moves it, so "hidden" means nothing otherwise.
-  rail: { hidden: false, timer: 0, hover: false, edge: false, showMs: 3000, hideAfterMs: 900, sel: '.rail, .rail-grip, .tab-menu, .closed-preview-card' },
+  notch: { auto: false, hidden: false, timer: 0, hover: false, edge: false, showMs: 2500, hideAfterMs: 700, sel: '.notch, .notch-grip' },
+  helm: { auto: false, hidden: false, timer: 0, hover: false, edge: false, showMs: 4500, hideAfterMs: 1200, sel: '.helm, .helm-grip' },
+  // The floating trail, also over our own pages; only the setting's CSS moves it, so "hidden" means nothing otherwise.
+  rail: { auto: false, hidden: false, timer: 0, hover: false, edge: false, showMs: 3000, hideAfterMs: 900, sel: '.rail, .rail-grip, .tab-menu, .closed-preview-card' },
 };
 let railBusy = false;
 let lastRailKey = '';
-let autoHideOn = false;
 let helmBusy = false;
 let hiderWired = false;
 let lastHelmUrlKey = '';
@@ -1520,7 +1520,7 @@ function scheduleHide(name, ms) {
   clearTimeout(h.timer);
   h.timer = setTimeout(() => {
     const busy = (name === 'helm' && helmBusy) || (name === 'rail' && railBusy);
-    if (autoHideOn && !h.hover && !h.edge && !h.typing && !busy) setHidden(name, true);
+    if (h.auto && !h.hover && !h.edge && !h.typing && !busy) setHidden(name, true);
   }, ms);
 }
 
@@ -1534,11 +1534,12 @@ export function edgeHover(zone) {
     // Linux: Chromium can miss the pointer leaving a guide line for the page, so Rust says it.
     if (zone === 'page' && h.hover) {
       h.hover = false;
-      if (autoHideOn) scheduleHide(name, h.hideAfterMs);
+      if (name === 'helm') dim(shellRoot);
+      if (h.auto) scheduleHide(name, h.hideAfterMs);
     }
     if (want[name] === h.edge) continue;
     h.edge = want[name];
-    if (!autoHideOn) continue;
+    if (!h.auto) continue;
     if (h.edge) { clearTimeout(h.timer); setHidden(name, false); } else scheduleHide(name, h.hideAfterMs);
   }
 }
@@ -1553,7 +1554,7 @@ function watchEdges(on, helm = '') {
 
 /** Bring the Helm back (Ctrl+L, typing, a new address) and let it hide again later. */
 export function revealHelm() {
-  if (!shellRoot || !autoHideOn) return;
+  if (!shellRoot || !HIDERS.helm.auto) return;
   setHidden('helm', false);
   scheduleHide('helm', HIDERS.helm.showMs);
 }
@@ -1562,7 +1563,7 @@ function syncNotch(root, state) {
   shellRoot = root;
   onWeb = state.live === true && state.page === 'web';
   if (!onWeb && helmSaid) helmOver(false);
-  const want = onWeb && !state.shieldsOpen
+  const calm = state.live === true && !state.shieldsOpen
     && !(state.prompts || []).some((p) => p.view === state.activeTab || p.kind === 'vault-error' || p.kind === 'arrived' || p.kind === 'many-deleted' || p.kind === 'run-file');
   helmBusy = state.helm?.kind === 'asking' || !!state.answer || !!state.downloadsOpen || !!state.deckOpen || !!state.films;
   const railWasBusy = railBusy;
@@ -1575,7 +1576,7 @@ function syncNotch(root, state) {
       const enter = () => {
         h.hover = true;
         clearTimeout(h.timer);
-        if (autoHideOn) setHidden(name, false);
+        if (h.auto) setHidden(name, false);
       };
       // A bar that is away comes back for its guide line, or for a pointer that moves onto it.
       // Sliding down, it can pass under a resting pointer; Chromium reports that as `pointerover`
@@ -1589,7 +1590,7 @@ function syncNotch(root, state) {
       root.addEventListener('pointerout', (e) => {
         if (!near(e.target) || near(e.relatedTarget)) return;
         h.hover = false;
-        if (autoHideOn) scheduleHide(name, h.hideAfterMs);
+        if (h.auto) scheduleHide(name, h.hideAfterMs);
       });
     }
     // Typing in the address bar keeps the Helm up.
@@ -1597,13 +1598,13 @@ function syncNotch(root, state) {
       if (e.target.closest && e.target.closest('.helm')) {
         HIDERS.helm.typing = true;
         clearTimeout(HIDERS.helm.timer);
-        if (autoHideOn) setHidden('helm', false);
+        if (HIDERS.helm.auto) setHidden('helm', false);
       }
     });
     root.addEventListener('focusout', (e) => {
       if (e.target.closest && e.target.closest('.helm')) {
         HIDERS.helm.typing = false;
-        if (autoHideOn) scheduleHide('helm', HIDERS.helm.hideAfterMs);
+        if (HIDERS.helm.auto) scheduleHide('helm', HIDERS.helm.hideAfterMs);
       }
     });
   }
@@ -1611,24 +1612,18 @@ function syncNotch(root, state) {
   const fa = document.activeElement;
   if (HIDERS.helm.typing && !(fa && fa.closest && fa.closest('.helm'))) {
     HIDERS.helm.typing = false;
-    if (autoHideOn) scheduleHide('helm', HIDERS.helm.hideAfterMs);
+    if (HIDERS.helm.auto) scheduleHide('helm', HIDERS.helm.hideAfterMs);
   }
-  if (want && !autoHideOn) {
-    autoHideOn = true;
-    for (const name of Object.keys(HIDERS)) {
-      setHidden(name, false);
-      scheduleHide(name, HIDERS[name].showMs); // visible for a moment when the page appears
-    }
-  } else if (!want && autoHideOn) {
-    autoHideOn = false;
-    watchEdges(false);
-    for (const name of Object.keys(HIDERS)) {
-      clearTimeout(HIDERS[name].timer);
-      setHidden(name, false);
-    }
+  for (const [name, h] of Object.entries(HIDERS)) {
+    const want = calm && (onWeb || (name === 'rail' && root.dataset.railFloat === '1'));
+    if (want === h.auto) continue;
+    h.auto = want;
+    clearTimeout(h.timer);
+    setHidden(name, false);
+    if (want) scheduleHide(name, h.showMs); // visible for a moment when the page appears
   }
-  if (autoHideOn) {
-    watchEdges(true, state.settings?.helmPosition || 'Bottom');
+  watchEdges(HIDERS.rail.auto, HIDERS.rail.auto ? state.settings?.helmPosition || 'Bottom' : '');
+  if (HIDERS.helm.auto) {
     if (helmBusy) {
       setHidden('helm', false);
     }
@@ -1639,6 +1634,8 @@ function syncNotch(root, state) {
       lastHelmUrlKey = key;
       revealHelm();
     }
+  }
+  if (HIDERS.rail.auto) {
     // Another tab, or one more or less: show the floating trail for a moment.
     const railKey = `${state.activeTab}|${state.tabs?.length ?? 0}`;
     if (railKey !== lastRailKey || (railWasBusy && !railBusy)) {
@@ -1763,7 +1760,7 @@ function watchOverlays(root, state) {
     jelly(root);
     watchScrollbars(root);
     root.addEventListener('animationstart', trackOverlayAnimations, true);
-    root.addEventListener('transitionrun', trackOverlayAnimations, true);
+    root.addEventListener('transitionrun', (e) => { if (!e.propertyName.startsWith('--light')) trackOverlayAnimations(); }, true);
     window.addEventListener('resize', () => { clearTimeout(overlayTimer); overlayTimer = setTimeout(() => { settleOverlays(); if (helmSaid) helmOver(true); }, 60); });
   }
   clearTimeout(overlayTimer);

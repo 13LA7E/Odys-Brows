@@ -193,7 +193,15 @@ export function jelly(root) {
     const h = e.target.closest?.('.helm');
     if (h && document.documentElement.dataset.glass !== 'off') {
       const r = h.getBoundingClientRect();
-      h.style.setProperty('--light-x', `${Math.round(((e.clientX - r.left) / r.width) * 100)}%`);
+      h.style.setProperty('--light-x', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+      if (h.dataset.lit) return;
+      // Dark, it is first put under the pointer; still fading, it glides there.
+      if (Number(getComputedStyle(h, '::before').getPropertyValue('--light')) < 0.05) getComputedStyle(h, '::before').getPropertyValue('--light-x');
+      h.dataset.lit = '1';
     }
   }, { passive: true });
+  root.addEventListener('pointerout', (e) => { if (e.target.closest?.('.helm') && !e.relatedTarget?.closest?.('.helm')) dim(root); });
 }
+
+/** The pointer has left the Helm: its light fades where it is. */
+export function dim(root) { delete root.querySelector('.helm')?.dataset.lit; }
