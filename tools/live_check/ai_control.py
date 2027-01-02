@@ -68,12 +68,13 @@ class M(http.server.BaseHTTPRequestHandler):
         results = users[asked_at + 1:]
         step = len(results)
         last = results[-1] if results else ''
-        r = refs(last)
+        r = refs(next((t for t in reversed(results) if '[1] ' in t), ''))  # of the latest look at the page: a refusal shows none
         j = lambda **k: json.dumps(k)
         if 'shop run' in first_user:
             plan = [
                 lambda: j(tool='snapshot'),
                 lambda: j(tool='type', ref=r['Search'], text='star chart'),
+                lambda: j(tool='click', ref=r['Size']),
                 lambda: j(tool='select', ref=r['Size'], value='Large'),
                 lambda: j(tool='click', ref=r['Search'] + 1),
                 lambda: j(tool='type', ref=r['Password'], text='hunter2'),
@@ -144,6 +145,8 @@ try:
     pw_result = [m['content'] for m in requests_seen[-1]['messages'] if 'password' in m['content'] and m['role'] == 'user']
     check('the model was told it cannot fill passwords', any('never fills' in c or 'never types' in c for c in pw_result), pw_result[:1])
     no_result = [m['content'] for m in requests_seen[-1]['messages'] if 'user said no' in m['content']]
+    told = [m['content'] for m in requests_seen[-1]['messages'] if 'That is a menu' in m['content']]
+    check('a click on a menu is answered with how to choose in it, and what there is', bool(told) and '"tool":"select"' in told[0] and 'Small, Large' in told[0], told[:1])
     check('the model was told the user said no', bool(no_result))
 
     # again, this time Yes

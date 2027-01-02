@@ -5325,6 +5325,7 @@ impl Shell {
                             name: e.name,
                             text: e.text,
                             truncated: e.truncated,
+                            page: false,
                         }),
                         Err(msg) => file_problems.push(msg),
                     }
@@ -5397,16 +5398,9 @@ impl Shell {
                         }
                     }
                     let mut text = prompt.clone();
-                    text.push_str(&attachments::prompt_block(
-                        &attached
-                            .iter()
-                            .map(|a| attachments::Extracted {
-                                name: a.name.clone(),
-                                text: a.text.clone(),
-                                truncated: a.truncated,
-                            })
-                            .collect::<Vec<_>>(),
-                    ));
+                    for a in &attached {
+                        text.push_str(&a.block());
+                    }
                     history.push(ai::ChatMessage {
                         media,
                         ..ai::ChatMessage::user(text)
@@ -5497,6 +5491,9 @@ impl Shell {
                     });
                 });
                 let chat_for_notes = chat_id.clone();
+                let page_title = (self.agent_target())
+                    .and_then(|v| self.tab_titles.get(&v).cloned())
+                    .unwrap_or_default();
 
                 std::thread::spawn(move || {
                     let rt = tokio::runtime::Builder::new_current_thread()
@@ -5582,6 +5579,13 @@ impl Shell {
                             if let Ok(Ok(text)) =
                                 tokio::time::timeout(std::time::Duration::from_secs(10), rx).await
                             {
+                                if save
+                                    && let (Some(id), Some(at)) =
+                                        (chat_for_notes.as_deref(), user_index)
+                                {
+                                    let _ =
+                                        chats::set_page(&profile_dir(), id, at, &page_title, &text);
+                                }
                                 context = Some(text);
                             }
                         }

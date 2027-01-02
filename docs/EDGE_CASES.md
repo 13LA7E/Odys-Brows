@@ -366,6 +366,7 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - YouTube, live and protected films: shown in the pill, without a download button. Private downloads: "A private download".
 - A preview of a held file: without sound, ends when the card goes, none for harmful files; hundreds of files: 60 at a time.
 - A phone on its side has its camera at one end, so the page's middle is not the screen's: the pill's shape and its name both stand in the middle of the page (2 Jan 2027: the name did not).
+- A pinned tab that is the open one is closed from the trail: the trail stays up, as with any other tab (2 Jan 2027: it went).
 - What a page keeps at its bottom (notices, two on top of each other, a chat's line, sticky rows, late ones, its own shift, a sheet over all) stands above the bar, the pill and the PC's Helm, can be tapped, and goes back exactly. Full screen, a Helm at the top, the phone on its side, the end of the page. The phone turns only with `cmd window user-rotation lock 1`; a test that merely sets the system setting proves nothing.
 - Streams in MP4 pieces: a picture Android cannot write itself (VP9, AV1), sound in a list beside it, a new head in the middle, a clock that begins again, protected or damaged pieces.
 
@@ -490,6 +491,9 @@ The player and what opens over it (F5):
 - **Private things carried away**: a page, a file or a tool's answer tells the assistant to open an address with what it has read in it: asked about, with the whole address. Enter in a field of a messenger, a form without a telling word: asked about.
 - **Conversations**: deleted while an answer comes (it does not come back); an older answer that arrives late never ends up in the next one; stopped half way (what came is kept); the connection broke; the app was closed before the answer (phone: "Ask again"); "Ask again" that fails (the old answer comes back); changing a question removes what came after it; a branch shares pictures, and deleting one leaves those of the other; a private one is never written down and goes with the last private tab; a file that can't be read is left where it is.
 - **Pictures and films**: nothing comes back, or something else than announced; stopped after it was ordered (it may cost all the same, and it says so); films not in private windows.
+- **A second question about the same page**: the page stays with the conversation as an untrusted piece that can be taken out; an address that stands only in it is asked about; the same page is not sent twice (2 Jan 2027: the PC had forgotten it, and a real model searched the web instead).
+- **A model that is not clever**: clicks a menu instead of choosing in it (it is told how, and what there is), asks for one tool more than it may (stopped in words, never with the tool's JSON), thinks for half a minute before the first word (Stop works in that time too).
+- The service's own check of pictures is down (503): said in words.
 
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 

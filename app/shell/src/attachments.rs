@@ -218,7 +218,7 @@ pub fn media(f: Upload) -> Result<(crate::chats::Attachment, ai::Media), String>
                 "a recording"
             }
         ),
-        truncated: false,
+        ..Default::default()
     };
     Ok((
         note,

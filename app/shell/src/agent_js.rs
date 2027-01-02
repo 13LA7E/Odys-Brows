@@ -61,6 +61,7 @@ function snapshot(){
   if(e.tagName==='A'&&e.href)line+=' -> '+clean(e.getAttribute('href'),70);
   if((e.tagName==='INPUT'||e.tagName==='TEXTAREA'||e.tagName==='SELECT')&&!sensitive(e)&&e.type!=='checkbox'&&e.type!=='radio'){var v=e.value;if(v)line+=' value="'+clean(v,40)+'"';}
   if(e.type==='checkbox'||e.type==='radio')line+=e.checked?' (checked)':' (unchecked)';
+  if(e.tagName==='SELECT'&&!sensitive(e))line+=' options: '+options(e);
   if(e.disabled)line+=' (disabled)';
   var r=e.getBoundingClientRect();if(!(r.bottom>0&&r.top<vh))line+=' (off screen)';
   lines.push(line);
@@ -80,6 +81,7 @@ function pushes(e,l){
  var t=(e.type||'').toLowerCase();var sub=!!e.form&&(t==='submit'||t==='image');
  return RISKY.test(l)||(sub&&sends(e))||!!(e.form&&e.tagName==='BUTTON'&&e.form.querySelector&&e.form.querySelector('input[type=password]'));
 }
+function options(e){return Array.prototype.map.call(e.options,function(o){return clean(o.text,30);}).slice(0,12).join(', ');}
 function peek(a){
  if(a.action==='press'){
   var f=document.activeElement;var k=String(a.key||'');var out={label:f?(label(f)||kind(f)):'the page',host:location.host,risky:false};
@@ -96,6 +98,7 @@ function peek(a){
   if(e.disabled||e.readOnly)return {error:'That field is read only.'};
  }
  if(a.action==='click'){
+  if(e.tagName==='SELECT')return {error:'That is a menu, and a click chooses nothing in it. Use {"tool":"select","ref":'+Number(a.ref)+',"value":"..."} with one of: '+options(e)};
   o.risky=pushes(e,l);
  }
  if(a.action==='type'&&a.submit)o.risky=sends(e);
@@ -131,7 +134,7 @@ function select(a){
  var want=String(a.value==null?'':a.value).toLowerCase();var hit=null;
  Array.prototype.forEach.call(e.options,function(o){if(!hit&&(o.value.toLowerCase()===want||clean(o.text,80).toLowerCase()===want))hit=o;});
  if(!hit)Array.prototype.forEach.call(e.options,function(o){if(!hit&&clean(o.text,80).toLowerCase().indexOf(want)>=0)hit=o;});
- if(!hit)return 'Not done: no option matches “'+a.value+'”. Options: '+Array.prototype.map.call(e.options,function(o){return clean(o.text,30);}).slice(0,12).join(', ');
+ if(!hit)return 'Not done: no option matches “'+a.value+'”. Options: '+options(e);
  e.value=hit.value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));
  return 'Chose “'+clean(hit.text,60)+'”.';
 }
