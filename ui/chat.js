@@ -818,6 +818,7 @@ function renderList(m, state) {
   const key = JSON.stringify([chats.map((c) => [c.id, c.title, c.updated, c.pinned, c.snippet]), state.chat?.id, query]);
   if (m.listKey === key) return;
   m.listKey = key;
+  m.list.nextElementSibling.style.visibility = (state.chatList || []).length ? '' : 'hidden'; // "Clear all history"
   m.list.replaceChildren();
   if (!chats.length) {
     const e = el('div', null, query ? 'No chats match.' : 'Your conversations will appear here.');

@@ -293,6 +293,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .chat-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
 .chat-empty h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: -.6px; color: var(--text-strong); text-wrap: balance; }
 .chat-begin { display: none; }
+.chat-page:has(.fresh) .chat-new { background: var(--w-field) !important; color: var(--text) !important; }
 /* The start: greeting, field and beginnings as one group, a little above the middle. */
 .fresh { justify-content: center; }
 .fresh .chat-head { position: absolute; inset: 0 0 auto; }

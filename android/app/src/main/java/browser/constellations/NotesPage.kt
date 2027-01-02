@@ -28,11 +28,11 @@ private object Desk {
 fun flushNotes() = Desk.flush()
 
 /** A note on the trail: its star or its dot, and the line that goes on to its neighbours. */
-private class Bead(private val v: View, private val star: Boolean, private val first: Boolean, private val last: Boolean) : android.graphics.drawable.Drawable() {
+class Bead(private val v: View, private val star: Boolean, private val first: Boolean, private val last: Boolean, private val at: Float = 28f) : android.graphics.drawable.Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sign = if (star) v.context.star(16) else null
     override fun draw(c: Canvas) {
-        val x = v.dp(34f); val y = v.dp(28f); val gap = v.dp(if (star) 12f else 7f)
+        val x = v.dp(34f); val y = v.dp(at); val gap = v.dp(if (star) 12f else 7f)
         p.color = Look.HAIR; p.strokeWidth = v.dp(1.2f)
         if (!first) c.drawLine(x, 0f, x, y - gap, p)
         if (!last) c.drawLine(x, y + gap, x, bounds.bottom.toFloat(), p)
@@ -188,7 +188,7 @@ fun MainActivity.notePage(id: String, fresh: Note? = null) {
         }
         if (n.trashed > 0) e.locked = true
         addView(e, LinearLayout.LayoutParams(-1, -2, 1f))
-        if (!mayWrite()) { foot(text("Write here anyway", 14f, Look.ACCENT, 500).apply { gravity = Gravity.CENTER; background = press(null, 0f); contentDescription = "You are in a private tab. Write here anyway"; setOnClickListener { asked { sheets.refresh(); pen?.requestFocus() } } }); return@open }
+        if (!mayWrite()) { foot(text("Write here anyway", 14f, Look.ACCENT, 500).apply { gravity = Gravity.CENTER; minHeight = dp(52); background = press(null, 0f); contentDescription = "You are in a private tab. Write here anyway"; setOnClickListener { asked { sheets.refresh(); pen?.requestFocus() } } }); return@open }
         val tools = LinearLayout(context).apply { setPadding(dp(8), 0, dp(8), 0) }
         fun tool(name: String, icon: String, act: () -> Unit) = tools.addView(button(name, Icon(context, icon, 20, Look.SOFT), act), dp(52), dp(52))
         tool("Checklist", Look.CHECK) { e.lines("- [ ] ") }

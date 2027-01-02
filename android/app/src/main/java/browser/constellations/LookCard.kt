@@ -32,7 +32,7 @@ class LookCard(ui: MainActivity) : View(ui) {
     private val box = RectF()
     private val star = androidx.core.graphics.PathParser.createPathFromPathData(Look.STAR)
     private val now = Calendar.getInstance()
-    private val hello get() = when (now.get(Calendar.HOUR_OF_DAY)) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" } + if (Prefs.greetingName.isBlank()) "" else ", ${Prefs.greetingName.trim()}"
+    private val hello get() = greeting(now)
     private val time = SimpleDateFormat(if (Prefs.clock == "12-hour" || Prefs.clock == "As the phone" && !android.text.format.DateFormat.is24HourFormat(ui)) "h:mm" else "H:mm", Locale.ENGLISH).format(Date())
     private val day = SimpleDateFormat("EEEE d MMMM", Locale.ENGLISH).format(Date())
 

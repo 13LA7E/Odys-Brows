@@ -65,13 +65,22 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
     fun foot(v: View) {
         val l = pile.last()
         v.setBackgroundColor(Look.BG); v.isClickable = true
-        l.foot = v; addView(v, LayoutParams(-1, dp(52), android.view.Gravity.BOTTOM)); inset(l)
+        l.foot = v; addView(v, LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
+        v.addOnLayoutChangeListener { _, _, top, _, bottom, _, was, _, end -> if (bottom - top != end - was) post { if (l.foot === v) inset(l) } }
     }
     private fun inset(l: Leaf) {
         // The pill is not there while a page is open, so the strip needs no room for it.
         val b = (pad.bottom - dp(32)).coerceAtLeast(0)
-        l.view?.setPadding(pad.left, pad.top, pad.right, if (l.foot == null) pad.bottom else b + dp(52))
+        l.view?.setPadding(pad.left, pad.top, pad.right, if (l.foot == null) pad.bottom else b + l.foot!!.height)
         l.foot?.let { f -> f.setPadding(pad.left, 0, pad.right, 0); (f.layoutParams as LayoutParams).let { if (it.bottomMargin != b) { it.bottomMargin = b; f.layoutParams = it } } }
+    }
+
+    /** To the end of the page on top; `near`: only for somebody who reads there already. */
+    fun down(near: Boolean = false) {
+        val s = pile.lastOrNull()?.view as? ScrollView ?: return
+        val end = s.getChildAt(0).height + s.paddingBottom + s.paddingTop - s.height
+        // Twice: a page drawn anew first goes to where it was.
+        if (!near || end - s.scrollY < dp(200)) s.post { s.post { s.scrollTo(0, Int.MAX_VALUE / 2) } }
     }
 
     /** Draws the page on top anew, where it was scrolled to. */
