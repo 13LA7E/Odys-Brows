@@ -1,19 +1,19 @@
 {
-  "version": "0.3.0",
-  "notes": "Constellations 0.3.0, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. The largest update so far: pinned apps as free stars, notes, new settings, an assistant that shows what it sees and asks before it acts, films that need much less of the processor on Linux, location on Linux, and a newer engine. It also includes everything from 0.2.1 and earlier, listed below.",
-  "pub_date": "2027-01-02T11:55:41Z",
+  "version": "0.3.1",
+  "notes": "Constellations 0.3.1, a desktop web browser with tabs drawn as a trail of stars and one floating command bar. This version fixes faults of 0.3.0: a film that went blank when the command bar came up, its light, the floating trail and the icons of pinned apps. It also includes everything from 0.3.0 and earlier, listed below.",
+  "pub_date": "2027-01-02T16:16:20Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.3.0/Constellations-Setup-0.3.0.exe",
-      "sha256": "eabf14a70e8ec670f9ee6fdf2a5d73ec3ed5ffc4c03c3d46d61a10a260755a3e",
-      "size": 207941114,
-      "signature": "7AzMA815faVun3kTwcwGNUbi/3RBrRov5QJHxrwu3n7m+bwFSxWJq5vPbPygmbd2zLfzsqY3RH+SEj9NdRk0DA=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.3.1/Constellations-Setup-0.3.1.exe",
+      "sha256": "fac65d8497eb7207c8265258a8b67d177b2b65f9039f111fb6e946911cc6441e",
+      "size": 207945892,
+      "signature": "E4/9FVVg/Ebp5VmLKkPBRFH2vhXdogwQWWCDf0ulir0txqmibx6TLjCPpM1D0IoJZpFwth0gvglPv3FL5xgdCg=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.3.0/Constellations-0.3.0-x86_64.AppImage",
-      "sha256": "7ac6e67f07396c8dd8842565c3b1e236693753ae08c0a89c5bbb534e1c5e353a",
-      "size": 166500856,
-      "signature": "URrSPQrrC5ngRSF0he26nItegTtMbWs2rTWXjsEkNRuFdzbXvFv93/tXRlkBlJy+vLwzKjh3ElJfXe5kuiUiBg=="
+      "url": "https://github.com/13LA7E/Odys-Brows/releases/download/v0.3.1/Constellations-0.3.1-x86_64.AppImage",
+      "sha256": "26c6a69d393b42d67c6eec39b44f8fdb75ceb6bc0ad6573640eae038a5d39a95",
+      "size": 166496760,
+      "signature": "EWgwgAC3y2OJOfIBEK6EH6Dman8oue+DSdxkSgzL7uDFWFuaB7x83yfLPvPq096mOnAa1WWNk9nkBe5M4AZzCA=="
     }
   }
 }
