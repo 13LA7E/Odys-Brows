@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **Windows on the owner's own PC: [WINDOWS_TEST.md](WINDOWS_TEST.md)** (24 Dec): parts 1 to 3 done but `download_safety`; Q-43 (lost tabs) and parts 4 and 5 are open. Q-42 (half-done Windows updates) is released in 0.1.10. Linux: **L-21** is the last open task (AppArmor profile and a project licence need the owner); L-14 lacks only a **real microphone**. |
+| Current task | **The work list of 1 January 2027 ([WORKLIST.md](WORKLIST.md)) is built and lies on `test-0101`**, not merged into `Constellations` and not released. It waits for the owner: trying the test versions (`out/morning/` on the owner's computer), the choices in WORKLIST, and the engine release (`engine-158`). Open before that: [WINDOWS_TEST.md](WINDOWS_TEST.md) parts 4 and 5, Q-43, and **L-21** |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -218,6 +218,10 @@ Copy this template for each session:
 - Next: <the exact next step for the next agent>
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
+
+### 2027-01-02 · Claude Code / Opus 5.6 · G5 on the new tab page, test versions (branch `e-speed`, in `test-0101`)
+- **Found while filming:** on the new tab page a pinned tab was still tied to the trail; only the rail had it right. Now the same rule there: a line only to what it opened or came from. `test_newtab.py` has the cases, `free_stars` 35/35, `newtab_options` 27/27, `own_pages` 57/57 and seven others passed; the visual check passes.
+- **Test versions** in `out/morning/` (not in the repository): the phone app that installs beside the real one, and the PC program with a starter, marked TEST, with its own profile. The PC one was started in the private session; the phone one is signed and was **not** started (the simulator has another processor).
 
 ### 2027-01-02 · Claude Code / Opus 5.6 · E13: speed against Brave, and films on the graphics chip (branch `e-speed`, not released)
 - **Checks (Linux):** `tools/check.sh` passed; 147 of 154 live checks, the other seven are the known ones (Windows, internet, a missing module, the source folder).
