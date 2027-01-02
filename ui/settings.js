@@ -555,6 +555,97 @@ function sitePermissionRows(rows, state, withLocation) {
   for (const item of items) rows.append(permissionRow(item));
 }
 
+/** Settings > Odysseus: the MCP servers the assistant may use. Their keys never come here. */
+function mcpRows(rows, state, settings, again) {
+  const send = (m) => window.odysseyBridge?.(JSON.stringify(m));
+  if (!state.mcp && window.odysseyBridge) { state.mcp = { servers: [] }; send({ type: 'mcp-list' }); }
+  const { servers = [], about = '', ok = true, message = '' } = state.mcp || {};
+  const edit = state.mcpEdit;
+  const words = (id) => {
+    const w = el('div', 'mcp-word', about === id ? message : '');
+    w.setAttribute('role', 'status');
+    w.style.cssText = `margin-top:6px;font-size:13px;color:${ok ? 'var(--accent)' : 'var(--text-soft)'};`;
+    return w;
+  };
+  const form = () => {
+    const box = el('div', 'mcp-form');
+    box.style.cssText = 'display:flex;flex-direction:column;gap:10px;padding:14px 0 20px;max-width:460px;';
+    const field = (label, key, hint, secret) => {
+      const input = makeTextInput(edit[key], hint, secret, (v) => { edit[key] = v; });
+      input.setAttribute('aria-label', label);
+      input.style.width = '100%';
+      const l = el('label', null, label);
+      l.style.cssText = 'display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--text-muted);';
+      l.append(input);
+      box.append(l);
+    };
+    field('Name', 'name', 'Notes');
+    field('Address', 'url', 'https://example.com/mcp');
+    field('Key (optional)', 'key', edit.has_key ? '••••••••  (saved)' : 'If the server wants one', true);
+    const row = el('div');
+    row.style.cssText = 'display:flex;gap:10px;';
+    row.append(
+      makeButton(edit.id ? 'Save and test' : 'Add and test', true, () => send({ type: 'mcp-save', id: edit.id || null, name: edit.name, url: edit.url, key: edit.key || null })),
+      makeButton('Cancel', false, () => { state.mcpEdit = null; again(); }),
+    );
+    if (edit.has_key) row.append(makeButton('Forget the key', false, () => send({ type: 'mcp-save', id: edit.id, name: edit.name, url: edit.url, key: '' })));
+    box.append(row, words(edit.id || 'new'));
+    return box;
+  };
+  rows.append(groupHead('Tools of other programs'));
+  const intro = el('div', null, 'Servers that speak the Model Context Protocol (MCP), by their web address. The assistant can then use their tools. You are asked before each use and see what is sent. Only add servers you trust: they get what the assistant sends them.');
+  intro.style.cssText = 'font-size:13.5px;line-height:1.5;color:var(--text-muted);padding:4px 0 8px;max-width:620px;';
+  rows.append(intro);
+  if (settings.aiTools === false && servers.length) {
+    const off = el('div', null, 'They rest while “Search and open pages” is off.');
+    off.style.cssText = 'font-size:13px;color:var(--text-soft);padding-bottom:8px;';
+    rows.append(off);
+  }
+  for (const s of servers) {
+    if (edit?.id === s.id) { rows.append(form()); continue; }
+    const sw = makeSwitch(s.on, (v) => send({ type: 'mcp-switch', id: s.id, on: v }));
+    sw.setAttribute('aria-label', `Use ${s.name}`);
+    const row = makeRow(s.name, s.url, sw);
+    row.classList.add('mcp-server');
+    const info = row.firstChild;
+    const acts = el('div');
+    acts.style.cssText = 'display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;';
+    const open = state.mcpOpen === s.id;
+    acts.append(
+      makeButton('Test', false, () => { state.mcp = { ...state.mcp, about: s.id, ok: true, message: 'Asking for its tools…' }; again(); send({ type: 'mcp-test', id: s.id }); }),
+      makeButton('Change', false, () => { state.mcpEdit = { id: s.id, name: s.name, url: s.url, key: '', has_key: s.has_key }; again(); }),
+      makeButton('Remove', false, () => send({ type: 'mcp-remove', id: s.id })),
+    );
+    if (s.tools.length) {
+      const b = makeButton(open ? 'Hide tools' : `${s.tools.length} ${s.tools.length === 1 ? 'tool' : 'tools'}`, false, () => { state.mcpOpen = open ? '' : s.id; again(); });
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      acts.append(b);
+    }
+    info.append(acts, words(s.id));
+    rows.append(row);
+    if (!open) continue;
+    for (const t of s.tools) {
+      const line = el('div', 'mcp-tool');
+      const text = el('div', null, t.name);
+      text.append(el('small', null, [t.about.replace(/([^.!?])$/, '$1.'), t.reads_only ? '' : 'May change something: always asks.'].filter(Boolean).join(' ')));
+      line.append(text);
+      if (t.reads_only) {
+        const ask = makeSwitch(!s.free.includes(t.name), (v) => send({ type: 'mcp-free', id: s.id, tool: t.name, free: !v }));
+        ask.setAttribute('aria-label', `Ask before ${t.name}`);
+        const l = el('small', null, 'Ask each time');
+        line.append(l, ask);
+      }
+      rows.append(line);
+    }
+  }
+  if (edit && !edit.id) rows.append(form());
+  else if (!edit) {
+    const add = makeButton('Add a server', false, () => { state.mcpEdit = { id: '', name: '', url: '', key: '' }; state.mcp = { ...(state.mcp || { servers }), about: '', message: '' }; again(); });
+    add.style.marginTop = '8px';
+    rows.append(add, words('removed'));
+  }
+}
+
 function makeButton(text, isAccent, onClick) {
   const btn = el('button', null, text);
   btn.style.cssText = isAccent
@@ -1499,6 +1590,7 @@ export function renderSettings(container, state, onUpdate) {
           renderSettings(container, state, onUpdate);
         })
       ));
+      mcpRows(rows, state, settings, () => renderSettings(container, state, onUpdate));
     }
 
     content.append(rows);

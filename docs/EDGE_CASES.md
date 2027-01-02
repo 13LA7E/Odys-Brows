@@ -478,6 +478,15 @@ The player and what opens over it (F5):
 - Menus at the field open upwards where there is no room below, and scroll when neither side has enough; arrows, Esc, a click beside them.
 - The first message while the field is still moving; New chat again straight after; reduced motion; nothing to summarise because no page is open.
 
+## §13i What the assistant sees, uses and keeps (I)
+
+- **Seen**: a piece that was taken out is never sent again, also after a restart, and can come back; a picture of an earlier version of an answer stays as long as that version. Unknown size of the model: no share is shown, only about how many tokens. Too long: the oldest messages go and the answer says so; the last question always stays.
+- **Model**: another one chosen while the answer about the first is on its way; a server that doesn't say what it can do; an old server that answers 404; a tab for pictures goes when the model can't make them; sound or film for a model that takes none is refused before it is read.
+- **Sources**: a number without a source stays plain text; numbers inside code are left alone; the same address twice has one number; more than eight.
+- **Tool servers**: no or a wrong key; an address on the internet without https; a name that looks like home but leads out; a redirect (the key never goes along); old and new versions of the protocol; no server at that address; an answer that never ends or is too large; a broken connection (never sent a second time); tools with the same name, with names that could not stand in a header, with words that give orders or invisible signs; a tool that calls itself harmless; "no"; Stop while the question is open; the server switched off or removed meanwhile; tools switched off as a whole; changes refused in private windows (PC).
+- **Conversations**: stopped half way (what came is kept); the connection broke; the app was closed before the answer (phone: "Ask again"); "Ask again" that fails (the old answer comes back); changing a question removes what came after it; a branch shares pictures, and deleting one leaves those of the other; a private one is never written down and goes with the last private tab; a file that can't be read is left where it is.
+- **Pictures and films**: nothing comes back, or something else than announced; stopped after it was ordered (it may cost all the same, and it says so); films not in private windows.
+
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 
 - `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.

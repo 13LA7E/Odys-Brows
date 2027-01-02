@@ -25,7 +25,7 @@ object Net {
         c.instanceFollowRedirects = false
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile)") // Android's own would name the phone
         for ((k, v) in heads) c.setRequestProperty(k, v)
-        if (body != null) { c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(body) } }
+        if (body != null) { c.requestMethod = "POST"; c.doOutput = true; c.setFixedLengthStreamingMode(body.size) /* so that it is never sent a second time by itself */; c.outputStream.use { it.write(body) } }
         return c
     }
 

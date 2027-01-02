@@ -14,6 +14,22 @@ import java.util.zip.ZipOutputStream
  */
 class Note(val id: String, var text: String = "", var folder: String = "", var pinned: Boolean = false, var made: Long = 0, var changed: Long = 0, var trashed: Long = 0)
 
+/** Writes a file whole or not at all. */
+fun keepFile(dir: File, name: String, fill: (OutputStream) -> Unit) = runCatching {
+    dir.mkdirs()
+    val part = File(dir, "$name.part")
+    part.outputStream().use { fill(it); it.fd.sync() }
+    check(part.renameTo(File(dir, name)))
+}.isSuccess
+
+private const val SIDE = 1600
+/** A picture, no larger than a screen needs. Throws when it is none. */
+fun smallPicture(bytes: ByteArray): android.graphics.Bitmap = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))) { d, info, _ ->
+    d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+    val long = maxOf(info.size.width, info.size.height)
+    if (long > SIDE) d.setTargetSize((info.size.width * SIDE / long).coerceAtLeast(1), (info.size.height * SIDE / long).coerceAtLeast(1))
+}
+
 class Notes(private val dir: File) {
     /** What is known of them, for the main thread. Filled by `load`. */
     val all = LinkedHashMap<String, Note>()
@@ -49,24 +65,14 @@ class Notes(private val dir: File) {
         val words = JSONObject().put("id", n.id).put("text", n.text).put("folder", n.folder).put("pinned", n.pinned).put("made", n.made).put("changed", n.changed).put("trashed", n.trashed).toString()
         work.execute { val good = write("${n.id}.json") { it.write(words.toByteArray()) }; Net.main { told(good) } }
     }
-    private fun write(name: String, fill: (OutputStream) -> Unit) = runCatching {
-        dir.mkdirs()
-        val part = File(dir, "$name.part")
-        part.outputStream().use { fill(it); it.fd.sync() }
-        check(part.renameTo(File(dir, name)))
-    }.isSuccess
+    private fun write(name: String, fill: (OutputStream) -> Unit) = keepFile(dir, name, fill)
     fun delete(some: List<Note>) { some.forEach { all.remove(it.id) }; val ids = some.map { it.id }; work.execute { ids.forEach { File(dir, "$it.json").delete() } } }
 
     fun file(picture: String) = File(dir, picture).takeIf { PICTURE.matches(picture) }
     /** Keeps a picture, no larger than a screen needs; `then` gets its name, or null. */
     fun add(from: () -> java.io.InputStream?, then: (String?) -> Unit) = work.execute {
         val name = runCatching {
-            val bytes = from()!!.use { it.readNBytesUpTo(40_000_000) }
-            val img = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))) { d, info, _ ->
-                d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
-                val long = maxOf(info.size.width, info.size.height)
-                if (long > SIDE) d.setTargetSize((info.size.width * SIDE / long).coerceAtLeast(1), (info.size.height * SIDE / long).coerceAtLeast(1))
-            }
+            val img = smallPicture(from()!!.use { it.readNBytesUpTo(40_000_000) })
             val (end, kind) = if (img.hasAlpha()) "png" to android.graphics.Bitmap.CompressFormat.PNG else "jpg" to android.graphics.Bitmap.CompressFormat.JPEG
             "${newId()}.$end".also { n -> check(write(n) { o -> check(img.compress(kind, 88, o)) }) }
         }.getOrNull()
@@ -90,7 +96,6 @@ class Notes(private val dir: File) {
         const val TRASH_DAYS = 30
         const val MOST = 400_000
         private const val DAY = 86_400_000L
-        private const val SIDE = 1600
         private val ID = Regex("[0-9a-f]{16}")
         val PICTURE = Regex("[0-9a-f]{16}\\.(png|jpg|webp)")
         private val SHOWN = Regex("]\\(note:([0-9a-f]{16}\\.(?:png|jpg|webp))\\)")

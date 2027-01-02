@@ -18,6 +18,7 @@ import { thinkingStars } from './helm.js';
 const SVG = 'http://www.w3.org/2000/svg';
 const STAR = 'M12 2C12.8 8.5 15.5 11.2 22 12C15.5 12.8 12.8 15.5 12 22C11.2 15.5 8.5 12.8 2 12C8.5 11.2 11.2 8.5 12 2Z';
 const ICON = {
+  branch: 'M6 3v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9a9 9 0 0 1-9 9',
   plus: 'M12 5v14M5 12h14',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   pencil: 'M4 20h4L19 9l-4-4L4 16v4z',
@@ -50,6 +51,12 @@ function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text != null) e.textContent = text;
+  return e;
+}
+
+function svg(tag, attrs) {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   return e;
 }
 
@@ -185,10 +192,14 @@ function switcher(pos, count, onChange, label) {
 }
 
 let mounted = null;
-const draft = { images: [], files: [], usePage: false };
+const draft = { images: [], files: [], usePage: false, handsOff: false, make: '' };
 const MAX_PICTURES = 4;
 const MAX_FILES = 3;
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
+/** Sound and film, and what a model has to take for them. */
+const MEDIA = { mp3: 'audio', wav: 'audio', mp4: 'video' };
+const mediaKind = (name) => MEDIA[String(name).split('.').pop().toLowerCase()];
 let mountedMic = null;
 
 function greeting(name) {
@@ -264,14 +275,15 @@ function addCopyButtons(body) {
   });
 }
 
-function stepsBlock(steps, done, hasText) {
+function stepsBlock(steps, done, hasText, tools = []) {
   const d = el('details', 'ans-steps-box');
   d.style.cssText = 'margin-bottom:10px;';
   // open while it is working, collapsed once the answer is there
   d.open = !done && !hasText;
   const sum = el('summary');
   sum.style.cssText = 'cursor:pointer;color:var(--text-muted);font-size:12.5px;display:flex;align-items:center;gap:6px;list-style:none;';
-  sum.append(icon('steps', 13), el('span', null, `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`));
+  const count = `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`;
+  sum.append(icon('steps', 13), el('span', 'ans-used', tools.length ? `Used ${tools.join(', ')}` : count));
   d.append(sum);
   const box = el('div', 'ans-steps');
   box.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin:8px 0 0 4px;';
@@ -288,27 +300,67 @@ function stepsBlock(steps, done, hasText) {
   return d;
 }
 
+/** Turns the numbers behind sentences, [2] or [1, 3], into buttons for those sources. */
+function cite(body, sources, openLink) {
+  if (!sources.length) return;
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest('code, a, button') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+  const all = [];
+  while (walk.nextNode()) all.push(walk.currentNode);
+  for (const node of all) {
+    const parts = node.data.split(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/);
+    if (parts.length < 3) continue;
+    const out = document.createDocumentFragment();
+    parts.forEach((t, i) => {
+      const ns = i % 2 ? t.split(',').map(Number) : [];
+      if (!(i % 2)) { out.append(t); return; }
+      if (!ns.every((n) => sources[n - 1]?.url)) { out.append(`[${t}]`); return; }
+      for (const n of ns) {
+        const b = el('button', 'cite', String(n));
+        b.dataset.n = n;
+        b.title = sources[n - 1].title || sources[n - 1].url;
+        b.setAttribute('aria-label', `Source ${n}: ${b.title}`);
+        b.addEventListener('click', () => openLink(sources[n - 1].url));
+        out.append(b);
+      }
+    });
+    node.replaceWith(out);
+  }
+}
+
 function fillAssistant(col, msg, ctx, done) {
   col.replaceChildren();
   const steps = msg.steps || [];
-  if (steps.length) col.append(stepsBlock(steps, done, !!msg.text));
+  if (steps.length) col.append(stepsBlock(steps, done, !!msg.text, msg.tools));
+  if ((msg.images || []).length) col.append(thumbs(msg.images));
   if (!msg.text && !done) col.append(thinkingStars());
   if (msg.text) {
     const body = el('div', `md chat-answer${done ? '' : ' streaming'}`);
     body.style.cssText = 'font-size:15px;line-height:1.65;color:var(--text);';
     renderMarkdown(body, msg.text, ctx.actions.openLink);
+    cite(body, msg.sources || [], ctx.actions.openLink);
     if (done) addCopyButtons(body);
     col.append(body);
   }
   if (msg.sources && msg.sources.length) {
     const row = el('div', 'ans-sources');
     row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;';
-    msg.sources.slice(0, 8).forEach((s) => {
-      const chip = el(s.url ? 'button' : 'span', null, s.title || s.url);
-      chip.style.cssText = 'height:26px;max-width:240px;padding:0 10px;border-radius:var(--r-chip);background:var(--w-field);display:inline-flex;align-items:center;font-size:12.5px;color:var(--text-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (s.url ? 'border:0;font:inherit;font-size:12.5px;cursor:pointer;' : '');
+    // Those the answer names come first; the rest wait behind one button.
+    const named = new Set([...col.querySelectorAll('.cite')].map((c) => Number(c.dataset.n)));
+    const list = msg.sources.map((s, i) => ({ ...s, n: i + 1 })).sort((a, b) => named.has(b.n) - named.has(a.n));
+    const first = named.size ? Math.min(named.size, 8) : 5;
+    list.forEach((s, i) => {
+      const chip = el(s.url ? 'button' : 'span', 'ans-source');
+      chip.append(el('b', null, String(s.n)), el('span', null, s.title || s.url));
+      chip.title = s.url || '';
+      chip.hidden = i >= first;
       if (s.url) chip.addEventListener('click', () => ctx.actions.openLink(s.url));
       row.append(chip);
     });
+    if (list.length > first) {
+      const more = el('button', 'ans-source', `${list.length - first} more`);
+      more.addEventListener('click', () => { row.querySelectorAll('[hidden]').forEach((c) => { c.hidden = false; }); more.remove(); });
+      row.append(more);
+    }
     col.append(row);
   }
 }
@@ -401,6 +453,7 @@ function messageNode(msg, index, ctx, animate) {
   acts.append(
     iconButton('copy', 'Copy answer', async () => { const ok = await copyText(msg.text); ctx.toast(ok ? 'Copied' : 'Could not copy'); }),
     iconButton('speaker', 'Read aloud', () => ctx.speak(content.querySelector('.chat-answer')?.textContent || msg.text), 'chat-speak'),
+    ...(ctx.saved() ? [iconButton('branch', 'Go on from here in a new chat', () => ctx.actions.branch(index), 'chat-branch')] : []),
     iconButton('refresh', 'Ask again', () => ctx.actions.send({ regenerate: true, text: ctx.lastUserText(index) }), 'chat-regen'),
   );
   if (msg.time) { const t = el('span', null, clock(msg.time)); t.style.cssText = 'font-size:11.5px;color:var(--text-muted);margin-left:6px;'; acts.append(t); }
@@ -566,18 +619,35 @@ export function renderChatPage(container, state, actions) {
       if (!ms.length && !state.aiModels?.error) { const e = el('div', null, 'Loading models…'); e.style.cssText = 'padding:8px 10px;font-size:12.5px;color:var(--text-muted);'; pop.append(e); }
       ms.forEach((name) => pop.append(item(name, () => actions.setModel(name), { check: name === state.aiConfig?.model })));
       place(modelBtn);
+    } else if (kind === 'sees') {
+      const a = state.aiAbout || {};
+      const most = can(state).context;
+      const used = a.used || 0;
+      pop.append(el('div', 'chat-pop-head', 'What the assistant sees'));
+      pop.append(el('div', 'chat-pop-note plain', most
+        ? `This conversation takes about ${about(used)} of ${about(most)} tokens.${used > most * 0.6 ? ' Soon the oldest messages are left out. A new chat starts empty.' : ''}`
+        : `This conversation takes about ${about(used)} tokens. The model doesn’t say how many fit.`));
+      const bar = el('div', 'chat-full');
+      if (most) { bar.append(el('i')); bar.firstChild.style.width = `${Math.min(100, (used / most) * 100)}%`; pop.append(bar); }
+      if (a.tab) pop.append(switchRow(a.tab[1] || a.tab[0], 'Your last web page. It may look at it by itself.', !draft.handsOff, (v) => { draft.handsOff = !v; refreshComposer(); }));
+      for (const p of a.pieces || []) pop.append(switchRow(p.name, `About ${about(p.tokens)} tokens`, p.seen, (v) => actions.seen(p.at, p.piece, v)));
+      if ((a.servers || []).length) pop.append(el('div', 'chat-pop-note plain', `It can also use the tools of ${a.servers.join(', ')}. You are asked first.`));
+      place(roomBtn);
     } else if (kind === 'plus') {
       const tools = set.aiTools !== false;
       const control = switchRow('Use the page', 'Click, type and scroll in your last web tab. It asks before anything risky.', set.aiControl !== false && tools, (v) => { actions.setSetting('aiControl', v); if (v) actions.setSetting('aiTools', true); });
       const note = el('div', 'chat-pop-note', 'The assistant may');
       pop.append(
-        item('Pictures or files', () => file.click(), { icon: 'clip' }),
+        item(takes(state, 'image') ? 'Pictures or files' : 'Files', () => file.click(), { icon: 'clip' }),
         item('The page you were on', () => { draft.usePage = !draft.usePage; refreshComposer(); ta.focus(); }, { icon: 'page', check: draft.usePage }),
-        item('Screenshot of what you saw', () => actions.capture(false), { icon: 'camera' }),
-        item('Screenshot of the whole page', () => actions.capture(true), { icon: 'camera' }),
+        ...(takes(state, 'image') ? [
+          item('Screenshot of what you saw', () => actions.capture(false), { icon: 'camera' }),
+          item('Screenshot of the whole page', () => actions.capture(true), { icon: 'camera' }),
+        ] : []),
         note,
         switchRow('Look things up', 'Search the web, read pages, open tabs.', tools, (v) => { actions.setSetting('aiTools', v); }),
         control,
+        item('Tools of other programs', () => actions.openTools(), { icon: 'tools' }),
       );
       place(plusBtn);
     } else {
@@ -636,25 +706,48 @@ export function renderChatPage(container, state, actions) {
   ta.style.cssText = 'border:0;outline:0;resize:none;background:transparent;color:var(--text);font:inherit;font-size:15px;line-height:1.5;padding:4px 0;min-height:32px;max-height:160px;box-sizing:border-box;overflow-y:auto;caret-color:var(--accent);width:100%;';
   const tools = el('div');
   tools.style.cssText = 'display:flex;align-items:center;gap:4px;';
+  const sees = el('div', 'chat-sees');
+  sees.setAttribute('role', 'group');
+  sees.setAttribute('aria-label', 'What the assistant sees');
+  const make = el('div', 'chat-make');
+  make.setAttribute('role', 'tablist');
+  make.setAttribute('aria-label', 'What to make');
+  make.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...make.children]; const i = all.findIndex((b) => b.getAttribute('aria-selected') === 'true');
+    all[(i + step + all.length) % all.length].click();
+    make.querySelector('[aria-selected="true"]').focus();
+  });
+  const roomBtn = iconButton('page', 'What the assistant sees', () => togglePopover('sees'), 'chat-room');
+  const ring = svg('svg', { width: 18, height: 18, viewBox: '0 0 18 18', 'aria-hidden': 'true' });
+  ring.append(svg('circle', { cx: 9, cy: 9, r: 6.5, class: 'ring-track' }), svg('circle', { cx: 9, cy: 9, r: 6.5, class: 'ring-full', pathLength: 100, transform: 'rotate(-90 9 9)' }));
+  roomBtn.replaceChildren(ring);
   const file = el('input');
   file.type = 'file'; file.multiple = true;
   file.style.display = 'none';
   file.setAttribute('aria-label', 'Attach files');
   const plusBtn = iconButton('plus', 'Add something, or choose what the assistant may do', () => togglePopover('plus'), 'chat-plus');
-  for (const b of [plusBtn, moreBtn, modelBtn]) { b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
+  for (const b of [plusBtn, moreBtn, modelBtn, roomBtn]) { b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
   const micBtn = iconButton('mic', 'Speak your message', () => toggleMic(), 'chat-mic-btn');
-  const pageChip = el('button', 'chat-page-chip');
-  pageChip.type = 'button';
-  pageChip.append(icon('page', 13), el('span', null, 'The page you were on'), icon('x', 12));
-  pageChip.setAttribute('aria-label', 'The page you were on goes along. Take it away');
-  pageChip.addEventListener('click', () => { draft.usePage = false; refreshComposer(); ta.focus(); });
+  /** Something it sees: a name, and a cross that takes it away. */
+  const chip = (cls, ic, name, label, away) => {
+    const b = el('button', `chat-chip ${cls}`);
+    b.type = 'button';
+    b.append(icon(ic, 13), el('span', null, name), icon('x', 12));
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.addEventListener('click', () => { away(); refreshComposer(); ta.focus(); });
+    return b;
+  };
   const spacer = el('div'); spacer.style.flex = '1';
   const sendBtn = el('button', 'chat-send');
   sendBtn.type = 'button';
   sendBtn.setAttribute('aria-label', 'Send');
   sendBtn.style.cssText = 'width:36px;height:36px;border-radius:18px;border:0;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;';
-  tools.append(plusBtn, pageChip, spacer, modelBtn, micBtn, sendBtn);
-  form.append(attach, ta, tools, file);
+  tools.append(plusBtn, spacer, roomBtn, modelBtn, micBtn, sendBtn);
+  form.append(make, sees, attach, ta, tools, file);
   bar.append(form);
   const begin = el('div', 'chat-begin');
   main.append(bar, begin);
@@ -668,7 +761,7 @@ export function renderChatPage(container, state, actions) {
   // drop pictures anywhere on the page
   const dropVeil = el('div', 'chat-drop');
   dropVeil.style.cssText = 'display:none;position:absolute;inset:8px;border:2px dashed var(--accent);border-radius:var(--r-answer);background:var(--w-field);z-index:90;align-items:center;justify-content:center;font-size:16px;color:var(--text);pointer-events:none;';
-  dropVeil.textContent = 'Drop pictures to attach';
+  dropVeil.textContent = 'Drop files to attach';
   main.append(dropVeil);
   let dragDepth = 0;
   root.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types?.includes('Files')) { dragDepth++; dropVeil.style.display = 'flex'; } });
@@ -684,11 +777,14 @@ export function renderChatPage(container, state, actions) {
   async function addFiles(files) {
     for (const f of files) {
       if (f.type.startsWith('image/')) {
+        if (!takes(state, 'image')) { toast('This model can’t look at pictures.'); continue; }
         if (draft.images.length >= MAX_PICTURES) { toast(`At most ${MAX_PICTURES} pictures.`); continue; }
         try { draft.images.push(await toJpegDataUrl(f)); } catch (_) { toast('That picture could not be read.'); }
       } else {
         if (draft.files.length >= MAX_FILES) { toast(`At most ${MAX_FILES} files.`); continue; }
-        if (f.size > MAX_FILE_BYTES) { toast(`${f.name} is too big (8 MB at most).`); continue; }
+        const kind = mediaKind(f.name);
+        if (kind && !takes(state, kind)) { toast(kind === 'audio' ? 'This model can’t listen to recordings.' : 'This model can’t watch films.'); continue; }
+        if (f.size > (kind ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) { toast(`${f.name} is too big (${kind ? 20 : 8} MB at most).`); continue; }
         try { draft.files.push({ name: f.name, size: f.size, data: await fileToBase64(f) }); } catch (_) { toast(`${f.name} could not be read.`); }
       }
     }
@@ -749,7 +845,7 @@ export function renderChatPage(container, state, actions) {
     const text = ta.value.trim();
     if ((!text && !draft.images.length && !draft.files.length) || busyNow()) return;
     const fallback = draft.files.length ? 'Please read the attached file.' : 'What is in this picture?';
-    const payload = { text: text || fallback, images: draft.images.slice(), files: draft.files.slice(), usePage: draft.usePage };
+    const payload = { text: text || fallback, images: draft.images.slice(), files: draft.files.slice(), usePage: draft.usePage, handsOff: draft.handsOff, make: draft.make };
     ta.value = ''; grow();
     draft.images = []; draft.files = []; draft.usePage = false;
     refreshComposer();
@@ -767,13 +863,51 @@ export function renderChatPage(container, state, actions) {
   sendBtn.addEventListener('click', () => { if (busyNow()) actions.stop(); else submit(); });
 
   function refreshComposer() {
+    const a = state.aiAbout || {};
+    const kinds = makes(state);
+    if (!kinds.some(([k]) => k === draft.make)) draft.make = kinds.length ? kinds[0][0] : '';
+    make.replaceChildren(...kinds.map(([k, name]) => {
+      const b = el('button', null, name);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', draft.make === k ? 'true' : 'false');
+      b.tabIndex = draft.make === k ? 0 : -1;
+      b.addEventListener('click', () => { draft.make = k; refreshComposer(); ta.focus(); });
+      return b;
+    }));
+    // What it makes from words alone sees nothing else.
+    const answers = !draft.make;
+    plusBtn.style.display = answers ? '' : 'none';
+    // At the start there is nothing yet to fill it.
+    roomBtn.style.display = answers && (state.chat?.messages?.length || state.chatStream) ? '' : 'none';
+    const chips = [];
+    if (answers && draft.usePage) chips.push(chip('chat-page-chip', 'page', 'The page you were on', 'The page you were on goes along. Take it away', () => { draft.usePage = false; }));
+    if (answers) for (const p of (a.pieces || []).filter((x) => x.seen)) chips.push(chip('', p.piece.startsWith('file') ? 'clip' : 'camera', p.name, `It sees ${p.name}. Take it out`, () => actions.seen(p.at, p.piece, false)));
+    if (answers && a.tab && !draft.handsOff && !draft.usePage) chips.push(chip('chat-tab-chip', 'search', `May look at ${a.tab[1] || a.tab[0]}`, `It may look at ${a.tab[1] || a.tab[0]} by itself. Don’t let it`, () => { draft.handsOff = true; }));
+    const more = chips.length - 4;
+    if (more > 0) {
+      const b = el('button', 'chat-chip', `${more} more`);
+      b.type = 'button';
+      b.addEventListener('click', () => togglePopover('sees'));
+      chips.splice(4, more, b);
+    }
+    sees.replaceChildren(...chips);
+    sees.style.display = chips.length ? '' : 'none';
+    const most = can(state).context;
+    const part = most ? Math.min(1, (a.used || 0) / most) : 0;
+    ring.lastChild.setAttribute('stroke-dasharray', `${part * 100} 100`);
+    roomBtn.classList.toggle('tight', part > 0.6);
+    const words = `What the assistant sees${most ? `: about ${Math.round(part * 100)} % full` : ''}`;
+    roomBtn.title = words;
+    roomBtn.setAttribute('aria-label', words);
+    file.accept = ['.txt,.md,.csv,.json,.pdf,.docx,text/*', takes(state, 'image') ? 'image/*' : '', takes(state, 'audio') ? '.mp3,.wav' : '', takes(state, 'video') ? '.mp4' : ''].filter(Boolean).join(',');
+    if (!recorder && !state.transcribing) ta.placeholder = draft.make === 'picture' ? 'Describe the picture' : draft.make === 'film' ? 'Describe the film' : 'Ask anything';
     attach.replaceChildren();
     attach.style.display = draft.images.length || draft.files.length ? 'flex' : 'none';
     attach.style.flexDirection = 'column';
     attach.style.gap = '8px';
     if (draft.images.length) attach.append(thumbs(draft.images, (i) => { draft.images.splice(i, 1); refreshComposer(); }));
     if (draft.files.length) attach.append(fileChips(draft.files, (i) => { draft.files.splice(i, 1); refreshComposer(); }));
-    pageChip.style.display = draft.usePage ? '' : 'none';
     const busy = busyNow();
     sendBtn.replaceChildren(icon(busy ? 'stop' : 'up', busy ? 14 : 18, busy));
     sendBtn.setAttribute('aria-label', busy ? 'Stop' : 'Send');
@@ -786,6 +920,7 @@ export function renderChatPage(container, state, actions) {
   mounted = { root, list, column, scroll, ta, search, title, modelBtn, moreBtn, main, bar, begin, sideList: list, actions, rendered: 0, lastChat: null, streamNode: null, refreshComposer, toast, addFiles, closePop, head };
   mounted.ctx = {
     actions,
+    saved: () => !!mountedState?.chat?.id,
     toast,
     speak: (text) => {
       const synth = window.speechSynthesis;
@@ -800,6 +935,7 @@ export function renderChatPage(container, state, actions) {
   chatUpdate(state);
   grow();
   actions.listModels?.();
+  actions.about?.();
   setTimeout(() => ta.focus(), 50);
   return root;
 }
@@ -874,6 +1010,17 @@ function settle(m, fresh) {
   m.settled.put((before - m.bar.getBoundingClientRect().top) / interfaceScale());
   m.settled.to(0);
 }
+
+/** What the chosen model can do. Until somebody says, pictures are offered and nothing else. */
+const can = (state) => state.aiAbout?.can || { known: false, sees: [], makes: [], context: null };
+const takes = (state, kind) => can(state).sees.includes(kind) || (!can(state).known && kind === 'image');
+/** What it can make, as the tabs over the field: [what is sent, name]. None when it only writes. */
+function makes(state) {
+  const m = can(state).makes;
+  const all = [['', 'Answer', 'text'], ['picture', 'Picture', 'image'], ['film', 'Film', 'video']].filter(([, , k]) => m.includes(k));
+  return all.length > 1 || (all.length && !m.includes('text')) ? all : [];
+}
+const about = (n) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`);
 
 /** Brings the mounted page up to date with `state` (no-op when the page is not shown). */
 export function chatUpdate(state) {
@@ -983,6 +1130,8 @@ export async function chatCaptured(msg) {
   m.refreshComposer();
 }
 
+/** The model answered what it can do and what it sees. */
+export function chatAbout() { mounted?.refreshComposer(); }
 export function chatToast(text) { mounted?.toast(text); }
 /** Draw the conversation again from the top (its versions or answers changed). */
 export function chatRedraw() { if (mounted) { mounted.column.replaceChildren(); mounted.rendered = 0; mounted.streamNode = null; } }

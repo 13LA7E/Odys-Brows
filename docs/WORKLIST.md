@@ -120,4 +120,8 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | B7 | The PC fetches a film in pieces with our own downloader and makes one MP4 of them; the phone had this already. It is in the card for what plays, in the page's menu and on Ctrl+Shift+Y | Chromium itself can't do it; no outside program is needed |
 | B7 | "Download privately" on the PC: for videos, links, pictures and typed addresses, straight into the private folder; nothing of it is in Downloads or in the list on the disk | As on the phone |
 | B7 | With a VPN extension on, videos can't be saved on the PC, and it says so | Our downloader connects by itself, so the site would see the real address |
-
+| I10 | Chips over the field for what the assistant sees, each with a cross; a ring (PC) or a chip (phone) for how full the conversation is, which opens a card with everything and its switches. Tokens are an estimate | No service tells the exact number before it is sent |
+| I12 | Only servers with a web address (streamable HTTP). No servers that are programs on your computer, and no signing in through a web page | Starting programs from a browser's settings is a way in for others; a key covers most servers |
+| I12 | Every use of a tool is asked about, with all it is given. Only for a tool that says it just reads can the question be switched off, by hand | What a server says about its tools can't be trusted |
+| I13 | Nobody says what a model can do: pictures are offered, sound and film are not. Films are made only through OpenRouter; picture and film tabs only with a model that makes them | The only interface for films that is documented and still running |
+| I14 | The phone keeps conversations now, on the phone only; before they were gone with the app. "Ask again" replaces the answer there; the PC keeps the versions. At most 100, the oldest that isn't pinned goes | The phone has little room for versions |

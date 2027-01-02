@@ -223,7 +223,7 @@ export function renderPromptCard(prompt, onAnswer) {
     certificate: () => "This connection isn't private",
     'save-login': () => `${prompt.update ? 'Update' : 'Save'} password for ${prompt.host}?`,
     'fill-choice': () => (prompt.logins.length === 1 && prompt.logins[0].username ? `Sign in to ${prompt.host} as ${prompt.logins[0].username}?` : `Sign in to ${prompt.host} with a saved login?`),
-    'agent-confirm': () => prompt.text,
+    'agent-confirm': () => prompt.text.split('\n')[0],
     'vault-error': () => prompt.text,
     arrived: () => prompt.title || prompt.url,
     'many-deleted': () => `${prompt.count} bookmarks were deleted on ${prompt.name}. Delete them here too?`,
@@ -250,6 +250,13 @@ export function renderPromptCard(prompt, onAnswer) {
     const body = el('div', null, prompt.kind === 'run-file' ? prompt.folder : prompt.username);
     body.style.cssText = 'font-size:13.5px;line-height:1.55;color:var(--text-muted);margin-top:6px;';
     card.append(body);
+  }
+
+  // Everything a tool is given stands there before you say yes.
+  if (prompt.kind === 'agent-confirm' && prompt.text.includes('\n')) {
+    const given = el('div', 'confirm-given', prompt.text.split('\n').slice(1).join('\n'));
+    given.tabIndex = 0;
+    card.append(given);
   }
 
   const row = el('div');

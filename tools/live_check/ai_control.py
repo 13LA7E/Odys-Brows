@@ -47,6 +47,7 @@ class M(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_POST(self):
+        if self.path.startswith('/api/'): self.rfile.read(int(self.headers.get('Content-Length', 0))); self.send_error(404); return  # asked what it can do: it doesn't say
         n = int(self.headers.get('Content-Length', 0)); body = json.loads(self.rfile.read(n) or b'{}')
         requests_seen.append(body)
         msgs = body['messages']

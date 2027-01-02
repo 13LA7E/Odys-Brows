@@ -23,6 +23,7 @@ class M(http.server.BaseHTTPRequestHandler):
         self.say(200, json.dumps({'data': [{'id': i} for i in ('maker/llama-3-8b', RIGHT, 'other/embed-1b')]}))
 
     def do_POST(self):
+        if self.path.startswith('/api/'): self.rfile.read(int(self.headers.get('Content-Length', 0))); self.send_error(404); return  # asked what it can do: it doesn't say
         body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
         asked.append((self.path, body.get('model')))
         if self.path != '/v1/chat/completions': return self.say(404, '404 page not found', 'text/plain')

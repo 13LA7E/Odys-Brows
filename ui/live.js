@@ -16,7 +16,7 @@ import { keepStill, placeStill, stillSoon } from './still.js';
 import { hearNotes, saveNotes } from './notes.js';
 import { leaveDownloads, updateDownloadRow } from './downloads.js';
 import { forgetPlayer, isPlaying, setAside, turnTo } from './media.js';
-import { chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
+import { chatAbout, chatUpdate, chatFocusInput, chatAdopt, chatCaptured, chatToast, chatRedraw, chatTranscribed } from './chat.js';
 
 /** Which tabs get your location. The sign stays for 5 seconds at least, so that a page that asks only
  * once is seen too. */
@@ -212,6 +212,10 @@ export async function startLive() {
       if (title && !(target.sources || []).some((x) => x.url === ev.data?.url)) {
         target.sources = [...(target.sources || []), { title, url: ev.data?.url || '' }];
       }
+    } else if (ev.type === 'used') {
+      if (!(target.tools ||= []).includes(ev.data)) target.tools.push(ev.data);
+    } else if (ev.type === 'picture') {
+      (target.images ||= []).push(ev.data);
     } else if (ev.type === 'action') {
       // The assistant opens a page in a new tab through the same path as you would.
       if (ev.data?.kind === 'open' && ev.data.url) window.odysseyBridge?.(JSON.stringify({ type: 'open', url: ev.data.url }));
@@ -223,7 +227,7 @@ export async function startLive() {
       // A question to you is void once the assistant has finished or been stopped.
       if (state.prompts?.some((p) => p.kind === 'agent-confirm')) state.prompts = state.prompts.filter((p) => p.kind !== 'agent-confirm');
       if (origin === 'chat' && state.chat) {
-        const m = { role: 'assistant', text: target.text || '(No answer)', steps: target.steps, sources: target.sources, time: Math.floor(Date.now() / 1000) };
+        const m = { role: 'assistant', text: target.text || (target.images?.length ? '' : '(No answer)'), steps: target.steps, sources: target.sources, tools: target.tools, images: target.images, time: Math.floor(Date.now() / 1000) };
         state.chat.messages = [...state.chat.messages, m];
         state.chatStream = null;
       } else if (!target.text) {
@@ -235,6 +239,7 @@ export async function startLive() {
 
   wireAskEscape(app, state);
 
+  const askAbout = () => window.odysseyBridge?.(JSON.stringify({ type: 'ai-about', chat: state.chat?.id || null }));
   hearNotes();
   onMessage((msg) => {
     if (!msg || typeof msg !== 'object') return;
@@ -617,8 +622,16 @@ export async function startLive() {
     } else if (msg.type === 'extensions-loaded') {
       state.extensions = msg.extensions;
       renderShellLive();
+    } else if (msg.type === 'ai-about') {
+      if ((msg.chat || null) === (state.chat?.id || null)) { state.aiAbout = msg; chatAbout(); }
+    } else if (msg.type === 'mcp-servers') {
+      const good = msg.ok || !msg.about;
+      state.mcp = { servers: msg.servers || [], about: msg.about, ok: good, message: msg.message };
+      if (good && msg.about && state.mcpEdit && (state.mcpEdit.id || 'new') === msg.about) state.mcpEdit = null;
+      renderShellLive();
     } else if (msg.type === 'ai-config-loaded') {
       state.aiConfig = msg.config;
+      if (state.page === 'internal') askAbout();
       renderShellLive();
     } else if (msg.type === 'ai-test-result') {
       state.aiTestResult = msg;
@@ -653,6 +666,7 @@ export async function startLive() {
       state.chat = msg.chat ? { id: msg.chat.id, title: msg.chat.title, pinned: !!msg.chat.pinned, messages: msg.chat.messages || [] } : null;
       chatUpdate(state);
       chatFocusInput();
+      askAbout();
     } else if (msg.type === 'chat-started') {
       if (state.aiOrigin === 'chat' && state.chat) {
         state.chat.id = msg.id;
@@ -662,6 +676,7 @@ export async function startLive() {
       }
     } else if (msg.type === 'chat-saved') {
       window.odysseyBridge?.(JSON.stringify({ type: 'chat-list' }));
+      askAbout();
       if (state.chatRefresh && state.chat?.id) {
         state.chatRefresh = false;
         window.odysseyBridge?.(JSON.stringify({ type: 'chat-open', id: state.chat.id }));

@@ -42,6 +42,8 @@ pub struct Variant {
     pub sources: Vec<Source>,
     #[serde(default)]
     pub time: i64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -74,6 +76,12 @@ pub struct Message {
     pub variants: Vec<Variant>,
     #[serde(default)]
     pub variant: usize,
+    /// The tools the answer used, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<String>,
+    /// Pieces you took out of the assistant's sight: "file:0", "picture:1".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unseen: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -98,8 +106,68 @@ impl Message {
             alts: None,
             variants: vec![],
             variant: 0,
+            tools: vec![],
+            unseen: vec![],
         }
     }
+
+    fn hides(&self, piece: &str) -> bool {
+        self.unseen.iter().any(|u| u == piece)
+    }
+
+    /// The message as the model sees it: a picture is its description, a file is its text.
+    pub fn for_model(&self) -> String {
+        let mut text = self.text.clone();
+        for (i, a) in self.attachments.iter().enumerate() {
+            if !self.hides(&format!("file:{i}")) {
+                text.push_str(&crate::attachments::prompt_block(&[
+                    crate::attachments::Extracted {
+                        name: a.name.clone(),
+                        text: a.text.clone(),
+                        truncated: a.truncated,
+                    },
+                ]));
+            }
+        }
+        for (i, n) in self.notes.iter().enumerate() {
+            if !n.is_empty() && !self.hides(&format!("picture:{i}")) {
+                text.push_str(&format!("\n[Attached picture {}: {n}]", i + 1));
+            }
+        }
+        text
+    }
+}
+
+/// Something in a conversation that the model sees besides the words, and that can be taken out.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Piece {
+    pub at: usize,
+    pub piece: String,
+    pub name: String,
+    pub tokens: u64,
+    pub seen: bool,
+}
+
+pub fn pieces(chat: &Chat) -> Vec<Piece> {
+    let mut out = Vec::new();
+    for (at, m) in chat.messages.iter().enumerate() {
+        let mut add = |piece: String, name: String, text: &str| {
+            out.push(Piece {
+                at,
+                seen: !m.hides(&piece),
+                piece,
+                name,
+                tokens: ai::tokens(text),
+            });
+        };
+        for (i, a) in m.attachments.iter().enumerate() {
+            add(format!("file:{i}"), a.name.clone(), &a.text);
+        }
+        for (i, n) in m.notes.iter().enumerate().filter(|(_, n)| !n.is_empty()) {
+            add(format!("picture:{i}"), format!("Picture {}", i + 1), n);
+        }
+    }
+    out
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -130,6 +198,7 @@ pub struct MessageView {
     /// Which answer this is (position, how many); 0 = only one.
     pub variant: usize,
     pub variants: usize,
+    pub tools: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -308,6 +377,7 @@ pub fn get_view(dir: &Path, id: &str) -> Option<ChatView> {
                 alt_count: m.alts.as_ref().map_or(0, |a| a.all.len()),
                 variant: m.variant,
                 variants: m.variants.len(),
+                tools: m.tools.clone(),
             })
             .collect(),
     })
@@ -330,7 +400,7 @@ fn clean_message(msg: Message) -> Message {
         sources: msg
             .sources
             .iter()
-            .take(8)
+            .take(40)
             .map(|s| Source {
                 title: clean_text(&s.title).chars().take(150).collect(),
                 url: s.url.chars().take(500).collect(),
@@ -362,6 +432,13 @@ fn clean_message(msg: Message) -> Message {
         alts: msg.alts,
         variants: msg.variants,
         variant: msg.variant,
+        tools: msg
+            .tools
+            .iter()
+            .take(20)
+            .map(|t| clean_text(t).chars().take(120).collect())
+            .collect(),
+        unseen: msg.unseen,
     }
 }
 
@@ -518,6 +595,7 @@ pub fn add_variant(dir: &Path, id: &str, msg: Message) -> Result<String, String>
                 steps: last.steps.clone(),
                 sources: last.sources.clone(),
                 time: last.time,
+                tools: last.tools.clone(),
             });
         }
         last.variants.push(Variant {
@@ -525,12 +603,14 @@ pub fn add_variant(dir: &Path, id: &str, msg: Message) -> Result<String, String>
             steps: m.steps.clone(),
             sources: m.sources.clone(),
             time: m.time,
+            tools: m.tools.clone(),
         });
         last.variant = last.variants.len() - 1;
         last.text = m.text;
         last.steps = m.steps;
         last.sources = m.sources;
         last.time = m.time;
+        last.tools = m.tools;
         c.updated = now();
         Ok(c.id.clone())
     })?
@@ -550,8 +630,58 @@ pub fn switch_variant(dir: &Path, id: &str, index: usize, to: usize) -> Result<(
         m.steps = v.steps;
         m.sources = v.sources;
         m.time = v.time;
+        m.tools = v.tools;
         Ok(())
     })?
+}
+
+/// Takes a piece out of the assistant's sight, or lets it in again.
+pub fn set_seen(dir: &Path, id: &str, at: usize, piece: &str, seen: bool) -> Result<(), String> {
+    with_chat(dir, id, |c| {
+        let Some(m) = c.messages.get_mut(at) else {
+            return;
+        };
+        m.unseen.retain(|u| u != piece);
+        let kind = piece.split_once(':');
+        if !seen
+            && kind.is_some_and(|(k, n)| matches!(k, "file" | "picture") && n.parse::<u8>().is_ok())
+        {
+            m.unseen.push(piece.into());
+        }
+    })
+}
+
+/// A new conversation that begins with this one's messages up to and with number `at`. Their
+/// pictures go with the last conversation that shows them. Returns its id.
+pub fn branch(dir: &Path, id: &str, at: usize) -> Result<String, String> {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut f = load(dir);
+    let from = f.chats.iter().find(|c| c.id == id).ok_or("No such chat.")?;
+    if at >= from.messages.len() {
+        return Err("There is no such message.".into());
+    }
+    let mut chat = from.clone();
+    chat.messages.truncate(at + 1);
+    for m in &mut chat.messages {
+        // The other versions stay where they were made.
+        m.alts = None;
+    }
+    chat.id = new_id(&f);
+    chat.pinned = false;
+    chat.updated = now();
+    chat.title = title_of(&format!(
+        "{} (branch)",
+        from.title.chars().take(50).collect::<String>()
+    ));
+    let new = chat.id.clone();
+    f.chats.push(chat);
+    if f.chats.len() > MAX_CHATS {
+        f.chats
+            .sort_by_key(|c| (std::cmp::Reverse(c.pinned), std::cmp::Reverse(c.updated)));
+        f.chats.truncate(MAX_CHATS);
+    }
+    save(dir, &f)?;
+    Ok(new)
 }
 
 pub fn delete(dir: &Path, id: &str) -> Result<(), String> {
@@ -585,8 +715,16 @@ pub fn export_markdown(chat: &Chat) -> String {
         if !m.images.is_empty() {
             out.push_str(&format!("_({} picture(s) attached)_\n\n", m.images.len()));
         }
-        for s in &m.sources {
-            out.push_str(&format!("- [{}]({})\n", s.title, s.url));
+        if !m.attachments.is_empty() {
+            let names: Vec<_> = m.attachments.iter().map(|a| a.name.as_str()).collect();
+            out.push_str(&format!("_(attached: {})_\n\n", names.join(", ")));
+        }
+        if !m.tools.is_empty() {
+            out.push_str(&format!("_(used: {})_\n\n", m.tools.join(", ")));
+        }
+        for (i, s) in m.sources.iter().enumerate() {
+            let title = s.title.replace(['[', ']'], "");
+            out.push_str(&format!("{}. [{title}]({})\n", i + 1, s.url));
         }
         if !m.sources.is_empty() {
             out.push('\n');
@@ -650,6 +788,18 @@ pub fn image_data_url(dir: &Path, name: &str) -> Option<String> {
     ))
 }
 
+/// The pictures of these messages and of every other version of them.
+fn all_images(messages: &[Message]) -> Vec<String> {
+    let mut out = Vec::new();
+    for m in messages {
+        out.extend(m.images.iter().cloned());
+        for v in m.alts.iter().flat_map(|a| &a.all) {
+            out.extend(all_images(v));
+        }
+    }
+    out
+}
+
 /// Removes pictures no message refers to any more.
 fn gc_images(dir: &Path) {
     let used: std::collections::HashSet<String> = {
@@ -657,7 +807,7 @@ fn gc_images(dir: &Path) {
         load(dir)
             .chats
             .iter()
-            .flat_map(|c| c.messages.iter().flat_map(|m| m.images.clone()))
+            .flat_map(|c| all_images(&c.messages))
             .collect()
     };
     let Ok(rd) = std::fs::read_dir(images_dir(dir)) else {
@@ -918,5 +1068,83 @@ mod tests {
             "deleting the chat deletes its pictures"
         );
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn picture() -> String {
+        format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\n-----")
+        )
+    }
+
+    #[test]
+    fn a_branch_goes_its_own_way_and_keeps_its_pictures() {
+        let d = tmp("branch");
+        let name = save_image(&d, &picture()).unwrap();
+        let mut q = Message::new("user", "What is this?");
+        q.images = vec![name.clone()];
+        let (a, _) = append(&d, None, q).unwrap();
+        append(&d, Some(&a), Message::new("assistant", "A lamp")).unwrap();
+        append(&d, Some(&a), Message::new("user", "How much?")).unwrap();
+        let b = branch(&d, &a, 1).unwrap();
+        assert_ne!(a, b);
+        let c = get(&d, &b).unwrap();
+        assert_eq!(
+            (c.messages.len(), c.title.as_str(), c.pinned),
+            (2, "What is this? (branch)", false)
+        );
+        append(&d, Some(&b), Message::new("user", "And that?")).unwrap();
+        assert_eq!(get(&d, &a).unwrap().messages[2].text, "How much?");
+        delete(&d, &a).unwrap();
+        assert!(image_data_url(&d, &name).is_some());
+        delete(&d, &b).unwrap();
+        assert!(image_data_url(&d, &name).is_none());
+        assert!(branch(&d, "gone", 0).is_err());
+    }
+
+    #[test]
+    fn a_picture_stays_while_an_earlier_version_shows_it() {
+        let d = tmp("altpicture");
+        let name = save_image(&d, &picture()).unwrap();
+        let mut q = Message::new("user", "What is this?");
+        q.images = vec![name.clone()];
+        let (a, at) = append(&d, None, q).unwrap();
+        edit_user(&d, &a, at, Message::new("user", "Never mind")).unwrap();
+        assert!(image_data_url(&d, &name).is_some());
+        switch_alt(&d, &a, at, 0).unwrap();
+        assert_eq!(get(&d, &a).unwrap().messages[0].images, [name]);
+    }
+
+    #[test]
+    fn what_is_taken_out_is_not_seen_until_it_is_back() {
+        let d = tmp("unseen");
+        let mut q = Message::new("user", "Read this");
+        q.attachments = vec![Attachment {
+            name: "plan.txt".into(),
+            text: "secret plan".into(),
+            truncated: false,
+        }];
+        q.notes = vec!["a red lamp".into()];
+        let (a, _) = append(&d, None, q).unwrap();
+        let p = pieces(&get(&d, &a).unwrap());
+        assert_eq!(
+            p.iter().map(|p| p.piece.as_str()).collect::<Vec<_>>(),
+            ["file:0", "picture:0"]
+        );
+        set_seen(&d, &a, 0, "file:0", false).unwrap();
+        set_seen(&d, &a, 0, "nonsense", false).unwrap();
+        let c = get(&d, &a).unwrap();
+        assert_eq!(c.messages[0].unseen, ["file:0"]);
+        let t = c.messages[0].for_model();
+        assert!(
+            !t.contains("secret plan") && t.contains("a red lamp") && t.starts_with("Read this")
+        );
+        assert!(!pieces(&c)[0].seen);
+        set_seen(&d, &a, 0, "file:0", true).unwrap();
+        assert!(
+            get(&d, &a).unwrap().messages[0]
+                .for_model()
+                .contains("secret plan")
+        );
     }
 }

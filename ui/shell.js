@@ -364,7 +364,7 @@ function chatActions(root, state) {
       if (o.regenerate) { while (msgs.length && msgs[msgs.length - 1].role === 'assistant') msgs = msgs.slice(0, -1); }
       if (!o.regenerate) msgs = [...msgs, { role: 'user', text, images: o.images || [], files: (o.files || []).map((f) => f.name), time: Math.floor(Date.now() / 1000) }];
       state.chat.messages = msgs;
-      state.chatStream = { text: '', steps: [], sources: [], done: false };
+      state.chatStream = { text: '', steps: [], sources: [], tools: [], images: [], done: false };
       state.aiOrigin = 'chat';
       // a new version or answer changes what the saved conversation looks like: reload it afterwards
       state.chatRefresh = !!(o.regenerate || o.editFrom != null);
@@ -374,18 +374,21 @@ function chatActions(root, state) {
         files: (o.files || []).map((f) => ({ name: f.name, data: f.data })),
         edit_from: o.editFrom ?? null,
         regenerate: !!o.regenerate,
+        make: o.make || '', hands_off: !!o.handsOff,
       });
       chatUpdate(state);
     },
     stop: () => {
       send({ type: 'ai-cancel' });
       const s = state.chatStream;
-      if (s && s.text) state.chat.messages = [...state.chat.messages, { role: 'assistant', text: s.text, steps: s.steps, sources: s.sources, time: Math.floor(Date.now() / 1000) }];
+      if (s && s.text) state.chat.messages = [...state.chat.messages, { role: 'assistant', text: s.text, steps: s.steps, sources: s.sources, tools: s.tools, images: s.images, time: Math.floor(Date.now() / 1000) }];
       state.chatStream = null;
+      // A question to you is void with it.
+      if (state.prompts?.some((p) => p.kind === 'agent-confirm')) { state.prompts = state.prompts.filter((p) => p.kind !== 'agent-confirm'); renderShell(root, state); }
       chatUpdate(state);
     },
     openChat: (id) => { state.chatStream = null; send({ type: 'chat-open', id }); },
-    newChat: () => { state.chat = null; state.chatStream = null; chatUpdate(state); },
+    newChat: () => { state.chat = null; state.chatStream = null; chatUpdate(state); send({ type: 'ai-about', chat: null }); },
     deleteChat: (id) => {
       if (state.chat?.id === id) { state.chat = null; state.chatStream = null; }
       send({ type: 'chat-delete', id });
@@ -397,6 +400,10 @@ function chatActions(root, state) {
     exportChat: (id) => send({ type: 'chat-export', id }),
     switchAlt: (at, to) => { if (state.chat?.id) send({ type: 'chat-switch-alt', id: state.chat.id, at, to }); },
     switchVariant: (index, to) => { if (state.chat?.id) send({ type: 'chat-switch-variant', id: state.chat.id, index, to }); },
+    about: () => send({ type: 'ai-about', chat: state.chat?.id || null }),
+    seen: (at, piece, seen) => { if (state.chat?.id) send({ type: 'chat-seen', id: state.chat.id, at, piece, seen }); },
+    branch: (at) => { if (state.chat?.id) send({ type: 'chat-branch', id: state.chat.id, at }); },
+    openTools: () => { state.settingsSection = 'Odysseus'; send({ type: 'open', url: 'constellations://settings' }); },
     transcribe: (audio, mime) => { captureId += 1; send({ type: 'transcribe', audio, mime, request: captureId }); },
     listModels: () => send({ type: 'ai-list-models' }),
     setModel: (model) => send({ type: 'ai-set-model', model }),

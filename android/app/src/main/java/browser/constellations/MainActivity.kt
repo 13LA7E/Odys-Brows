@@ -674,6 +674,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         }
         pages.sleep(tab)
         Engine.left(tab.url)
+        if (tab.private && tabs.open.none { it.private }) Talk.shut.clear()
         if (was) { show(next, old = tab); if (keep) { trail.fill(tabs); trail.settle(true); shade(true) } }
         changed(tabs.active)
         if (tabs.active.isHome) home.fill(tabs)

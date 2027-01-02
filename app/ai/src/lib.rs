@@ -4,9 +4,12 @@
 //! Cloud (OpenAI-compatible & Anthropic), and Odysseus (ported from Odyssey).
 
 mod agent;
+pub mod mcp;
+mod model;
 mod pieces;
 mod translate;
 pub use agent::*;
+pub use model::*;
 pub use pieces::*;
 pub use translate::*;
 
@@ -106,6 +109,10 @@ pub enum AiEvent {
     },
     /// What the assistant is doing right now ("Searching the web for ...").
     Step(String),
+    /// A tool was used: its name, for the list under the answer.
+    Used(String),
+    /// A picture was made (a `data:` address).
+    Picture(String),
     /// Something for the browser to do for the assistant (open a tab).
     Action {
         kind: String,
@@ -269,6 +276,8 @@ pub struct AiClient {
     keyed: reqwest::Client,
     /// For what is out on the web, never this computer or its network.
     outside: reqwest::Client,
+    /// What the models of a service can do, by service and model: its list is long.
+    abilities: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, Abilities>>>,
 }
 
 impl Default for AiClient {
@@ -299,6 +308,7 @@ impl AiClient {
                 .build()
                 .expect("a client without a file of its own"),
             outside: agent::outside(),
+            abilities: Default::default(),
         }
     }
 

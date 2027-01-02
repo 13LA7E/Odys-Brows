@@ -45,6 +45,7 @@ mod rail;
 mod rates;
 mod scan;
 mod selftest;
+mod servers;
 mod settings;
 mod shortcuts;
 mod side_panel;
@@ -488,6 +489,52 @@ fn with_key(mut config: ai::AiConfig) -> Result<ai::AiConfig, String> {
     Ok(config)
 }
 
+/// A picture or a film instead of an answer. Nothing of it is kept from a private window.
+async fn make_it(
+    client: &ai::AiClient,
+    config: &ai::AiConfig,
+    make: &str,
+    words: &str,
+    save: bool,
+    cancel: &AtomicBool,
+    sink: &(dyn Fn(ai::AiEvent) + Send + Sync),
+) {
+    let model = config.model.trim();
+    sink(ai::AiEvent::Used(model.into()));
+    if make == "picture" {
+        sink(ai::AiEvent::Step("Making the picture".into()));
+        let work = client.make_picture(config, words);
+        let stopped = async {
+            while !cancel.load(Ordering::Relaxed) {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        };
+        tokio::select! {
+            r = work => sink(r.map_or_else(ai::AiEvent::Error, ai::AiEvent::Picture)),
+            _ = stopped => {}
+        }
+        return;
+    }
+    if !save {
+        sink(ai::AiEvent::Error(
+            "A film is saved as a file, which a private window doesn't do.".into(),
+        ));
+        return;
+    }
+    let step = |s: &str| sink(ai::AiEvent::Step(s.into()));
+    sink(match client.make_film(config, words, cancel, step).await {
+        Ok(film) => {
+            let path = segdl::unique_path(&segdl::default_download_dir(), "Film.mp4");
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            match std::fs::write(&path, film) {
+                Ok(()) => ai::AiEvent::Delta(format!("The film is in your downloads: **{name}**")),
+                Err(e) => ai::AiEvent::Error(format!("The film could not be saved: {e}")),
+            }
+        }
+        Err(e) => ai::AiEvent::Error(e),
+    });
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum KeyChange {
     Keep,
@@ -878,6 +925,80 @@ impl Shell {
                 to_ui(ToUi::VaultError { message });
             }
             to_ui(vault_loaded(v));
+        });
+    }
+
+    fn send_servers(&self, about: &str, done: Result<String, String>) {
+        to_ui(ToUi::McpServers {
+            servers: servers::load(&dirs::config()),
+            about: about.into(),
+            ok: done.is_ok(),
+            message: done.unwrap_or_else(|e| e),
+        });
+    }
+
+    /// Changes the list of servers, then tells the UI. Not from a private window.
+    fn change_servers(
+        &self,
+        about: &str,
+        change: impl FnOnce(&mut Vec<ai::mcp::Server>) -> Result<String, String>,
+    ) -> bool {
+        let done = if self.is_private {
+            Err("Servers can't be changed in a private window.".into())
+        } else {
+            let dir = dirs::config();
+            let mut all = servers::load(&dir);
+            change(&mut all).and_then(|m| servers::save(&dir, &all).map(|()| m))
+        };
+        let good = done.is_ok();
+        self.send_servers(about, done);
+        good
+    }
+
+    /// Asks a server for its tools, off this thread, and switches it on when it answers.
+    fn test_server(&self, id: String) {
+        let Some(s) = servers::load(&dirs::config())
+            .into_iter()
+            .find(|s| s.id == id)
+        else {
+            return;
+        };
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let found = (|| {
+                let key = if s.has_key {
+                    vault::secrets::get(&servers::key_name(&s.id))?
+                } else {
+                    None
+                };
+                rt.block_on(async {
+                    let mut t = ai::mcp::Talk::open(&s.url, key).await?;
+                    let found = t.tools().await;
+                    t.close().await;
+                    found
+                })
+            })();
+            on_shell(move |shell| match found {
+                Ok(tools) => {
+                    let n = tools.len();
+                    shell.change_servers(&id, |all| {
+                        // Changed or removed while it was asked: this answer is not about it.
+                        let now = all.iter_mut().find(|x| x.id == id && x.url == s.url);
+                        let now = now.ok_or("It was changed meanwhile. Test it again.")?;
+                        servers::renew(now, tools);
+                        now.on = true;
+                        Ok(match n {
+                            0 => "It answers, but has no tools.".into(),
+                            1 => "It works: 1 tool.".into(),
+                            n => format!("It works: {n} tools."),
+                        })
+                    });
+                }
+                Err(e) => shell.send_servers(&id, Err(e)),
+            });
         });
     }
 
@@ -2532,6 +2653,54 @@ impl Shell {
                 engine.send_to_ui(&bridge::to_json(&ToUi::AgentConfirm { request: id, text }));
             }
         }
+    }
+
+    /// What the model can do, and what it sees: worked out off this thread, the server is asked.
+    fn ai_about(&self, chat: Option<String>) {
+        let settings = load_settings_or_default(&dirs::config());
+        let tools = !self.is_private && settings["aiTools"] != false;
+        let control = tools && settings["aiControl"] != false;
+        let at = self.agent_target().filter(|_| !self.is_private);
+        let page = at.is_some();
+        let tab = at.filter(|_| control).map(|v| {
+            let title = self.tab_titles.get(&v).cloned().unwrap_or_default();
+            let site = self.tab_urls.get(&v).map(|u| shields::extract_host(u));
+            (title.chars().take(120).collect(), site.unwrap_or_default())
+        });
+        let servers: Vec<_> = servers::load(&dirs::config())
+            .into_iter()
+            .filter(|s| tools && s.on && !s.tools.is_empty())
+            .collect();
+        let saved = chat
+            .as_deref()
+            .filter(|_| !self.is_private)
+            .and_then(|id| chats::get(&profile_dir(), id));
+        let (client, config) = (self.ai_client.clone(), self.ai_config.clone());
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let can = match with_key(config) {
+                Ok(config) => rt.block_on(client.abilities(&config)),
+                Err(_) => ai::Abilities::default(),
+            };
+            let mut used = ai::tokens(&ai::system_prompt_with(tools, control, None))
+                + ai::tokens(&ai::mcp::prompt(&servers));
+            let messages = saved.iter().flat_map(|c| &c.messages);
+            used += messages
+                .map(|m| ai::tokens(&m.for_model()) + 4)
+                .sum::<u64>();
+            to_ui(ToUi::AiAbout {
+                chat,
+                can,
+                used,
+                pieces: saved.as_ref().map(chats::pieces).unwrap_or_default(),
+                tab,
+                page,
+                servers: servers.into_iter().map(|s| s.name).collect(),
+            });
+        });
     }
 
     fn shortcuts_now(&self) -> serde_json::Value {
@@ -5079,6 +5248,8 @@ impl Shell {
                 edit_from,
                 regenerate,
                 files,
+                make,
+                hands_off,
             } => {
                 self.ai_cancel.store(true, Ordering::Relaxed);
                 self.agent_confirms.clear();
@@ -5090,9 +5261,14 @@ impl Shell {
                 let save = !self.is_private;
                 let settings_now = load_settings_or_default(&dirs::config());
                 let tools = save && settings_now["aiTools"] != false;
-                let control = tools && settings_now["aiControl"] != false;
+                let control = tools && !hands_off && settings_now["aiControl"] != false;
+                let theirs: Vec<_> = servers::load(&dirs::config())
+                    .into_iter()
+                    .filter(|s| tools && s.on && !s.tools.is_empty())
+                    .collect();
                 // The browser handle: page control, and reading the page you pointed at.
-                let host: Option<ai::Host> = if control || (save && use_page) {
+                let host: Option<ai::Host> = if control || (save && use_page) || !theirs.is_empty()
+                {
                     Some(Arc::new(|req: ai::HostRequest| {
                         let (tx, rx) = tokio::sync::oneshot::channel();
                         CefEngine.post_ui(move || {
@@ -5113,6 +5289,19 @@ impl Shell {
                 // Files you attached: their text is read here (and kept with the message).
                 let mut attached: Vec<chats::Attachment> = Vec::new();
                 let mut file_problems: Vec<String> = Vec::new();
+                let mut media: Vec<ai::Media> = Vec::new();
+                let (heard, files): (Vec<_>, Vec<_>) = files
+                    .into_iter()
+                    .partition(|f| attachments::media_kind(&f.name).is_some());
+                for f in heard.into_iter().take(attachments::MAX_FILES) {
+                    match attachments::media(f) {
+                        Ok((note, m)) => {
+                            attached.push(note);
+                            media.push(m);
+                        }
+                        Err(msg) => file_problems.push(msg),
+                    }
+                }
                 for r in attachments::extract_all(&files) {
                     match r {
                         Ok(e) => attached.push(chats::Attachment {
@@ -5141,25 +5330,11 @@ impl Shell {
                     c.messages
                         .iter()
                         .take(upto)
-                        .map(|m| {
-                            let mut text = m.text.clone();
-                            for a in &m.attachments {
-                                text.push_str(&attachments::prompt_block(&[
-                                    attachments::Extracted {
-                                        name: a.name.clone(),
-                                        text: a.text.clone(),
-                                        truncated: a.truncated,
-                                    },
-                                ]));
-                            }
-                            for (i, n) in m.notes.iter().enumerate() {
-                                text.push_str(&format!("\n[Attached picture {}: {n}]", i + 1));
-                            }
-                            ai::ChatMessage {
-                                role: m.role.clone(),
-                                content: text,
-                                images: Vec::new(),
-                            }
+                        .map(|m| ai::ChatMessage {
+                            role: m.role.clone(),
+                            content: m.for_model(),
+                            images: Vec::new(),
+                            media: Vec::new(),
                         })
                         .collect()
                 };
@@ -5215,7 +5390,10 @@ impl Shell {
                             })
                             .collect::<Vec<_>>(),
                     ));
-                    history.push(ai::ChatMessage::user(text));
+                    history.push(ai::ChatMessage {
+                        media,
+                        ..ai::ChatMessage::user(text)
+                    });
                 }
                 if save && let Some(id) = &chat_id {
                     engine.send_to_ui(&bridge::to_json(&ToUi::ChatStarted { id: id.clone() }));
@@ -5226,6 +5404,8 @@ impl Shell {
                     String::new(),
                     Vec::<String>::new(),
                     Vec::<chats::Source>::new(),
+                    Vec::<String>::new(),
+                    Vec::<String>::new(),
                 )));
                 let reply_sink = reply.clone();
                 let cancel_sink = cancel.clone();
@@ -5240,17 +5420,44 @@ impl Shell {
                                 url: url.clone(),
                             })
                         }
+                        ai::AiEvent::Used(t) => {
+                            let used = &mut reply_sink.lock().unwrap().3;
+                            if !used.contains(t) {
+                                used.push(t.clone());
+                            }
+                        }
+                        ai::AiEvent::Picture(p) if save => {
+                            match chats::save_image(&profile_dir(), p) {
+                                Ok(n) => reply_sink.lock().unwrap().4.push(n),
+                                Err(e) => eprintln!("A made picture was not kept: {e}"),
+                            }
+                        }
                         _ => {}
                     }
                     let done = matches!(ev, ai::AiEvent::Done);
-                    let saved = if done && save && !cancel_sink.load(Ordering::Relaxed) {
-                        let (text, steps, sources) = reply_sink.lock().unwrap().clone();
-                        if text.trim().is_empty() {
+                    // What was written before you stopped it stays, unless the conversation has gone
+                    // on, or an older answer stands there.
+                    let on_time = || {
+                        !cancel_sink.load(Ordering::Relaxed)
+                            || !regenerate
+                                && chat_for_save
+                                    .as_deref()
+                                    .and_then(|id| chats::get(&profile_dir(), id))
+                                    .is_some_and(|c| {
+                                        Some(c.messages.len()) == user_index.map(|i| i + 1)
+                                    })
+                    };
+                    let saved = if done && save && on_time() {
+                        let (text, steps, sources, tools, images) =
+                            reply_sink.lock().unwrap().clone();
+                        if text.trim().is_empty() && images.is_empty() {
                             None
                         } else {
                             let mut m = chats::Message::new("assistant", &text);
                             m.steps = steps;
                             m.sources = sources;
+                            m.tools = tools;
+                            m.images = images;
                             if regenerate && let Some(id) = chat_for_save.as_deref() {
                                 chats::add_variant(&profile_dir(), id, m).ok()
                             } else {
@@ -5284,10 +5491,30 @@ impl Shell {
                             return;
                         }
                     };
+                    // Keys of servers: a locked store takes away that server, not the answer.
+                    let mut outside = Vec::new();
+                    for s in theirs {
+                        let key = if s.has_key {
+                            vault::secrets::get(&servers::key_name(&s.id))
+                        } else {
+                            Ok(None)
+                        };
+                        match key {
+                            Ok(key) => outside.push((s, key)),
+                            Err(e) => {
+                                sink(ai::AiEvent::Step(format!("{} is left out: {e}", s.name)))
+                            }
+                        }
+                    }
                     rt.block_on(async {
                         let mut history = history;
                         for p in &file_problems {
                             sink(ai::AiEvent::Step(p.clone()));
+                        }
+                        if matches!(make.as_str(), "picture" | "film") {
+                            make_it(&client, &config, &make, &prompt, save, &cancel, &*sink).await;
+                            sink(ai::AiEvent::Done);
+                            return;
                         }
                         // Pictures you attached: a vision model describes them (and the description
                         // is kept for later turns), or the main model gets them directly.
@@ -5347,12 +5574,118 @@ impl Shell {
                                 tools,
                                 control,
                                 host,
+                                outside,
                                 cancel,
                                 move |ev| sink2(ev),
                             )
                             .await;
                     });
                 });
+            }
+            FromUi::AiAbout { chat } => self.ai_about(chat),
+            FromUi::ChatSeen {
+                id,
+                at,
+                piece,
+                seen,
+            } => {
+                if !self.is_private {
+                    let _ = chats::set_seen(&profile_dir(), &id, at, &piece, seen);
+                    self.ai_about(Some(id));
+                }
+            }
+            FromUi::ChatBranch { id, at } => {
+                let chat = if self.is_private {
+                    None
+                } else {
+                    let dir = profile_dir();
+                    let new = chats::branch(&dir, &id, at).ok();
+                    new.and_then(|id| chats::get_view(&dir, &id))
+                };
+                if chat.is_some() {
+                    engine.send_to_ui(&bridge::to_json(&ToUi::ChatData { chat }));
+                    engine.send_to_ui(&bridge::to_json(&ToUi::ChatList {
+                        chats: chats::list(&profile_dir()),
+                    }));
+                }
+            }
+            FromUi::McpList => self.send_servers("", Ok(String::new())),
+            FromUi::McpSave { id, name, url, key } => {
+                let mut saved = None;
+                let key = key.map(|k| k.trim().to_string());
+                let good = self.change_servers(id.as_deref().unwrap_or("new"), |all| {
+                    let (at, moved) = servers::put(all, id.as_deref(), &name, &url)?;
+                    let s = &mut all[at];
+                    match &key {
+                        Some(k) => s.has_key = !k.is_empty(),
+                        None if moved => s.has_key = false,
+                        None => {}
+                    }
+                    saved = Some((s.id.clone(), s.has_key));
+                    Ok("Asking for its tools…".into())
+                });
+                if let Some((id, has_key)) = saved.filter(|_| good) {
+                    let name = servers::key_name(&id);
+                    self.vault.run(move |_| {
+                        let kept = match key.filter(|_| has_key) {
+                            Some(k) => vault::secrets::set(&name, &k),
+                            None if has_key => Ok(()),
+                            None => vault::secrets::delete(&name),
+                        };
+                        on_shell(move |s| match kept {
+                            Ok(()) => s.test_server(id),
+                            // (without a store there is also nothing to delete)
+                            Err(_) if !has_key => s.test_server(id),
+                            Err(e) => {
+                                let gone = id.clone();
+                                s.change_servers(&gone, |all| {
+                                    if let Some(x) = all.iter_mut().find(|x| x.id == id) {
+                                        x.has_key = false;
+                                    }
+                                    Ok(String::new())
+                                });
+                                s.send_servers(&gone, Err(e));
+                            }
+                        });
+                    });
+                }
+            }
+            FromUi::McpTest { id } => self.test_server(id),
+            FromUi::McpSwitch { id, on } => {
+                self.change_servers(&id, |all| {
+                    let s = all.iter_mut().find(|s| s.id == id);
+                    s.ok_or("This server is not there any more.")?.on = on;
+                    Ok(String::new())
+                });
+            }
+            FromUi::McpFree { id, tool, free } => {
+                self.change_servers(&id, |all| {
+                    let s = all.iter_mut().find(|s| s.id == id);
+                    let s = s.ok_or("This server is not there any more.")?;
+                    s.free.retain(|f| *f != tool);
+                    if free {
+                        if !s.tools.iter().any(|t| t.name == tool && t.reads_only) {
+                            return Err(
+                                "This tool may change something: you are always asked.".into()
+                            );
+                        }
+                        s.free.push(tool);
+                    }
+                    Ok(String::new())
+                });
+            }
+            FromUi::McpRemove { id } => {
+                if self.change_servers(&id, |all| {
+                    all.retain(|s| s.id != id);
+                    Ok(String::new())
+                }) {
+                    let name = servers::key_name(&id);
+                    self.vault.run(move |_| {
+                        if let Err(e) = vault::secrets::delete(&name) {
+                            eprintln!("The key of a removed server: {e}");
+                        }
+                    });
+                }
             }
             FromUi::CheckUpdates => self.begin_update_check(false),
             FromUi::InstallUpdate => self.begin_update_download(),

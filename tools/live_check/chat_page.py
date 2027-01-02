@@ -49,6 +49,7 @@ class M(http.server.BaseHTTPRequestHandler):
             self.send_response(404); self.end_headers()
 
     def do_POST(self):
+        if self.path.startswith('/api/'): self.rfile.read(int(self.headers.get('Content-Length', 0))); self.send_error(404); return  # asked what it can do: it doesn't say
         n = int(self.headers.get('Content-Length', 0)); body = json.loads(self.rfile.read(n) or b'{}')
         msgs = body['messages']
         last = msgs[-1]['content']
@@ -244,7 +245,7 @@ try:
     type_send('what is this page about?'); wait_idle(30)
     sysmsg = requests_seen[-1]['messages'][0]['content']
     check('the page text reaches the model as reference', 'Tall Page' in sysmsg and 'The very end' in sysmsg, sysmsg[-300:])
-    check('the chip turns itself off after sending', V("document.querySelector('.chat-page-chip').offsetWidth") == 0)
+    check('the chip turns itself off after sending', V("!document.querySelector('.chat-page-chip')"))
     check('the answer lists the "Reading this page" step', 'Reading this page' in V("document.querySelector('.chat-msg.assistant:last-of-type').textContent") or V("window.__uiState.chat.messages.slice(-1)[0].steps.includes('Reading this page')"))
 
     # ---- tools switches

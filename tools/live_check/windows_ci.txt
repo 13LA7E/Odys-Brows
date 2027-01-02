@@ -109,3 +109,4 @@ free_stars
 settings_page
 notes
 ai_start
+ai_tools

@@ -44,7 +44,8 @@ class Bead(private val v: View, private val star: Boolean, private val first: Bo
 }
 
 private fun MainActivity.notes() = Notes.of(this)
-private fun MainActivity.again(name: String = NOTES) { if (sheets.top == name) sheets.refresh() }
+/** (Not `again`: the window has one of its own, and that would win.) */
+private fun MainActivity.relist() { if (sheets.top == NOTES) sheets.refresh() }
 private fun MainActivity.mayWrite() = !tabs.active.private || Desk.allowed
 
 /** In a private tab nothing is written without a yes. */
@@ -74,7 +75,7 @@ fun MainActivity.notesPage() = sheets.open(NOTES, { Desk.query = ""; Desk.allowe
         val trash = Desk.folder == TRASH
         val shown = (if (trash) gone.sortedByDescending { it.trashed } else there.filter { Desk.folder.isEmpty() || it.folder == Desk.folder }.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.changed }))
             .filter { n -> typed.isEmpty() || (n.text + "\n" + n.folder).lowercase().let { t -> typed.all { it in t } } }
-        if (trash) { list.words("Notes stay here for ${Notes.TRASH_DAYS} days."); if (mayWrite()) list.button("Empty the trash") { cards.question("Delete ${gone.size} ${if (gone.size == 1) "note" else "notes"} for good?", "", buttons = listOf("Cancel" to {}, "Delete" to { all.delete(gone); Desk.folder = ""; again() })) } }
+        if (trash) { list.words("Notes stay here for ${Notes.TRASH_DAYS} days."); if (mayWrite()) list.button("Empty the trash") { cards.question("Delete ${gone.size} ${if (gone.size == 1) "note" else "notes"} for good?", "", buttons = listOf("Cancel" to {}, "Delete" to { all.delete(gone); Desk.folder = ""; relist() })) } }
         shown.take(300).forEachIndexed { i, n ->
             val rest = Notes.rest(n.text)
             val note = listOf(whenWas(n.changed), if (Desk.folder.isEmpty()) n.folder else "", rest).filter { it.isNotEmpty() }.joinToString("  ")
@@ -92,10 +93,10 @@ fun MainActivity.notesPage() = sheets.open(NOTES, { Desk.query = ""; Desk.allowe
     list = part()
     if (tabs.active.private && !Desk.allowed) words("You are in a private tab: you can read your notes here, and are asked before anything is written.", 13f)
     if (all.loaded && all.all.values.any { it.trashed == 0L }) { group("Take along"); link("Export all notes", "One archive with a Markdown file for each, and the pictures.", Look.SHARE) { export(all.all.values.filter { it.trashed == 0L }, "Notes.zip") } }
-    if (all.loaded) fill() else all.load { again() }
+    if (all.loaded) fill() else all.load { relist() }
 }
 
-private fun whenWas(ms: Long): String {
+fun whenWas(ms: Long): String {
     val day = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()); val now = java.time.ZonedDateTime.now()
     return when { day.toLocalDate() == now.toLocalDate() -> day.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")); day.toLocalDate() == now.toLocalDate().minusDays(1) -> "Yesterday"
         else -> day.format(java.time.format.DateTimeFormatter.ofPattern(if (day.year == now.year) "d MMM" else "d MMM yyyy", java.util.Locale.ENGLISH)) }
@@ -110,7 +111,7 @@ private fun MainActivity.export(some: List<Note>, name: String) {
     else { val copy = some.map { Note(it.id, it.text, it.folder) }; saveAs(name, "application/zip") { all.export(copy, it) } }
 }
 
-private fun MainActivity.change(n: Note, does: Note.() -> Unit) { n.does(); notes().save(n) { if (!it) say("It could not be saved") }; again() }
+private fun MainActivity.change(n: Note, does: Note.() -> Unit) { n.does(); notes().save(n) { if (!it) say("It could not be saved") }; relist() }
 private fun MainActivity.throwAway(n: Note) = asked {
     change(n) { trashed = System.currentTimeMillis() }
     say("In the trash", "Undo") { change(n) { trashed = 0 } }
@@ -128,7 +129,7 @@ private fun MainActivity.noteCard(n: Note, open: Boolean = false) {
     item(Look.TRASH, "Move to the trash") { asked { if (open) { Desk.flush(); sheets.back() }; throwAway(n) } }
     cards.open(col)
 }
-private fun MainActivity.goneCard(n: Note) = cards.question(Notes.title(n.text), Notes.rest(n.text), buttons = listOf("Delete for good" to { asked { notes().delete(listOf(n)); again() } }, "Put back" to { asked { change(n) { trashed = 0 } } }))
+private fun MainActivity.goneCard(n: Note) = cards.question(Notes.title(n.text), Notes.rest(n.text), buttons = listOf("Delete for good" to { asked { notes().delete(listOf(n)); relist() } }, "Put back" to { asked { change(n) { trashed = 0 } } }))
 
 private fun MainActivity.folderOf(n: Note) {
     val folders = notes().all.values.filter { it.trashed == 0L }.map { it.folder }.filter { it.isNotEmpty() }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
@@ -138,7 +139,7 @@ private fun MainActivity.folderOf(n: Note) {
 }
 private fun MainActivity.folderCard(name: String) = asked {
     val f = cards.field("Name", name)
-    fun to(now: String) { Desk.folder = now; for (n in notes().all.values.filter { it.folder == name }) { n.folder = now; notes().save(n) }; again() }
+    fun to(now: String) { Desk.folder = now; for (n in notes().all.values.filter { it.folder == name }) { n.folder = now; notes().save(n) }; relist() }
     cards.question("Folder", "Its notes stay when the folder goes.", listOf(f), listOf("Remove" to { to("") }, "Rename" to { f.text.toString().trim().take(60).takeIf { it.isNotEmpty() }?.let(::to) }))
 }
 

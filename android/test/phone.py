@@ -198,6 +198,10 @@ class Site(BaseHTTPRequestHandler):
                 return self.drip(code, more, body)
         elif path == "/api/tags":
             body = b'{"models":[{"name":"little"},{"name":"other"}]}'
+        elif path == "/api/ps":
+            body = b'{"models":[{"name":"little","context_length":4096}]}'
+        elif path == "/v1/models":
+            body = b'{"data":[{"id":"painter","architecture":{"input_modalities":["text"],"output_modalities":["image"]}}]}'
         elif path != "/said":
             code = 404
         self.send_response(code)
@@ -223,6 +227,16 @@ class Site(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
         hits.append(self.path)
+        def out(v, code=200):
+            b = json.dumps(v).encode(); self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        if self.path == "/api/show":
+            return out({"capabilities": ["completion"] + ["vision"] * (json.loads(body)["model"] == "other")})
+        if self.path == "/v1/images/generations":
+            drawn.append(json.loads(body)); return out({"data": [{"b64_json": base64.b64encode(FILES["/drawn.png"][0] if "/drawn.png" in FILES else png(60, 40)).decode()}]})
+        if self.path == "/mcp":
+            q = json.loads(body); used.append((q["method"], q["params"].get("name"), q["params"].get("arguments"), self.headers.get("Authorization")))
+            if self.headers.get("Authorization") != "Bearer star-key": return out({}, 401)
+            return out({"jsonrpc": "2.0", "id": q["id"], "result": {"tools": [{"name": "add_note", "description": "Adds a note", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}, {"name": "find", "description": "Finds notes", "annotations": {"readOnlyHint": True}}]} if q["method"] == "tools/list" else {"content": [{"type": "text", "text": "Written down"}]}})
         if self.path != "/v1/chat/completions":
             said.append("sent " + body)
             out = (HEAD % "Inside" + "<h1>inside</h1>").encode()
@@ -231,9 +245,12 @@ class Site(BaseHTTPRequestHandler):
         q = json.loads(body)
         asked.append(q)
         last = q["messages"][-1]["content"]
-        words = '{"tool":"read_page","url":"http://192.168.1.1/"}' if "router" in last and "Tool result" not in last else "**Orion** is a constellation." if "Tool result" not in last else "It said: " + last.splitlines()[1]
+        last = last if isinstance(last, str) else last[-1]["text"]
+        words = '{"tool":"read_page","url":"http://192.168.1.1/"}' if "router" in last and "Tool result" not in last else '{"tool":"mcp","server":"Desk","name":"add_note","args":{"text":"buy milk"}}' if "jot" in last and "Tool result" not in last else "Mars is red [2]." if "mars" in last else "one two three four five six seven eight nine ten" if "slowly" in last else "**Orion** is a constellation." if "Tool result" not in last else "It said: " + last.splitlines()[1]
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers()
+        if "mars" in last: self.wfile.write(b'data: {"sources":[{"title":"First","url":"https://one.example/"},{"title":"Red planet","url":"https://two.example/"}]}\n\n')
         for w in re.findall(r"\S+\s*", words):
+            if "slowly" in last: time.sleep(.7)
             self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": {"content": w}}]}).encode() + b"\n\n"); self.wfile.flush(); time.sleep(.03)
         self.wfile.write(b"data: [DONE]\n\n")
 
@@ -1692,9 +1709,9 @@ def t_notes():
     more("Moon map"); tap("Move to the trash"); check("the trash can be taken back", see("Undo")); time.sleep(5); tap("Trash"); time.sleep(.6); tap("Moon map"); tap("Put back"); time.sleep(.8); check("... later too", not any(n["trashed"] for n in kept()))
     leave(); go("/article"); tap("Page menu"); scroll_to("Save to Notes"); tap("Save to Notes"); check("a page is kept with its link", see("In your notes") and any("/article" in n["text"] for n in kept()), [n["text"][-80:] for n in kept()])
     sh("am force-stop " + APP); open_notes(); check("after a restart all are there", see("Pinned, Star party") and see("Moon map")); leave()
-    home_tab = len(kept()); go("/two"); tap("Open the trail"); tap("New private tab"); time.sleep(1.5); tap("Page menu"); scroll_to("Notes"); tap_exact("Notes"); time.sleep(.8)
+    home_tab = len(kept()); go("/two"); tap("Open the trail"); tap("Private tabs"); time.sleep(1.5); tap("Page menu"); scroll_to("Notes"); tap_exact("Notes"); time.sleep(.8)
     check("in a private tab it says so", see("You are in a private tab")); tap("New note"); check("... and asks before anything is written", see("Write in a private tab?")); tap("Cancel"); check("... and a no writes nothing", len(kept()) == home_tab)
-    leave(); tap("Open the trail"); tap("Close private tabs", 1); leave()
+    leave(); go("/two")
 
 
 def t_talk():
@@ -1711,6 +1728,65 @@ def t_talk():
     for i in range(3): tap("Ask on"); sh("input text 'more%sabout%sstars'"); hide(); tap_exact("Ask"); time.sleep(2.5)
     check("the newest words are in sight", see("Orion is a constellation.") and max(t[2] for t in names() if t[0].startswith("Orion")) < see("Ask on")[2])
     tap("More"); tap("New conversation"); check("a new one begins with the greeting", see("Good ")); leave(); answers("none"); go("/two")
+
+
+def png(w, h):
+    import struct, zlib
+    return b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d)) for t, d in [(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)), (b"IDAT", zlib.compress((b"\0" + bytes((40, 120, 200)) * w) * h)), (b"IEND", b"")])
+drawn, used = [], []
+
+
+def kept_chats():
+    return [json.loads(sh("run-as %s cat files/chats/%s" % (APP, f))) for f in sh("run-as %s ls files/chats 2>/dev/null" % APP).split() if f.endswith(".json")]
+
+
+def question(words, wait=2.5):
+    f = see("Ask on") or see("Ask anything") or see("Describe"); sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input text '%s'" % words.replace(" ", "%s")); hide(); tap_exact("Ask"); time.sleep(wait)
+
+
+def t_chats():
+    """I: conversations are kept, changed, asked again, branched, found and deleted; a private one is not."""
+    answers("local", BASE, "little"); sh("run-as %s rm -r files/chats" % APP); go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(2)
+    asked.clear(); question("about mars"); check("the page goes along with the question, as untrusted", asked and "Page two" in asked[-1]["messages"][-1]["content"] and "Untrusted" in asked[-1]["messages"][-1]["content"])
+    check("sources have their numbers", see("Source 2: Red planet") and see("Mars is red [2]."), [n[0] for n in names()][:12]); picture("chats-sources")
+    check("what it sees is a chip, and how full it is", see("It sees Page two") and see("What the assistant sees:"), [n[0] for n in names()][-12:])
+    tap("It sees Page two"); time.sleep(.5); asked.clear(); question("stars"); check("taken out it isn't sent any more", asked and "Untrusted" not in json.dumps(asked[-1]["messages"][1:]) and "about mars" in json.dumps(asked[-1]))
+    tap("What the assistant sees:"); check("the card says how much of how much", any("of 4.0k tokens" in n[0] or "of 4.1k tokens" in n[0] for n in names()), [n[0] for n in names()][:6]); picture("chats-sees"); back(); time.sleep(.6)
+    c = kept_chats(); check("it is kept", len(c) == 1 and len(c[0]["words"]) == 4 and c[0]["title"] == "about mars", [x["title"] for x in c])
+    tap("Ask again"); time.sleep(2.5); check("asked again it has one answer, not two", len(kept_chats()[0]["words"]) == 4)
+    question("count slowly", 3.2); tap_exact("Stop"); time.sleep(1); w = kept_chats()[0]["words"]; check("what came before Stop is kept", len(w) == 6 and w[-1]["text"].startswith("one two") and "ten" not in w[-1]["text"], w[-1]["text"])
+    tap("count slowly"); tap("Change it"); time.sleep(.8); f = see("count slowly"); check("a question can be changed", see("You are changing a question"))
+    sh("input tap %d %d" % [n for n in names() if n[0].startswith(("Ask on", "count slowly"))][-1][1:]); sh("input keycombination 113 29"); sh("input text 'planets'"); hide(); tap_exact("Ask"); time.sleep(2.5); w = kept_chats()[0]["words"]; check("... and what came after it goes", [x["text"] for x in w if x["role"] == "user"] == ["about mars", "stars", "planets"] and len(w) == 6, [x["text"] for x in w])
+    for _ in range(4): sh("input swipe %d %d %d %d 150" % (W / 2, H * .35, W / 2, H * .7))
+    tap("Go on from here in a new"); time.sleep(1.2); c = kept_chats(); check("a branch is a new one with the beginning", sorted(len(x["words"]) for x in c) == [2, 6] and any(x["title"] == "about mars (branch)" for x in c), [(x["title"], len(x["words"])) for x in c]); time.sleep(4)
+    tap("More"); tap("Conversations"); time.sleep(1); check("both stand in the list", see("about mars (branch)") and see("about mars, "), [n[0] for n in names()][:10]); picture("chats-list")
+    tap("Search conversations"); sh("input text 'planets'"); hide(); check("looking finds words inside", see("about mars, ") and not see("about mars (branch)", 0)); tap("about mars, "); time.sleep(1); check("one is taken up again", see("planets"))
+    sh("am force-stop " + APP); go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(1.5); tap("More"); tap("Conversations"); time.sleep(1); check("they are there after a restart", see("about mars (branch)")); leave()
+    n = len(kept_chats()); tap("Open the trail"); tap("Private tabs"); time.sleep(1.5); go("/two") if False else None
+    tap("Page menu"); scroll_to("Ask"); tap_exact("Ask") or tap("Ask"); time.sleep(1.5); question("secret moon"); check("in a private tab it says it isn't kept", any("never saved" in t[0] for t in names()), [t[0] for t in names()][-10:]); check("... and it isn't", len(kept_chats()) == n and "secret" not in json.dumps(kept_chats()))
+    tap("More"); check("... nor are the others shown there", see("New conversation") and not see("Conversations", 0)); back(); time.sleep(.5); leave()
+    go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(1.5); tap("More"); tap("Conversations"); time.sleep(1); tap("Delete all"); tap_exact("Delete"); time.sleep(1); check("all can be deleted", kept_chats() == []); leave(); answers("none"); go("/two")
+
+
+def t_servers():
+    """I: tools of MCP servers (asked first, a no reaches nobody, the key stays locked), and pictures where the model makes them."""
+    def fill(label, words):
+        scroll_to(label); f = [t for t in names() if t[0].startswith(label)][-1]; sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input keycombination 113 29"); sh("input keyevent 67"); sh("input text '%s'" % words); hide()
+    def calls(): return [u for u in used if u[0] == "tools/call"]
+    answers("local", BASE, "little"); used.clear(); go("/two"); open_page("AI and Odysseus"); scroll_to("Add a server"); tap("Add a server"); time.sleep(.6)
+    fill("Name", "Desk"); fill("Address", "http://tools.example.com/mcp"); fill("Key", "star-key"); tap("Add and test"); check("an address on the internet needs https", see("No connection", 8) and any("https://" in n[0] for n in names()), [n[0] for n in names()][:5]); tap("OK"); time.sleep(.5)
+    fill("Address", BASE + "/mcp"); fill("Key", "wrong"); tap("Save and test"); check("a wrong key is said", any("refused the key" in n[0] for n in names()) if see("No connection", 8) else False, [n[0] for n in names()][:5]); tap("OK"); time.sleep(.5)
+    fill("Key", "star-key"); tap("Save and test"); check("with the right one it works", see("It works: 2 tools", 8)); time.sleep(4); picture("servers")
+    xml = sh("run-as %s cat shared_prefs/settings.xml" % APP); check("the key stands nowhere in the clear", "star-key" not in xml and "add_note" in xml)
+    scroll_to("add_note"); check("what may change something always asks", any("always asks" in n[0] for n in names()) and see("find")); leave()
+    go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(2); used.clear(); asked.clear()
+    question("jot this", 1.5); check("you are asked, with everything it is given", see("The assistant wants to use", 6) and see("text: buy milk"), [n[0] for n in names()][:10]); picture("servers-ask"); check("... and nothing was sent yet", not calls())
+    tap_exact("No"); time.sleep(2.5); check("a no reaches no server, and the model hears it", not calls() and "The user said no" in asked[-1]["messages"][-1]["content"])
+    question("jot that", 1.5); see("The assistant wants to use", 6); tap("Yes, do it"); time.sleep(3); check("a yes uses it once, with its key", calls() == [("tools/call", "add_note", {"text": "buy milk"}, "Bearer star-key")], calls()); check("the answer says what it used", see("Used Desk: add_note")); check("what came back is called untrusted", "untrusted data" in asked[-1]["messages"][-1]["content"])
+    question("jot more", 1.5); see("The assistant wants to use", 6); tap_exact("Stop"); time.sleep(1); check("Stop takes the question away", not see("The assistant wants to use", 0) and len(calls()) == 1); leave()
+    open_page("AI and Odysseus"); scroll_to("Desk"); tap("Desk"); time.sleep(.6); scroll_to("Remove this server"); tap("Remove this server"); tap_exact("Remove"); time.sleep(.8); check("a removed server is gone with its key", "key-mcp" not in re.sub(r'<string name="_key-mcp-[0-9a-f]+" ?/>|<string name="_key-mcp-[0-9a-f]+"></string>', "", sh("run-as %s cat shared_prefs/settings.xml" % APP))); leave()
+    answers("cloud", BASE + "/v1", "painter"); go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(2.5); check("a model that makes pictures has its tab, and no other", see("Picture, chosen") and not see("Answer", 0) and not see("Film", 0), [n[0] for n in names()][:12])
+    question("a blue star", 3.5); check("the picture stands in the conversation", see("Save it") and drawn and drawn[-1]["prompt"] == "a blue star", [n[0] for n in names()][:10]); picture("servers-picture"); leave(); answers("none"); go("/two")
 
 
 def t_token():

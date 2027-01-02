@@ -14,6 +14,7 @@ class M(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_POST(self):
+        if self.path.startswith('/api/'): self.rfile.read(int(self.headers.get('Content-Length', 0))); self.send_error(404); return  # asked what it can do: it doesn't say
         n = int(self.headers.get('Content-Length', 0)); raw = self.rfile.read(n)
         if self.path.endswith('/audio/transcriptions'):
             speech_seen.append({'bytes': len(raw), 'ctype': self.headers.get('Content-Type', ''), 'has_model': b'whisper-test' in raw, 'has_audio': b'filename="voice.' in raw})

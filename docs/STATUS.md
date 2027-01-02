@@ -219,6 +219,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02: Claude Code / Opus 5.6: part I begun, paused at the owner's wish (branch `i-ai`, WIP)
+- **Done in `app/ai`:** `mcp.rs` (MCP servers over HTTP, version 2026-07-28 and the older ones with a handshake; no redirects, keys only over https or at home), `model.rs` (what a model takes and makes, how much fits, making pictures and films), and in `agent.rs` the question before every tool of a server, numbered sources, the list of tools used, and room for long conversations. Its tests passed (56) before the last small change (sound and film parts, clippy), which is checked by clippy only.
+- **The program does not build on this branch yet:** `app/shell` still calls `run_chat` the old way.
+- **Next, in `app/shell`:** a store for the servers (`mcp.json`, keys in the secure store as `mcp-<id>`, a changed address loses its key, a tool whose description changed loses its "don't ask"); bridge messages to list, save, test, switch, free and remove them; `ai-about` (abilities, tokens used, the pieces the model sees, your last tab); pieces that can be taken out; picture and film modes; branching a chat; keeping a stopped answer; the tools used in a saved message. Then `ui/chat.js`, Settings, live checks, and the same on the phone.
+- **Choice to log:** servers that are started as a program (stdio) are left out for now: the interface could then start programs. HTTP covers the rest.
+- **Engine:** still building in its own scope; its result is written to the job folder's `engine-done.txt`.
+
 ### 2027-01-02: Claude Code / Opus 5.6: H9, the AI page begins with one field (branch `h-pages`)
 - **The start, on the computer** (`ui/chat.js`, `ui/app.css`): a small constellation, the greeting and the question field in the middle, and four beginnings as a quiet trail below. With the first message the field goes down to its place with a spring (a plain change with reduced motion).
 - **Put away:** pictures and files, "The page you were on", both screenshots and the two permissions are behind one plus at the field. The page shows as a piece in the field only when it goes along. Pin moved to "More"; the model's name stands quietly in the field. Menus go by arrows, and Esc leads back to their button.

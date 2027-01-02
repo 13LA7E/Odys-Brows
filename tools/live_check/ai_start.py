@@ -22,6 +22,7 @@ class M(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self): self.send_response(404); self.end_headers()
     def do_POST(self):
+        if self.path.startswith('/api/'): self.rfile.read(int(self.headers.get('Content-Length', 0))); self.send_error(404); return  # asked what it can do: it doesn't say
         self.rfile.read(int(self.headers.get('Content-Length', 0)))
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
         self.wfile.write(b'data: ' + json.dumps({'choices': [{'delta': {'content': 'Hello there.'}}]}).encode() + b'\n\ndata: [DONE]\n\n')
@@ -39,11 +40,11 @@ try:
     mid = (form[1] + form[3]) / 2 / page[3]
     check('the field is in the middle', 0.35 < mid < 0.6 and abs((form[0] + form[2]) - (page[0] + page[2])) <= 2, [mid, page, form])
     check('it has the keyboard', V("document.activeElement.className") == 'chat-input')
-    check('nothing else asks for attention', V("[...document.querySelectorAll('.chat-form button')].filter(b => b.offsetWidth).length") == 4 and V("document.querySelector('.chat-title').textContent") == '')
+    check('nothing else asks for attention', V("[...document.querySelectorAll('.chat-form button:not(.chat-tab-chip)')].filter(b => b.offsetWidth).length") == 4 and V("document.querySelector('.chat-title').textContent") == '')
     shot('wide')
     click('.chat-plus')
     pop = box('.chat-pop')
-    check('the plus opens what can go along, and the two switches', V("document.querySelectorAll('.chat-pop-item').length") == 4 and V("document.querySelectorAll('.chat-pop-switch').length") == 2)
+    check('the plus opens what can go along, and the two switches', V("document.querySelectorAll('.chat-pop-item').length") == 5 and V("document.querySelectorAll('.chat-pop-switch').length") == 2)
     check('... all of it on the page', pop[1] >= 0 and pop[3] <= page[3] and pop[2] <= page[2], [pop, page])
     shot('plus')
     first = V("document.activeElement.textContent"); key('ArrowDown', 40)
@@ -52,7 +53,7 @@ try:
     check('Esc closes it and goes back to the plus', V("getComputedStyle(document.querySelector('.chat-pop')).display") == 'none' and V("document.activeElement.className").find('chat-plus') >= 0)
     click('.chat-plus'); ui("document.querySelectorAll('.chat-pop-item')[1].click(); 1"); time.sleep(0.3)
     check('the page you were on shows as a piece that can be taken away', V("document.querySelector('.chat-page-chip').offsetWidth") > 0)
-    click('.chat-page-chip'); check('... and is', V("document.querySelector('.chat-page-chip').offsetWidth") == 0)
+    click('.chat-page-chip'); check('... and is', V("!document.querySelector('.chat-page-chip')"))
     # the first message: the field goes down
     ui("document.querySelector('.chat-input').value = 'Hello'; document.querySelector('.chat-send').click(); 1"); time.sleep(1.5)
     low = box('.chat-form')
