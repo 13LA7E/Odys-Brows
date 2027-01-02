@@ -219,6 +219,11 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02 (night): Claude Code / Opus 5.6: Android 0.0.11, the last checks
+- **The update from 0.0.10:** 13 of 13 on the simulator (tabs, sign-in, saved password).
+- **All phone tests on the final file:** 560 of 563 in one go. The three others: two were the simulator's fast typing ("catainp" for "captain"; what the app saved and filled in was what had been typed); three repeats passed. "The models of your own server are found" failed in every long run: with the assistant set up before, "Your own model" stands on the page twice, and the test tapped the one behind the open list. The test taps the one in the list now. **No fault of the app in any of the three.**
+- **Seen, not explained:** after `ask_long` alone the simulator lay on its side again although the test had just found it upright. Nothing in the app sets that.
+
 ### 2027-01-02 (evening, later): Claude Code / Opus 5.6: PC 0.3.1 released
 - **Released on the owner's go:** tag `v0.3.1` on `a9217b4`. What it mends is in `tools/installer/RELEASE_NOTES.md`. 0.3.0 and older stay on GitHub.
 - **Checked before, for that commit:** CI on both systems; `notch_autohide` 9 of 9 on Windows; all Windows live checks, 111 of 112 in one go. `cache_size` broke off there, because its question to the page came back as an error that it didn't print. Repeated: 9 of 9 unchanged on the same commit, 9 of 9 in a version that prints the error. **The cause is not known**; that the page wasn't ready yet was a guess, and was not confirmed. The check prints the error from now on.

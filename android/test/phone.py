@@ -1663,13 +1663,16 @@ def t_translate():
 
 
 def t_brain():
-    open_page("AI and Odysseus", "Who answers"); tap("Your own model"); time.sleep(.6)
+    open_page("AI and Odysseus", "Who answers")
+    if see("Your own model"):  # the one in the list: the row behind it says the same when it was chosen before
+        sh("input tap %d %d" % [n for n in names() if n[0].startswith("Your own model")][-1][1:])
+    time.sleep(.6)
     f = see("Address of Ollama") ; f = next(t for t in names() if t[0].startswith("Address of Ollama") and t[2] > f[2]) if sum(t[0].startswith("Address of Ollama") for t in names()) > 1 else f
     sh("input tap %d %d" % (W / 2, f[2])); time.sleep(.8)
     sh("input keycombination 113 29"); sh("input keyevent 67")  # what an earlier run left there
     sh("input text '%s'" % BASE); time.sleep(.3)
     hide(); scroll_to("Test the connection"); hits.clear(); tap("Test the connection")
-    check("the models of your own server are found", any("/api/tags" in hits or time.sleep(.2) for _ in range(40)) and see("little", 8)); tap("little"); time.sleep(.6)
+    asked_it = any("/api/tags" in hits or time.sleep(.2) for _ in range(40)); check("the models of your own server are found", asked_it and see("little", 8), (asked_it, hits[-4:] if isinstance(hits, list) else list(hits)[-4:], [n[0][:60] for n in names()])); tap("little"); time.sleep(.6)
     leave()
     asked.clear()
     tap("Address"); time.sleep(.8)
