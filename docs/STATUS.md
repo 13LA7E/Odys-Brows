@@ -220,6 +220,7 @@ Copy this template for each session:
 ```
 
 ### 2027-01-02 · Claude Code / Opus 5.6 · E13: speed against Brave, and films on the graphics chip (branch `e-speed`, not released)
+- **Checks (Linux):** `tools/check.sh` passed; 147 of 154 live checks, the other seven are the known ones (Windows, internet, a missing module, the source folder).
 - **Measured** with the new `tools/bench/compare.py` (table in BENCHMARKS.md): we start faster than Brave and need less memory for one page, a little more for ten tabs; scrolling is level; the glass costs next to nothing.
 - **The biggest cost was films:** 105 % of a core against 43 %. The cause, unknown since L-16: on X11 Chromium looks for a decoder on the NVIDIA chip only. Now 45 %. `linux_film_chip.py` is new (who decodes, the colours, the NVIDIA chip).
 - **Looked at and left:** 75 ms more for a very heavy page (in the engine, not the blocker); 0.5 % of a core at rest.
