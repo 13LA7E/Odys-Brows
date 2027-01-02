@@ -15,9 +15,8 @@ import androidx.core.view.ViewCompat
 import java.io.File
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
-/** Where the free stars stand (G6): six in a row, each a little off its place, always the same way. */
+/** Where the free stars stand (G6): six in a row, straight in lines. */
 object Places {
     const val ACROSS = 6
     /** Gives each a place of its own: one without (-1), or that wants a taken one, gets the first free. */
@@ -26,8 +25,6 @@ object Places {
         val kept = wanted.map { it in 0 until 600 && taken.add(it) }
         return wanted.mapIndexed { i, w -> if (kept[i]) w else generateSequence(0) { it + 1 }.first(taken::add) }
     }
-    /** From -1 to 1, always the same for the same place. */
-    fun swing(place: Int): Float { val x = sin(place * 127.1 + 11.7) * 43758.5453; return ((x - Math.floor(x)) * 2 - 1).toFloat() }
     /** How many news a title speaks of: "Inbox (3)" says three. */
     fun news(title: String) = Regex("\\((\\d{1,5})\\+?\\)").find(title)?.groupValues?.get(1)?.toInt() ?: 0
 }
@@ -117,8 +114,8 @@ class FreeStars(c: Context, private val on: Trail.Actions, private val moved: ()
     fun middles() = (0 until childCount).map { getChildAt(it).let { s -> s.left + s.width / 2f to s.top + s.height / 2f } }
 
     private fun cell() = (width.takeIf { it > 0 } ?: measuredWidth) / Places.ACROSS
-    private fun x(place: Int) = cell() * (place % Places.ACROSS) + (cell() - side) / 2 + (Places.swing(place + 1) * ((cell() - side) / 2).coerceIn(0, dp(6))).toInt()
-    private fun y(place: Int) = high * rows.indexOf(place / Places.ACROSS) + dp(5) + (Places.swing(place + 77) * dp(5)).toInt()
+    private fun x(place: Int) = cell() * (place % Places.ACROSS) + (cell() - side) / 2
+    private fun y(place: Int) = high * rows.indexOf(place / Places.ACROSS) + dp(5)
 
     override fun onMeasure(w: Int, h: Int) {
         val exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY)

@@ -219,6 +219,13 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02 (evening): Claude Code / Opus 5.6: the last fixes of Android 0.0.11, and a test of the update
+- **Fixed on the phone:** the free stars stand in straight lines; the trail stays open when a tab is closed in it; on its side the pill is in the middle of the page; the assistant says so when it has used all its tool steps, instead of showing a raw call.
+- **New test `upgrade`:** installs the last release, signs in on a site, keeps a password, opens tabs, puts the new version over it, and looks whether all of that is still there and opens.
+- **Checked on GitHub for `ed63097`:** CI (Linux and Windows) and all three groups of the Windows live checks passed.
+- **Owner's word on versions:** Android 0.0.11 comes first, without the new clear glass. After the glass: Android 0.2 and a PC version 0.3 with new files. **To solve before that:** the PC updater offers only a higher number, so a replaced 0.3.0 would reach nobody who has 0.3.0 already.
+- **0.0.11 is not released:** the owner tries the signed file on their phone first and then says so.
+
 ### 2027-01-02 (afternoon): Claude Code / Opus 5.6: five faults of 0.3.0 reported by the owner, and the assistant tried with a real model
 - **Blank film (reported with Netflix):** `page_lift.js` moved a wrapper without a height, and with it the whole player, which then measured itself by it and had no height. It now stops at anything that holds something larger than itself or a large film. Reproduced and fixed with pages built like that; **not checked on Netflix itself** (needs a sign-in).
 - **Light on the Helm:** glides after the pointer, fades where it is when the pointer leaves, comes up at the other edge without crossing the bar.

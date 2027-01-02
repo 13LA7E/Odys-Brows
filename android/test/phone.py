@@ -246,7 +246,7 @@ class Site(BaseHTTPRequestHandler):
         asked.append(q)
         last = q["messages"][-1]["content"]
         last = last if isinstance(last, str) else last[-1]["text"]
-        words = '{"tool":"read_page","url":"http://192.168.1.1/"}' if "router" in last and "Tool result" not in last else '{"tool":"mcp","server":"Desk","name":"add_note","args":{"text":"buy milk"}}' if "jot" in last and "Tool result" not in last else "Mars is red [2]." if "mars" in last else "one two " + "three " * 30 + "ten" if "slowly" in last else "**Orion** is a constellation." if "Tool result" not in last else "It said: " + last.splitlines()[1]
+        words = '{"tool":"read_page","url":"http://192.168.1.1/"}' if "router" in last and "Tool result" not in last or "endless" in str(q["messages"][1:]) else '{"tool":"mcp","server":"Desk","name":"add_note","args":{"text":"buy milk"}}' if "jot" in last and "Tool result" not in last else "Mars is red [2]." if "mars" in last else "one two " + "three " * 30 + "ten" if "slowly" in last else "**Orion** is a constellation." if "Tool result" not in last else "It said: " + last.splitlines()[1]
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers()
         if "mars" in last: self.wfile.write(b'data: {"sources":[{"title":"First","url":"https://one.example/"},{"title":"Red planet","url":"https://two.example/"}]}\n\n')
         for w in re.findall(r"\S+\s*", words):
@@ -472,6 +472,9 @@ def t_lifted():
             time.sleep(1); free(hears, "at the end of " + path)
     turn(1)
     for path, hears in (("/stack", ("closed", "tabs")), ("/app", ("sent",))): go(path); time.sleep(6); free(hears, "sideways on " + path); picture("bottom-side-" + path[1:])
+    if not REAL:  # its camera is at the left end now, so the page's middle is right of the screen's
+        hole = [int(x) for x in re.findall(r"DisplayCutout{insets=Rect\((\d+), \d+ - (\d+), \d+\)", sh("dumpsys window displays | grep -i cutout"))[:1] for x in x] or [0, 0]
+        n = see("Show the bar"); check("the pill's name is in the middle of the pill, sideways", n and hole[0] != hole[1] and abs(n[1] - (H + hole[0] - hole[1]) / 2) <= 2, (n, hole))
     turn(0)
 
 
@@ -1001,6 +1004,7 @@ def t_pin():
     def inside(): n = names(); return n[next((i for i, t in enumerate(n) if t[0] == "Trail"), 0):] # not the page behind it
     def at(start): return next((t for t in inside() if t[0].startswith(start)), None)
     def hold_on(start): n = at(start); sh("input swipe %d %d %d %d 800" % (n[1], n[2], n[1], n[2])); time.sleep(.7)
+    go("/two"); trail_open(); scroll_to("Close all ") and tap("Close all ", 1); time.sleep(5); go("/tall")  # one other tab only: those of earlier tests with the same name push its star out of sight
     go("/two"); trail_open(); hold_on("Page two"); tap("Pin"); time.sleep(.8)
     n = at("Page two")
     check("a pinned tab is a star of its own", n and "pinned, open" in n[0], [t[0] for t in names()][:8])
@@ -1063,9 +1067,10 @@ def t_pause():
     tap("Pause slow.bin"); time.sleep(1.5)
     n = see("slow.bin, Paused at")
     check("a download can be paused", n, n and n[0])
+    paused = lambda: sum(t[0].startswith("slow.bin, Paused at") for t in names()); stood = paused()  # an earlier run may have left one
     before = len(parts)
     tap("Go on with slow.bin")
-    done = see("slow.bin", 1) and not see("slow.bin, Paused at", 0)
+    done = any(paused() < stood or time.sleep(.3) for _ in range(6))  # the line changes when the server has answered
     want = hashlib.sha256(FILES["/slow.bin"][0]).hexdigest()
     end = time.time() + 45
     while time.time() < end and sh("sha256sum /sdcard/Download/slow.bin").split(" ")[0] != want:
@@ -1677,6 +1682,9 @@ def t_brain():
     f = see("Ask on"); sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input text 'ask%sthe%srouter'"); hide()
     f = [t for t in names() if t[0] == "Ask"][-1]; sh("input tap %d %d" % f[1:])
     check("the assistant can't reach into your network", see("It said: Local and private addresses are not used.", 8), [t[0] for t in names()][:9])
+    f = see("Ask on"); sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input text 'endless'"); hide(); asked.clear()
+    f = [t for t in names() if t[0] == "Ask"][-1]; sh("input tap %d %d" % f[1:])
+    check("a model that never ends with its tools is stopped in words", see("I stopped here", 15) and len(asked) == 7 and "the last tool you can use" in asked[-1]["messages"][-1]["content"] and not any('"tool"' in t[0] for t in names()), len(asked))
     leave()
     open_page("AI and Odysseus", "Who answers"); tap("Nobody"); time.sleep(.4); leave()
 
@@ -2005,6 +2013,36 @@ def t_renew_alone():
     renew(3)
 
 
+def t_upgrade():
+    """From UP/old.apk to UP/new.apk by hand: tabs, a sign-in on a site, a kept password and settings are still there."""
+    up = os.environ.get("UP")
+    if REAL or not up:
+        return print("     left out: it needs a simulated phone and UP")
+    PAGES["/sign"] = "<h1>Sign</h1><script>const a=document.cookie+'|'+localStorage.seat+'|';if(location.search){document.cookie='sign=7;path=/;max-age=999999';localStorage.seat='8'}say('was '+a)</script>"
+    start = lambda: sh("am start -W -n %s/browser.constellations.MainActivity" % APP)
+    files = lambda: set(sh("run-as %s ls files shared_prefs" % APP).split())
+    sh("am force-stop " + APP); adb("uninstall", APP); adb("install", os.path.join(up, "old.apk")); sh("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)
+    sh("locksettings set-pin 1111")
+    try:
+        go("/sign?in"); heard("was "); time.sleep(1)
+        go("/login"); f = see("Enter"); sh("input tap %d %d" % (W * .4, f[2] - 180 * D)); time.sleep(1); sh("input text captain")
+        sh("input keyevent TAB"); time.sleep(.4); sh("input text s3cret-Star"); time.sleep(.4); sh("input keyevent ENTER"); kept = see("Keep this password?", 8); tap("Save"); see("Saved", 12); time.sleep(2.5)
+        go("/two"); go("/tall"); time.sleep(2); before = see("Open the trail"); had = files()
+        sh("input keyevent HOME"); time.sleep(2)
+        said_by = adb("install", "-r", os.path.join(up, "new.apk"), out=True)
+        check("the new one installs over the old one", "Success" in said_by, said_by[-200:])
+        start(); after = see("Open the trail", 15)
+        check("the same tabs are open", before and after and before[0] == after[0], (before, after))
+        check("no file of the old one is gone", had <= files(), had - files())
+        go("/sign"); check("still signed in on the site, and its own store is there", heard("was sign=7|8|") or any("sign=7" in x and "|8|" in x for x in said), said)
+        open_page("Passwords"); check("the kept password is in the list", kept and see("127.0.0.1", 6), kept); leave()
+        go("/login"); time.sleep(1); f = see("Enter"); sh("input tap %d %d" % (W * .4, f[2] - 180 * D)); tap("Fill with fingerprint", 8); time.sleep(2); sh("input text 1111"); sh("input keyevent ENTER")
+        check("... and still opens with the screen lock", heard("word=s3cret-Star name=captain", 10), said[-2:]); time.sleep(1); back()
+        sh("am force-stop " + APP); start(); check("and it starts a second time", see("Open the trail", 15))
+    finally:
+        sh("locksettings clear --old 1111")
+
+
 TESTS = {k[2:]: v for k, v in list(globals().items()) if k.startswith("t_")}
 
 if __name__ == "__main__":
@@ -2027,6 +2065,8 @@ if __name__ == "__main__":
     for name in sys.argv[1:] or TESTS:
         start = time.time()
         print("== " + name)
+        if not REAL and "ROTATION_0" not in sh("dumpsys window displays | grep mCurrentRotation"):
+            print("   (the phone lay on its side)"); turn(0)  # seen 2 Jan 2027: it went back by itself after a test had put it upright
         try:
             TESTS[name]()
         except Exception as e:  # one broken test must not hide the others

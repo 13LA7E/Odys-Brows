@@ -1,7 +1,6 @@
 package browser.constellations
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlacesTest {
@@ -10,10 +9,6 @@ class PlacesTest {
         assertEquals(listOf(4, 0, 9), Places.settle(listOf(4, 4, 9)))
         assertEquals(listOf(1, 0, 2), Places.settle(listOf(-1, 0, 9999)))
         assertEquals(20, Places.settle(List(20) { it % 3 }).toSet().size)
-    }
-
-    @Test fun aPlaceIsAlwaysOffByTheSame() {
-        for (p in 0 until 600) assertTrue(Places.swing(p) in -1f..1f && Places.swing(p) == Places.swing(p))
     }
 
     @Test fun newsAreCountedInTheTitle() {

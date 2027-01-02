@@ -332,7 +332,7 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         now.put { bottomMargin = over }
         player.room(left, top, right, bottom)
         sheets.room(left, top, right, max(keyboard, bottom) + dp(32))
-        pill.put { bottomMargin = pillLow }
+        pill.put { bottomMargin = pillLow; leftMargin = left / 2; rightMargin = right / 2 } // the middle of the page, as the bar: on its side a phone has the camera at one end. Halves: a centred child is moved by the whole margin
         eye.put { topMargin = top + dp(8) }
         trail.put { height = minOf(dp(716) + bottom, max(dp(280), root.height - top - dp(16))); leftMargin = left + if (side > dp(12)) side - dp(12) else 0; rightMargin = right + if (side > dp(12)) side - dp(12) else 0 }
         trail.room(under + dp(68))
@@ -686,7 +686,9 @@ class MainActivity : Activity(), Pages.Ui, Helm.Actions, Trail.Actions {
         if (was && web.session === tab.session && tab.session != null) web.releaseSession()
         pages.sleep(tab)
         tab.state = null; tab.picture = null; tab.url = tab.pin!!; tab.canBack = false
-        if (was) show(tabs.here.filter { it !== tab }.maxByOrNull { if (it.pin != null && it.session == null) 0 else it.used } ?: tabs.add()) else changed(tabs.active)
+        val keep = trail.isOpen
+        if (was) { show(tabs.here.filter { it !== tab }.maxByOrNull { if (it.pin != null && it.session == null) 0 else it.used } ?: tabs.add()); if (keep) { trail.fill(tabs); trail.settle(true); shade(true) } }
+        changed(tabs.active)
     }
 
     override fun pick(tab: Tab) = show(tab)
