@@ -33,7 +33,7 @@ State: `[ ]` open, `[~]` begun, `[x]` done and checked, `[!]` stuck (reason besi
 
 ## D. Security (`d-security`)
 
-- [~] **D11** Rust, CEF, the Android engine and the dependencies to the latest stable versions if all checks pass; otherwise a report.
+- [~] **D11** Rust, CEF, the Android engine and the dependencies to the latest stable versions if all checks pass; otherwise a report. (Rust and dependencies done. CEF 158 passes all checks with our own build, on the branch `engine-158`; the engine has to be published first.)
 - [x] **D12** Test what pages can reach in the app, private tabs, downloads, updates, permissions and stored keys. Mend what is found, the worst first.
 
 ## E. Speed (`e-speed`)
