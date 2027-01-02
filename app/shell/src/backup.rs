@@ -1,4 +1,4 @@
-//! The backup file (Q-11): settings, bookmarks and saved passwords in one file, for another
+//! The backup file (Q-11): settings, bookmarks, notes and saved passwords in one file, for another
 //! computer, locked with a password you choose. AES-256-GCM, with the key made from the password by
 //! PBKDF2-HMAC-SHA256. Everything before the encrypted part is checked with it, so a changed file
 //! does not open.
@@ -6,6 +6,7 @@
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::{aead, pbkdf2};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 const MAGIC: &[u8; 8] = b"CNSTBKP1";
@@ -25,6 +26,11 @@ pub struct Backup {
     /// The saved passwords, as the password export writes them. Absent if they were left out.
     #[serde(default)]
     pub passwords: Option<String>,
+    /// Notes with their pictures, by name, in base64. The phone keeps them in the same form.
+    #[serde(default)]
+    pub notes: Vec<crate::notes::Note>,
+    #[serde(default, rename = "notePictures")]
+    pub note_pictures: BTreeMap<String, String>,
 }
 
 fn key(password: &str, salt: &[u8], rounds: NonZeroU32) -> Result<aead::LessSafeKey, String> {
@@ -61,6 +67,10 @@ pub fn lock(backup: &Backup, password: &str) -> Result<Vec<u8>, String> {
         .map_err(|_| "The backup could not be locked.".to_string())?;
 
     let mut text = serde_json::to_vec(backup).map_err(|e| e.to_string())?;
+    // One that could not be opened again must not be made.
+    if HEAD + text.len() + aead::MAX_TAG_LEN > LARGEST {
+        return Err("Not saved: this is more than a backup file can hold.".into());
+    }
     key(password, salt, NonZeroU32::new(ROUNDS).unwrap())?
         .seal_in_place_append_tag(nonce, aead::Aad::from(&head), &mut text)
         .map_err(|_| "The backup could not be locked.".to_string())?;
@@ -101,6 +111,7 @@ mod tests {
             passwords: Some(
                 "name,url,username,password,note\r\nx,https://x.example,me,s3cret-word,\r\n".into(),
             ),
+            ..Default::default()
         };
         assert!(lock(&backup, "short").is_err());
         let file = lock(&backup, "correct horse").unwrap();
@@ -123,6 +134,21 @@ mod tests {
             bad[at] ^= 1;
             assert!(unlock(&bad, "correct horse").is_err(), "byte {at}");
         }
+    }
+
+    #[test]
+    fn one_too_large_to_open_is_not_made() {
+        let backup = Backup {
+            settings: "x".repeat(LARGEST).into(),
+            ..Default::default()
+        };
+        assert!(lock(&backup, "correct horse").is_err());
+    }
+
+    #[test]
+    fn a_backup_from_before_the_notes_still_opens() {
+        let old: Backup = serde_json::from_str(r#"{"settings":{},"bookmarks":[]}"#).unwrap();
+        assert!(old.notes.is_empty() && old.note_pictures.is_empty());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 """Q-11: save a locked backup and restore it on another (new) profile: settings, bookmarks and
 passwords; wrong password, two different passwords, a file that is no backup; nothing readable in it."""
-import base64, os, shutil, sys
+import base64, glob, json, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenario import *
 
@@ -32,6 +32,7 @@ p = launch([], one)
 try:
     general()
     ui("(()=>{const s={...window.__uiState.settings,accent:'Rose',translateTo:'French'};window.__uiState.settings=s;window.odysseyBridge(JSON.stringify({type:'save-settings',settings:s}));return 1})()")
+    bridge({'type': 'save-note', 'id': '00000000000000a1', 'text': 'Milk and bread', 'folder': 'Home', 'pinned': True}); time.sleep(.3)
     bridge({'type': 'vault-add', 'origin': 'https://shop.example', 'username': 'sam', 'password': 'pa55-In-The-Vault'})
     bridge({'type': 'open', 'url': f'http://127.0.0.1:{SRV}/a.html'}); wait(lambda: page_ws('a.html'), 10); time.sleep(0.8)
     bridge({'type': 'toggle-bookmark', 'view': V('window.__uiState.activeTab')}); time.sleep(0.8)
@@ -47,7 +48,7 @@ try:
     check('the backup is saved', wait(lambda: status().startswith('Saved'), 15, 0.2), status())
     file = V("window.__uiState.backup.path")
     data = open(file, 'rb').read()
-    check('nothing in it can be read', not any(w in data for w in (b'pa55', b'shop.example', b'Rose', b'a.html', b'accent')), len(data))
+    check('nothing in it can be read', not any(w in data for w in (b'pa55', b'shop.example', b'Rose', b'a.html', b'accent', b'Milk')), len(data))
     check('the password fields are gone from the page', V("document.querySelector('.backup-box')") is None)
     if not WINDOWS:
         check('only you can read the file', oct(os.stat(file).st_mode & 0o777) == '0o600', oct(os.stat(file).st_mode & 0o777))
@@ -72,6 +73,8 @@ try:
     time.sleep(0.8)
     check('settings', (V('window.__uiState.settings.accent'), V('window.__uiState.settings.translateTo')) == ('Rose', 'French'))
     check('bookmarks', V('(window.__uiState.bookmarks||[]).map(b=>b.url)') == [f'http://127.0.0.1:{SRV}/a.html'])
+    n = [json.load(open(f)) for f in glob.glob(os.path.join(two, '**', 'notes', '*.json'), recursive=True)]
+    check('notes', [(x['text'], x['folder'], x['pinned']) for x in n] == [('Milk and bread', 'Home', True)], n)
     e = V('window.__uiState.vaultEntries||[]')
     check('passwords', [(x['origin'], x['username']) for x in e] == [('shop.example', 'sam')], e)
     choose(data); typed(PASSWORD); button('Restore'); time.sleep(3)

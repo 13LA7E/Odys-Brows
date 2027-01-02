@@ -1,22 +1,52 @@
-diff --git a/ui/ozone/common/native_pixmap_egl_binding.cc b/ui/ozone/common/native_pixmap_egl_binding.cc
-index f4f170f73ec21..f773a5372ae4f 100644
---- a/ui/ozone/common/native_pixmap_egl_binding.cc
-+++ b/ui/ozone/common/native_pixmap_egl_binding.cc
-@@ -160,13 +160,10 @@ bool NativePixmapEGLBinding::InitializeFromNativePixmap(
-         attrs.push_back(EGL_ITU_REC2020_EXT);
-         break;
-       case gfx::ColorSpace::MatrixID::BT709:
--        // Full-range frames are not promoted to overlays, so they don't need
--        // the DRM/KMS BT.601 workaround below.
--        if (color_space.GetRangeID() == gfx::ColorSpace::RangeID::FULL) {
--          attrs.push_back(EGL_ITU_REC709_EXT);
--          break;
--        }
--        [[fallthrough]];
-+        // Constellations: a browser window on a desktop hands no film to the
-+        // display hardware by itself, so HD films keep their own colours.
-+        attrs.push_back(EGL_ITU_REC709_EXT);
-+        break;
-       default:
-         attrs.push_back(EGL_ITU_REC601_EXT);
-     }
+diff --git a/media/gpu/vaapi/vaapi_image_processor_backend.cc b/media/gpu/vaapi/vaapi_image_processor_backend.cc
+index 9f0bc99c3f37f..24d7e323642c5 100644
+--- a/media/gpu/vaapi/vaapi_image_processor_backend.cc
++++ b/media/gpu/vaapi/vaapi_image_processor_backend.cc
+@@ -232,6 +232,9 @@ void VaapiImageProcessorBackend::ProcessFrame(
+     return;
+   }
+ 
++  vaapi_wrapper_->SetBlitSourceIsBT709(
++      input_frame->ColorSpace().GetMatrixID() ==
++      gfx::ColorSpace::MatrixID::BT709);
+   // VA-API performs pixel format conversion and scaling without any filters.
+   if (!vaapi_wrapper_->BlitSurface(src_va_surface->id(), src_va_surface->size(),
+                                    dst_va_surface->id(), dst_va_surface->size(),
+diff --git a/media/gpu/vaapi/vaapi_wrapper.cc b/media/gpu/vaapi/vaapi_wrapper.cc
+index b88dfd2db85df..53db5127a96c4 100644
+--- a/media/gpu/vaapi/vaapi_wrapper.cc
++++ b/media/gpu/vaapi/vaapi_wrapper.cc
+@@ -3291,7 +3291,9 @@ bool VaapiWrapper::BlitSurface(VASurfaceID va_surface_src_id,
+     input_region.height = src_rect->height();
+     pipeline_param->surface_region = &input_region;
+     pipeline_param->surface = va_surface_src_id;
+-    pipeline_param->surface_color_standard = VAProcColorStandardNone;
++    pipeline_param->surface_color_standard = blit_source_is_bt709_
++                                                 ? VAProcColorStandardBT709
++                                                 : VAProcColorStandardNone;
+ 
+     output_region.x = dest_rect->x();
+     output_region.y = dest_rect->y();
+diff --git a/media/gpu/vaapi/vaapi_wrapper.h b/media/gpu/vaapi/vaapi_wrapper.h
+index 8c5c3482ae582..70e8b7947663a 100644
+--- a/media/gpu/vaapi/vaapi_wrapper.h
++++ b/media/gpu/vaapi/vaapi_wrapper.h
+@@ -600,6 +600,10 @@ class MEDIA_GPU_EXPORT VaapiWrapper
+ #endif
+   );
+ 
++  // Constellations: whether what BlitSurface() is given next is a BT.709 (HD)
++  // picture. Without being told, drivers take every YUV picture for BT.601.
++  void SetBlitSourceIsBT709(bool is_bt709) { blit_source_is_bt709_ = is_bt709; }
++
+   // Initialize static data before sandbox is enabled.
+   static void PreSandboxInitialization(
+       bool allow_disabling_global_lock = false,
+@@ -740,6 +744,7 @@ class MEDIA_GPU_EXPORT VaapiWrapper
+   // and reused afterwards.
+   std::unique_ptr<ScopedVABuffer> va_buffer_for_vpp_
+       GUARDED_BY_CONTEXT(sequence_checker_);
++  bool blit_source_is_bt709_ = false;
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+   // For protected decode mode.

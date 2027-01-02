@@ -350,7 +350,7 @@ function backupRows(rows, state, rerender) {
   const buttons = el('div');
   buttons.style.cssText = 'display:flex;gap:10px;';
   buttons.append(makeButton('Save', false, () => open('save')), makeButton('Restore', false, () => file.click()), file);
-  rows.append(makeRow('Backup file', 'Settings, bookmarks and passwords in one locked file, for another computer.', buttons));
+  rows.append(makeRow('Backup file', 'Settings, bookmarks, notes and passwords in one locked file, for another computer or phone.', buttons));
 
   const line = (text) => {
     const d = el('div', 'backup-status', text);
@@ -362,7 +362,7 @@ function backupRows(rows, state, rerender) {
     const saving = backupBox.mode === 'save';
     const box = el('div', 'backup-box');
     box.style.cssText = 'display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:12px;background:var(--w-field);margin:4px 0 16px;';
-    box.append(line(saving ? 'Choose a password for the file. If you forget it, nobody can open the file.' : `The password of ${backupBox.name}. Its settings replace yours; bookmarks and passwords are added.`));
+    box.append(line(saving ? 'Choose a password for the file. If you forget it, nobody can open the file.' : `The password of ${backupBox.name}. Its settings replace yours; bookmarks, notes and passwords are added.`));
     const inputs = el('div');
     inputs.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
     const field = (key, hint) => {
@@ -2001,7 +2001,7 @@ export function renderSettings(container, state, onUpdate) {
     rows.style.cssText = 'margin-top:28px;';
 
     // The program says which version it is; the number here is only for the fixture pages.
-    const verBadge = el('span', null, state.programVersion ? `${state.programVersion} (Beta)` : '0.2.1 (Beta)');
+    const verBadge = el('span', null, state.programVersion ? `${state.programVersion} (Beta)` : '0.3.0 (Beta)');
     verBadge.style.cssText = 'font-size:13.5px;color:var(--accent);font-weight:500;';
     rows.append(groupHead('This program'));
     rows.append(makeRow('Version', 'Constellations desktop browser for Windows & Linux.', verBadge));

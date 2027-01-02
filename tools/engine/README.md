@@ -22,3 +22,5 @@ Needed for every security update of Chromium, as nobody else builds this for us.
 5. Put name, SHA-256 and address into `linux_runtime.sh`.
 
 Unverified: `build.sh` in one go from an empty folder. Our download broke off twice and was finished by hand (`gclient sync --nohooks --with_branch_heads -j4 --reset --force` in `chromium_git/chromium`, after checking out the tag `156.0.8078.149` in `src`), then the script went on from there.
+
+**Our own change** (`film-colours.patch`, 2 Jan 2027, applied by `build.sh`): when the graphics chip decodes a film, its image processor turns every frame into RGB, and Chromium never says by which standard. Drivers then take HD films (BT.709) for old television (BT.601): full red was 231 instead of 253, in Chrome and Brave too. Now the chip is told. Checked by `tools/live_check/linux_film_chip.py`.

@@ -8,7 +8,11 @@ from scenario import *
 
 if not host._integrated_gpu_env() or not shutil.which('ffmpeg') or 'VP9' not in subprocess.run(['vainfo'], capture_output=True, text=True).stdout:
     sys.exit('Needs two graphics chips, VP9 in vainfo, and ffmpeg')
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=1280x720:r=30:d=8', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', os.path.join(site, 'red.webm')], check=True)
+def film(matrix, tag, size):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=%s:r=30:d=8' % size, '-vf', 'scale=out_color_matrix=%s:out_range=tv,format=yuv420p' % matrix, '-colorspace', tag, '-color_primaries', tag, '-color_trc', tag, '-color_range', 'tv', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', os.path.join(site, 'red.webm')], check=True)
+
+
+film('bt709', 'bt709', '1280x720')
 open(os.path.join(site, 'red.html'), 'w').write('<title>red</title><video id=v src=red.webm muted autoplay loop></video>')
 
 
@@ -34,8 +38,15 @@ def decoder(args):
 
 got = decoder([])
 check('the graphics chip decodes a film', got[1] == 'true', got)
-# 253 would be exact. Chromium converts every HD film with the older standard here (native_pixmap_egl_binding.cc), so do Chrome and Brave.
-check('... and its picture is right', got[2][0] > 225 and got[2][1] < 15 and got[2][2] < 15, got)
+# 253 would be exact. Chromium doesn't tell the chip that a film is HD, so Chrome and Brave show 231. Our engine
+# does (tools/engine/film-colours.patch); the stock one, for development and CI, doesn't.
+ours = 'h264' in os.environ.get('CONSTELLATIONS_CEF_DIR', '')
+right = lambda c: c[0] > (248 if ours else 225) and c[1] < 15 and c[2] < 15
+check('... and its picture is right', right(got[2]), got)
+film('bt601', 'smpte170m', '640x480')
+got = decoder([])
+check('an older film (SD) has its own colours too', got[1] == 'true' and got[2][0] > 248 and got[2][1] < 15 and got[2][2] < 15, got)
+film('bt709', 'bt709', '1280x720')
 got = decoder(['--gpu=dedicated'])
 check('drawn by the NVIDIA chip, films play too', got[2][0] > 240 and got[2][1] < 15, got)
 print('\nSUMMARY', sum(1 for r in results if r[1]), '/', len(results))

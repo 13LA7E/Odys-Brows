@@ -1,5 +1,6 @@
 package browser.constellations
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.OutputStream
@@ -62,9 +63,10 @@ class Notes(private val dir: File) {
     fun save(n: Note, told: (Boolean) -> Unit = {}) {
         all[n.id] = n
         if (n.text.length > MOST) return told(false)
-        val words = JSONObject().put("id", n.id).put("text", n.text).put("folder", n.folder).put("pinned", n.pinned).put("made", n.made).put("changed", n.changed).put("trashed", n.trashed).toString()
+        val words = json(n).toString()
         work.execute { val good = write("${n.id}.json") { it.write(words.toByteArray()) }; Net.main { told(good) } }
     }
+    private fun json(n: Note) = JSONObject().put("id", n.id).put("text", n.text).put("folder", n.folder).put("pinned", n.pinned).put("made", n.made).put("changed", n.changed).put("trashed", n.trashed)
     private fun write(name: String, fill: (OutputStream) -> Unit) = keepFile(dir, name, fill)
     fun delete(some: List<Note>) { some.forEach { all.remove(it.id) }; val ids = some.map { it.id }; work.execute { ids.forEach { File(dir, "$it.json").delete() } } }
 
@@ -77,6 +79,35 @@ class Notes(private val dir: File) {
             "${newId()}.$end".also { n -> check(write(n) { o -> check(img.compress(kind, 88, o)) }) }
         }.getOrNull()
         Net.main { then(name) }
+    }
+
+    /**
+     * For the backup, in the computer's form: every note that is not in the trash, and its pictures as far as there is
+     * `room` (bytes of base64). Ask for the notes on the main thread and call the rest away from it. Returns how many pictures were left out.
+     */
+    fun pack(some: List<Note>, to: JSONObject, room: Int): Int {
+        var free = room; var left = 0; val pics = JSONObject()
+        for (p in some.flatMap { pictures(it.text) }.distinct()) {
+            val f = file(p)?.takeIf { it.isFile && it.length() < free / 4 * 3 }
+            val data = f?.let { runCatching { java.util.Base64.getEncoder().encodeToString(it.readBytes()) }.getOrNull() }
+            if (data == null || data.length > free) left++ else { free -= data.length; pics.put(p, data) }
+        }
+        to.put("notes", JSONArray(some.map(::json))).put("notePictures", pics)
+        return left
+    }
+    /** From a backup: adds the notes that are not here yet, with their pictures; what is here stays as it is. Call when loaded. */
+    fun unpack(from: JSONObject): Int {
+        val l = from.optJSONArray("notes") ?: return 0; val pics = from.optJSONObject("notePictures"); var added = 0
+        for (i in 0 until l.length()) {
+            val o = l.optJSONObject(i) ?: continue; val id = o.optString("id"); val text = o.optString("text")
+            if (!ID.matches(id) || id in all || text.length > MOST) continue
+            // The pictures first: a note must not show one that isn't there.
+            for (p in pictures(text)) pics?.optString(p)?.takeIf { it.isNotEmpty() }?.let { data -> work.execute {
+                if (!File(dir, p).exists()) runCatching { java.util.Base64.getDecoder().decode(data) }.getOrNull()?.let { b -> write(p) { it.write(b) } }
+            } }
+            save(Note(id, text, o.optString("folder").take(40), o.optBoolean("pinned"), o.optLong("made"), o.optLong("changed"))); added++
+        }
+        return added
     }
 
     /** All of them as Markdown in one archive, in their folders, the pictures beside them. */
