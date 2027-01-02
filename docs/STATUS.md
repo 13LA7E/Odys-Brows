@@ -11,7 +11,7 @@
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
-| Last pushed commit | See `git log`. **v0.3.0 released 2 Jan 2027** (tag `v0.3.0` on `690dc02`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.3.0. Its Linux engine: pre-release `engine-linux-158.0.7`. |
+| Last pushed commit | See `git log`. **v0.3.1 released 2 Jan 2027** (owner's go; tag `v0.3.1` on `a9217b4`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.3.1. 0.3.0 and the older ones stay there. **v0.3.0 released 2 Jan 2027** (tag `v0.3.0` on `690dc02`; offered to installed copies through `releases/latest.json`): https://github.com/13LA7E/Odys-Brows/releases/tag/v0.3.0. Its Linux engine: pre-release `engine-linux-158.0.7`. |
 | Last agent | Claude Code / Opus 5.6 (2 Jan: exact film colours, notes in the backup, engine 158.0.7, release 0.3.0) |
 | Linux checkout | `/home/sajjad/Projects/Odys-Brows` (CachyOS). Git identity (matching earlier commits) and `gh` sign-in are set up. |
 
@@ -194,6 +194,11 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 ---
 
 ## Session log (newest first)
+
+### 2 Jan 2027 · Claude Code / Opus 5.6 · PC 0.3.1 released
+- **Released on the owner's go:** tag `v0.3.1` on `a9217b4`. What it mends is in `tools/installer/RELEASE_NOTES.md`. 0.3.0 and older stay on GitHub.
+- **Checked before, for that commit:** CI on both systems; `notch_autohide` 9 of 9 on Windows; all Windows live checks, 111 of 112 in one go. `cache_size` broke off there, because its question to the page came back as an error that it didn't print. Repeated: 9 of 9 unchanged on the same commit, 9 of 9 in a version that prints the error. **The cause is not known**; that the page wasn't ready yet was a guess, and was not confirmed. The check prints the error from now on.
+- **Checked after:** the published 0.3.0 updated itself from GitHub on Linux, `linux_real_update.py` 12 of 12 (`LIVE_SRV=8799` beside the phone tests). Not tried: the same on Windows; the film that went blank on the film website itself (needs a sign-in).
 
 ### 31 Dec 2026 · Claude Code / Opus 5.6 · G-02 and G-03: a real location on Linux, and its settings (branch `location-2`)
 - **G-02:** the place comes from the desktop's location portal, asked by our own code, because Chromium 156's own way ends the whole browser (D-059). Only while a shown page of an allowed site wants it.
