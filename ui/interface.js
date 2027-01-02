@@ -23,6 +23,13 @@ let scale = 1;
 /** The interface size factor now in use (1 = design size). */
 export function interfaceScale() { return scale; }
 
+export const WINDOW_BUTTON_LOOKS = {
+  Default: { size: 15, stroke: '1.6', Minimize: { d: 'M6 12h12' }, Maximize: { rect: 2 }, Close: { d: 'M6 6l12 12M18 6L6 18' } },
+  Windows: { size: 16, stroke: '1.2', Minimize: { d: 'M5 12h14' }, Maximize: { rect: 0.5 }, Close: { d: 'M5 5l14 14M19 5L5 19' } },
+  Breeze: { size: 16, stroke: '2', Minimize: { d: 'M6 9l6 6 6-6' }, Maximize: { d: 'M6 15l6-6 6 6' }, Close: { d: 'M7 7l10 10M17 7L7 17' } },
+  Circles: { size: 8, stroke: '3.5', Minimize: { d: 'M5 12h14' }, Maximize: { d: 'M12 5v14M5 12h14' }, Close: { d: 'M6 6l12 12M18 6L6 18' } },
+};
+
 /** Applies the saved interface options (cheap when nothing changed). `root` is the #app element. */
 export function applyInterface(settings, root, saving = false) {
   const s = settings || {};

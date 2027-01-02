@@ -11,6 +11,7 @@ class M(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_POST(self):
+        if self.path.startswith('/api/'): self.rfile.read(int(self.headers.get('Content-Length', 0))); self.send_error(404); return  # asked what it can do: it doesn't say
         asked.append(json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')['messages'][-1]['content'])
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
         self.wfile.write(b'data: {"choices":[{"delta":{"content":"So."}}]}\n\ndata: [DONE]\n\n')

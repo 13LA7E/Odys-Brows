@@ -181,6 +181,11 @@ pub enum Event {
         view: ViewId,
         playing: bool,
     },
+    /// "Save to Notes" was chosen in a page's menu, with the words that were selected.
+    NotePressed {
+        view: ViewId,
+        words: String,
+    },
     /// What goes on in a page, as its script says it (JSON, not to be trusted); empty: a new page began.
     /// "Download the video" was chosen in a page's menu; or, with `url`, "Download privately" on a link
     /// or a picture.

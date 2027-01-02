@@ -13,8 +13,11 @@ use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const LOCK: &str = "running.lock";
+/// Beside it while the run that holds it is closing.
+const CLOSING: &str = "closing.mark";
 
 /// Chromium's own browsing history, favicons and suggestion data (under `Default/`).
 const CHROMIUM_HISTORY: &[&str] = &[
@@ -237,11 +240,18 @@ pub fn forget_sites(profile: &Path, cache: &Path, sites: &[String]) {
 /// and of those you took off our list. Nothing reads it. Only while it is not running.
 pub fn forget_chromiums_downloads(profile: &Path) {
     let folder = profile.join("Default");
-    if let Err(e) = history::forget_downloads_in_chromium(&folder) {
-        eprintln!("Chromium's downloads: {e}");
-    }
     let mut report = Report::default();
+    if let Err(e) = history::forget_downloads_in_chromium(&folder) {
+        // Then the whole list goes: our own history is in another file.
+        eprintln!("Chromium's downloads: {e}");
+        for name in ["History", "History-journal"] {
+            remove(&folder.join(name), &mut report);
+        }
+    }
     remove(&folder.join("DownloadMetadata"), &mut report);
+    if !report.failed.is_empty() {
+        eprintln!("Couldn't forget everything: {:?}", report.failed);
+    }
 }
 
 /// On Linux every cached file starts with the addresses it belongs to. On Windows they share big
@@ -313,22 +323,69 @@ static HELD: Mutex<Option<std::fs::File>> = Mutex::new(None);
 
 /// Call once at start. Returns true when the previous run did not end cleanly: its file is still
 /// there, and nobody holds it. Then takes it for this run. A copy that is open right now holds it:
-/// this one will only hand over to that, and must leave its data alone.
+/// this one will only hand over to that, and must leave its data alone. One that is closing takes no
+/// address any more but still tidies the same files: this one waits for it.
 pub fn mark_running(profile: &Path) -> bool {
+    take_lock(profile, Duration::from_secs(15))
+}
+
+fn take_lock(profile: &Path, patience: Duration) -> bool {
     let path = profile.join(LOCK);
     let mut held = HELD.lock().unwrap();
     *held = None;
-    let there = path.exists();
     let _ = std::fs::create_dir_all(profile);
-    let mut open = std::fs::File::options();
-    let Ok(file) = open.write(true).create(true).truncate(false).open(path) else {
-        return false;
-    };
-    if matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
-        return false;
+    let end = Instant::now() + patience;
+    let mut waited = false;
+    loop {
+        let mut open = std::fs::File::options();
+        open.write(true);
+        let (file, there) = match open.clone().create_new(true).open(&path) {
+            Ok(file) => (file, false),
+            Err(_) => match open.open(&path) {
+                Ok(file) => (file, true),
+                // Taken away in between.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && Instant::now() < end => {
+                    continue;
+                }
+                Err(_) => return false,
+            },
+        };
+        if matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+            if !profile.join(CLOSING).exists() || Instant::now() > end {
+                return false;
+            }
+            waited = true;
+            drop(file);
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        }
+        if waited && there {
+            // The other one lets go and then takes its file away: a lock on a file without a name is none.
+            waited = false;
+            drop(file);
+            std::thread::sleep(Duration::from_millis(200));
+            continue;
+        }
+        let _ = std::fs::remove_file(profile.join(CLOSING));
+        *held = Some(out_of_the_way(file));
+        return there;
     }
-    *held = Some(out_of_the_way(file));
-    there
+}
+
+/// From now on this copy only tidies up (see `mark_running`).
+pub fn mark_closing(profile: &Path) {
+    if HELD.lock().unwrap().is_some() {
+        let _ = std::fs::write(profile.join(CLOSING), "");
+    }
+}
+
+/// Whether the profile is this copy's to tidy up. One that started without the lock asks for it again.
+pub fn holds(profile: &Path) -> bool {
+    let has = || HELD.lock().unwrap().is_some();
+    has() || {
+        take_lock(profile, Duration::ZERO);
+        has()
+    }
 }
 
 /// Chromium's channel to us needs the file numbers 3 and 4 (`dtpipe.rs`): without it no extension
@@ -363,6 +420,8 @@ pub fn on_clean_exit(profile: &Path, cache: &Path, flags: Flags) -> Report {
     if report.failed.is_empty() {
         let _ = std::fs::remove_file(profile.join(LOCK));
     }
+    // Last: a start that waits goes by it.
+    let _ = std::fs::remove_file(profile.join(CLOSING));
     report
 }
 
@@ -574,6 +633,24 @@ mod tests {
         assert!(!mark_running(&p), "the other copy is open");
         drop(other);
         assert!(mark_running(&p), "now nobody holds it");
+        // One that is closing: this start waits until that has tidied up, and then has a lock of its own.
+        *HELD.lock().unwrap() = None;
+        let other = std::fs::File::open(p.join(LOCK)).unwrap();
+        other.lock().unwrap();
+        std::fs::write(p.join(CLOSING), "").unwrap();
+        let (lock, closing) = (p.join(LOCK), p.join(CLOSING));
+        let closes = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(other);
+            let _ = std::fs::remove_file(lock);
+            let _ = std::fs::remove_file(closing);
+        });
+        let from = Instant::now();
+        assert!(!mark_running(&p), "it ended cleanly");
+        assert!(from.elapsed() > Duration::from_millis(400));
+        closes.join().unwrap();
+        assert!(holds(&p) && p.join(LOCK).exists());
+        on_clean_exit(&p, &p, Flags::default());
     }
 
     #[test]
@@ -609,5 +686,16 @@ mod tests {
             ),
             Report::default()
         );
+    }
+
+    #[test]
+    fn a_list_of_chromiums_that_cannot_be_read_goes_as_a_whole() {
+        let dir = std::env::temp_dir().join(format!("privacy-list-{}", std::process::id()));
+        let folder = dir.join("Default");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("History"), "not a database, but a name.pdf").unwrap();
+        forget_chromiums_downloads(&dir);
+        assert!(!folder.join("History").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

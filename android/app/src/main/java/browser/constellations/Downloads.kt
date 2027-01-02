@@ -167,7 +167,7 @@ class Downloads(c: Context) {
         val found = Stream.fitting(lists.sortedByDescending { it.all }.map { it to it.seconds }, long)
         main.post { then(found?.sizes ?: emptyList(), why.firstOrNull { it.isNotEmpty() } ?: "") }
     }
-    private fun words(url: String, j: Job): Pair<String, String> { val r = fetch(url, j); if (r.statusCode !in 200..299) throw Told("The site answered ${r.statusCode}"); return String((r.body ?: throw IOException("nothing in the answer")).use { it.readNBytesUpTo(8_000_000) }) to r.uri }
+    private fun words(url: String, j: Job): Pair<String, String> { val r = piece(url, j); if (r.statusCode !in 200..299) throw Told("The site answered ${r.statusCode}"); return String((r.body ?: throw IOException("nothing in the answer")).use { it.readNBytesUpTo(8_000_000) }) to r.uri }
 
     private fun full() = Prefs.atOnce > 0 && jobs.count { it.state == State.RUNNING } >= Prefs.atOnce || Prefs.wifiOnly && metered()
     private fun metered() = app.getSystemService(ConnectivityManager::class.java).let { m -> m.getNetworkCapabilities(m.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true }
@@ -181,9 +181,25 @@ class Downloads(c: Context) {
 
     private fun report(j: Job) { save(); Keep.look(app); watcher(j); also() }
 
-    private fun fetch(url: String, j: Job?, vararg heads: Pair<String, String>): WebResponse {
+    /** What a film's list names. A page on the web gets nothing of this phone or its network that way, also not by being sent on. */
+    private fun piece(url: String, j: Job, vararg heads: Pair<String, String>): WebResponse {
+        // With a secure DNS of one's own choice, the phone's is asked for nothing.
+        val home = if (Prefs.dns == "Automatic" || Prefs.dns == "Off") Address::leadsHome else Address::atHome
+        if (home(j.page)) return fetch(url, j, *heads)
+        var at = url
+        repeat(10) {
+            if (home(at)) throw Told("This video can’t be saved")
+            val r = fetch(at, j, *heads, more = GeckoWebExecutor.FETCH_FLAGS_NO_REDIRECTS)
+            if (r.statusCode !in 300..399) return r
+            runCatching { r.body?.close() }
+            at = java.net.URL(java.net.URL(at), r.head("location") ?: throw IOException("status ${r.statusCode}")).toString()
+            if (!Address.isWeb(at)) throw IOException("not a web address")
+        }
+        throw IOException("sent on too often")
+    }
+    private fun fetch(url: String, j: Job?, vararg heads: Pair<String, String>, more: Int = 0): WebResponse {
         val q = WebRequest.Builder(url).apply { for ((k, v) in heads) header(k, v); j?.page?.takeIf(Address::isWeb)?.let { referrer(it) } }.build()
-        return web.fetch(q, (if (j?.private == true) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE)).poll(60_000) ?: throw IOException("no answer")
+        return web.fetch(q, more or if (j?.private == true) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE).poll(60_000) ?: throw IOException("no answer")
     }
     /** Asks for an address; `then` gets the answer, or null, on the main thread. */
     fun ask(url: String, page: String, private: Boolean, film: Boolean = false, then: (WebResponse?) -> Unit) = work.execute {
@@ -253,7 +269,7 @@ class Downloads(c: Context) {
                 var tries = 0
                 while (true) try {
                     if (j.run != mine) throw Stopped()
-                    val r = if (p.size >= 0) fetch(p.url, j, "Range" to "bytes=${p.from}-${p.from + p.size - 1}") else fetch(p.url, j)
+                    val r = if (p.size >= 0) piece(p.url, j, "Range" to "bytes=${p.from}-${p.from + p.size - 1}") else piece(p.url, j)
                     if (r.statusCode !in 200..299) throw IOException("status ${r.statusCode}")
                     r.setReadTimeoutMillis(30_000)
                     var b = r.body!!.use { it.readNBytesUpTo(200_000_000) }
@@ -264,7 +280,7 @@ class Downloads(c: Context) {
             val total = reels.sumOf { it.seconds }.coerceAtLeast(.1); var there = 0.0
             var last = 0L; var then = System.nanoTime()
             for ((i, r) in reels.withIndex()) {
-                for (k in (r.pieces + r.pieces.mapNotNull { it.head }).mapNotNull { it.key?.url }.toSet()) keys.getOrPut(k) { fetch(k, j).body!!.use { it.readNBytesUpTo(64) }.also { if (it.size != 16) throw Told("This video is copy-protected and can’t be saved") } }
+                for (k in (r.pieces + r.pieces.mapNotNull { it.head }).mapNotNull { it.key?.url }.toSet()) keys.getOrPut(k) { piece(k, j).body!!.use { it.readNBytesUpTo(64) }.also { if (it.size != 16) throw Told("This video is copy-protected and can’t be saved") } }
                 val f = File(room, "${j.id}-$mine-$i").also { kept += it }
                 f.outputStream().buffered(1 shl 18).use { o ->
                     var head: Stream.Piece? = null

@@ -79,6 +79,9 @@ private class Swing(v: View) {
     val spring: Spring = Spring(420f, .72f) { s -> view.get()?.run { alpha = (s / 600).coerceIn(0f, 1f); translationY = shift * (1 - s / 1000) } }
 }
 
+/** A new finger on something that is going away: it isn't for it any more but for what lies under it. */
+fun finds(there: Boolean, e: android.view.MotionEvent) = there || e.actionMasked != android.view.MotionEvent.ACTION_DOWN
+
 /** Comes or goes. `shift`: from how far below. Asking twice for the same changes nothing. */
 fun View.appear(on: Boolean, shift: Float = 0f) {
     if (on == (tag == true) && tag != null) return

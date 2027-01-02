@@ -38,6 +38,7 @@ mod page_script;
 mod sandbox;
 mod shape;
 mod shields_page;
+mod system_proxy;
 #[cfg(target_os = "linux")]
 mod x11;
 /// Other systems have no private DevTools channel: every command says so.
@@ -2153,10 +2154,10 @@ wrap_dev_tools_message_observer! {
     }
 }
 
-type NameJob = std::rc::Rc<RefCell<Option<Box<dyn FnOnce(&str)>>>>;
+type AnswerJob = std::rc::Rc<RefCell<Option<Box<dyn FnOnce(serde_json::Value)>>>>;
 
 wrap_dev_tools_message_observer! {
-    struct NameObserver { message: i32, job: NameJob }
+    struct AnswerObserver { message: i32, job: AnswerJob }
     impl DevToolsMessageObserver {
         fn on_dev_tools_method_result(
             &self,
@@ -2173,33 +2174,41 @@ wrap_dev_tools_message_observer! {
             });
             let answer: Option<serde_json::Value> =
                 result.and_then(|r| serde_json::from_slice(r).ok());
-            let name = answer
-                .as_ref()
-                .and_then(|a| a.pointer("/targetInfo/targetId"))
-                .and_then(|n| n.as_str())
-                .unwrap_or_default();
-            if let Some(job) = self.job.borrow_mut().take() {
-                job(name);
+            let job = self.job.borrow_mut().take();
+            if let Some(job) = job {
+                job(answer.unwrap_or_default());
             }
         }
     }
 }
 
-/// Chromium's own name for a page (its DevTools target), which extensions with the `debugger`
-/// permission see beside the tab's number. Empty when there is no page or no answer within a second.
-fn target_name(view: Option<ViewId>, then: impl FnOnce(&str) + 'static) {
-    let job: NameJob = std::rc::Rc::new(RefCell::new(Some(Box::new(then))));
+/// Asks Chromium's own tools about a page. `then` gets `null` without an answer within a second.
+fn ask_tools(
+    view: Option<ViewId>,
+    method: &'static str,
+    params: &[(&str, &str)],
+    then: impl FnOnce(serde_json::Value) + 'static,
+) {
+    let job: AnswerJob = std::rc::Rc::new(RefCell::new(Some(Box::new(then))));
     if let Some(view) = view {
         with_browser(view, |b| {
-            let Some(host) = b.host() else { return };
+            let (Some(host), Some(mut values)) = (b.host(), dictionary_value_create()) else {
+                return;
+            };
+            for (name, value) in params {
+                values.set_string(
+                    Some(&CefString::from(*name)),
+                    Some(&CefString::from(*value)),
+                );
+            }
             let message = shields_page::next_id();
-            let mut observer = NameObserver::new(message, job.clone());
+            let mut observer = AnswerObserver::new(message, job.clone());
             if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut observer)) {
                 STATE.with(|s| s.borrow_mut().shot_regs.insert(message, reg));
                 host.execute_dev_tools_method(
                     message,
-                    Some(&CefString::from("Target.getTargetInfo")),
-                    None,
+                    Some(&CefString::from(method)),
+                    Some(&mut values),
                 );
             }
         });
@@ -2207,8 +2216,20 @@ fn target_name(view: Option<ViewId>, then: impl FnOnce(&str) + 'static) {
     CefEngine.after(if view.is_some() { 1000 } else { 0 }, move || {
         let late = job.borrow_mut().take();
         if let Some(job) = late {
-            job("");
+            job(serde_json::Value::Null);
         }
+    });
+}
+
+/// Chromium's own name for a page (its DevTools target), which extensions with the `debugger`
+/// permission see beside the tab's number. Empty when there is no page or no answer within a second.
+fn target_name(view: Option<ViewId>, then: impl FnOnce(&str) + 'static) {
+    ask_tools(view, "Target.getTargetInfo", &[], |a| {
+        then(
+            a.pointer("/targetInfo/targetId")
+                .and_then(|n| n.as_str())
+                .unwrap_or_default(),
+        );
     });
 }
 
@@ -2824,6 +2845,7 @@ impl Start {
             user_agent: user_agent(),
             expect: u64::try_from(total).ok(),
             replaces,
+            private: private.is_some(),
         };
         with_cookies(&url, move |cookie| {
             let req = segdl::Request { cookie, ..req };
@@ -3943,6 +3965,41 @@ impl CefEngine {
         });
     }
 
+    /// A script of ours that reads or touches a page for the person. It runs in a world of its own: it
+    /// sees the same page, but the page's scripts cannot change what it calls nor see what it says.
+    pub fn run_page_script_apart(&self, view: ViewId, script: String) {
+        ask_tools(Some(view), "Page.getFrameTree", &[], move |tree| {
+            let Some(frame) = tree.pointer("/frameTree/frame/id").and_then(|f| f.as_str()) else {
+                return;
+            };
+            let which = [("frameId", frame), ("worldName", "constellations")];
+            ask_tools(
+                Some(view),
+                "Page.createIsolatedWorld",
+                &which,
+                move |world| {
+                    let Some(world) = world["executionContextId"].as_i64() else {
+                        return;
+                    };
+                    with_browser(view, |b| {
+                        let (Some(host), Some(mut params)) = (b.host(), dictionary_value_create())
+                        else {
+                            return;
+                        };
+                        params
+                            .set_string(Some(&"expression".into()), Some(&script.as_str().into()));
+                        params.set_int(Some(&"contextId".into()), world as i32);
+                        host.execute_dev_tools_method(
+                            shields_page::next_id(),
+                            Some(&"Runtime.evaluate".into()),
+                            Some(&mut params),
+                        );
+                    });
+                },
+            );
+        });
+    }
+
     /// A script of ours that needs a person's click behind it (picture in picture): the person
     /// chose it in our own menu, so Chromium is told so.
     pub fn run_page_script_for_user(&self, view: ViewId, script: &str) {
@@ -4385,6 +4442,7 @@ impl CefEngine {
             user_agent: user_agent(),
             expect: Some(state.total),
             replaces: false,
+            private: false,
         };
         with_cookies(&state.url.clone(), move |cookie| {
             segdl::spawn_resume(reports, segdl::Request { cookie, ..req }, state);
@@ -4795,14 +4853,18 @@ fn set_preference(
     }
 }
 
-/// True while pages go through another server that an extension (or a setting) chose.
+/// True while pages go through another server that an extension, a setting or the computer chose.
 fn proxy_in_use() -> bool {
-    private_context()
+    let mode = private_context()
         .or_else(request_context_get_global_context)
         .and_then(|c| c.preference(Some(&"proxy".into())))
         .and_then(|v| v.dictionary())
-        .map(|d| CefString::from(&d.string(Some(&"mode".into()))).to_string())
-        .is_some_and(|mode| mode == "fixed_servers" || mode == "pac_script")
+        .map(|d| CefString::from(&d.string(Some(&"mode".into()))).to_string());
+    match mode.as_deref() {
+        Some("fixed_servers" | "pac_script") => true,
+        Some("direct") => false,
+        _ => system_proxy::is_set(),
+    }
 }
 
 /// For private windows, the one context all their pages share: a context with no cache path is
@@ -5449,6 +5511,8 @@ pub fn set_translation_models(folder: std::path::PathBuf) {
 pub fn run(
     options: impl FnOnce() -> StartOptions,
     on_ready: impl FnOnce(CefEngine) + 'static,
+    // Another copy can start from the shutdown on, while this one still tidies up.
+    on_closing: impl FnOnce(),
 ) -> Result<Role, StartError> {
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let sandbox_info = SANDBOX_INFO.load(std::sync::atomic::Ordering::Relaxed);
@@ -5561,6 +5625,7 @@ pub fn run(
     run_message_loop();
     #[cfg(target_os = "linux")]
     x11::forget_pointer();
+    on_closing();
     shutdown();
     Ok(Role::BrowserFinished)
 }

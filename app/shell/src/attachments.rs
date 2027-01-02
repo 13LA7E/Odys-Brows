@@ -8,6 +8,8 @@ use std::io::Read;
 
 pub const MAX_FILES: usize = 3;
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+/// Sound and film.
+pub const MAX_MEDIA: usize = 20 * 1024 * 1024;
 pub const MAX_TEXT: usize = 60_000;
 
 /// A file as the UI sends it: a name and its bytes as base64.
@@ -178,6 +180,55 @@ pub fn extract_all(files: &[Upload]) -> Vec<Result<Extracted, String>> {
         .collect()
 }
 
+/// Sound and film, by name: what the model is told it is. Only some models take them.
+pub fn media_kind(name: &str) -> Option<&'static str> {
+    let end = name.rsplit('.').next().unwrap_or_default();
+    ["mp3", "wav", "mp4"]
+        .into_iter()
+        .find(|k| end.eq_ignore_ascii_case(k))
+}
+
+/// A recording or a film for the question it comes with. Later on only its name is left.
+pub fn media(f: Upload) -> Result<(crate::chats::Attachment, ai::Media), String> {
+    use base64::Engine as _;
+    let name = clean_name(&f.name);
+    let kind = media_kind(&name).ok_or("Not a recording.")?;
+    let data = f.data.trim().to_string();
+    if data.len() > MAX_MEDIA * 4 / 3 + 16 {
+        return Err(format!("{name} is too big (20 MB at most)."));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&data)
+        .map_err(|_| format!("{name} could not be read."))?;
+    let real = match kind {
+        "mp4" => bytes.get(4..8) == Some(b"ftyp"),
+        "wav" => bytes.starts_with(b"RIFF"),
+        _ => bytes.starts_with(b"ID3") || bytes.first() == Some(&0xff),
+    };
+    if !real {
+        return Err(format!("{name} is not what its name says."));
+    }
+    let note = crate::chats::Attachment {
+        name,
+        text: format!(
+            "({} that came with this message)",
+            if kind == "mp4" {
+                "a film"
+            } else {
+                "a recording"
+            }
+        ),
+        truncated: false,
+    };
+    Ok((
+        note,
+        ai::Media {
+            kind: kind.into(),
+            data,
+        },
+    ))
+}
+
 /// The text the model sees for the attached files.
 pub fn prompt_block(items: &[Extracted]) -> String {
     let mut out = String::new();
@@ -200,6 +251,19 @@ mod tests {
 
     fn b64(b: &[u8]) -> String {
         base64::engine::general_purpose::STANDARD.encode(b)
+    }
+
+    #[test]
+    fn a_recording_is_one_by_its_bytes_too() {
+        let up = |name: &str, b: &[u8]| Upload {
+            name: name.into(),
+            data: b64(b),
+        };
+        let (note, m) = media(up("talk.MP3", b"ID3xxxx")).unwrap();
+        assert_eq!((note.name.as_str(), m.kind.as_str()), ("talk.MP3", "mp3"));
+        assert!(media(up("film.mp4", b"\0\0\0\x18ftypmp42")).is_ok());
+        assert!(media(up("film.mp4", b"<html>")).is_err());
+        assert_eq!(media_kind("notes.txt"), None);
     }
 
     #[test]

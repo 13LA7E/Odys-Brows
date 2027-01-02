@@ -53,7 +53,7 @@ if (Look.private) {
 
     private fun time() {
         val now = Calendar.getInstance()
-        hello.text = when (now.get(Calendar.HOUR_OF_DAY)) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" } + if (Prefs.greetingName.isBlank()) "" else ", ${Prefs.greetingName.trim()}"
+        hello.text = greeting(now)
         hello.visibility = if (Prefs.showGreeting) VISIBLE else GONE
         clock.visibility = if (Prefs.showClock) VISIBLE else GONE; day.visibility = clock.visibility
         val long = when (Prefs.clock) { "24-hour" -> true; "12-hour" -> false; else -> DateFormat.is24HourFormat(context) }
@@ -161,3 +161,5 @@ object Wallpaper {
         file(c).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
     }.getOrDefault(false)
 }
+
+fun greeting(now: Calendar = Calendar.getInstance()) = when (now.get(Calendar.HOUR_OF_DAY)) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" } + if (Prefs.greetingName.isBlank()) "" else ", ${Prefs.greetingName.trim()}"

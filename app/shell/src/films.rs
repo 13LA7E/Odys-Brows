@@ -190,6 +190,8 @@ fn clock(s: f64) -> String {
     }
 }
 
+const PAST_PROXY: &str = "Videos can’t be saved while a VPN extension or a proxy is on: the site would see your real address.";
+
 impl Shell {
     /// The button was pressed: in the card for what plays in `frame`, else for the video that was pointed
     /// at or that the page is about.
@@ -264,8 +266,7 @@ impl Shell {
             ""
         };
         if CefEngine.downloads_go_past_proxy() {
-            let why = "Videos can’t be saved while a VPN extension is on: the site would see your real address.";
-            return self.show_films(why, false);
+            return self.show_films(PAST_PROXY, false);
         }
         if v.guarded && mine.iter().all(|l| !l.list) {
             self.finding.rest.clear();
@@ -366,6 +367,22 @@ impl Shell {
         film: Film,
         private: bool,
     ) {
+        // Our own downloader goes past a VPN extension or a proxy, also at another try.
+        if CefEngine.downloads_go_past_proxy() {
+            match view {
+                Some(view) if private && film.whole => self.in_private(move |_, path| {
+                    CefEngine.download_privately(view, &film.url, path);
+                }),
+                _ => {
+                    self.finding = Finding {
+                        n: self.finding.n + 1,
+                        ..Default::default()
+                    };
+                    self.show_films(PAST_PROXY, false);
+                }
+            }
+            return;
+        }
         let path = segdl::place_for(&name);
         let begin = move |s: &mut Shell, path| {
             s.resumed += 1;
@@ -383,20 +400,28 @@ impl Shell {
     /// A link or a picture of a page, straight into the private folder.
     pub(crate) fn keep_privately(&mut self, view: ViewId, url: String) {
         let web = url.starts_with("http://") || url.starts_with("https://");
-        if !web || CefEngine.downloads_go_past_proxy() {
-            self.in_private(move |_, path| CefEngine.download_privately(view, &url, path));
-            return;
-        }
-        // Our own downloader, which leaves no trace outside the private folder.
         let page = self.tab_urls.get(&view).cloned().unwrap_or_default();
-        let film = Film {
-            url: url.clone(),
-            page: page.clone(),
-            whole: true,
-            ..Default::default()
-        };
-        CefEngine.name_of_file(&page, &url, move |name| {
-            on_shell(move |s| s.fetch_film(Some(view), name, film, true));
+        // The folder first: whoever leaves it closed has asked the site for nothing.
+        self.in_private(move |_, path| {
+            if !web || CefEngine.downloads_go_past_proxy() {
+                return CefEngine.download_privately(view, &url, path);
+            }
+            // Our own downloader, which leaves no trace outside the private folder. What it isn't given
+            // (behind a password of the server, a certificate) Chromium may get.
+            CefEngine.name_of_file(&page.clone(), &url.clone(), move |name| {
+                on_shell(move |s| match name {
+                    None => CefEngine.download_privately(view, &url, path),
+                    Some(name) => {
+                        let film = Film {
+                            url,
+                            page,
+                            whole: true,
+                            ..Default::default()
+                        };
+                        s.fetch_film(Some(view), name, film, true);
+                    }
+                });
+            });
         });
     }
 

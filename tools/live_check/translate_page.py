@@ -23,6 +23,7 @@ class M(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_POST(self):
+        if self.path.startswith('/api/'): self.rfile.read(int(self.headers.get('Content-Length', 0))); self.send_error(404); return  # asked what it can do: it doesn't say
         body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
         texts = json.loads(body['messages'][-1]['content'])
         asked.append((texts, body['messages'][0]['content']))

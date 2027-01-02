@@ -56,7 +56,8 @@ class Cards(c: Context, private val bar: Helm, behind: () -> Backdrop?, private 
         scroll.alpha = ((s - .4f) / .45f).coerceIn(0f, 1f)
         invalidateOutline()
     }
-    /** On its way back it answers to no finger any more. */
+    /** On its way back it answers to no finger any more, nor does it keep one from what it lay over. */
+    override fun dispatchTouchEvent(e: android.view.MotionEvent) = finds(isOpen, e) && super.dispatchTouchEvent(e)
     override fun onInterceptTouchEvent(e: android.view.MotionEvent) = !isOpen || super.onInterceptTouchEvent(e)
 
     fun column(pad: Int = 0) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }

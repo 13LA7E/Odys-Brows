@@ -17,7 +17,7 @@ import android.widget.TextView
 /** Whole-screen pages of the app itself: settings, history, bookmarks, passwords. One lies on the other; Back goes one down. */
 @SuppressLint("ViewConstructor")
 class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Unit) : FrameLayout(ui) {
-    private class Leaf(val name: String, val fill: Sheet.() -> Unit, val gone: () -> Unit) { var view: View? = null; var at = 0 }
+    private class Leaf(val name: String, val fill: Sheet.() -> Unit, val gone: () -> Unit) { var view: View? = null; var foot: View? = null; var at = 0 }
     private val pile = ArrayList<Leaf>()
     private val pad = android.graphics.Rect()
     val isOpen get() = pile.isNotEmpty()
@@ -26,18 +26,31 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
 
     init { setBackgroundColor(Look.BG); isClickable = true; visibility = INVISIBLE; alpha = 0f; tag = false; elevation = ui.dp(9f) /* over the trail, which has 8 */; addView(Sky(ui, 60, 5), LayoutParams(-1, -1)); accessibilityPaneTitle = "Page" }
 
+    private var peeked: Pair<String, Sheet.() -> Unit>? = null
+    private var peeking = false
+    /** What the page that `act` opens would hold, without opening it. */
+    fun peek(act: () -> Unit): Sheet {
+        peeking = true
+        try { act() } finally { peeking = false }
+        return Sheet(ui, this).apply { orientation = LinearLayout.VERTICAL; peeked?.second?.invoke(this); peeked = null }
+    }
+
     fun open(name: String, gone: () -> Unit = {}, fill: Sheet.() -> Unit) {
-        pile.lastOrNull()?.let { l -> l.at = (l.view as ScrollView).scrollY; l.view?.visibility = GONE }
+        if (peeking) { peeked = name to fill; return }
+        pile.lastOrNull()?.let { l -> l.at = (l.view as ScrollView).scrollY; l.view?.visibility = GONE; l.foot?.visibility = GONE }
         val l = Leaf(name, fill, gone)
         pile += l
         put(l, true)
         if (pile.size == 1) { appear(true, dp(24f)); changed(true) }
+        ui.player.cover(pile.size - 1)
     }
+
+    override fun dispatchTouchEvent(e: android.view.MotionEvent) = finds(isOpen, e) && super.dispatchTouchEvent(e)
 
     private fun put(l: Leaf, coming: Boolean) {
         val col = Sheet(ui, this).apply { orientation = LinearLayout.VERTICAL }
-        l.view?.let(::removeView)
-        val s = ScrollView(context).apply { slimBar(); clipToPadding = false; setPadding(pad.left, pad.top, pad.right, pad.bottom); isFillViewport = true }
+        l.view?.let(::removeView); l.foot?.let(::removeView); l.foot = null
+        val s = Scroll(context).apply { slimBar(); clipToPadding = false; setPadding(pad.left, pad.top, pad.right, pad.bottom); isFillViewport = true }
         s.addView(col, ViewGroup.LayoutParams(-1, -2))
         l.view = s
         addView(s, LayoutParams(-1, -1))
@@ -48,24 +61,81 @@ class Sheets(private val ui: MainActivity, private val changed: (Boolean) -> Uni
         if (coming && Motion.on && pile.size > 1) { s.alpha = 0f; s.translationX = dp(24f); s.animate().alpha(1f).translationX(0f).setDuration(Motion.CALM).setInterpolator(Motion.OUT).start() }
     }
 
+    /** A strip that stays at the lower edge, above the keyboard, while the page on top scrolls. */
+    fun foot(v: View) {
+        val l = pile.last()
+        v.setBackgroundColor(Look.BG); v.isClickable = true
+        l.foot = v; addView(v, LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
+        v.addOnLayoutChangeListener { _, _, top, _, bottom, _, was, _, end -> if (bottom - top != end - was) post { if (l.foot === v) inset(l) } }
+    }
+    private fun inset(l: Leaf) {
+        // The pill is not there while a page is open, so the strip needs no room for it.
+        val b = (pad.bottom - dp(32)).coerceAtLeast(0)
+        l.view?.setPadding(pad.left, pad.top, pad.right, if (l.foot == null) pad.bottom else b + l.foot!!.height)
+        l.foot?.let { f -> f.setPadding(pad.left, 0, pad.right, 0); (f.layoutParams as LayoutParams).let { if (it.bottomMargin != b) { it.bottomMargin = b; f.layoutParams = it } } }
+    }
+
+    /** To the end of the page on top; `near`: only for somebody who reads there already. */
+    fun down(near: Boolean = false) {
+        val s = pile.lastOrNull()?.view as? ScrollView ?: return
+        val end = s.getChildAt(0).height + s.paddingBottom + s.paddingTop - s.height
+        // Twice: a page drawn anew first goes to where it was.
+        if (!near || end - s.scrollY < dp(200)) s.post { s.post { s.scrollTo(0, Int.MAX_VALUE / 2) } }
+    }
+
     /** Draws the page on top anew, where it was scrolled to. */
     fun refresh() { pile.lastOrNull()?.let { l -> l.at = l.view?.scrollY ?: 0; put(l, false) } }
 
     fun back() {
         val l = pile.removeLastOrNull() ?: return
         ui.hideKeyboard()
-        if (pile.isEmpty()) { appear(false, dp(24f)); val v = l.view; postDelayed({ removeView(v) }, Motion.QUICK + 20); changed(false) } else { removeView(l.view); refresh(); pile.last().view?.visibility = VISIBLE }
+        if (pile.isEmpty()) { appear(false, dp(24f)); val v = l.view; val f = l.foot; postDelayed({ removeView(v); removeView(f) }, Motion.QUICK + 20); changed(false) } else { removeView(l.view); removeView(l.foot); refresh(); pile.last().view?.visibility = VISIBLE }
+        ui.player.uncover(pile.size)
         l.gone()
     }
 
-    fun closeAll() { while (isOpen) back() }
+    fun closeAll(to: Int = 0) { while (pile.size > to) back() }
 
-    fun room(l: Int, t: Int, r: Int, b: Int) { pad.set(l, t, r, b); for (x in pile) x.view?.setPadding(l, t, r, b) }
+    fun room(l: Int, t: Int, r: Int, b: Int) { pad.set(l, t, r, b); pile.forEach(::inset) }
+}
+
+/** Keeps one of its parts at the top while the rest goes by below it, where there is the height for it. */
+private class Scroll(c: Context) : ScrollView(c) {
+    var held: View? = null
+    private fun holds() = held?.let { height > dp(560) || it.height < dp(72) } == true
+    private fun place() { held?.let { h -> h.translationY = if (holds()) maxOf(0, scrollY - h.top).toFloat() else 0f; h.isActivated = h.translationY > 0f } }
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) { super.onScrollChanged(l, t, oldl, oldt); place() }
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); place() }
+    // What is looked for must not end up under it.
+    override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int = super.computeScrollDeltaToGetChildRectOnScreen(if (holds()) android.graphics.Rect(rect).apply { top -= held!!.height } else rect)
 }
 
 /** What stands on such a page, from top to bottom. */
 @SuppressLint("ViewConstructor")
 class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui) {
+    /** One setting: its name and words, the group it stands in, and what is drawn for it. */
+    class Line(val name: String, val note: String, val group: String, vararg val views: View)
+    val lines = ArrayList<Line>()
+    private var inGroup = ""
+
+    /** Stays at the top while the page goes by. */
+    fun hold(v: View, height: Int, side: Int = dp(24), above: Int = dp(4), below: Int = dp(12)) {
+        val under = android.graphics.Paint()
+        val box = object : FrameLayout(ui) {
+            // Up to the very top, also behind the phone's own signs there.
+            override fun onDraw(c: android.graphics.Canvas) { if (isActivated) { under.color = Look.BG; c.drawRect(0f, -dp(300f), width.toFloat(), this.height.toFloat(), under) } }
+            override fun dispatchSetActivated(on: Boolean) { super.dispatchSetActivated(on); invalidate() }
+        }
+        box.setWillNotDraw(false); box.outlineProvider = null; box.translationZ = dp(1f)
+        box.setPadding(side, above, side, below)
+        box.addView(v, FrameLayout.LayoutParams(-1, height, Gravity.CENTER))
+        clipChildren = false
+        addView(box, LayoutParams(-1, -2))
+        post { (parent as? Scroll)?.let { it.clipChildren = false; it.held = box; it.requestLayout() } }
+    }
+
+    fun foot(v: View) = sheets.foot(v)
+
     /** Two fingers drawn apart (1) or together (-1) on it. */
     var pinched: ((Int) -> Unit)? = null
     private val pinch by lazy { android.view.ScaleGestureDetector(ui, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -89,7 +159,7 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
 
     fun words(text: CharSequence, size: Float = 14f, color: Int = Look.MUTED) = ui.text(text, size, color, oneLine = false).also { it.setPadding(dp(24), dp(4), dp(24), dp(10)); addView(it) }
 
-    fun group(name: String) = addView(ui.text(name, 14.5f, Look.STRONG, 600).apply { setPadding(dp(24), dp(22), dp(24), dp(4)); isAccessibilityHeading = true })
+    fun group(name: String) { inGroup = name; addView(ui.text(name, 14.5f, Look.STRONG, 600).apply { setPadding(dp(24), dp(22), dp(24), dp(4)); isAccessibilityHeading = true }) }
 
     /** A line with a name, words below it, and something at its right. */
     fun row(name: String, note: String = "", icon: Drawable? = null, right: View? = null, act: (() -> Unit)? = null, hold: (() -> Unit)? = null): LinearLayout {
@@ -103,6 +173,7 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
         if (act != null) { r.background = ui.press(null, 0f); r.setOnClickListener { act() }; r.contentDescription = listOf(name, (right as? TextView)?.text ?: "", note).filter { it.isNotEmpty() }.joinToString(", ") }
         if (hold != null) r.setOnLongClickListener { hold(); true }
         addView(r)
+        lines += Line(name, note, inGroup, r)
         return r
     }
 
@@ -141,6 +212,7 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
             override fun afterTextChanged(s: Editable) = set(s.toString())
         })
         addView(f, LayoutParams(-1, if (lines > 1) -2 else dp(48)).apply { marginStart = dp(24); marginEnd = dp(24); bottomMargin = dp(8) })
+        if (name.isNotEmpty()) this.lines += Line(name, hint, inGroup, getChildAt(childCount - 2), f)
         return f
     }
 
@@ -159,5 +231,6 @@ class Sheet(private val ui: MainActivity, val sheets: Sheets) : LinearLayout(ui)
             }
         }.apply { contentDescription = if (n == now) "$n, chosen" else n; background = ui.press(null, dp(24f)); setOnClickListener { set(n) } }, dp(48), dp(48))
         addView(line)
+        lines += lines.removeAt(lines.lastIndex).let { Line(it.name, it.note, it.group, *it.views, line) }
     }
 }

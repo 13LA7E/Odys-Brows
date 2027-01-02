@@ -1,20 +1,24 @@
 // The assistant page (constellations://chat): a proper chat with your assistant.
 //   - history on the left (pinned, then by day), search, rename, pin, delete
-//   - header with the chat title, the model in use, what the assistant may do, export and delete
+//   - a start with one thing to look at: the field, in the middle; a few ways to begin below it. With the first
+//     message the field goes down to its place
+//   - header with the chat title; pin, export and delete behind "More"
 //   - messages: your pictures, copy / edit on your messages, copy / ask again on answers, steps the
 //     assistant took (collapsed), sources, code blocks with a Copy button, tables
-//   - composer: attach pictures (button, paste, drag and drop), screenshot of the page you were on
-//     (visible part or the whole page), "this page" as reference, Enter to send, Stop while it works
+//   - composer: the plus holds files, screenshots, "this page" and what the assistant may do; pictures also by
+//     paste and drag and drop; the model in use, voice, Enter to send, Stop while it works
 // The DOM is built once and updated in place (chatUpdate), so streaming an answer never loses what
 // you are typing or where you scrolled.
 
 import { interfaceScale } from './interface.js';
 import { renderMarkdown } from './markdown.js';
+import { Spring } from './spring.js';
 import { thinkingStars } from './helm.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const STAR = 'M12 2C12.8 8.5 15.5 11.2 22 12C15.5 12.8 12.8 15.5 12 22C11.2 15.5 8.5 12.8 2 12C8.5 11.2 11.2 8.5 12 2Z';
 const ICON = {
+  branch: 'M6 3v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9a9 9 0 0 1-9 9',
   plus: 'M12 5v14M5 12h14',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   pencil: 'M4 20h4L19 9l-4-4L4 16v4z',
@@ -47,6 +51,12 @@ function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text != null) e.textContent = text;
+  return e;
+}
+
+function svg(tag, attrs) {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   return e;
 }
 
@@ -182,10 +192,14 @@ function switcher(pos, count, onChange, label) {
 }
 
 let mounted = null;
-const draft = { images: [], files: [], usePage: false };
+const draft = { images: [], files: [], usePage: false, handsOff: false, make: '' };
 const MAX_PICTURES = 4;
 const MAX_FILES = 3;
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
+/** Sound and film, and what a model has to take for them. */
+const MEDIA = { mp3: 'audio', wav: 'audio', mp4: 'video' };
+const mediaKind = (name) => MEDIA[String(name).split('.').pop().toLowerCase()];
 let mountedMic = null;
 
 function greeting(name) {
@@ -194,11 +208,12 @@ function greeting(name) {
   return name ? `${g}, ${name}` : g;
 }
 
+// What to begin with; `true`: the page you were on goes along.
 const SUGGESTIONS = [
-  ['search', 'Search the web for today’s top tech news'],
-  ['page', 'Summarise the page I have open'],
-  ['pencil', 'Explain how a web browser shows a page, in simple steps'],
-  ['tools', 'Find a good pasta recipe and open it for me'],
+  ['Summarise the page I have open', true],
+  ['Look up today’s top tech news', false],
+  ['Explain how a browser shows a page, in simple steps', false],
+  ['Find a good pasta recipe and open it for me', false],
 ];
 
 function lightbox(src) {
@@ -260,14 +275,15 @@ function addCopyButtons(body) {
   });
 }
 
-function stepsBlock(steps, done, hasText) {
+function stepsBlock(steps, done, hasText, tools = []) {
   const d = el('details', 'ans-steps-box');
   d.style.cssText = 'margin-bottom:10px;';
   // open while it is working, collapsed once the answer is there
   d.open = !done && !hasText;
   const sum = el('summary');
   sum.style.cssText = 'cursor:pointer;color:var(--text-muted);font-size:12.5px;display:flex;align-items:center;gap:6px;list-style:none;';
-  sum.append(icon('steps', 13), el('span', null, `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`));
+  const count = `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`;
+  sum.append(icon('steps', 13), el('span', 'ans-used', tools.length ? `Used ${tools.join(', ')}` : count));
   d.append(sum);
   const box = el('div', 'ans-steps');
   box.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin:8px 0 0 4px;';
@@ -284,27 +300,67 @@ function stepsBlock(steps, done, hasText) {
   return d;
 }
 
+/** Turns the numbers behind sentences, [2] or [1, 3], into buttons for those sources. */
+function cite(body, sources, openLink) {
+  if (!sources.length) return;
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest('code, a, button') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+  const all = [];
+  while (walk.nextNode()) all.push(walk.currentNode);
+  for (const node of all) {
+    const parts = node.data.split(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/);
+    if (parts.length < 3) continue;
+    const out = document.createDocumentFragment();
+    parts.forEach((t, i) => {
+      const ns = i % 2 ? t.split(',').map(Number) : [];
+      if (!(i % 2)) { out.append(t); return; }
+      if (!ns.every((n) => sources[n - 1]?.url)) { out.append(`[${t}]`); return; }
+      for (const n of ns) {
+        const b = el('button', 'cite', String(n));
+        b.dataset.n = n;
+        b.title = sources[n - 1].title || sources[n - 1].url;
+        b.setAttribute('aria-label', `Source ${n}: ${b.title}`);
+        b.addEventListener('click', () => openLink(sources[n - 1].url));
+        out.append(b);
+      }
+    });
+    node.replaceWith(out);
+  }
+}
+
 function fillAssistant(col, msg, ctx, done) {
   col.replaceChildren();
   const steps = msg.steps || [];
-  if (steps.length) col.append(stepsBlock(steps, done, !!msg.text));
+  if (steps.length) col.append(stepsBlock(steps, done, !!msg.text, msg.tools));
+  if ((msg.images || []).length) col.append(thumbs(msg.images));
   if (!msg.text && !done) col.append(thinkingStars());
   if (msg.text) {
     const body = el('div', `md chat-answer${done ? '' : ' streaming'}`);
     body.style.cssText = 'font-size:15px;line-height:1.65;color:var(--text);';
     renderMarkdown(body, msg.text, ctx.actions.openLink);
+    cite(body, msg.sources || [], ctx.actions.openLink);
     if (done) addCopyButtons(body);
     col.append(body);
   }
   if (msg.sources && msg.sources.length) {
     const row = el('div', 'ans-sources');
     row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;';
-    msg.sources.slice(0, 8).forEach((s) => {
-      const chip = el(s.url ? 'button' : 'span', null, s.title || s.url);
-      chip.style.cssText = 'height:26px;max-width:240px;padding:0 10px;border-radius:var(--r-chip);background:var(--w-field);display:inline-flex;align-items:center;font-size:12.5px;color:var(--text-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (s.url ? 'border:0;font:inherit;font-size:12.5px;cursor:pointer;' : '');
+    // Those the answer names come first; the rest wait behind one button.
+    const named = new Set([...col.querySelectorAll('.cite')].map((c) => Number(c.dataset.n)));
+    const list = msg.sources.map((s, i) => ({ ...s, n: i + 1 })).sort((a, b) => named.has(b.n) - named.has(a.n));
+    const first = named.size ? Math.min(named.size, 8) : 5;
+    list.forEach((s, i) => {
+      const chip = el(s.url ? 'button' : 'span', 'ans-source');
+      chip.append(el('b', null, String(s.n)), el('span', null, s.title || s.url));
+      chip.title = s.url || '';
+      chip.hidden = i >= first;
       if (s.url) chip.addEventListener('click', () => ctx.actions.openLink(s.url));
       row.append(chip);
     });
+    if (list.length > first) {
+      const more = el('button', 'ans-source', `${list.length - first} more`);
+      more.addEventListener('click', () => { row.querySelectorAll('[hidden]').forEach((c) => { c.hidden = false; }); more.remove(); });
+      row.append(more);
+    }
     col.append(row);
   }
 }
@@ -397,7 +453,8 @@ function messageNode(msg, index, ctx, animate) {
   acts.append(
     iconButton('copy', 'Copy answer', async () => { const ok = await copyText(msg.text); ctx.toast(ok ? 'Copied' : 'Could not copy'); }),
     iconButton('speaker', 'Read aloud', () => ctx.speak(content.querySelector('.chat-answer')?.textContent || msg.text), 'chat-speak'),
-    iconButton('refresh', 'Ask again', () => ctx.actions.send({ regenerate: true, text: ctx.lastUserText(index) }), 'chat-regen'),
+    ...(ctx.saved() ? [iconButton('branch', 'Go on from here in a new chat', () => ctx.actions.branch(index), 'chat-branch')] : []),
+    iconButton('refresh', 'Ask again', () => ctx.actions.send({ regenerate: true, text: ctx.lastUserText(index), make: (msg.images || []).length ? 'picture' : msg.text?.startsWith('The film is in your downloads') ? 'film' : '' }), 'chat-regen'),
   );
   if (msg.time) { const t = el('span', null, clock(msg.time)); t.style.cssText = 'font-size:11.5px;color:var(--text-muted);margin-left:6px;'; acts.append(t); }
   col.append(acts);
@@ -414,12 +471,21 @@ export function renderChatPage(container, state, actions) {
   try { sideOpen = localStorage.getItem('chat_side') !== 'closed'; } catch (_) { /* default */ }
 
   const root = el('div', 'chat-page');
-  root.style.cssText = 'position:absolute;inset:0;display:flex;overflow:hidden;color:var(--text);';
 
   // ---------------- history column
   const side = el('aside', 'chat-side');
-  const applySide = () => { side.style.width = sideOpen ? '272px' : '0px'; side.style.padding = sideOpen ? '20px 12px var(--clear-bottom) 16px' : '0'; side.style.opacity = sideOpen ? '1' : '0'; };
-  side.style.cssText = 'flex:none;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;transition:width var(--dur-slow) var(--ease-in-out),opacity var(--dur-base) var(--ease-out);';
+  // Where there is no room beside the conversation the list lies over it, and is away until it is asked for.
+  let narrow = false;
+  const applySide = () => { root.classList.toggle('side-away', !sideOpen); side.inert = !sideOpen; };
+  new ResizeObserver(([e]) => {
+    const now = e.contentRect.width < 860;
+    if (now === narrow) return;
+    narrow = now;
+    root.classList.toggle('narrow', narrow);
+    sideOpen = false;
+    if (!narrow) try { sideOpen = localStorage.getItem('chat_side') !== 'closed'; } catch (_) { sideOpen = true; }
+    applySide();
+  }).observe(root);
   applySide();
   const top = el('div');
   top.style.cssText = 'display:flex;gap:8px;margin:36px 0 12px;';
@@ -427,7 +493,7 @@ export function renderChatPage(container, state, actions) {
   newBtn.type = 'button';
   newBtn.style.cssText = 'flex:1;height:38px;border:0;border-radius:var(--r-row);background:var(--accent);color:var(--on-accent);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;';
   newBtn.append(icon('plus', 15), el('span', null, 'New chat'));
-  newBtn.addEventListener('click', () => actions.newChat());
+  newBtn.addEventListener('click', () => { if (narrow) setSide(false); actions.newChat(); });
   top.append(newBtn);
   const searchBox = el('div');
   searchBox.style.cssText = 'display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:var(--r-row);background:var(--w-field);color:var(--text-muted);margin-bottom:10px;';
@@ -455,42 +521,67 @@ export function renderChatPage(container, state, actions) {
 
   // ---------------- conversation
   const main = el('div', 'chat-main');
-  main.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;position:relative;';
+  main.addEventListener('pointerdown', () => { if (narrow && sideOpen) setSide(false); });
+  side.addEventListener('click', (e) => { if (narrow && e.target.closest('.chat-item-open')) setSide(false); });
+  side.addEventListener('keydown', (e) => { if (e.key === 'Escape' && narrow) { e.stopPropagation(); setSide(false); toggle.focus(); } });
 
   const head = el('div', 'chat-head');
   head.style.cssText = 'display:flex;align-items:center;gap:8px;padding:56px 24px 6px 16px;min-height:44px;box-sizing:border-box;';
-  const toggle = iconButton('sidebar', 'Show or hide the chat list', () => { sideOpen = !sideOpen; try { localStorage.setItem('chat_side', sideOpen ? 'open' : 'closed'); } catch (_) { /* ignore */ } applySide(); }, 'chat-side-toggle');
+  const setSide = (open) => {
+    sideOpen = open;
+    if (!narrow) try { localStorage.setItem('chat_side', open ? 'open' : 'closed'); } catch (_) { /* ignore */ }
+    applySide();
+  };
+  const toggle = iconButton('sidebar', 'Show or hide the chat list', () => { setSide(!sideOpen); if (narrow && sideOpen) search.focus(); }, 'chat-side-toggle');
   const title = el('div', 'chat-title');
   title.style.cssText = 'flex:1;min-width:0;font-size:15px;font-weight:500;color:var(--text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 8px;border-radius:var(--r-row);cursor:text;';
   title.title = 'Click to rename';
   const modelBtn = el('button', 'chat-model');
   modelBtn.type = 'button';
-  modelBtn.style.cssText = 'border:0;background:var(--w-field);color:var(--text-soft);font:inherit;font-size:12.5px;padding:5px 10px;border-radius:var(--r-chip);cursor:pointer;display:flex;align-items:center;gap:6px;max-width:220px;';
-  const toolsBtn = iconButton('tools', 'What the assistant may do', () => togglePopover('tools'), 'chat-tools-btn');
-  const pinBtn = iconButton('pin', 'Pin this chat', () => { if (state.chat?.id) actions.pin(state.chat.id, !state.chat.pinned); }, 'chat-pin-btn');
+  modelBtn.title = 'Who answers';
   const moreBtn = iconButton('more', 'More', () => togglePopover('more'), 'chat-more-btn');
-  head.append(toggle, title, modelBtn, toolsBtn, pinBtn, moreBtn);
+  head.append(toggle, title, moreBtn);
 
   const pop = el('div', 'chat-pop');
   pop.style.cssText = 'display:none;position:absolute;z-index:60;min-width:220px;border-radius:var(--r-popover);background:var(--surface);box-shadow:var(--shadow-popover);padding:6px;';
   main.append(head, pop);
-  const closePop = () => { pop.style.display = 'none'; pop.dataset.kind = ''; };
-  const place = (anchor) => { const a = anchor.getBoundingClientRect(); const m = main.getBoundingClientRect(); const z = interfaceScale(); pop.style.left = `${Math.max(8, Math.min(m.width / z - 240, (a.right - m.left) / z - 220))}px`; pop.style.top = `${(a.bottom - m.top) / z + 6}px`; };
+  let popFrom = null;
+  const closePop = (back) => { pop.style.display = 'none'; pop.dataset.kind = ''; popFrom?.setAttribute('aria-expanded', 'false'); if (back) popFrom?.focus(); popFrom = null; };
+  const place = (anchor) => {
+    const a = anchor.getBoundingClientRect(); const m = main.getBoundingClientRect(); const z = interfaceScale();
+    popFrom = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    pop.style.display = 'block';
+    pop.style.maxHeight = '';
+    const h = pop.offsetHeight; const below = (m.bottom - a.bottom) / z - 14; const above = (a.top - m.top) / z - 14;
+    const under = below >= Math.min(h, above);
+    pop.style.maxHeight = `${Math.max(120, under ? below : above)}px`;
+    pop.style.left = `${Math.max(8, Math.min(m.width / z - pop.offsetWidth - 8, (a.left - m.left) / z))}px`;
+    pop.style.top = `${under ? (a.bottom - m.top) / z + 6 : (a.top - m.top) / z - Math.min(h, above) - 6}px`;
+  };
+  // With the keyboard: the arrows go through it, Esc closes it and goes back to its button.
+  pop.addEventListener('keydown', (e) => {
+    const all = [...pop.querySelectorAll('button')]; const i = all.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(true); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus(); }
+  });
   const item = (label, onClick, opts = {}) => {
     const b = el('button', 'chat-pop-item');
     b.type = 'button';
     b.style.cssText = 'width:100%;border:0;background:none;color:var(--text);font:inherit;font-size:13.5px;text-align:left;padding:8px 10px;border-radius:var(--r-row);cursor:pointer;display:flex;align-items:center;gap:8px;';
-    if (opts.icon) b.append(icon(opts.icon, 14));
+    if (opts.icon) b.append(icon(opts.icon, 15));
+    if (opts.check !== undefined) b.setAttribute('aria-pressed', opts.check ? 'true' : 'false');
     const t = el('span', null, label); t.style.cssText = 'flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
     b.append(t);
     if (opts.check) b.append(icon('check', 14));
     if (opts.danger) b.style.color = 'var(--text-soft)';
     b.addEventListener('mouseenter', () => { b.style.background = 'var(--w-hover-row)'; });
     b.addEventListener('mouseleave', () => { b.style.background = 'none'; });
-    b.addEventListener('click', () => { closePop(); onClick(); });
+    b.addEventListener('click', () => { closePop(true); onClick(); });
     return b;
   };
   const switchRow = (label, hint, on, onChange) => {
+    let now = on;
     const r = el('div', 'chat-pop-switch');
     r.style.cssText = 'display:flex;align-items:center;gap:12px;padding:8px 10px;';
     const t = el('div'); t.style.cssText = 'flex:1;';
@@ -506,7 +597,14 @@ export function renderChatPage(container, state, actions) {
     const k = el('span');
     k.style.cssText = `position:absolute;top:2px;width:18px;height:18px;border-radius:9px;background:${on ? 'var(--toggle-knob, var(--white))' : 'var(--white)'};left:${on ? '18px' : '2px'};transition:left .15s ease;`;
     sw.append(k);
-    sw.addEventListener('click', () => onChange(!on));
+    sw.addEventListener('click', () => {
+      now = !now;
+      sw.setAttribute('aria-checked', now ? 'true' : 'false');
+      sw.style.background = now ? 'var(--accent)' : 'var(--w-toggle-off)';
+      k.style.left = now ? '18px' : '2px';
+      k.style.background = now ? 'var(--toggle-knob, var(--white))' : 'var(--white)';
+      onChange(now);
+    });
     r.append(t, sw);
     return r;
   };
@@ -521,25 +619,51 @@ export function renderChatPage(container, state, actions) {
       if (!ms.length && !state.aiModels?.error) { const e = el('div', null, 'Loading models…'); e.style.cssText = 'padding:8px 10px;font-size:12.5px;color:var(--text-muted);'; pop.append(e); }
       ms.forEach((name) => pop.append(item(name, () => actions.setModel(name), { check: name === state.aiConfig?.model })));
       place(modelBtn);
-    } else if (kind === 'tools') {
+    } else if (kind === 'sees') {
+      const a = state.aiAbout || {};
+      const most = can(state).context;
+      const used = a.used || 0;
+      pop.append(el('div', 'chat-pop-head', 'What the assistant sees'));
+      pop.append(el('div', 'chat-pop-note plain', most
+        ? `This conversation takes about ${about(used)} of ${about(most)} tokens.${used > most * 0.6 ? ' Soon the oldest messages are left out. A new chat starts empty.' : ''}`
+        : `This conversation takes about ${about(used)} tokens. The model doesn’t say how many fit.`));
+      const bar = el('div', 'chat-full');
+      if (most) { bar.append(el('i')); bar.firstChild.style.width = `${Math.min(100, (used / most) * 100)}%`; pop.append(bar); }
+      if (a.tab) pop.append(switchRow(a.tab[1] || a.tab[0], 'Your last web page. It may look at it by itself.', !draft.handsOff, (v) => { draft.handsOff = !v; refreshComposer(); }));
+      for (const p of a.pieces || []) pop.append(switchRow(p.name, p.tokens === 1 ? 'About 1 token' : `About ${about(p.tokens)} tokens`, p.seen, (v) => actions.seen(p.at, p.piece, v)));
+      if ((a.servers || []).length) pop.append(el('div', 'chat-pop-note plain', `It can also use the tools of ${a.servers.join(', ')}. You are asked first.`));
+      place(roomBtn);
+    } else if (kind === 'plus') {
+      const tools = set.aiTools !== false;
+      const control = switchRow('Use the page', 'Click, type and scroll in your last web tab. It asks before anything risky.', set.aiControl !== false && tools, (v) => { actions.setSetting('aiControl', v); if (v) actions.setSetting('aiTools', true); });
+      const note = el('div', 'chat-pop-note', 'The assistant may');
       pop.append(
-        switchRow('Search and open pages', 'Search the web, read pages, open tabs.', set.aiTools !== false, (v) => { actions.setSetting('aiTools', v); closePop(); }),
-        switchRow('Control the page', 'Click, type and scroll on your last web tab. It asks before risky clicks.', set.aiControl !== false && set.aiTools !== false, (v) => { actions.setSetting('aiControl', v); closePop(); }),
+        item(takes(state, 'image') ? 'Pictures or files' : 'Files', () => file.click(), { icon: 'clip' }),
+        item('The page you were on', () => { draft.usePage = !draft.usePage; refreshComposer(); ta.focus(); }, { icon: 'page', check: draft.usePage }),
+        ...(takes(state, 'image') ? [
+          item('Screenshot of what you saw', () => actions.capture(false), { icon: 'camera' }),
+          item('Screenshot of the whole page', () => actions.capture(true), { icon: 'camera' }),
+        ] : []),
+        note,
+        switchRow('Look things up', 'Search the web, read pages, open tabs.', tools, (v) => { actions.setSetting('aiTools', v); }),
+        control,
+        item('Tools of other programs', () => actions.openTools(), { icon: 'tools' }),
       );
-      place(toolsBtn);
+      place(plusBtn);
     } else {
       pop.append(
+        item(state.chat?.pinned ? 'Unpin this chat' : 'Pin this chat', () => actions.pin(state.chat.id, !state.chat.pinned), { icon: 'pin' }),
         item('Save as Markdown', () => actions.exportChat(state.chat.id), { icon: 'download' }),
         item('Delete this chat', () => actions.deleteChat(state.chat.id), { icon: 'trash', danger: true }),
       );
       place(moreBtn);
     }
-    pop.style.display = 'block';
+    (pop.querySelector('[aria-pressed="true"]') || pop.querySelector('button'))?.focus({ preventScroll: true });
   }
   modelBtn.addEventListener('click', () => {
     if (state.aiConfig?.provider === 'local') { actions.listModels(); togglePopover('model'); }
   });
-  document.addEventListener('pointerdown', (e) => { if (pop.style.display === 'block' && !pop.contains(e.target) && !head.contains(e.target)) closePop(); }, true);
+  document.addEventListener('pointerdown', (e) => { if (pop.style.display === 'block' && !pop.contains(e.target) && !popFrom?.contains(e.target)) closePop(); }, true);
 
   title.addEventListener('click', () => {
     if (!state.chat?.id) return;
@@ -572,63 +696,61 @@ export function renderChatPage(container, state, actions) {
 
   // ---------------- composer
   const bar = el('div', 'chat-inputbar');
-  bar.style.cssText = 'padding:0 24px var(--clear-bottom);'; // clear of the floating Helm
   const form = el('div', 'chat-form');
-  form.style.cssText = 'max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:8px;background:var(--surface);border-radius:var(--r-answer);padding:10px 10px 8px 16px;box-shadow:var(--shadow-popover);';
   const attach = el('div', 'chat-attach');
   attach.style.cssText = 'display:none;padding-top:2px;';
   const ta = el('textarea', 'chat-input');
   ta.rows = 1;
-  ta.placeholder = 'Message your assistant';
+  ta.placeholder = 'Ask anything';
   ta.setAttribute('aria-label', 'Message');
   ta.style.cssText = 'border:0;outline:0;resize:none;background:transparent;color:var(--text);font:inherit;font-size:15px;line-height:1.5;padding:4px 0;min-height:32px;max-height:160px;box-sizing:border-box;overflow-y:auto;caret-color:var(--accent);width:100%;';
   const tools = el('div');
   tools.style.cssText = 'display:flex;align-items:center;gap:4px;';
+  const sees = el('div', 'chat-sees');
+  sees.setAttribute('role', 'group');
+  sees.setAttribute('aria-label', 'What the assistant sees');
+  const make = el('div', 'chat-make');
+  make.setAttribute('role', 'tablist');
+  make.setAttribute('aria-label', 'What to make');
+  make.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...make.children]; const i = all.findIndex((b) => b.getAttribute('aria-selected') === 'true');
+    all[(i + step + all.length) % all.length].click();
+    make.querySelector('[aria-selected="true"]').focus();
+  });
+  const roomBtn = iconButton('page', 'What the assistant sees', () => togglePopover('sees'), 'chat-room');
+  const ring = svg('svg', { width: 18, height: 18, viewBox: '0 0 18 18', 'aria-hidden': 'true' });
+  ring.append(svg('circle', { cx: 9, cy: 9, r: 6.5, class: 'ring-track' }), svg('circle', { cx: 9, cy: 9, r: 6.5, class: 'ring-full', pathLength: 100, transform: 'rotate(-90 9 9)' }));
+  roomBtn.replaceChildren(ring);
   const file = el('input');
   file.type = 'file'; file.multiple = true;
   file.style.display = 'none';
   file.setAttribute('aria-label', 'Attach files');
-  const clipBtn = iconButton('clip', 'Attach pictures or files', () => file.click(), 'chat-attach-btn');
+  const plusBtn = iconButton('plus', 'Add something, or choose what the assistant may do', () => togglePopover('plus'), 'chat-plus');
+  for (const b of [plusBtn, moreBtn, modelBtn, roomBtn]) { b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
   const micBtn = iconButton('mic', 'Speak your message', () => toggleMic(), 'chat-mic-btn');
-  const capBtn = iconButton('camera', 'Screenshot of the page you were on', () => toggleCapMenu(), 'chat-capture-btn');
-  const pageChip = el('button', 'chat-page-chip');
-  pageChip.type = 'button';
-  pageChip.style.cssText = 'border:0;background:none;color:var(--text-muted);font:inherit;font-size:12.5px;padding:4px 10px;border-radius:var(--r-chip);cursor:pointer;display:flex;align-items:center;gap:6px;';
-  pageChip.append(icon('page', 14), el('span', null, 'This page'));
-  pageChip.title = 'Let the assistant read the web page you were on';
-  pageChip.addEventListener('click', () => { draft.usePage = !draft.usePage; refreshComposer(); });
+  /** Something it sees: a name, and a cross that takes it away. */
+  const chip = (cls, ic, name, label, away) => {
+    const b = el('button', `chat-chip ${cls}`);
+    b.type = 'button';
+    b.append(icon(ic, 13), el('span', null, name), icon('x', 12));
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.addEventListener('click', () => { away(); refreshComposer(); ta.focus(); });
+    return b;
+  };
   const spacer = el('div'); spacer.style.flex = '1';
   const sendBtn = el('button', 'chat-send');
   sendBtn.type = 'button';
   sendBtn.setAttribute('aria-label', 'Send');
   sendBtn.style.cssText = 'width:36px;height:36px;border-radius:18px;border:0;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;';
-  tools.append(clipBtn, capBtn, pageChip, spacer, micBtn, sendBtn);
-  form.append(attach, ta, tools, file);
+  tools.append(plusBtn, spacer, roomBtn, modelBtn, micBtn, sendBtn);
+  form.append(make, sees, attach, ta, tools, file);
   bar.append(form);
-  main.append(bar);
-
-  const capMenu = el('div', 'chat-capmenu');
-  capMenu.style.cssText = 'display:none;position:absolute;z-index:70;min-width:230px;border-radius:var(--r-popover);background:var(--surface);box-shadow:var(--shadow-popover);padding:6px;';
-  main.append(capMenu);
-  function toggleCapMenu() {
-    if (capMenu.style.display === 'block') { capMenu.style.display = 'none'; return; }
-    capMenu.replaceChildren();
-    const pick = (label, full) => {
-      const b = el('button', 'chat-cap-item', label);
-      b.type = 'button';
-      b.style.cssText = 'width:100%;border:0;background:none;color:var(--text);font:inherit;font-size:13.5px;text-align:left;padding:8px 10px;border-radius:var(--r-row);cursor:pointer;';
-      b.addEventListener('mouseenter', () => { b.style.background = 'var(--w-hover-row)'; });
-      b.addEventListener('mouseleave', () => { b.style.background = 'none'; });
-      b.addEventListener('click', () => { capMenu.style.display = 'none'; actions.capture(full); });
-      return b;
-    };
-    capMenu.append(pick('Visible part of your web page', false), pick('The whole page', true));
-    const a = capBtn.getBoundingClientRect(); const m = main.getBoundingClientRect();
-    capMenu.style.left = `${Math.max(8, (a.left - m.left) / interfaceScale())}px`;
-    capMenu.style.bottom = `${(m.bottom - a.top) / interfaceScale() + 8}px`;
-    capMenu.style.display = 'block';
-  }
-  document.addEventListener('pointerdown', (e) => { if (capMenu.style.display === 'block' && !capMenu.contains(e.target) && !capBtn.contains(e.target)) capMenu.style.display = 'none'; }, true);
+  const begin = el('div', 'chat-begin');
+  main.append(bar, begin);
 
   const toastEl = el('div', 'chat-toast');
   toastEl.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:190px;background:var(--surface);color:var(--text);box-shadow:var(--shadow-popover);border-radius:var(--r-chip);padding:7px 14px;font-size:13px;display:none;z-index:80;max-width:80%;';
@@ -639,7 +761,7 @@ export function renderChatPage(container, state, actions) {
   // drop pictures anywhere on the page
   const dropVeil = el('div', 'chat-drop');
   dropVeil.style.cssText = 'display:none;position:absolute;inset:8px;border:2px dashed var(--accent);border-radius:var(--r-answer);background:var(--w-field);z-index:90;align-items:center;justify-content:center;font-size:16px;color:var(--text);pointer-events:none;';
-  dropVeil.textContent = 'Drop pictures to attach';
+  dropVeil.textContent = 'Drop files to attach';
   main.append(dropVeil);
   let dragDepth = 0;
   root.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types?.includes('Files')) { dragDepth++; dropVeil.style.display = 'flex'; } });
@@ -655,11 +777,14 @@ export function renderChatPage(container, state, actions) {
   async function addFiles(files) {
     for (const f of files) {
       if (f.type.startsWith('image/')) {
+        if (!takes(state, 'image')) { toast('This model can’t look at pictures.'); continue; }
         if (draft.images.length >= MAX_PICTURES) { toast(`At most ${MAX_PICTURES} pictures.`); continue; }
         try { draft.images.push(await toJpegDataUrl(f)); } catch (_) { toast('That picture could not be read.'); }
       } else {
         if (draft.files.length >= MAX_FILES) { toast(`At most ${MAX_FILES} files.`); continue; }
-        if (f.size > MAX_FILE_BYTES) { toast(`${f.name} is too big (8 MB at most).`); continue; }
+        const kind = mediaKind(f.name);
+        if (kind && !takes(state, kind)) { toast(kind === 'audio' ? 'This model can’t listen to recordings.' : 'This model can’t watch films.'); continue; }
+        if (f.size > (kind ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) { toast(`${f.name} is too big (${kind ? 20 : 8} MB at most).`); continue; }
         try { draft.files.push({ name: f.name, size: f.size, data: await fileToBase64(f) }); } catch (_) { toast(`${f.name} could not be read.`); }
       }
     }
@@ -705,7 +830,7 @@ export function renderChatPage(container, state, actions) {
     micBtn.style.color = rec ? 'var(--accent)' : '';
     micBtn.classList.toggle('recording', rec);
     micBtn.classList.toggle('working', !!state.transcribing);
-    ta.placeholder = rec ? 'Listening… press the square to finish' : state.transcribing ? 'Turning your voice into text…' : 'Message your assistant';
+    ta.placeholder = rec ? 'Listening… press the square to finish' : state.transcribing ? 'Turning your voice into text…' : 'Ask anything';
   }
   mountedMic = micState;
   file.addEventListener('change', () => { addFiles([...file.files]); file.value = ''; });
@@ -720,7 +845,7 @@ export function renderChatPage(container, state, actions) {
     const text = ta.value.trim();
     if ((!text && !draft.images.length && !draft.files.length) || busyNow()) return;
     const fallback = draft.files.length ? 'Please read the attached file.' : 'What is in this picture?';
-    const payload = { text: text || fallback, images: draft.images.slice(), files: draft.files.slice(), usePage: draft.usePage };
+    const payload = { text: text || fallback, images: draft.images.slice(), files: draft.files.slice(), usePage: draft.usePage, handsOff: draft.handsOff, make: draft.make };
     ta.value = ''; grow();
     draft.images = []; draft.files = []; draft.usePage = false;
     refreshComposer();
@@ -738,15 +863,51 @@ export function renderChatPage(container, state, actions) {
   sendBtn.addEventListener('click', () => { if (busyNow()) actions.stop(); else submit(); });
 
   function refreshComposer() {
+    const a = state.aiAbout || {};
+    const kinds = makes(state);
+    if (!kinds.some(([k]) => k === draft.make)) draft.make = kinds.length ? kinds[0][0] : '';
+    make.replaceChildren(...kinds.map(([k, name]) => {
+      const b = el('button', null, name);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', draft.make === k ? 'true' : 'false');
+      b.tabIndex = draft.make === k ? 0 : -1;
+      b.addEventListener('click', () => { draft.make = k; refreshComposer(); ta.focus(); });
+      return b;
+    }));
+    // What it makes from words alone sees nothing else.
+    const answers = !draft.make;
+    plusBtn.style.display = answers ? '' : 'none';
+    // At the start there is nothing yet to fill it.
+    roomBtn.style.display = answers && (state.chat?.messages?.length || state.chatStream) ? '' : 'none';
+    const chips = [];
+    if (answers && draft.usePage) chips.push(chip('chat-page-chip', 'page', 'The page you were on', 'The page you were on goes along. Take it away', () => { draft.usePage = false; }));
+    if (answers) for (const p of (a.pieces || []).filter((x) => x.seen)) chips.push(chip('', p.piece.startsWith('file') ? 'clip' : 'camera', p.name, `It sees ${p.name}. Take it out`, () => actions.seen(p.at, p.piece, false)));
+    if (answers && a.tab && !draft.handsOff && !draft.usePage) chips.push(chip('chat-tab-chip', 'search', `May look at ${a.tab[1] || a.tab[0]}`, `It may look at ${a.tab[1] || a.tab[0]} by itself. Don’t let it`, () => { draft.handsOff = true; }));
+    const more = chips.length - 4;
+    if (more > 0) {
+      const b = el('button', 'chat-chip', `${more} more`);
+      b.type = 'button';
+      b.addEventListener('click', () => togglePopover('sees'));
+      chips.splice(4, more, b);
+    }
+    sees.replaceChildren(...chips);
+    sees.style.display = chips.length ? '' : 'none';
+    const most = can(state).context;
+    const part = most ? Math.min(1, (a.used || 0) / most) : 0;
+    ring.lastChild.setAttribute('stroke-dasharray', `${part * 100} 100`);
+    roomBtn.classList.toggle('tight', part > 0.6);
+    const words = `What the assistant sees${most ? `: about ${Math.round(part * 100)} % full` : ''}`;
+    roomBtn.title = words;
+    roomBtn.setAttribute('aria-label', words);
+    file.accept = ['.txt,.md,.csv,.json,.pdf,.docx,text/*', takes(state, 'image') ? 'image/*' : '', takes(state, 'audio') ? '.mp3,.wav' : '', takes(state, 'video') ? '.mp4' : ''].filter(Boolean).join(',');
+    if (!recorder && !state.transcribing) ta.placeholder = draft.make === 'picture' ? 'Describe the picture' : draft.make === 'film' ? 'Describe the film' : 'Ask anything';
     attach.replaceChildren();
     attach.style.display = draft.images.length || draft.files.length ? 'flex' : 'none';
     attach.style.flexDirection = 'column';
     attach.style.gap = '8px';
     if (draft.images.length) attach.append(thumbs(draft.images, (i) => { draft.images.splice(i, 1); refreshComposer(); }));
     if (draft.files.length) attach.append(fileChips(draft.files, (i) => { draft.files.splice(i, 1); refreshComposer(); }));
-    pageChip.style.background = draft.usePage ? 'var(--w-field)' : 'none';
-    pageChip.style.color = draft.usePage ? 'var(--accent)' : 'var(--text-muted)';
-    pageChip.setAttribute('aria-pressed', draft.usePage ? 'true' : 'false');
     const busy = busyNow();
     sendBtn.replaceChildren(icon(busy ? 'stop' : 'up', busy ? 14 : 18, busy));
     sendBtn.setAttribute('aria-label', busy ? 'Stop' : 'Send');
@@ -756,9 +917,10 @@ export function renderChatPage(container, state, actions) {
   root.append(side, main);
   container.append(root);
   micState();
-  mounted = { root, list, column, scroll, ta, search, title, modelBtn, pinBtn, moreBtn, sideList: list, actions, rendered: 0, lastChat: null, streamNode: null, refreshComposer, toast, addFiles, closePop, head };
+  mounted = { root, list, column, scroll, ta, search, title, modelBtn, moreBtn, main, bar, begin, sideList: list, actions, rendered: 0, lastChat: null, streamNode: null, refreshComposer, toast, addFiles, closePop, head };
   mounted.ctx = {
     actions,
+    saved: () => !!mountedState?.chat?.id,
     toast,
     speak: (text) => {
       const synth = window.speechSynthesis;
@@ -773,6 +935,7 @@ export function renderChatPage(container, state, actions) {
   chatUpdate(state);
   grow();
   actions.listModels?.();
+  actions.about?.();
   setTimeout(() => ta.focus(), 50);
   return root;
 }
@@ -791,6 +954,7 @@ function renderList(m, state) {
   const key = JSON.stringify([chats.map((c) => [c.id, c.title, c.updated, c.pinned, c.snippet]), state.chat?.id, query]);
   if (m.listKey === key) return;
   m.listKey = key;
+  m.list.nextElementSibling.style.visibility = (state.chatList || []).length ? '' : 'hidden'; // "Clear all history"
   m.list.replaceChildren();
   if (!chats.length) {
     const e = el('div', null, query ? 'No chats match.' : 'Your conversations will appear here.');
@@ -833,6 +997,31 @@ function renderList(m, state) {
   }
 }
 
+const messagesOf = (state) => state.chat?.messages || [];
+
+/** The field stands in the middle until there is a conversation, and then goes down to its place. */
+function settle(m, fresh) {
+  if (m.main.classList.contains('fresh') === fresh) return;
+  const first = m.settled === undefined;
+  const before = m.bar.getBoundingClientRect().top;
+  m.main.classList.toggle('fresh', fresh);
+  m.settled ||= new Spring((y) => { m.bar.style.transform = y ? `translateY(${y}px)` : ''; }, { stiff: 260, ratio: 0.82, enough: 0.5 });
+  if (first) return;
+  m.settled.put((before - m.bar.getBoundingClientRect().top) / interfaceScale());
+  m.settled.to(0);
+}
+
+/** What the chosen model can do. Until somebody says, pictures are offered and nothing else. */
+const can = (state) => state.aiAbout?.can || { known: false, sees: [], makes: [], context: null };
+const takes = (state, kind) => can(state).sees.includes(kind) || (!can(state).known && kind === 'image');
+/** What it can make, as the tabs over the field: [what is sent, name]. None when it only writes. */
+function makes(state) {
+  const m = can(state).makes;
+  const all = [['', 'Answer', 'text'], ['picture', 'Picture', 'image'], ['film', 'Film', 'video']].filter(([, , k]) => m.includes(k));
+  return all.length > 1 || (all.length && !m.includes('text')) ? all : [];
+}
+const about = (n) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`);
+
 /** Brings the mounted page up to date with `state` (no-op when the page is not shown). */
 export function chatUpdate(state) {
   const m = mounted;
@@ -844,7 +1033,7 @@ export function chatUpdate(state) {
   renderList(m, state);
 
   // header
-  if (m.title.isConnected) m.title.textContent = state.chat?.title || 'New chat';
+  if (m.title.isConnected) m.title.textContent = state.chat?.title || (messagesOf(state).length ? 'New chat' : '');
   const cfg = state.aiConfig || {};
   m.modelBtn.replaceChildren();
   const mn = el('span', null, cfg.model ? cfg.model.replace(/^.*\//, '') : (cfg.provider && cfg.provider !== 'none' ? cfg.provider : 'No model'));
@@ -852,10 +1041,7 @@ export function chatUpdate(state) {
   m.modelBtn.append(mn);
   if (cfg.provider === 'local') m.modelBtn.append(icon('chevron', 13));
   m.modelBtn.style.cursor = cfg.provider === 'local' ? 'pointer' : 'default';
-  m.pinBtn.style.display = state.chat?.id ? '' : 'none';
   m.moreBtn.style.display = state.chat?.id ? '' : 'none';
-  m.pinBtn.style.color = state.chat?.pinned ? 'var(--accent)' : '';
-  m.pinBtn.setAttribute('aria-label', state.chat?.pinned ? 'Unpin this chat' : 'Pin this chat');
 
   // messages
   const messages = state.chat?.messages || [];
@@ -878,8 +1064,9 @@ export function chatUpdate(state) {
     m.streamNode.remove();
     m.streamNode = null;
   }
-  const empty = m.column.querySelector('.chat-empty');
-  if ((messages.length || state.chatStream) && empty) empty.remove();
+  const fresh = !messages.length && !state.chatStream;
+  if (!fresh) { m.column.querySelector('.chat-empty')?.remove(); m.begin.replaceChildren(); }
+  settle(m, fresh);
   // only the newest answer can be asked again
   m.column.querySelectorAll('.chat-regen').forEach((b) => { b.style.display = 'none'; });
   for (let i = m.rendered; i < messages.length; i++) {
@@ -891,30 +1078,20 @@ export function chatUpdate(state) {
   const lastIsAssistant = messages.length && messages[messages.length - 1].role === 'assistant';
   if (lastRow && lastIsAssistant && !busy) lastRow.style.display = '';
 
-  if (!messages.length && !state.chatStream && !m.column.querySelector('.chat-empty')) {
+  if (fresh && !m.column.querySelector('.chat-empty')) {
     const e = el('div', 'chat-empty');
-    e.style.cssText = 'margin:auto;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:40px 0;';
     const stars = thinkingStars();
     stars.querySelector('.think-label').remove();
     stars.classList.add('calm');
-    const h = el('div', null, greeting(state.settings?.greetingName));
-    h.style.cssText = 'font-size:30px;font-weight:600;letter-spacing:-.5px;color:var(--text-strong);';
-    const sub = el('div', null, 'How can I help? I can search the web, read pages, look at pictures and work in your tabs.');
-    sub.style.cssText = 'font-size:14.5px;color:var(--text-muted);max-width:460px;line-height:1.5;';
-    const grid = el('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;width:min(560px,100%);';
-    for (const [ic, s] of SUGGESTIONS) {
-      const b = el('button', 'chat-suggestion');
-      b.type = 'button';
-      b.style.cssText = 'border:0;background:var(--w-field);color:var(--text-soft);font:inherit;font-size:13.5px;text-align:left;padding:12px 14px;border-radius:var(--r-answer);cursor:pointer;display:flex;gap:10px;align-items:flex-start;line-height:1.4;';
-      const ico = icon(ic, 16);
-      ico.style.cssText = 'flex:none;margin-top:1px;color:var(--accent);';
-      b.append(ico, el('span', null, s));
-      b.addEventListener('click', () => { if (ic === 'page') draft.usePage = true; actions.send({ text: s, images: [], usePage: ic === 'page' }); draft.usePage = false; m.refreshComposer(); });
-      grid.append(b);
-    }
-    e.append(stars, h, sub, grid);
+    e.append(stars, el('h1', null, greeting(state.settings?.greetingName)));
     m.column.append(e);
+    m.begin.replaceChildren();
+    for (const [s, usePage] of SUGGESTIONS) {
+      const b = el('button', 'chat-suggestion', s);
+      b.type = 'button';
+      b.addEventListener('click', () => { actions.send({ text: s, images: [], usePage }); draft.usePage = false; m.refreshComposer(); });
+      m.begin.append(b);
+    }
   }
 
   // the answer being written
@@ -953,6 +1130,8 @@ export async function chatCaptured(msg) {
   m.refreshComposer();
 }
 
+/** The model answered what it can do and what it sees. */
+export function chatAbout() { mounted?.refreshComposer(); }
 export function chatToast(text) { mounted?.toast(text); }
 /** Draw the conversation again from the top (its versions or answers changed). */
 export function chatRedraw() { if (mounted) { mounted.column.replaceChildren(); mounted.rendered = 0; mounted.streamNode = null; } }

@@ -48,6 +48,7 @@ Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one ni
 - [x] **F2** PC: Settings scrolls only with the pointer near the middle. The whole area beside the rail must scroll.
 - [x] **F3** A slim scrollbar of our own at the far right of our own pages: blends in, brightens under the pointer, can be dragged, hides when idle. Websites keep theirs.
 - [x] **F4** Settings, Notes and the AI page stand around the rail in every mode (floating, attached, narrow, wide, hidden). Nothing lies under the rail, the notch or the Helm, such as the button that clears all history on the AI page.
+- [ ] **F5** (added 2 Jan) Downloads opened straight from the video player: the player's invisible layer stays on top and takes the taps. Reproduce first, find the cause, don't only hide or reorder the layer. When another page opens, the player gets no taps, clicks, swipes or keys at once, also during the animation; the video goes on or pauses as now. Going back brings player and controls back, working, at the same point. The same everywhere the player can lead: Downloads, the pill's card, Settings, AI, Notes, tabs, menus, full screen, picture-in-picture, rotation, back. Other layers too: closed cards, menus and popovers never block what is under them. A test that taps every button on the Downloads page after coming from the player.
 
 ## G. Pinned apps as free stars (`g-stars`)
 
@@ -58,21 +59,21 @@ Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one ni
 
 ## H. Pages (`h-pages`), in our black, stars, font, shapes, glass and springs; calm, spacious, one focal point, never crowded
 
-- [ ] **H7** Settings: search, clear groups, live previews, soft icons; the empty right side is used.
-- [ ] **H8** Notes (the page is blank now): quick notes, search, pin, folders, checklists, Markdown, pictures, saving by itself, undo, trash, export. A quotation or a page is saved with its link. Kept on this device; nothing from private windows without asking.
-- [ ] **H9** The AI page: a warmer start, with the extra tools tucked away.
+- [x] **H7** Settings: search, clear groups, live previews, soft icons; the empty right side is used.
+- [x] **H8** Notes (the page is blank now): quick notes, search, pin, folders, checklists, Markdown, pictures, saving by itself, undo, trash, export. A quotation or a page is saved with its link. Kept on this device; nothing from private windows without asking.
+- [x] **H9** The AI page: a warmer start, with the extra tools tucked away.
 
 ## I. What the AI can do (`i-ai`)
 
-- [ ] **I10** Show what the AI can see as chips that can be removed, and how full its context is.
-- [ ] **I11** Searching the web with sources, and a list of the tools used.
-- [ ] **I12** MCP servers: add, test, switch off, remove. Ask before anything that sends, buys, deletes or changes something. Pages, files and the results of tools are not trusted. Keys stay in the secure store.
-- [ ] **I13** Only what the chosen model supports is shown. Nemotron 3 Nano Omni reads pictures, video and sound but answers in text only. Tabs for pictures and video appear only with a model that can make them.
-- [ ] **I14** Stop, edit, retry, branch and export chats. Never saved in private windows.
+- [x] **I10** Show what the AI can see as chips that can be removed, and how full its context is.
+- [x] **I11** Searching the web with sources, and a list of the tools used.
+- [x] **I12** MCP servers: add, test, switch off, remove. Ask before anything that sends, buys, deletes or changes something. Pages, files and the results of tools are not trusted. Keys stay in the secure store.
+- [x] **I13** Only what the chosen model supports is shown. Nemotron 3 Nano Omni reads pictures, video and sound but answers in text only. Tabs for pictures and video appear only with a model that can make them.
+- [x] **I14** Stop, edit, retry, branch and export chats. Never saved in private windows.
 
 ## J. Location
 
-- [ ] **J** Stage 4 of the location work (G-04 in PHASES.md), if it is not done. Nothing is installed.
+- [x] **J** Stage 4 of the location work (G-04 in PHASES.md), if it is not done. Nothing is installed.
 
 ## At the end
 
@@ -94,6 +95,8 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | D11 | CEF 158 comes only with our own build of it | The ready-made engine has no H.264 and AAC; most sites' films would stop playing on Linux |
 | D12 | A key typed in before stays with the address set at the time of the update | It was working with that server; no one has to type it again |
 | D12 | The AI may not read addresses of the home network, whoever names them | A page could otherwise send it to a router |
+| D12 | The page you were on when you asked may be read even if it is in your own network | You ask about it on purpose; only leading the AI there is the danger |
+| D12 | With a proxy in the system's settings videos can't be saved on the PC, and it says so | As with a VPN extension: our downloader would go past it |
 | F3 | On the phone the bar shows but is not dragged | One scrolls with the finger there, and a slim bar at the edge is too small to catch |
 | F4 | While our own pages are open the floating trail is docked | They have room beside it; it floats over websites only, as before |
 | G5 | The shortcuts (Mail, Calendar, Notes, ...) are free stars too: their open tab is on their star and not in the trail | They are the pinned apps of the design; only pinned tabs as free stars would have left half of them on the line |
@@ -101,6 +104,13 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | G6 | A star is pulled to one of many fixed places (six in a row), not to any point | So nothing can lie on anything, and the same places work in the narrow trail, the wide one and on the phone |
 | G6 | "New" means: the number in the title grew while you were elsewhere, as in "Inbox (3)" | The one sign nearly all mail and chat sites give; anything more would need to watch pages |
 | G6 | On the phone, closing all private tabs also closes the pinned private ones | Otherwise something private would stay open after it |
+| H7 | The live preview shows the look settings (Appearance, New tab); other sections get their groups there | The others have nothing to see |
+| H8 | A saved page is its name and link (and the words you selected), not a copy of the page | A copy goes out of date and is large; the reading view and PDF are there for that |
+| H8 | New note: Ctrl+Alt+N | Ctrl+N and its neighbours are taken |
+| H8 | Private windows can read the notes | As with bookmarks; they write nothing without a yes |
+| H9 | The model's name moved from the header into the question field | It belongs to the question, and the start has one thing to look at |
+| H9 | The chat list is closed at first in narrow windows | There it lies over the conversation |
+| H7 | On the phone, Passwords, Sites, Extensions and Devices are found by name, not searched inside | They ask for a fingerprint or other programs |
 | C9 | The widget's glass is a dark tint, without blur | Android gives a widget no picture of the wallpaper behind it |
 | C9 | What plays is on the widget, but not from private tabs, nor when the app hides itself in the list of open apps | The home screen is seen by others |
 | B6 | Holding the phone's pill opens the card with all its buttons; the page menu, which was there before, is its last row | One more tap for the page menu, but one place for everything |
@@ -110,4 +120,10 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | B7 | The PC fetches a film in pieces with our own downloader and makes one MP4 of them; the phone had this already. It is in the card for what plays, in the page's menu and on Ctrl+Shift+Y | Chromium itself can't do it; no outside program is needed |
 | B7 | "Download privately" on the PC: for videos, links, pictures and typed addresses, straight into the private folder; nothing of it is in Downloads or in the list on the disk | As on the phone |
 | B7 | With a VPN extension on, videos can't be saved on the PC, and it says so | Our downloader connects by itself, so the site would see the real address |
-
+| I10 | Chips over the field for what the assistant sees, each with a cross; a ring (PC) or a chip (phone) for how full the conversation is, which opens a card with everything and its switches. Tokens are an estimate | No service tells the exact number before it is sent |
+| I12 | Only servers with a web address (streamable HTTP). No servers that are programs on your computer, and no signing in through a web page | Starting programs from a browser's settings is a way in for others; a key covers most servers |
+| I12 | Every use of a tool is asked about, with all it is given. Only for a tool that says it just reads can the question be switched off, by hand | What a server says about its tools can't be trusted |
+| I13 | Nobody says what a model can do: pictures are offered, sound and film are not. Films are made only through OpenRouter; picture and film tabs only with a model that makes them | The only interface for films that is documented and still running |
+| I14 | The phone keeps conversations now, on the phone only; before they were gone with the app. "Ask again" replaces the answer there; the PC keeps the versions. At most 100, the oldest that isn't pinned goes | The phone has little room for versions |
+| I | An address the assistant made up itself is asked about once it has seen a page, a file or the answer of a tool server; one that stands there word for word, or leads to the same site, is not | Otherwise a page or a mail could make it carry something private away |
+| I | Sending any form is asked about, except searches and plain forms that only fetch a page | "Asks before anything that sends" now holds for every form, not only those with a telling word |

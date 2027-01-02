@@ -56,6 +56,7 @@ PAGES["/written"] = "<div id=b><video id=v playsinline src=/film.mp4 style='widt
 PAGES["/framed"] = "<iframe src=/inner style='width:300px;height:220px;border:0;transform:scale(1)'></iframe><h1>framed</h1>"
 PAGES["/inner"] = "<video id=v src=/film.mp4 style='width:90%'></video><script>onclick=()=>v.play();setInterval(()=>say('in='+v.getBoundingClientRect().width+'x'+innerWidth),400)</script>"
 BIG = bytes(range(256)) * 80000  # 20 MB
+HELD = {}  # seconds until the rest of a file comes, for who loads it as a file
 FILES = {"/big.bin": (BIG, "application/octet-stream"), "/slow.bin": (BIG[:9_000_000], "application/octet-stream"),
          # A Windows program that calls itself a document.
          "/bad.docx": (b"MZ" + bytes(5000), "application/octet-stream"),
@@ -197,6 +198,10 @@ class Site(BaseHTTPRequestHandler):
                 return self.drip(code, more, body)
         elif path == "/api/tags":
             body = b'{"models":[{"name":"little"},{"name":"other"}]}'
+        elif path == "/api/ps":
+            body = b'{"models":[{"name":"little","context_length":4096}]}'
+        elif path == "/v1/models":
+            body = b'{"data":[{"id":"painter","architecture":{"input_modalities":["text"],"output_modalities":["image"]}}]}'
         elif path != "/said":
             code = 404
         self.send_response(code)
@@ -204,6 +209,7 @@ class Site(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
+        if path in HELD and self.headers.get("Sec-Fetch-Dest") != "video": self.wfile.write(body[:1000]); time.sleep(HELD[path]); body = body[1000:]
         self.wfile.write(body)
 
     def drip(self, code, more, body):
@@ -221,6 +227,16 @@ class Site(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
         hits.append(self.path)
+        def out(v, code=200):
+            b = json.dumps(v).encode(); self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        if self.path == "/api/show":
+            return out({"capabilities": ["completion"] + ["vision"] * (json.loads(body)["model"] == "other")})
+        if self.path == "/v1/images/generations":
+            drawn.append(json.loads(body)); return out({"data": [{"b64_json": base64.b64encode(FILES["/drawn.png"][0] if "/drawn.png" in FILES else png(60, 40)).decode()}]})
+        if self.path == "/mcp":
+            q = json.loads(body); used.append((q["method"], q["params"].get("name"), q["params"].get("arguments"), self.headers.get("Authorization")))
+            if self.headers.get("Authorization") != "Bearer star-key": return out({}, 401)
+            return out({"jsonrpc": "2.0", "id": q["id"], "result": {"tools": [{"name": "add_note", "description": "Adds a note", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}, {"name": "find", "description": "Finds notes", "annotations": {"readOnlyHint": True}}]} if q["method"] == "tools/list" else {"content": [{"type": "text", "text": "Written down"}]}})
         if self.path != "/v1/chat/completions":
             said.append("sent " + body)
             out = (HEAD % "Inside" + "<h1>inside</h1>").encode()
@@ -229,9 +245,12 @@ class Site(BaseHTTPRequestHandler):
         q = json.loads(body)
         asked.append(q)
         last = q["messages"][-1]["content"]
-        words = '{"tool":"read_page","url":"http://192.168.1.1/"}' if "router" in last and "Tool result" not in last else "**Orion** is a constellation." if "Tool result" not in last else "It said: " + last.splitlines()[1]
+        last = last if isinstance(last, str) else last[-1]["text"]
+        words = '{"tool":"read_page","url":"http://192.168.1.1/"}' if "router" in last and "Tool result" not in last else '{"tool":"mcp","server":"Desk","name":"add_note","args":{"text":"buy milk"}}' if "jot" in last and "Tool result" not in last else "Mars is red [2]." if "mars" in last else "one two " + "three " * 30 + "ten" if "slowly" in last else "**Orion** is a constellation." if "Tool result" not in last else "It said: " + last.splitlines()[1]
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers()
+        if "mars" in last: self.wfile.write(b'data: {"sources":[{"title":"First","url":"https://one.example/"},{"title":"Red planet","url":"https://two.example/"}]}\n\n')
         for w in re.findall(r"\S+\s*", words):
+            if "slowly" in last: time.sleep(.7)
             self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": {"content": w}}]}).encode() + b"\n\n"); self.wfile.flush(); time.sleep(.03)
         self.wfile.write(b"data: [DONE]\n\n")
 
@@ -456,6 +475,23 @@ def t_lifted():
     turn(0)
 
 
+def t_setfind():
+    """H7: Settings finds its own settings, and Appearance shows what it changes."""
+    def look(*words):
+        tap("Search settings"); sh("input keyevent --longpress 123 67"); sh("input keycombination 113 29"); sh("input keyevent 67")
+        sh("input text " + "%s".join(words)); time.sleep(.9)
+        return [n[0] for n in names()]
+    go("/two"); tap("Page menu"); see("Find in page"); scroll_to("Settings"); tap("Settings"); check("the sections stand in groups", see("Protection") and see("Search settings"))
+    found = look("star"); check("what is called so comes first", "Stars" in found and found.index("Appearance") < (found + ["General"]).index("General"), found[:8])
+    found = look("blur"); check("other words for a thing find it", "Glass" in found and "Stars" not in found, found[:8])
+    found = look("delete", "cookies"); check("all words have to fit", any(n.startswith("Cookies and site data") for n in found) and not any(n.startswith("Glass") for n in found), found[:8])
+    found = look("xyzzy"); check("nothing found is said", any(n.startswith("No setting has that") for n in found), found[:5])
+    look("hint"); tap("Hint about the trail, on"); check("a setting can be changed right there", see("Hint about the trail, off")); tap("Hint about the trail, off")
+    look("glass"); sh("input keyevent 4"); time.sleep(.5); tap("Glass"); tap("Full"); check("after a choice the search is still there", see("Glass, Full") and see("glass")); tap("Glass, Full"); tap("Light")
+    tap("Appearance"); check("a result opens its section", see("Accent")); check("how it looks stands above", see("How it looks with these settings"))
+    sh("input swipe %d %d %d %d 300" % (W / 2, H * .8, W / 2, H * .3)); time.sleep(.8); check("and stays there", see("How it looks with these settings") and not see("Accent", 0)); picture("settings-look")
+    back(); back(); tap("Page menu"); see("Find in page"); scroll_to("Settings"); tap("Settings"); check("opened anew there is no search", see("General, Search engine") and see("Protection"))
+
 def finger():
     """Where the simulated phone takes touches from; None where they can't be sent by hand."""
     found = "uid=0" in adb("shell", "id", out=True) and re.search(r"(/dev/input/event\d+)\s+name:\s+\"virtio_input_multi_touch_1\"", sh("getevent -pl"))
@@ -550,7 +586,8 @@ def t_deck():
     sh("pm grant %s android.permission.CAMERA; pm grant %s android.permission.RECORD_AUDIO" % (APP, APP))
     sh("am force-stop " + APP); sh("run-as %s sed -i '/_deckhint/d' shared_prefs/settings.xml" % APP)
     go("/tunes"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5)); check("the page plays", heard("tune")); said.clear()
-    see("Show the bar", 7); check("the first pill says how its card is opened", see("Hold this to see", 4)); time.sleep(3.5)
+    see("Show the bar", 7); check("the first pill says how its card is opened", see("Hold this to see", 4) or "deckhint" in sh("run-as %s cat shared_prefs/settings.xml" % APP))  # it stands for three seconds, and reading the screen takes as long
+    time.sleep(3.5)
     check("the pill has the song and the next one", "Song 1" in words() and "Next" in words(), words()); picture("deck-pill")
     tap("Next", 1); check("... which works from the pill", heard("song=2")); hold(); w = words(); picture("deck-music")
     check("held, it opens into its card", all(x in w for x in ("Previous", "Back 10 seconds", "Pause", "On 10 seconds", "Next", "Page menu", "Song 2")), w)
@@ -569,7 +606,7 @@ def t_deck():
     said.clear(); go("/call?voice"); sh("input tap %d %d" % (W / 2, H * .5)); see("Allow", 4) and tap("Allow", 1); check("only the microphone", heard("live=1") and see("Microphone in use", 4), said); go("/two"); time.sleep(1); check("... is said in another tab as well", see("Microphone in use", 3)); picture("deck-call-other")
     wake(); tap("Open the trail", 2); time.sleep(1); check("... and while the trail is open", see("Microphone in use. Stop", 3), words()); picture("deck-call-trail"); back(); time.sleep(.8); wake(); tap("Stop the microphone", 2); check("... and can be stopped from there", heard("ended=audio"), said); time.sleep(2)
     said.clear(); go("/stubborn"); sh("input tap %d %d" % (W / 2, H * .5)); see("Allow", 4) and tap("Allow", 1); heard("live="); wake(); tap("Stop the camera", 3); check("a page that holds on: it is asked before loading it again", see("This page lets go", 5), words()); picture("deck-stubborn"); hits.clear(); tap_exact("Load it again"); time.sleep(2.5); check("... and that ends it", "/stubborn" in hits and not see("Camera and", 0), hits)
-    go("/french"); n = see("Translate the page", 12); check("a page in another language: the pill offers to translate it", see("This page is in French", 1), words()); picture("deck-french"); hold(); check("... and its card", see("Translate the page", 2), words()); picture("deck-french-card"); back(); time.sleep(.4)
+    go("/french"); n = see("Translate the page", 12); check("a page in another language: the pill offers to translate it", see("This page is in French", 1), words()); picture("deck-french"); hold(); check("... and its card", see("Translate the page", 2), words()); picture("deck-french-card"); back(); time.sleep(1.5); check("... which closes", not see("Reading, ", 0), words())
     for _ in range(3): sh("input swipe %d %d %d %d 100" % (W * .9, H * .7, W * .9, H * .1))
     time.sleep(1); check("... until it is read as it is", not see("This page is in French", 0), words())
     see("Show the bar", 7); n = re.search(r'<node [^>]*content-desc="Show the bar"[^>]*>', adb("exec-out", "uiautomator dump /dev/tty", out=True)); check("the pill can be held without touching it, by TalkBack and by a keyboard", n and 'long-clickable="true"' in n[0] and 'focusable="true"' in n[0], n and n[0][:60])
@@ -830,7 +867,7 @@ def scroll_to(name, most=6):
 
 def open_page(*way):
     """Settings > … from wherever the app is."""
-    go("/two"); tap("Page menu"); see("Settings"); tap("Settings"); time.sleep(.5)
+    go("/two"); tap("Page menu"); see("Find in page"); scroll_to("Settings"); tap("Settings"); time.sleep(.5)
     for w in way:
         scroll_to(w); tap(w); time.sleep(.6)
 
@@ -930,7 +967,7 @@ def t_passkey():
 
 
 def t_pages():
-    go("/two"); tap("Page menu"); tap("Settings"); see("Appearance")
+    go("/two"); tap("Page menu"); see("Find in page"); scroll_to("Settings"); tap("Settings"); see("Appearance")
     for page, sign in (("General", "Search engine"), ("Appearance", "Accent"), ("Shields", "Filter lists"), ("Privacy", "Only encrypted"), ("Sites", "Sites have to ask"), ("Passwords", "Passwords"), ("Your devices", "On your computer, open"),
                        ("Downloads", "Check for known"), ("AI and Odysseus", "Who answers"), ("Extensions", "From Mozilla"), ("Backup", "Save a backup"), ("About", "Look for a new")):
         scroll_to(page); tap(page); check("Settings > %s" % page, see(sign, 5)); back(); time.sleep(.4)
@@ -1219,6 +1256,81 @@ def t_film():
     tap("Page menu"); check("the menu offers the player", tap("Play in the player", 3)); time.sleep(1.5); still()
     check("a video inside another page fills the screen", see("Close the player", 4) and any(s.startswith("in=") and float(s[3:].split("x")[0]) > W / D * .9 for s in said[-6:]), said[-3:])
     back(); time.sleep(1); leave()
+
+
+def t_over():
+    """Downloads opened straight from the player: the page gets every finger, the player none, and it is there again afterwards."""
+    clean = lambda: sh("rm -f /sdcard/Download/film* /sdcard/Download/Page*"); clean()
+    list_ = lambda: [x[0] for x in names()]
+    def play():
+        go("/film"); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5)); heard("playing"); time.sleep(1.5)
+    def show():
+        """From the player to Downloads, by its message about a file that is still coming."""
+        still(); HELD["/film.mp4"] = 15; tap("Download the video", 3); see("Download Page film.mp4?", 6); tap_exact("Download")
+        ok = tap_exact("Show"); HELD.clear(); return ok
+    play(); check("the message in the player leads to Downloads", show()); sh("input tap %d %d" % (W / 2, H * .55)); time.sleep(1.2); picture("over-downloads")
+    now = list_(); check("Downloads is in front, and nothing of the player", "Downloads" in now and "Back" in now and "Close the player" not in now and "Play" not in now, now[:9])
+    check("... nor did it hear a finger", film_state()[0] == 2, film_state())
+    # Every button there is, each with what it does.
+    sh("locksettings set-pin 1111")
+    def scrolled(name):
+        for _ in range(4):
+            if see(name, 1): return True
+            sh("input swipe %d %d %d %d 300" % (W / 2, H * .75, W / 2, H * .35)); time.sleep(.7)
+        return False
+    def top():
+        for _ in range(3): sh("input swipe %d %d %d %d 200" % (W / 2, H * .3, W / 2, H * .8)); time.sleep(.3)
+        time.sleep(.4)
+    for name, then in (("Videos, 1 file", "Page film.mp4, "), ("From an address", "Download from an address"), ("Settings for downloads", "Downloads settings"), ("Private folder", "PIN|Open the private folder|Enter"), ("Add files", None), ("Android", None)):
+        before = list_() if scrolled(name) else []; top() if not before else None
+        there = tap(name, 1); time.sleep(1.6); after = list_()
+        check("... “%s” answers" % name, there and (any(re.match(then, x) for x in after) if then else after != before), after[:6])
+        for _ in range(3):
+            if any(x.startswith("Videos, 1 file") or x == "Android’s Downloads folder" for x in list_()) and "Cancel" not in list_(): break
+            back(); time.sleep(.9)
+    sh("locksettings clear --old 1111"); top(); tap("Side by side", 2); time.sleep(.6); big = see("Page film.mp4", 2); tap("As a list", 2); time.sleep(.6); small = see("Page film.mp4", 2)
+    check("... “Side by side” and “As a list” answer", big and small and big != small, (big, small))
+    tap("More for Page film.mp4", 2) or press(small[1], small[2]); time.sleep(.8); check("... and a file's own menu", see("Delete the file", 2), list_()[:9]); back(); time.sleep(.6)
+    a = film_state()[1]; top(); back(); time.sleep(1.2)
+    check("back: the player is there again, where it was", see("Close the player", 4) and film_state()[0] == 2 and abs(film_state()[1] - a) < 400, (a, film_state()))
+    tap("Play", 3); time.sleep(1.2); check("... and its buttons work", film_state()[0] == 3, film_state())
+    picture("over-back")
+    still(); back(); time.sleep(1); leave(); clean()
+
+
+def t_ways():
+    """Every other way from the player to somewhere else: who is in front gets the fingers, and the player comes back whole."""
+    sh("am force-stop %s; run-as %s sh -c 'rm -f databases/book.db*'" % (APP, APP))  # an old entry in the middle of History would be opened by the finger below
+    sh("rm -f /sdcard/Download/film*"); go("/files"); tap("a film"); tap_exact("Download") if see("Download film.mp4") else None; see("film.mp4 is in Downloads", 10)
+    start = lambda action, more="": (sh("am start -n %s/browser.constellations.MainActivity -a browser.constellations.%s %s" % (APP, action, more)), time.sleep(1.3))
+    gone = lambda: "Close the player" not in [x[0] for x in names()]
+    def play(path="/film"):
+        go(path); time.sleep(1); sh("input tap %d %d" % (W / 2, H * .5)); heard("playing"); time.sleep(1.5)
+    play(); still(); a = film_state()[1]
+    for name, action, more in (("Downloads", "DOWNLOADS", ""), ("Bookmarks", "PAGE", "--ei tab 0"), ("History", "PAGE", "--ei tab 1"), ("Ask", "PAGE", "--ei tab 3")):
+        start(action, more); n = see(name, 3); there = n and gone()
+        quick(W / 2, H * .5, 2); time.sleep(.8); check("%s lies over the player and keeps the fingers" % name, there and film_state()[:2] == (2, a), (film_state(), a, [x[0] for x in names()][:6]))
+        sh("input keyevent KEYCODE_DPAD_CENTER; input keyevent KEYCODE_SPACE"); time.sleep(.5); check("... and the keys", film_state()[:2] == (2, a), film_state())
+        for _ in range(4):
+            if not gone(): break
+            back(); time.sleep(1)
+        check("... and back is the player, at the same point", not gone() and film_state()[:2] == (2, a), (film_state(), a))
+    # While it goes: the page is there at once.
+    tap("Play", 2); time.sleep(.5); sh("settings put global animator_duration_scale 10; am start -n %s/browser.constellations.MainActivity -a browser.constellations.DOWNLOADS; for i in 1 2 3 4 5 6; do input tap %d %d; done; settings put global animator_duration_scale 1" % (APP, H * .5, W * .5)); time.sleep(1.5)
+    check("what plays goes on under a page", see("Downloads", 3) and gone() and film_state()[0] == 3, film_state())
+    sh("input keyevent KEYCODE_HOME"); time.sleep(1.5); check("... which doesn't become a small window", "pinned" not in sh("dumpsys activity activities | grep -i 'mode=pinned'"), ""); sh("am start -n %s/browser.constellations.MainActivity" % APP); time.sleep(1.5)
+    turn(True); check("... and can be turned", see("Downloads", 3) and gone()); turn(False)
+    for _ in range(4):
+        if not gone(): break
+        back(); time.sleep(1)
+    still(); check("the player comes back from it", not gone())
+    # Its own menus, closed again, leave nothing behind.
+    tap("More for the player", 2); time.sleep(.6); back(); sh("sleep .1"); tap("Play", 2); time.sleep(1); check("a closed menu is not in the way", film_state()[0] == 3, film_state())
+    still(); back(); time.sleep(1); check("closed, it is gone", gone()); wake(); check("... and the page's bar answers", tap("Page menu") and see("Downloads", 3)); back(); time.sleep(.6)
+    # A file plays, over the page with files itself, and a link comes from another app.
+    tap("Page menu"); tap("Downloads"); time.sleep(1); tap("Videos, "); time.sleep(1); tap("film.mp4, "); time.sleep(2.5); still(); a = film_state()[1]
+    start("DOWNLOADS"); check("the same over a file that plays", see("Latest", 3) and gone()); back(); time.sleep(1.2); check("... and back", not gone() and abs(film_state()[1] - a) < 400, (film_state(), a)); picture("over-file")
+    go("/two"); time.sleep(1); check("a link from another app closes it", gone()); wake(); check("... and its page answers", tap("Page menu") and see("Downloads", 3)); back(); leave(); sh("rm -f /sdcard/Download/film*")
 
 
 def t_subs():
@@ -1567,6 +1679,118 @@ def t_brain():
     check("the assistant can't reach into your network", see("It said: Local and private addresses are not used.", 8), [t[0] for t in names()][:9])
     leave()
     open_page("AI and Odysseus", "Who answers"); tap("Nobody"); time.sleep(.4); leave()
+
+
+def t_notes():
+    """H8: writing, ticking, steps back, folders, looking, the trash, keeping a page; asked for in a private tab."""
+    def kept(): return [json.loads(x) for x in sh("run-as %s sh -c 'for f in files/notes/*.json; do cat $f; echo; done'" % APP).splitlines() if x.startswith("{")]
+    def write(*lines):
+        for i, l in enumerate(lines):
+            if i: sh("input keyevent 66")
+            sh("input text '%s'" % l.replace(" ", "%s"))
+        time.sleep(1.2)
+    def open_notes(): go("/two"); tap("Page menu"); scroll_to("Notes"); tap_exact("Notes"); time.sleep(.8)
+    def text_of(start): return next((n["text"] for n in kept() if n["text"].startswith(start)), None)
+    sh("am force-stop %s; run-as %s rm -rf files/notes" % (APP, APP))
+    open_notes(); check("an empty page says what it is for", see("Write something down") and see("New note")); picture("notes-empty")
+    tap("New note"); time.sleep(1); write("Star party"); write(""); sh("input keyevent 66"); tap("Checklist"); write("Red torch", "Warm socks")
+    check("a list goes on with the next line", text_of("Star party") and text_of("Star party").endswith("- [ ] Red torch\n- [ ] Warm socks"), text_of("Star party"))
+    check("what is written is saved by itself", see("Saved")); picture("notes-writing")
+    bar, keys = see("Checklist"), re.search(r"mInputShown=true", sh("dumpsys input_method"))
+    check("the tools stand above the keyboard", bar and (not keys or bar[2] < H * .7), (bar, bool(keys)))
+    tap("Undo"); time.sleep(1.2); less = text_of("Star party"); tap("Redo"); time.sleep(1.2)
+    check("a step back and forth again", less and "Warm socks" not in less and "Warm socks" in text_of("Star party"), less)
+    hide(); back(); time.sleep(.8); check("it stands in the list with its first line", see("Star party") or see("Pinned, Star party"), [n[0] for n in names()][:9])
+    tap("New note"); time.sleep(1); write("Moon map"); hide(); back(); time.sleep(.8)
+    tap("New note"); time.sleep(1); hide(); back(); time.sleep(.8); check("an empty note leaves nothing", len(kept()) == 2, len(kept()))
+    def more(name): n = see(name); hold(n[1], n[2]); time.sleep(.8)
+    more("Star party"); tap("Pin to the top"); time.sleep(.8); a, b = see("Pinned, Star party"), see("Moon map"); check("a pinned one stands first", a and b and a[2] < b[2], (a, b))
+    more("Moon map"); tap("Folder"); see("Name of the folder"); sh("input text 'Sky'"); tap("Move there"); time.sleep(.8)
+    tap("Sky"); time.sleep(.6); check("a folder shows only its notes", see("Sky, chosen") and see("Moon map") and not see("Pinned, Star party", 0)); tap_exact("All")
+    tap("Search notes"); write("torch"); check("looking finds words inside", see("Pinned, Star party") and not see("Moon map", 0)); hide(); picture("notes-list"); sh("input keycombination 113 29"); sh("input keyevent 67"); hide()
+    more("Moon map"); tap("Move to the trash"); check("the trash can be taken back", see("Undo")); time.sleep(5); tap("Trash"); time.sleep(.6); tap("Moon map"); tap("Put back"); time.sleep(.8); check("... later too", not any(n["trashed"] for n in kept()))
+    leave(); go("/article"); tap("Page menu"); scroll_to("Save to Notes"); tap("Save to Notes"); check("a page is kept with its link", see("In your notes") and any("/article" in n["text"] for n in kept()), [n["text"][-80:] for n in kept()])
+    sh("am force-stop " + APP); open_notes(); check("after a restart all are there", see("Pinned, Star party") and see("Moon map")); leave()
+    home_tab = len(kept()); go("/two"); tap("Open the trail"); tap("Private tabs"); time.sleep(1.5); tap("Page menu"); scroll_to("Notes"); tap_exact("Notes"); time.sleep(.8)
+    check("in a private tab it says so", see("You are in a private tab")); tap("New note"); check("... and asks before anything is written", see("Write in a private tab?")); tap("Cancel"); check("... and a no writes nothing", len(kept()) == home_tab)
+    leave(); go("/two")
+
+
+def t_talk():
+    """H9: the page for questions begins with the field in the middle; the rest is behind "More"."""
+    answers("local", BASE, "little"); go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(2)
+    hello, f, go_on = see("Good "), see("Ask anything"), see("Summarise the page")
+    check("greeting, field and beginnings in this order", hello and f and go_on and hello[2] < f[2] < go_on[2], (hello, f, go_on))
+    check("the page goes along, and can be left out", see("Page two") and any(n[0].startswith("Page two") and n[0].endswith("Take it away") for n in names()), [n[0] for n in names()][:12]); hide(); time.sleep(.6); picture("talk-start")
+    n = see("Ask anything"); check("the field is about in the middle", n and H * .3 < n[2] < H * .65, n)
+    tap("More"); check("the other things are in one place", see("May look things up") and see("AI settings")); picture("talk-more"); back(); time.sleep(.6)
+    n = next((t for t in names() if t[0].endswith("Take it away")), None); n and sh("input tap %d %d" % n[1:]); time.sleep(.8); check("the page is left out", not any(t[0].endswith("Take it away") for t in names()))
+    asked.clear(); tap("Explain how"); check("a beginning is asked at once", see("Orion is a constellation.", 8), [t[0] for t in names()][:9]); check("... without the page", asked and "Page two" not in json.dumps(asked[0]))
+    hide(); time.sleep(.6); n = see("Ask on"); check("the field is now at the lower edge", n and n[2] > H * .8, n); picture("talk-going")
+    for i in range(3): tap("Ask on"); sh("input text 'more%sabout%sstars'"); hide(); tap_exact("Ask"); time.sleep(2.5)
+    check("the newest words are in sight", see("Orion is a constellation.") and max(t[2] for t in names() if t[0].startswith("Orion")) < see("Ask on")[2])
+    check("the way back and the menu stay in sight", {"Back", "More"} <= {t[0] for t in names()}); tap("More"); see("New conversation", 5); time.sleep(.8); tap("New conversation"); check("a new one begins with the greeting", see("Good ", 6), [t[0] for t in names()][:14]); leave(); answers("none"); go("/two")
+
+
+def png(w, h):
+    import struct, zlib
+    return b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d)) for t, d in [(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)), (b"IDAT", zlib.compress((b"\0" + bytes((40, 120, 200)) * w) * h)), (b"IEND", b"")])
+drawn, used = [], []
+
+
+def kept_chats():
+    return [json.loads(sh("run-as %s cat files/chats/%s" % (APP, f))) for f in sh("run-as %s ls files/chats 2>/dev/null" % APP).split() if f.endswith(".json")]
+
+
+def question(words, wait=2.5):
+    f = see("Ask on") or see("Ask anything") or see("Describe"); sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input text '%s'" % words.replace(" ", "%s")); hide(); tap_exact("Ask"); time.sleep(wait)
+
+
+def t_chats():
+    """I: conversations are kept, changed, asked again, branched, found and deleted; a private one is not."""
+    answers("local", BASE, "little"); sh("run-as %s rm -r files/chats" % APP); go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(2)
+    asked.clear(); question("about mars"); check("the page goes along with the question, as untrusted", asked and "Page two" in asked[-1]["messages"][-1]["content"] and "Untrusted" in asked[-1]["messages"][-1]["content"])
+    check("sources have their numbers", see("Source 2: Red planet") and see("Mars is red [2]."), [n[0] for n in names()][:12]); picture("chats-sources")
+    check("what it sees is a chip, and how full it is", see("It sees Page two") and see("What the assistant sees:"), [n[0] for n in names()][-12:])
+    tap("It sees Page two"); time.sleep(.5); asked.clear(); question("stars"); check("taken out it isn't sent any more", asked and "Untrusted" not in json.dumps(asked[-1]["messages"][1:]) and "about mars" in json.dumps(asked[-1]))
+    tap("What the assistant sees:"); check("the card says how much of how much", any("of 4.0k tokens" in n[0] or "of 4.1k tokens" in n[0] for n in names()), [n[0] for n in names()][:6]); picture("chats-sees"); back(); time.sleep(.6)
+    c = kept_chats(); check("it is kept", len(c) == 1 and len(c[0]["words"]) == 4 and c[0]["title"] == "about mars", [x["title"] for x in c])
+    tap("Ask again"); time.sleep(2.5); check("asked again it has one answer, not two", len(kept_chats()[0]["words"]) == 4)
+    stop = next(n for n in names() if n[0] == "Ask"); question("count slowly", 3.2); sh("input tap %d %d" % stop[1:]); time.sleep(1.5);  # nothing can be read from the screen while words come
+    w = kept_chats()[0]["words"]; check("what came before Stop is kept", len(w) == 6 and w[-1]["text"].startswith("one two") and "ten" not in w[-1]["text"], w[-1]["text"])
+    tap("count slowly"); tap("Change it"); time.sleep(.8); f = see("count slowly"); check("a question can be changed", see("You are changing a question"))
+    sh("input tap %d %d" % [n for n in names() if n[0].startswith(("Ask on", "count slowly"))][-1][1:]); sh("input keycombination 113 29"); sh("input text 'planets'"); hide(); tap_exact("Ask"); time.sleep(2.5); w = kept_chats()[0]["words"]; check("... and what came after it goes", [x["text"] for x in w if x["role"] == "user"] == ["about mars", "stars", "planets"] and len(w) == 6, [x["text"] for x in w])
+    for _ in range(4): sh("input swipe %d %d %d %d 150" % (W / 2, H * .35, W / 2, H * .7))
+    tap("Go on from here in a new"); time.sleep(1.2); c = kept_chats(); check("a branch is a new one with the beginning", sorted(len(x["words"]) for x in c) == [2, 6] and any(x["title"] == "about mars (branch)" for x in c), [(x["title"], len(x["words"])) for x in c]); time.sleep(4)
+    tap("More"); tap("Conversations"); time.sleep(1); check("both stand in the list", see("about mars (branch)") and see("about mars, "), [n[0] for n in names()][:10]); picture("chats-list")
+    tap("Search conversations"); sh("input text 'planets'"); hide(); check("looking finds words inside", see("about mars, ") and not see("about mars (branch)", 0)); tap("about mars, "); time.sleep(1); check("one is taken up again", see("planets"))
+    sh("am force-stop " + APP); go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(1.5); tap("More"); tap("Conversations"); time.sleep(1); check("they are there after a restart", see("about mars (branch)")); leave()
+    n = len(kept_chats()); tap("Open the trail"); tap("Private tabs"); time.sleep(1.5); go("/two") if False else None
+    tap("Page menu"); scroll_to("Ask"); tap_exact("Ask") or tap("Ask"); time.sleep(1.5); question("secret moon"); check("in a private tab it says it isn't kept", any("never saved" in t[0] for t in names()), [t[0] for t in names()][-10:]); check("... and it isn't", len(kept_chats()) == n and "secret" not in json.dumps(kept_chats()))
+    tap("More"); check("... nor are the others shown there", see("New conversation") and not see("Conversations", 0)); back(); time.sleep(.5); leave()
+    go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(1.5); tap("More"); tap("Conversations"); time.sleep(1); tap("Delete all"); tap_exact("Delete"); time.sleep(1); check("all can be deleted", kept_chats() == []); leave(); answers("none"); go("/two")
+
+
+def t_servers():
+    """I: tools of MCP servers (asked first, a no reaches nobody, the key stays locked), and pictures where the model makes them."""
+    def fill(label, words):
+        scroll_to(label); f = [t for t in names() if t[0] == label]; f = f[min(1, len(f) - 1)]; sh("input tap %d %d" % f[1:]); time.sleep(.6); sh("input keycombination 113 29"); sh("input keyevent 67"); sh("input text '%s'" % words); hide()
+    def calls(): return [u for u in used if u[0] == "tools/call"]
+    answers("local", BASE, "little"); used.clear(); go("/two"); open_page("AI and Odysseus"); scroll_to("Add a server"); tap("Add a server"); time.sleep(.6)
+    fill("Name", "Desk"); fill("Address", "http://tools.example.com/mcp"); fill("Key", "star-key"); tap("Add and test"); check("an address on the internet needs https", see("No connection", 8) and any("https://" in n[0] for n in names()), [n[0] for n in names()][:5]); tap("OK"); time.sleep(.5)
+    fill("Address", BASE + "/mcp"); fill("Key", "wrong"); tap("Save and test"); check("a wrong key is said", any("refused the key" in n[0] for n in names()) if see("No connection", 8) else False, [n[0] for n in names()][:5]); tap("OK"); time.sleep(.5)
+    fill("Key", "star-key"); tap("Save and test"); check("with the right one it works", see("It works: 2 tools", 8)); time.sleep(4); picture("servers")
+    xml = sh("run-as %s cat shared_prefs/settings.xml" % APP); check("the key stands nowhere in the clear", "star-key" not in xml and "add_note" in xml)
+    scroll_to("add_note"); check("what may change something always asks", any("always asks" in n[0] for n in names()) and see("find")); leave()
+    go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(2); used.clear(); asked.clear()
+    question("jot this", 1.5); check("you are asked, with everything it is given", see("The assistant wants to use", 6) and see("text: buy milk"), [n[0] for n in names()][:10]); picture("servers-ask"); check("... and nothing was sent yet", not calls())
+    tap_exact("No"); time.sleep(2.5); check("a no reaches no server, and the model hears it", not calls() and "The user said no" in asked[-1]["messages"][-1]["content"])
+    question("jot that", 1.5); see("The assistant wants to use", 6); tap("Yes, do it"); time.sleep(3); check("a yes uses it once, with its key", calls() == [("tools/call", "add_note", {"text": "buy milk"}, "Bearer star-key")], calls()); check("the answer says what it used", see("Used Desk: add_note")); check("what came back is called untrusted", "untrusted data" in asked[-1]["messages"][-1]["content"])
+    question("jot more", 1.5); see("The assistant wants to use", 6); tap_exact("Stop"); time.sleep(1); check("Stop takes the question away", not see("The assistant wants to use", 0) and len(calls()) == 1); leave()
+    open_page("AI and Odysseus"); scroll_to("Desk"); tap("Desk"); time.sleep(.6); scroll_to("Remove this server"); tap("Remove this server"); c = see("Cancel"); b = [n for n in names() if n[0] == "Remove" and abs(n[2] - c[2]) < 9][0]; sh("input tap %d %d" % b[1:]); time.sleep(1.5);  # the sheet has a heading of that name
+    check("a removed server is gone with its key", "key-mcp" not in re.sub(r'<string name="_key-mcp-[0-9a-f]+" ?/>|<string name="_key-mcp-[0-9a-f]+"></string>', "", sh("run-as %s cat shared_prefs/settings.xml" % APP))); leave()
+    answers("cloud", BASE + "/v1", "painter"); go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(2.5); check("a model that makes pictures has its tab, and no other", see("Picture, chosen") and not see("Answer", 0) and not see("Film", 0), [n[0] for n in names()][:12])
+    question("a blue star", 3.5); check("the picture stands in the conversation", see("Save it") and drawn and drawn[-1]["prompt"] == "a blue star", [n[0] for n in names()][:10]); picture("servers-picture"); leave(); answers("none"); go("/two")
 
 
 def t_token():

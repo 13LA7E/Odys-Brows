@@ -7,20 +7,72 @@ import java.util.Locale
 
 // The settings, in the desktop's sections and mostly in its words (`ui/settings.js`).
 
-fun MainActivity.settingsPage() = sheets.open("Settings") {
-    link("General", "Search engine, startup, translation, text size", Look.FIND) { general() }
-    link("Appearance", "Colours, sky, spaces, new tab", Look.STAR) { appearance() }
-    link("Shields", "Ads, trackers, cookie banners, dangerous sites", Look.SHIELD) { shieldsPage() }
-    link("Privacy", "Cookies, encryption, what is forgotten", Look.EYE) { privacy() }
-    link("Sites", "What each site may do", Look.GLOBE) { sites() }
-    link("Passwords", "Saved on this phone, behind your fingerprint", Look.KEY) { passwordsPage() }
-    link("Your devices", "Connect this phone with your computer", Look.LAPTOP) { devicesPage() }
-    link("Downloads", "Checks, speed, folders", Look.SAVE) { downloadSettings() }
-    link("AI and Odysseus", "Optional. Your own model, a key, or your server", Look.STAR) { aiSettings() }
-    link("Extensions", "Add-ons from Mozilla’s store", Look.PUZZLE) { extensionsPage() }
-    link("Backup", "Everything in one encrypted file", Look.LOCK) { backupPage() }
-    link("About", BuildConfig.VERSION_NAME, Look.INFO) { aboutPage() }
+/** What is typed in the search of the settings. It stays while something found is changed. */
+private var sought = ""
+
+/** What people call a thing that has another name here. */
+private val ALSO = mapOf("Glass" to "blur transparency frosted", "Theme" to "dark light black mode", "Text size of pages" to "zoom bigger font letters", "Encrypted name lookups" to "dns", "Accent" to "colour color",
+    "Cookies and site data" to "delete clear", "Hide in the list of open apps" to "screenshot recents", "When you open the app" to "startup restore session", "A picture of your own" to "wallpaper background image",
+    "Another picture" to "wallpaper background image", "Clean links" to "tracking parameters utm", "Shields" to "ad blocker adblock", "Backup" to "export import restore", "Passwords" to "login sign in autofill", "Your devices" to "sync pair computer",
+    "AI and Odysseus" to "assistant model chat key", "Extensions" to "add-ons addons plugins", "Sites" to "permissions location camera microphone", "Privacy" to "cookies history", "Downloads" to "files wifi")
+
+fun MainActivity.settingsPage() { sought = ""; sheets.open("Settings") { settings(this@settingsPage) } }
+
+private fun Sheet.settings(ui: MainActivity) {
+    val look = field("", "Search settings", sought) { }
+    look.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+    look.setOnEditorActionListener { _, _, _ -> ui.hideKeyboard(); true }
+    val list = part()
+    // Filled the first time something is looked for. Pages that ask for a fingerprint or the network are found by name only.
+    val pages by lazy { SECTIONS.filter { it.name in listOf("General", "Appearance", "Downloads", "Shields", "Privacy") }.associate { s -> s.name to sheets.peek { s.open(ui) }.lines.toList() } }
+    fun show() {
+        list.removeAllViews(); list.lines.clear()
+        val words = sought.lowercase().split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) {
+            for (s in SECTIONS) { if (s.group.isNotEmpty()) list.group(s.group); list.link(s.name, s.note, s.icon) { s.open(ui) } }
+            return
+        }
+        fun near(name: String, rest: String): Int {
+            val names = "$name ${ALSO[name] ?: ""}".lowercase(); val all = "$names ${rest.lowercase()}"
+            if (!words.all { it in all }) return -1
+            val parts = names.split(Regex("[^\\p{L}\\p{N}]+"))
+            return words.minOf { w -> if (parts.any { it == w || it == w + "s" }) 2 else if (parts.any { it.startsWith(w) }) 1 else 0 }
+        }
+        val found = SECTIONS.mapNotNull { s ->
+            val lines = pages[s.name].orEmpty().map { it to near(it.name, "${it.note} ${it.group} ${s.name}") }.filter { it.second >= 0 }.sortedByDescending { it.second }
+            val own = near(s.name, s.note)
+            if (lines.isEmpty() && own < 0) null else Triple(s, lines.map { it.first }, maxOf(own, lines.firstOrNull()?.second ?: 0))
+        }.sortedByDescending { it.third }
+        if (found.isEmpty()) list.words("No setting has that in it. Try one word, such as stars or cookies.")
+        for ((s, lines, _) in found) {
+            list.link(s.name, if (lines.isEmpty()) s.note else "", s.icon) { ui.hideKeyboard(); s.open(ui) }
+            for (l in lines) for (v in l.views) { val p = v.layoutParams; (v.parent as? android.view.ViewGroup)?.removeView(v); list.addView(v, p) }
+        }
+        list.announceForAccessibility(if (found.isEmpty()) "Nothing found" else "${found.sumOf { maxOf(1, it.second.size) }} found")
+    }
+    look.addTextChangedListener(object : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) = Unit
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) = Unit
+        override fun afterTextChanged(s: android.text.Editable) { sought = s.toString().take(80); show() }
+    })
+    show()
 }
+
+private class Section(val name: String, val note: String, val icon: String, val group: String = "", val open: MainActivity.() -> Unit)
+private val SECTIONS = listOf(
+    Section("General", "Search engine, startup, translation, text size", Look.TUNE) { general() },
+    Section("Appearance", "Colours, sky, spaces, new tab", Look.STAR) { appearance() },
+    Section("Downloads", "Checks, speed, folders", Look.SAVE) { downloadSettings() },
+    Section("Shields", "Ads, trackers, cookie banners, dangerous sites", Look.SHIELD, "Protection") { shieldsPage() },
+    Section("Privacy", "Cookies, encryption, what is forgotten", Look.EYE) { privacy() },
+    Section("Sites", "What each site may do", Look.GLOBE) { sites() },
+    Section("Passwords", "Saved on this phone, behind your fingerprint", Look.KEY) { passwordsPage() },
+    Section("AI and Odysseus", "Optional. Your own model, a key, or your server", Look.CHAT, "More") { aiSettings() },
+    Section("Extensions", "Add-ons from Mozilla’s store", Look.PUZZLE) { extensionsPage() },
+    Section("Your devices", "Connect this phone with your computer", Look.LAPTOP) { devicesPage() },
+    Section("Backup", "Everything in one encrypted file", Look.LOCK) { backupPage() },
+    Section("About", BuildConfig.VERSION_NAME, Look.INFO) { aboutPage() },
+)
 
 private fun MainActivity.general() = sheets.open("General") {
     choice("Search engine", "Used when you type words into the bar.", Prefs.ENGINES.keys + "Custom", Prefs.engine) { Prefs.engine = it }
@@ -34,7 +86,6 @@ private fun MainActivity.general() = sheets.open("General") {
     group("Videos")
     switch("Our own player", "When a video fills the screen it gets the same buttons on every site: speed, ten seconds back and on, light and sound by swiping. Sites whose player doesn’t allow it, such as Netflix, keep their own.", Prefs.player) { Prefs.player = it; Engine.tell() }
     switch("Go on when you leave the app", "Sound from a page plays on, with buttons on the lock screen.", Prefs.playOn) { Prefs.playOn = it }
-    group("More")
     group("New versions")
     switch("Look for new versions", "Asks GitHub once a day.", Prefs.updateCheck) { Prefs.updateCheck = it; Updates.plan(context); sheets.refresh() }
     if (Prefs.updateCheck) switch("Install them by itself", "Fetched on Wi-Fi and installed while the phone lies unused. It waits while something plays or downloads, or private tabs are open.", Prefs.updateSelf) { Prefs.updateSelf = it; Updates.plan(context); sheets.refresh() }
@@ -48,6 +99,8 @@ val LANGUAGES = listOf("en", "ar", "bg", "bn", "ca", "cs", "da", "de", "el", "es
 
 private fun MainActivity.appearance() = sheets.open("Appearance") {
     fun look(set: () -> Unit) { set(); restyle(); sheets.refresh() }
+    val card = LookCard(this@appearance)
+    hold(card, dp(156))
     colours("Accent", if (Prefs.theme == "Default") "For the open tab, progress and switches." else "A theme brings its own; pick Default to use these.", Prefs.ACCENTS, Prefs.accent) { look { Prefs.accent = it } }
     choice("Theme", "", listOf("Default") + Look.THEMES.keys, Prefs.theme) { look { Prefs.theme = it } }
     choice("Glass", "The bar, cards and menus as frosted glass. Plain while the phone saves its battery.", listOf("Full", "Light", "Off"), Prefs.glass) { look { Prefs.glass = it } }
@@ -57,7 +110,7 @@ private fun MainActivity.appearance() = sheets.open("Appearance") {
     switch("Clock and date", "", Prefs.showClock) { Prefs.showClock = it; sheets.refresh() }
     if (Prefs.showClock) choice("Clock format", "", listOf("As the phone", "24-hour", "12-hour"), Prefs.clock) { Prefs.clock = it }
     switch("Greeting", "A good morning or evening above the clock.", Prefs.showGreeting) { Prefs.showGreeting = it; sheets.refresh() }
-    if (Prefs.showGreeting) field("Your name", "Added to the greeting. Stays on this phone", Prefs.greetingName) { Prefs.greetingName = it.take(30) }
+    if (Prefs.showGreeting) field("Your name", "Added to the greeting. Stays on this phone", Prefs.greetingName) { Prefs.greetingName = it.take(30); card.invalidate() }
     switch("Hint about the trail", "The short note about open tabs drawn as stars.", Prefs.trailHint) { Prefs.trailHint = it }
     link(if (Wallpaper.has(context)) "Another picture" else "A picture of your own", "Behind the new tab, instead of the sky.", Look.PICTURE) { pickFiles(arrayOf("image/*"), false) { f -> f.firstOrNull()?.let { uri -> Net.aside({ Wallpaper.set(applicationContext, uri) }) { r -> if (r.getOrDefault(false)) { again(); if (sheets.isOpen) sheets.refresh() } else say("That picture can’t be read") } } } }
     if (Wallpaper.has(context)) {

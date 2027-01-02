@@ -11,7 +11,7 @@ import { renderSettings, applyAccent, saveSettings } from './settings.js';
 import { placeStill, stillSoon } from './still.js';
 import { sharedLook, shownSettings } from './systemlook.js';
 import { applySavedTheme, forgetAppliedTheme, resolveTheme, spaceLook, spaceName, starColour } from './themes.js';
-import { applyInterface, interfaceScale } from './interface.js';
+import { applyInterface, interfaceScale, WINDOW_BUTTON_LOOKS } from './interface.js';
 import { watchScrollbars } from './scrollbars.js';
 import { flowIn, flowOn, flowOut, jelly, onSprings, springsMove, springy } from './spring.js';
 import { renderHistory, formatDayGroups } from './history.js';
@@ -20,6 +20,7 @@ import { renderBookmarksPage } from './bookmarks.js';
 import { renderPicturesPage } from './pictures.js';
 import { renderPdfPage } from './pdfpage.js';
 import { renderNewTab, wallpaperVersion } from './newtab.js';
+import { renderNotesPage, wantNote } from './notes.js';
 import { renderChatPage, chatUpdate } from './chat.js';
 import { renderErrorPage, renderPromptCard } from './pagebasics.js';
 import { renderExtensionsPage } from './extensions.js';
@@ -38,13 +39,6 @@ function svg(tag, attrs) {
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   return e;
 }
-
-const WINDOW_BUTTON_LOOKS = {
-  Default: { size: 15, stroke: '1.6', Minimize: { d: 'M6 12h12' }, Maximize: { rect: 2 }, Close: { d: 'M6 6l12 12M18 6L6 18' } },
-  Windows: { size: 16, stroke: '1.2', Minimize: { d: 'M5 12h14' }, Maximize: { rect: 0.5 }, Close: { d: 'M5 5l14 14M19 5L5 19' } },
-  Breeze: { size: 16, stroke: '2', Minimize: { d: 'M6 9l6 6 6-6' }, Maximize: { d: 'M6 15l6-6 6 6' }, Close: { d: 'M7 7l10 10M17 7L7 17' } },
-  Circles: { size: 8, stroke: '3.5', Minimize: { d: 'M5 12h14' }, Maximize: { d: 'M12 5v14M5 12h14' }, Close: { d: 'M6 6l12 12M18 6L6 18' } },
-};
 
 function notch(count, onToggleShields, onOpenExtensions, showExtensions = true, pinned = [], windowButtons = 'Default') {
   const n = el('div', 'notch');
@@ -357,6 +351,8 @@ function isChatPage(state) {
 
 /** What the assistant page can do (it talks to Rust through the bridge). */
 function chatActions(root, state) {
+  // Where a message stands in what is kept: answers that failed are only on the page.
+  const at = (index) => index - (state.chat?.messages || []).slice(0, index).filter((m) => m.failed).length;
   const send = (m) => window.odysseyBridge?.(JSON.stringify(m));
   let captureId = 0;
   return {
@@ -370,28 +366,33 @@ function chatActions(root, state) {
       if (o.regenerate) { while (msgs.length && msgs[msgs.length - 1].role === 'assistant') msgs = msgs.slice(0, -1); }
       if (!o.regenerate) msgs = [...msgs, { role: 'user', text, images: o.images || [], files: (o.files || []).map((f) => f.name), time: Math.floor(Date.now() / 1000) }];
       state.chat.messages = msgs;
-      state.chatStream = { text: '', steps: [], sources: [], done: false };
+      state.chatStream = { text: '', steps: [], sources: [], tools: [], images: [], done: false };
       state.aiOrigin = 'chat';
       // a new version or answer changes what the saved conversation looks like: reload it afterwards
-      state.chatRefresh = !!(o.regenerate || o.editFrom != null);
+      state.chatRefresh ||= !!(o.regenerate || o.editFrom != null);
       send({
         type: 'ai-ask', prompt: text, chat: state.chat.id,
         images: o.images || [], use_page: !!o.usePage,
         files: (o.files || []).map((f) => ({ name: f.name, data: f.data })),
-        edit_from: o.editFrom ?? null,
+        edit_from: o.editFrom == null ? null : at(o.editFrom),
         regenerate: !!o.regenerate,
+        make: o.make || '', hands_off: !!o.handsOff,
       });
       chatUpdate(state);
     },
     stop: () => {
+      // What is kept of it is read again once it is written down.
+      state.chatRefresh = true;
       send({ type: 'ai-cancel' });
       const s = state.chatStream;
-      if (s && s.text) state.chat.messages = [...state.chat.messages, { role: 'assistant', text: s.text, steps: s.steps, sources: s.sources, time: Math.floor(Date.now() / 1000) }];
+      if (s && (s.text || s.images?.length)) state.chat.messages = [...state.chat.messages, { role: 'assistant', text: s.text, steps: s.steps, sources: s.sources, tools: s.tools, images: s.images, time: Math.floor(Date.now() / 1000) }];
       state.chatStream = null;
+      // A question to you is void with it.
+      if (state.prompts?.some((p) => p.kind === 'agent-confirm')) { state.prompts = state.prompts.filter((p) => p.kind !== 'agent-confirm'); renderShell(root, state); }
       chatUpdate(state);
     },
     openChat: (id) => { state.chatStream = null; send({ type: 'chat-open', id }); },
-    newChat: () => { state.chat = null; state.chatStream = null; chatUpdate(state); },
+    newChat: () => { state.chat = null; state.chatStream = null; chatUpdate(state); send({ type: 'ai-about', chat: null }); },
     deleteChat: (id) => {
       if (state.chat?.id === id) { state.chat = null; state.chatStream = null; }
       send({ type: 'chat-delete', id });
@@ -401,8 +402,12 @@ function chatActions(root, state) {
     pin: (id, pinned) => { if (state.chat?.id === id) state.chat.pinned = pinned; send({ type: 'chat-pin', id, pinned }); chatUpdate(state); },
     search: (query) => { state.chatQuery = query; if (query) send({ type: 'chat-search', query }); else { state.chatFound = null; chatUpdate(state); } },
     exportChat: (id) => send({ type: 'chat-export', id }),
-    switchAlt: (at, to) => { if (state.chat?.id) send({ type: 'chat-switch-alt', id: state.chat.id, at, to }); },
-    switchVariant: (index, to) => { if (state.chat?.id) send({ type: 'chat-switch-variant', id: state.chat.id, index, to }); },
+    switchAlt: (index, to) => { if (state.chat?.id) send({ type: 'chat-switch-alt', id: state.chat.id, at: at(index), to }); },
+    switchVariant: (index, to) => { if (state.chat?.id) send({ type: 'chat-switch-variant', id: state.chat.id, index: at(index), to }); },
+    about: () => send({ type: 'ai-about', chat: state.chat?.id || null }),
+    seen: (at, piece, seen) => { if (state.chat?.id) send({ type: 'chat-seen', id: state.chat.id, at, piece, seen }); },
+    branch: (index) => { if (state.chat?.id) send({ type: 'chat-branch', id: state.chat.id, at: at(index) }); },
+    openTools: () => { state.settingsSection = 'Odysseus'; send({ type: 'open', url: 'constellations://settings' }); },
     transcribe: (audio, mime) => { captureId += 1; send({ type: 'transcribe', audio, mime, request: captureId }); },
     listModels: () => send({ type: 'ai-list-models' }),
     setModel: (model) => send({ type: 'ai-set-model', model }),
@@ -420,6 +425,7 @@ function chatActions(root, state) {
 function panelSig(state) {
   // The assistant page updates itself in place (so typing and scrolling survive); it is built once.
   if (isChatPage(state)) return { page: 'chat' };
+  if (state.live && state.page === 'internal' && state.pageName === 'notes') return { page: 'notes' };
   // So does the page you work on a file with; each tab has its own.
   if (WORK_PAGES.has(workPage(state))) return { page: workPage(state), tab: state.activeTab, given: state.given?.url };
   const o = {};
@@ -1064,6 +1070,8 @@ export function renderShell(root, state) {
           onPrivateDelete: (id) => send({ type: 'private-delete', id }),
           onPrivateLock: () => { leaveDownloads(state); renderShell(root, state); send({ type: 'query-downloads' }); },
         });
+      } else if (pageName === 'notes') {
+        renderNotesPage(panel, { onLink: (url) => openLink(state, url) });
       } else if (pageName === 'bookmarks') {
         const send = (msg) => window.odysseyBridge?.(JSON.stringify(msg));
         const say = (text) => { state.bookmarkNote = { text }; renderShell(root, state); };
@@ -1224,7 +1232,9 @@ export function renderShell(root, state) {
       // The same error twice reuses the card on screen, so close every error card.
       state.prompts = state.prompts.filter((p) => p !== prompt && !(prompt.kind === 'vault-error' && p.kind === 'vault-error'));
       // An error card has nothing to answer.
-      if (typeof window.odysseyBridge === 'function' && prompt.kind !== 'vault-error') {
+      if (prompt.kind === 'note-kept') {
+        if (answer) { wantNote(prompt.id); window.odysseyBridge?.(JSON.stringify({ type: 'open', url: 'constellations://notes' })); }
+      } else if (typeof window.odysseyBridge === 'function' && prompt.kind !== 'vault-error') {
         const msgs = {
           permission: { type: 'answer-permission', request: prompt.request, allow: answer },
           certificate: { type: 'answer-certificate', request: prompt.request, proceed: answer },
@@ -1234,6 +1244,7 @@ export function renderShell(root, state) {
           arrived: { type: 'arrived-tab', id: prompt.id, what: answer },
           'many-deleted': { type: 'device-deletes', delete: !!answer },
           'run-file': { type: 'answer-run-file', request: prompt.request, action: answer },
+          'note-ask': { type: 'answer-note', keep: !!answer },
         };
         window.odysseyBridge(JSON.stringify(msgs[prompt.kind]));
       }

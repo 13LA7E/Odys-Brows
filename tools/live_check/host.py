@@ -405,6 +405,15 @@ def click_at(x, y):
     _x('click', '1')
 
 
+def right_click_at(x, y):
+    focus()
+    pointer_to(x, y)
+    if WINDOWS:
+        _user32().mouse_event(8, 0, 0, 0, 0); _user32().mouse_event(16, 0, 0, 0, 0)
+        return
+    _x('click', '3')
+
+
 def press(combo):
     """A real key press, in xdotool's notation: 'ctrl+l', 'F6', 'alt+F4'."""
     if not has_focus():
@@ -419,7 +428,7 @@ def key_now(combo):
         _x('key', '--clearmodifiers', combo)
         return
     names = {'ctrl': 0x11, 'shift': 0x10, 'alt': 0x12, 'return': 0x0D, 'escape': 0x1B, 'space': 0x20,
-             'down': 0x28, 'colon': None}
+             'down': 0x28, 'up': 0x26, 'colon': None}
     u, keys = _user32(), []
     for part in combo.split('+'):
         low = part.lower()

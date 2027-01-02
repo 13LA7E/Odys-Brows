@@ -83,6 +83,7 @@ object Look {
     const val HAIR = 0x0FFFFFFF
 
     const val STAR = "M12 2C12.8 8.5 15.5 11.2 22 12C15.5 12.8 12.8 15.5 12 22C11.2 15.5 8.5 12.8 2 12C8.5 11.2 11.2 8.5 12 2Z"
+    const val CHAT = "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"
     const val BACK = "M15 6l-6 6 6 6"
     const val FORWARD = "M9 6l6 6-6 6"
     const val RELOAD = "M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"
@@ -107,6 +108,7 @@ object Look {
     const val BOOK = "M7 4h10v16l-5-4-5 4z"
     const val CAMERA = "M4 7h11v10H4zM15 11l5-3v8l-5-3"
     const val VOICE = "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM6 11a6 6 0 0 0 12 0M12 17v4"
+    const val BRANCH = "M7 4v10m0 0a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM17 5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM17 10a7 7 0 0 1-7 6"
     const val HALT = "M7 7h10v10H7z"
     const val HOME = "M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 8.500v6M9 11.500h6"
     const val PAGE = "M7 3h7l4 4v14H7zM10 11h5M10 14.5h5M10 18h3"
@@ -143,6 +145,15 @@ object Look {
     const val TRASH = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"
     const val HAND = "M12 21c-4 0-6-3-7-7l-1-3 2-.5 2 3V5.500a1.300 1.300 0 0 1 2.600 0V11M10.600 11V4.500a1.300 1.300 0 0 1 2.600 0V11M13.200 11V5.500a1.300 1.300 0 0 1 2.600 0V12M15.800 12V8a1.300 1.300 0 0 1 2.600 0v6c0 4-2.400 7-6.400 7"
     const val FINGER = "M7 19c1-2 1.500-4 1.500-7a3.500 3.500 0 0 1 7 0c0 3-.3 5.500-1.200 8M12 12c0 4-.6 6.500-2 9M5 16.500c.4-1.300.5-2.800.5-4.500a6.500 6.500 0 0 1 11-4.700M18.400 10c.2.700.2 1.300.2 2 0 2.500-.2 4.500-.7 6.500M7 5.300A9 9 0 0 1 17 5"
+    const val CHECK = "M5 5h14v14H5zM8.5 12l2.500 2.500 4.500-5"
+    const val HEAD = "M6 5v14M18 5v14M6 12h12"
+    const val BOLD = "M8 5h5a3.500 3.500 0 0 1 0 7H8zM8 12h6a3.500 3.500 0 0 1 0 7H8z"
+    const val SLANT = "M10 5h7M7 19h7M14 5l-4 14"
+    const val QUOTE = "M6 5v14M11 8h8M11 12h8M11 16h5"
+    const val LINK = "M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"
+    const val UNDO = "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"
+    const val REDO = "M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"
+    const val PEN = "M5 19l1-4L16 5l3 3L9 18zM14 7l3 3"
     const val PRINT = "M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"
 
     private val fonts = HashMap<Int, Typeface>()

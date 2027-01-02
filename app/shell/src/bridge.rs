@@ -252,6 +252,38 @@ pub enum FromUi {
         source: String,
     },
     ExportBookmarks,
+    /// Notes (H8).
+    QueryNotes,
+    SaveNote {
+        id: String,
+        text: String,
+        folder: String,
+        pinned: bool,
+    },
+    TrashNote {
+        id: String,
+        trash: bool,
+    },
+    /// For good, from the trash.
+    DeleteNotes {
+        ids: Vec<String>,
+    },
+    AddNotePicture {
+        request: u32,
+        data: String,
+    },
+    QueryNotePicture {
+        name: String,
+    },
+    ExportNotes {
+        ids: Vec<String>,
+    },
+    /// In a private window: notes may be written from it now.
+    AllowNotes,
+    /// The answer to `ToUi::NoteAsk`.
+    AnswerNote {
+        keep: bool,
+    },
     /// More of the tab's menu (Q-02).
     ReadingView {
         view: ViewId,
@@ -620,6 +652,57 @@ pub enum FromUi {
         /// Files attached to the question (text, PDF, Word; read in Rust).
         #[serde(default)]
         files: Vec<crate::attachments::Upload>,
+        /// What is to be made: "" (an answer), "picture" or "film".
+        #[serde(default)]
+        make: String,
+        /// Leave the page control out for this question.
+        #[serde(default)]
+        hands_off: bool,
+    },
+    /// What the chosen model can do and what it sees of this conversation.
+    AiAbout {
+        #[serde(default)]
+        chat: Option<String>,
+    },
+    /// Take a file or picture of a conversation out of the assistant's sight, or let it in again.
+    ChatSeen {
+        id: String,
+        at: usize,
+        piece: String,
+        seen: bool,
+    },
+    /// A new conversation from this one's messages up to number `at`.
+    ChatBranch {
+        id: String,
+        at: usize,
+    },
+    /// The MCP servers you added.
+    McpList,
+    /// Add a server, or change the one with this id. Then it is tested. A key that is left out stays.
+    McpSave {
+        #[serde(default)]
+        id: Option<String>,
+        name: String,
+        url: String,
+        #[serde(default)]
+        key: Option<String>,
+    },
+    /// Ask a server for its tools.
+    McpTest {
+        id: String,
+    },
+    McpSwitch {
+        id: String,
+        on: bool,
+    },
+    /// Use a tool that only reads without asking each time, or ask again.
+    McpFree {
+        id: String,
+        tool: String,
+        free: bool,
+    },
+    McpRemove {
+        id: String,
     },
     /// Show another version of the conversation from your message number `at` on.
     ChatSwitchAlt {
@@ -1020,6 +1103,44 @@ pub enum ToUi {
         #[serde(skip_serializing_if = "String::is_empty")]
         error: String,
     },
+    /// Notes (H8). `asks`: a private window, from which nothing is kept before it was allowed.
+    Notes {
+        items: Vec<crate::notes::Note>,
+        asks: bool,
+    },
+    NoteSaved {
+        id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    /// `request`: the picture just added. Without `data` there is none.
+    NotePicture {
+        request: u32,
+        name: String,
+        data: Option<String>,
+        error: Option<String>,
+    },
+    /// Something happened to notes, to be said on their page.
+    NoteNote {
+        text: String,
+        path: Option<String>,
+    },
+    /// Kept from a page.
+    NoteKept {
+        view: ViewId,
+        id: String,
+        title: String,
+        error: Option<String>,
+    },
+    /// May this go from a private window into the notes?
+    NoteAsk {
+        view: ViewId,
+        title: String,
+    },
+    /// Open this note, or a new one.
+    NoteOpen {
+        id: Option<String>,
+    },
     Bookmarks {
         items: Vec<crate::bookmarks::Bookmark>,
         /// Other browsers they can be taken from; only when the page asked.
@@ -1157,6 +1278,26 @@ pub enum ToUi {
     /// Loaded AI settings (keys stripped, P7-02).
     AiConfigLoaded {
         config: ai::AiSettingsUi,
+    },
+    /// What the model can do, how full the conversation is, and what it sees (`ai-about`).
+    AiAbout {
+        chat: Option<String>,
+        can: ai::Abilities,
+        used: u64,
+        pieces: Vec<crate::chats::Piece>,
+        /// Title and site of the page it could look at by itself.
+        tab: Option<(String, String)>,
+        /// The page you would hand over with "The page you were on".
+        page: bool,
+        /// Names of the servers it can use.
+        servers: Vec<String>,
+    },
+    /// The MCP servers (without keys); `about`: the one the message is about.
+    McpServers {
+        servers: Vec<ai::mcp::Server>,
+        about: String,
+        ok: bool,
+        message: String,
     },
     /// Test connection response (P7-01, P7-02).
     AiTestResult {
@@ -1369,7 +1510,10 @@ pub struct ClosedTabInfo {
 pub fn parse(json: &str) -> Result<FromUi, String> {
     let limit = if json.starts_with(r#"{"type":"set-wallpaper""#) {
         MAX_WALLPAPER_MESSAGE_BYTES
-    } else if json.starts_with(r#"{"type":"save-part""#) {
+    } else if json.starts_with(r#"{"type":"save-part""#)
+        || json.starts_with(r#"{"type":"save-note""#)
+        || json.starts_with(r#"{"type":"add-note-picture""#)
+    {
         MAX_PART_MESSAGE_BYTES
     } else {
         MAX_MESSAGE_BYTES

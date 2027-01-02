@@ -4,9 +4,12 @@
 //! Cloud (OpenAI-compatible & Anthropic), and Odysseus (ported from Odyssey).
 
 mod agent;
+pub mod mcp;
+mod model;
 mod pieces;
 mod translate;
 pub use agent::*;
+pub use model::*;
 pub use pieces::*;
 pub use translate::*;
 
@@ -106,6 +109,10 @@ pub enum AiEvent {
     },
     /// What the assistant is doing right now ("Searching the web for ...").
     Step(String),
+    /// A tool was used: its name, for the list under the answer.
+    Used(String),
+    /// A picture was made (a `data:` address).
+    Picture(String),
     /// Something for the browser to do for the assistant (open a tab).
     Action {
         kind: String,
@@ -212,7 +219,6 @@ impl From<String> for Trouble {
     }
 }
 
-/// The host of an address, for messages.
 /// The server a config sends its key to, `https://api.example.com`; empty for those that get none.
 pub fn key_home(config: &AiConfig) -> String {
     let root = match config.provider {
@@ -220,8 +226,13 @@ pub fn key_home(config: &AiConfig) -> String {
         ProviderKind::Odysseus => config.endpoint.trim().to_string(),
         _ => return String::new(),
     };
+    server_of(&root)
+}
+
+/// Scheme, name and port.
+fn server_of(root: &str) -> String {
     let scheme = root.split_once("://").map_or("", |(s, _)| s);
-    format!("{scheme}://{}", host_of(&root)).to_lowercase()
+    format!("{scheme}://{}", host_of(root)).to_lowercase()
 }
 
 /// Whether the stored key was entered for the server in this config.
@@ -232,6 +243,7 @@ pub fn key_fits(config: &AiConfig) -> bool {
         .is_none_or(|home| *home == key_home(config))
 }
 
+/// The host of an address, for messages.
 fn host_of(root: &str) -> &str {
     let host = root.split_once("://").map_or(root, |(_, h)| h);
     host.split('/').next().unwrap_or(host)
@@ -260,8 +272,12 @@ async fn provider_words(resp: reqwest::Response) -> String {
 #[derive(Debug, Clone)]
 pub struct AiClient {
     http: reqwest::Client,
+    /// For a key in a header of its own, which would go along to whoever the server sends us on to.
+    keyed: reqwest::Client,
     /// For what is out on the web, never this computer or its network.
     outside: reqwest::Client,
+    /// What the models of a service can do, by service and model: its list is long.
+    abilities: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, Abilities>>>,
 }
 
 impl Default for AiClient {
@@ -272,14 +288,27 @@ impl Default for AiClient {
 
 impl AiClient {
     pub fn new() -> Self {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Constellations/0.1")
-            .build()
-            .unwrap_or_default();
+        let builder = || {
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(30))
+                .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Constellations/0.1")
+        };
+        let same = reqwest::redirect::Policy::custom(|to| {
+            let first = to.previous().first().map(reqwest::Url::origin);
+            if to.previous().len() > 5 || first != Some(to.url().origin()) {
+                to.stop()
+            } else {
+                to.follow()
+            }
+        });
         Self {
-            http,
+            http: builder().build().unwrap_or_default(),
+            keyed: builder()
+                .redirect(same)
+                .build()
+                .expect("a client without a file of its own"),
             outside: agent::outside(),
+            abilities: Default::default(),
         }
     }
 
@@ -411,7 +440,7 @@ impl AiClient {
 
     async fn test_anthropic(&self, base: &str, key: &str) -> Result<String, Trouble> {
         let resp = self
-            .http
+            .keyed
             .get(format!("{base}/v1/models"))
             .header("x-api-key", key)
             .header("anthropic-version", "2023-06-01")
@@ -508,7 +537,7 @@ impl AiClient {
                     // Only to the same server: a speech server of your own has no use for it.
                     .filter(|_| {
                         config.provider == ProviderKind::Cloud
-                            && host_of(custom) == host_of(&cloud_root(&config.endpoint))
+                            && server_of(custom) == key_home(config)
                     }),
             )
         } else if config.provider == ProviderKind::Cloud && !config.endpoint.contains("anthropic") {
@@ -718,7 +747,7 @@ impl AiClient {
         });
 
         let resp = match self
-            .http
+            .keyed
             .post(&endpoint)
             .header("x-api-key", key)
             .header("anthropic-version", "2023-06-01")

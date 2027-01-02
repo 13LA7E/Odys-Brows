@@ -32,6 +32,7 @@ mod live;
 mod location;
 mod logins;
 mod made_files;
+mod notes;
 mod office;
 mod password_check;
 mod pdf_flow;
@@ -44,6 +45,7 @@ mod rail;
 mod rates;
 mod scan;
 mod selftest;
+mod servers;
 mod settings;
 mod shortcuts;
 mod side_panel;
@@ -463,7 +465,11 @@ fn uses_key(config: &ai::AiConfig) -> bool {
 /// For request threads: puts the stored key into the config. The secure store can be slow or
 /// waiting for its password there without freezing the window.
 fn with_key(mut config: ai::AiConfig) -> Result<ai::AiConfig, String> {
-    if uses_key(&config) && !ai::key_fits(&config) && config.key_stored != Some(false) {
+    if uses_key(&config)
+        && !ai::key_fits(&config)
+        && config.key_for.as_deref() != Some("")
+        && config.key_stored != Some(false)
+    {
         return Err(format!(
             "The saved key belongs to {}. Enter the one for {} under Settings > Odysseus.",
             config.key_for.as_deref().unwrap_or_default(),
@@ -473,7 +479,60 @@ fn with_key(mut config: ai::AiConfig) -> Result<ai::AiConfig, String> {
     if uses_key(&config) && config.api_key.is_none() && config.key_stored != Some(false) {
         config.api_key = vault::secrets::get(AI_KEY_NAME)?;
     }
+    if uses_key(&config) && config.key_for.as_deref() == Some("") && config.api_key.take().is_some()
+    {
+        return Err(format!(
+            "There is a saved key, but not for which server. Enter the one for {} under Settings > Odysseus.",
+            ai::key_home(&config)
+        ));
+    }
     Ok(config)
+}
+
+/// A picture or a film instead of an answer. Nothing of it is kept from a private window.
+async fn make_it(
+    client: &ai::AiClient,
+    config: &ai::AiConfig,
+    make: &str,
+    words: &str,
+    save: bool,
+    cancel: &AtomicBool,
+    sink: &(dyn Fn(ai::AiEvent) + Send + Sync),
+) {
+    let model = config.model.trim();
+    sink(ai::AiEvent::Used(model.into()));
+    if make == "picture" {
+        sink(ai::AiEvent::Step("Making the picture".into()));
+        let work = client.make_picture(config, words);
+        let stopped = async {
+            while !cancel.load(Ordering::Relaxed) {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        };
+        tokio::select! {
+            r = work => sink(r.map_or_else(ai::AiEvent::Error, ai::AiEvent::Picture)),
+            _ = stopped => {}
+        }
+        return;
+    }
+    if !save {
+        sink(ai::AiEvent::Error(
+            "A film is saved as a file, which a private window doesn't do.".into(),
+        ));
+        return;
+    }
+    let step = |s: &str| sink(ai::AiEvent::Step(s.into()));
+    sink(match client.make_film(config, words, cancel, step).await {
+        Ok(film) => {
+            let path = segdl::unique_path(&segdl::default_download_dir(), "Film.mp4");
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            match std::fs::write(&path, film) {
+                Ok(()) => ai::AiEvent::Delta(format!("The film is in your downloads: **{name}**")),
+                Err(e) => ai::AiEvent::Error(format!("The film could not be saved: {e}")),
+            }
+        }
+        Err(e) => ai::AiEvent::Error(e),
+    });
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -495,10 +554,14 @@ fn apply_ai_config(
         Some(k) => KeyChange::Set(k.trim().to_string()),
     };
     incoming.key_stored = current.key_stored;
-    incoming.key_for = current.key_for.clone();
-    if incoming.key_for.is_none() && uses_key(&incoming) && incoming.key_stored != Some(false) {
-        incoming.key_for = Some(ai::key_home(&incoming));
-    }
+    // A key from before it was noted whose it is: only the server it is used with right now can be that.
+    // Without one (the models were on this computer) nobody knows, and it goes to none.
+    incoming.key_for = match &current.key_for {
+        Some(home) => Some(home.clone()),
+        None if current.key_stored == Some(false) => None,
+        None if uses_key(current) => Some(ai::key_home(current)),
+        None => Some(String::new()),
+    };
     incoming.api_key = current
         .api_key
         .clone()
@@ -612,6 +675,11 @@ struct Shell {
     /// Files our own pages are handing over, part by part.
     made_files: made_files::MadeFiles,
     bookmarks: bookmarks::Bookmarks,
+    notes: notes::Notes,
+    /// In a private window: notes may be written from it.
+    notes_allowed: bool,
+    /// Waits for the answer whether it may go into the notes: the page and the text.
+    note_asked: Option<(ViewId, String)>,
     /// The file being restored, until its password is right.
     backup_file: Vec<u8>,
     devices: devices::Devices,
@@ -732,6 +800,9 @@ impl Default for Shell {
             backup_file: Vec::new(),
             devices: devices::Devices::default(),
             bookmarks: Default::default(),
+            notes: Default::default(),
+            notes_allowed: false,
+            note_asked: None,
             saving_power: false,
             privacy_applied: None,
             crx_offers: HashMap::new(),
@@ -791,8 +862,9 @@ fn bookmark_note(text: String, added: Option<usize>, path: Option<String>) {
     to_ui(ToUi::BookmarkNote { text, added, path });
 }
 
-const OUR_PAGES: [&str; 8] = [
+const OUR_PAGES: [&str; 9] = [
     "bookmarks",
+    "notes",
     "history",
     "downloads",
     "settings",
@@ -853,6 +925,80 @@ impl Shell {
                 to_ui(ToUi::VaultError { message });
             }
             to_ui(vault_loaded(v));
+        });
+    }
+
+    fn send_servers(&self, about: &str, done: Result<String, String>) {
+        to_ui(ToUi::McpServers {
+            servers: servers::load(&dirs::config()),
+            about: about.into(),
+            ok: done.is_ok(),
+            message: done.unwrap_or_else(|e| e),
+        });
+    }
+
+    /// Changes the list of servers, then tells the UI. Not from a private window.
+    fn change_servers(
+        &self,
+        about: &str,
+        change: impl FnOnce(&mut Vec<ai::mcp::Server>) -> Result<String, String>,
+    ) -> bool {
+        let done = if self.is_private {
+            Err("Servers can't be changed in a private window.".into())
+        } else {
+            let dir = dirs::config();
+            let mut all = servers::load(&dir);
+            change(&mut all).and_then(|m| servers::save(&dir, &all).map(|()| m))
+        };
+        let good = done.is_ok();
+        self.send_servers(about, done);
+        good
+    }
+
+    /// Asks a server for its tools, off this thread, and switches it on when it answers.
+    fn test_server(&self, id: String) {
+        let Some(s) = servers::load(&dirs::config())
+            .into_iter()
+            .find(|s| s.id == id)
+        else {
+            return;
+        };
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let found = (|| {
+                let key = if s.has_key {
+                    vault::secrets::get(&servers::key_name(&s.id))?
+                } else {
+                    None
+                };
+                rt.block_on(async {
+                    let mut t = ai::mcp::Talk::open(&s.url, key).await?;
+                    let found = t.tools().await;
+                    t.close().await;
+                    found
+                })
+            })();
+            on_shell(move |shell| match found {
+                Ok(tools) => {
+                    let n = tools.len();
+                    shell.change_servers(&id, |all| {
+                        // Changed or removed while it was asked: this answer is not about it.
+                        let now = all.iter_mut().find(|x| x.id == id && x.url == s.url);
+                        let now = now.ok_or("It was changed meanwhile. Test it again.")?;
+                        servers::renew(now, tools);
+                        now.on = true;
+                        Ok(match n {
+                            0 => "It answers, but has no tools.".into(),
+                            1 => "It works: 1 tool.".into(),
+                            n => format!("It works: {n} tools."),
+                        })
+                    });
+                }
+                Err(e) => shell.send_servers(&id, Err(e)),
+            });
         });
     }
 
@@ -988,6 +1134,10 @@ impl Shell {
                 }
             }
             "bookmarks" => self.handle(engine, open("constellations://bookmarks")),
+            "note" => {
+                self.handle(engine, open("constellations://notes"));
+                to_ui(ToUi::NoteOpen { id: None });
+            }
             "settings" => self.handle(engine, open("constellations://settings")),
             "reload" => {
                 if let Some(v) = v {
@@ -1605,6 +1755,60 @@ impl Shell {
             self.downloads.save();
             self.send_downloads();
         }
+    }
+
+    fn send_notes(&self) {
+        to_ui(ToUi::Notes {
+            items: self.notes.list(),
+            asks: self.is_private && !self.notes_allowed,
+        });
+    }
+
+    /// A private window keeps nothing, unless it was told to.
+    fn may_write_notes(&self) -> Result<(), String> {
+        if self.is_private && !self.notes_allowed {
+            return Err("This window is private, so nothing was saved.".into());
+        }
+        Ok(())
+    }
+
+    fn notes_done(&self, done: Result<(), String>) {
+        if let Err(text) = done {
+            to_ui(ToUi::NoteNote { text, path: None });
+        }
+        self.send_notes();
+    }
+
+    /// "Save to Notes" in a page's menu: the page, or the words selected on it, with the link.
+    fn note_from_page(&mut self, view: ViewId, words: &str) {
+        let url = self.tab_urls.get(&view).cloned().unwrap_or_default();
+        if !bookmarks::allowed(&url) {
+            return;
+        }
+        let page = self.tab_titles.get(&view).cloned().unwrap_or_default();
+        let text = notes::from_page(words, &page, &url);
+        // Asked every time: what is kept says where you were.
+        if self.is_private {
+            let title = notes::title(&text);
+            self.note_asked = Some((view, text));
+            to_ui(ToUi::NoteAsk { view, title });
+        } else {
+            self.keep_note(view, &text);
+        }
+    }
+
+    fn keep_note(&mut self, view: ViewId, text: &str) {
+        let (id, error) = match self.notes.keep(text) {
+            Ok(id) => (id, None),
+            Err(e) => (String::new(), Some(e)),
+        };
+        to_ui(ToUi::NoteKept {
+            view,
+            id,
+            title: notes::title(text),
+            error,
+        });
+        self.send_notes();
     }
 
     fn send_bookmarks(&mut self, sources: Option<Vec<String>>) {
@@ -2345,7 +2549,11 @@ impl Shell {
                     return;
                 };
                 self.agent_pending.insert(id, (view, tx));
-                engine.run_page_script(view, &script);
+                engine.run_page_script_apart(view, script);
+            }
+            R::Where => {
+                let at = self.agent_target().and_then(|v| self.tab_urls.get(&v));
+                let _ = tx.send(at.cloned().unwrap_or_default());
             }
             R::ListTabs => {
                 let mut out = String::new();
@@ -2445,6 +2653,54 @@ impl Shell {
                 engine.send_to_ui(&bridge::to_json(&ToUi::AgentConfirm { request: id, text }));
             }
         }
+    }
+
+    /// What the model can do, and what it sees: worked out off this thread, the server is asked.
+    fn ai_about(&self, chat: Option<String>) {
+        let settings = load_settings_or_default(&dirs::config());
+        let tools = !self.is_private && settings["aiTools"] != false;
+        let control = tools && settings["aiControl"] != false;
+        let at = self.agent_target().filter(|_| !self.is_private);
+        let page = at.is_some();
+        let tab = at.filter(|_| control).map(|v| {
+            let title = self.tab_titles.get(&v).cloned().unwrap_or_default();
+            let site = self.tab_urls.get(&v).map(|u| shields::extract_host(u));
+            (title.chars().take(120).collect(), site.unwrap_or_default())
+        });
+        let servers: Vec<_> = servers::load(&dirs::config())
+            .into_iter()
+            .filter(|s| tools && s.on && !s.tools.is_empty())
+            .collect();
+        let saved = chat
+            .as_deref()
+            .filter(|_| !self.is_private)
+            .and_then(|id| chats::get(&profile_dir(), id));
+        let (client, config) = (self.ai_client.clone(), self.ai_config.clone());
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let can = match with_key(config) {
+                Ok(config) => rt.block_on(client.abilities(&config)),
+                Err(_) => ai::Abilities::default(),
+            };
+            let mut used = ai::tokens(&ai::system_prompt_with(tools, control, None))
+                + ai::tokens(&ai::mcp::prompt(&servers));
+            let messages = saved.iter().flat_map(|c| &c.messages);
+            used += messages
+                .map(|m| ai::tokens(&m.for_model()) + 4)
+                .sum::<u64>();
+            to_ui(ToUi::AiAbout {
+                chat,
+                can,
+                used,
+                pieces: saved.as_ref().map(chats::pieces).unwrap_or_default(),
+                tab,
+                page,
+                servers: servers.into_iter().map(|s| s.name).collect(),
+            });
+        });
     }
 
     fn shortcuts_now(&self) -> serde_json::Value {
@@ -3735,9 +3991,9 @@ impl Shell {
                     } else {
                         "This computer has no voice. Install speech-dispatcher and espeak-ng, then start Constellations again."
                     };
-                    engine.run_page_script(
+                    engine.run_page_script_apart(
                         view,
-                        &format!(
+                        format!(
                             "{}({look}, (l) => console.debug('__ody_agent__:{id}:' + JSON.stringify(l)), {no_voice:?});",
                             include_str!("reading.js").trim_end()
                         ),
@@ -4413,6 +4669,73 @@ impl Shell {
                     Err(e) => bookmark_note(format!("Not saved: {e}"), None, None),
                 }
             }
+            FromUi::QueryNotes => {
+                if !self.is_private {
+                    self.notes.clean(86_400_000);
+                }
+                self.send_notes();
+            }
+            FromUi::SaveNote {
+                id,
+                text,
+                folder,
+                pinned,
+            } => {
+                let done = self.may_write_notes();
+                let done = done.and_then(|()| self.notes.save(&id, &text, &folder, pinned));
+                to_ui(ToUi::NoteSaved {
+                    id,
+                    error: done.err(),
+                });
+            }
+            FromUi::TrashNote { id, trash } => {
+                let done = self.may_write_notes();
+                self.notes_done(done.and_then(|()| self.notes.trash(&id, trash)));
+            }
+            FromUi::DeleteNotes { ids } => {
+                let done = self.may_write_notes();
+                self.notes_done(done.and_then(|()| self.notes.delete(&ids)));
+            }
+            FromUi::AddNotePicture { request, data } => {
+                let done = self.may_write_notes();
+                let (name, error) = match done.and_then(|()| self.notes.add_picture(&data)) {
+                    Ok(name) => (name, None),
+                    Err(e) => (String::new(), Some(e)),
+                };
+                to_ui(ToUi::NotePicture {
+                    request,
+                    name,
+                    data: error.is_none().then_some(data),
+                    error,
+                });
+            }
+            FromUi::QueryNotePicture { name } => to_ui(ToUi::NotePicture {
+                request: 0,
+                data: self.notes.picture(&name),
+                name,
+                error: None,
+            }),
+            FromUi::ExportNotes { ids } => {
+                let made = self.notes.export(&ids, &segdl::default_download_dir());
+                to_ui(match made.map(|p| p.to_string_lossy().into_owned()) {
+                    Ok(path) => ToUi::NoteNote {
+                        text: format!("Saved {path}"),
+                        path: Some(path),
+                    },
+                    Err(text) => ToUi::NoteNote { text, path: None },
+                });
+            }
+            FromUi::AllowNotes => {
+                self.notes_allowed = true;
+                self.send_notes();
+            }
+            FromUi::AnswerNote { keep } => {
+                if let Some((view, text)) = self.note_asked.take()
+                    && keep
+                {
+                    self.keep_note(view, &text);
+                }
+            }
             FromUi::QueryDownloads => self.send_downloads(),
             FromUi::QueryPerformance => self.send_performance(true),
             FromUi::RemoveDownload { key } => {
@@ -4925,6 +5248,8 @@ impl Shell {
                 edit_from,
                 regenerate,
                 files,
+                make,
+                hands_off,
             } => {
                 self.ai_cancel.store(true, Ordering::Relaxed);
                 self.agent_confirms.clear();
@@ -4936,9 +5261,13 @@ impl Shell {
                 let save = !self.is_private;
                 let settings_now = load_settings_or_default(&dirs::config());
                 let tools = save && settings_now["aiTools"] != false;
-                let control = tools && settings_now["aiControl"] != false;
+                let control = tools && !hands_off && settings_now["aiControl"] != false;
+                let theirs: Vec<_> = servers::load(&dirs::config())
+                    .into_iter()
+                    .filter(|s| tools && s.on && !s.tools.is_empty())
+                    .collect();
                 // The browser handle: page control, and reading the page you pointed at.
-                let host: Option<ai::Host> = if control || (save && use_page) {
+                let host: Option<ai::Host> = if control || tools || (save && use_page) {
                     Some(Arc::new(|req: ai::HostRequest| {
                         let (tx, rx) = tokio::sync::oneshot::channel();
                         CefEngine.post_ui(move || {
@@ -4959,6 +5288,19 @@ impl Shell {
                 // Files you attached: their text is read here (and kept with the message).
                 let mut attached: Vec<chats::Attachment> = Vec::new();
                 let mut file_problems: Vec<String> = Vec::new();
+                let mut media: Vec<ai::Media> = Vec::new();
+                let (heard, files): (Vec<_>, Vec<_>) = files
+                    .into_iter()
+                    .partition(|f| attachments::media_kind(&f.name).is_some());
+                for f in heard.into_iter().take(attachments::MAX_FILES) {
+                    match attachments::media(f) {
+                        Ok((note, m)) => {
+                            attached.push(note);
+                            media.push(m);
+                        }
+                        Err(msg) => file_problems.push(msg),
+                    }
+                }
                 for r in attachments::extract_all(&files) {
                     match r {
                         Ok(e) => attached.push(chats::Attachment {
@@ -4987,25 +5329,11 @@ impl Shell {
                     c.messages
                         .iter()
                         .take(upto)
-                        .map(|m| {
-                            let mut text = m.text.clone();
-                            for a in &m.attachments {
-                                text.push_str(&attachments::prompt_block(&[
-                                    attachments::Extracted {
-                                        name: a.name.clone(),
-                                        text: a.text.clone(),
-                                        truncated: a.truncated,
-                                    },
-                                ]));
-                            }
-                            for (i, n) in m.notes.iter().enumerate() {
-                                text.push_str(&format!("\n[Attached picture {}: {n}]", i + 1));
-                            }
-                            ai::ChatMessage {
-                                role: m.role.clone(),
-                                content: text,
-                                images: Vec::new(),
-                            }
+                        .map(|m| ai::ChatMessage {
+                            role: m.role.clone(),
+                            content: m.for_model(),
+                            images: Vec::new(),
+                            media: Vec::new(),
                         })
                         .collect()
                 };
@@ -5061,7 +5389,10 @@ impl Shell {
                             })
                             .collect::<Vec<_>>(),
                     ));
-                    history.push(ai::ChatMessage::user(text));
+                    history.push(ai::ChatMessage {
+                        media,
+                        ..ai::ChatMessage::user(text)
+                    });
                 }
                 if save && let Some(id) = &chat_id {
                     engine.send_to_ui(&bridge::to_json(&ToUi::ChatStarted { id: id.clone() }));
@@ -5072,10 +5403,17 @@ impl Shell {
                     String::new(),
                     Vec::<String>::new(),
                     Vec::<chats::Source>::new(),
+                    Vec::<String>::new(),
+                    Vec::<String>::new(),
                 )));
                 let reply_sink = reply.clone();
                 let cancel_sink = cancel.clone();
                 let chat_for_save = chat_id.clone();
+                // The question as it was written down: an answer belongs to it and to no other.
+                let question = chat_id.as_deref().zip(user_index).and_then(|(id, at)| {
+                    let c = chats::get(&dir, id)?;
+                    Some((at, c.messages.get(at)?.clone()))
+                });
                 let sink: Arc<dyn Fn(ai::AiEvent) + Send + Sync> = Arc::new(move |ev| {
                     match &ev {
                         ai::AiEvent::Delta(t) => reply_sink.lock().unwrap().0.push_str(t),
@@ -5086,30 +5424,55 @@ impl Shell {
                                 url: url.clone(),
                             })
                         }
+                        ai::AiEvent::Used(t) => {
+                            let used = &mut reply_sink.lock().unwrap().3;
+                            if !used.contains(t) {
+                                used.push(t.clone());
+                            }
+                        }
+                        ai::AiEvent::Picture(p) if save => {
+                            match chats::save_image(&profile_dir(), p) {
+                                Ok(n) => reply_sink.lock().unwrap().4.push(n),
+                                Err(e) => eprintln!("A made picture was not kept: {e}"),
+                            }
+                        }
                         _ => {}
                     }
                     let done = matches!(ev, ai::AiEvent::Done);
-                    let saved = if done && save && !cancel_sink.load(Ordering::Relaxed) {
-                        let (text, steps, sources) = reply_sink.lock().unwrap().clone();
-                        if text.trim().is_empty() {
+                    // What was written before you stopped it stays; an older answer is not replaced by half a one.
+                    let on_time = || !regenerate || !cancel_sink.load(Ordering::Relaxed);
+                    let saved = if done && save && on_time() {
+                        let (text, steps, sources, tools, images) =
+                            reply_sink.lock().unwrap().clone();
+                        if text.trim().is_empty() && images.is_empty() {
                             None
                         } else {
                             let mut m = chats::Message::new("assistant", &text);
                             m.steps = steps;
                             m.sources = sources;
+                            m.tools = tools;
+                            m.images = images;
                             if regenerate && let Some(id) = chat_for_save.as_deref() {
                                 chats::add_variant(&profile_dir(), id, m).ok()
-                            } else {
-                                chats::append(&profile_dir(), chat_for_save.as_deref(), m)
+                            } else if let (Some(id), Some((at, to))) =
+                                (chat_for_save.as_deref(), &question)
+                            {
+                                chats::answer(&profile_dir(), id, *at, to, m)
                                     .ok()
-                                    .map(|(id, _)| id)
+                                    .map(|_| id.to_string())
+                            } else {
+                                None
                             }
                         }
                     } else {
                         None
                     };
+                    let over = cancel_sink.clone();
                     CefEngine.post_ui(move || {
-                        CefEngine.send_to_ui(&bridge::to_json(&ToUi::AiEvent { event: ev }));
+                        // The page has moved on: what still comes must not end up in the next answer.
+                        if !over.load(Ordering::Relaxed) {
+                            CefEngine.send_to_ui(&bridge::to_json(&ToUi::AiEvent { event: ev }));
+                        }
                         if let Some(id) = saved {
                             CefEngine.send_to_ui(&bridge::to_json(&ToUi::ChatSaved { id }));
                         }
@@ -5130,10 +5493,30 @@ impl Shell {
                             return;
                         }
                     };
+                    // Keys of servers: a locked store takes away that server, not the answer.
+                    let mut outside = Vec::new();
+                    for s in theirs {
+                        let key = if s.has_key {
+                            vault::secrets::get(&servers::key_name(&s.id))
+                        } else {
+                            Ok(None)
+                        };
+                        match key {
+                            Ok(key) => outside.push((s, key)),
+                            Err(e) => {
+                                sink(ai::AiEvent::Step(format!("{} is left out: {e}", s.name)))
+                            }
+                        }
+                    }
                     rt.block_on(async {
                         let mut history = history;
                         for p in &file_problems {
                             sink(ai::AiEvent::Step(p.clone()));
+                        }
+                        if matches!(make.as_str(), "picture" | "film") {
+                            make_it(&client, &config, &make, &prompt, save, &cancel, &*sink).await;
+                            sink(ai::AiEvent::Done);
+                            return;
                         }
                         // Pictures you attached: a vision model describes them (and the description
                         // is kept for later turns), or the main model gets them directly.
@@ -5193,12 +5576,118 @@ impl Shell {
                                 tools,
                                 control,
                                 host,
+                                outside,
                                 cancel,
                                 move |ev| sink2(ev),
                             )
                             .await;
                     });
                 });
+            }
+            FromUi::AiAbout { chat } => self.ai_about(chat),
+            FromUi::ChatSeen {
+                id,
+                at,
+                piece,
+                seen,
+            } => {
+                if !self.is_private {
+                    let _ = chats::set_seen(&profile_dir(), &id, at, &piece, seen);
+                    self.ai_about(Some(id));
+                }
+            }
+            FromUi::ChatBranch { id, at } => {
+                let chat = if self.is_private {
+                    None
+                } else {
+                    let dir = profile_dir();
+                    let new = chats::branch(&dir, &id, at).ok();
+                    new.and_then(|id| chats::get_view(&dir, &id))
+                };
+                if chat.is_some() {
+                    engine.send_to_ui(&bridge::to_json(&ToUi::ChatData { chat }));
+                    engine.send_to_ui(&bridge::to_json(&ToUi::ChatList {
+                        chats: chats::list(&profile_dir()),
+                    }));
+                }
+            }
+            FromUi::McpList => self.send_servers("", Ok(String::new())),
+            FromUi::McpSave { id, name, url, key } => {
+                let mut saved = None;
+                let key = key.map(|k| k.trim().to_string());
+                let good = self.change_servers(id.as_deref().unwrap_or("new"), |all| {
+                    let (at, moved) = servers::put(all, id.as_deref(), &name, &url)?;
+                    let s = &mut all[at];
+                    match &key {
+                        Some(k) => s.has_key = !k.is_empty(),
+                        None if moved => s.has_key = false,
+                        None => {}
+                    }
+                    saved = Some((s.id.clone(), s.has_key));
+                    Ok("Asking for its tools…".into())
+                });
+                if let Some((id, has_key)) = saved.filter(|_| good) {
+                    let name = servers::key_name(&id);
+                    self.vault.run(move |_| {
+                        let kept = match key.filter(|_| has_key) {
+                            Some(k) => vault::secrets::set(&name, &k),
+                            None if has_key => Ok(()),
+                            None => vault::secrets::delete(&name),
+                        };
+                        on_shell(move |s| match kept {
+                            Ok(()) => s.test_server(id),
+                            // (without a store there is also nothing to delete)
+                            Err(_) if !has_key => s.test_server(id),
+                            Err(e) => {
+                                let gone = id.clone();
+                                s.change_servers(&gone, |all| {
+                                    if let Some(x) = all.iter_mut().find(|x| x.id == id) {
+                                        x.has_key = false;
+                                    }
+                                    Ok(String::new())
+                                });
+                                s.send_servers(&gone, Err(e));
+                            }
+                        });
+                    });
+                }
+            }
+            FromUi::McpTest { id } => self.test_server(id),
+            FromUi::McpSwitch { id, on } => {
+                self.change_servers(&id, |all| {
+                    let s = all.iter_mut().find(|s| s.id == id);
+                    s.ok_or("This server is not there any more.")?.on = on;
+                    Ok(String::new())
+                });
+            }
+            FromUi::McpFree { id, tool, free } => {
+                self.change_servers(&id, |all| {
+                    let s = all.iter_mut().find(|s| s.id == id);
+                    let s = s.ok_or("This server is not there any more.")?;
+                    s.free.retain(|f| *f != tool);
+                    if free {
+                        if !s.tools.iter().any(|t| t.name == tool && t.reads_only) {
+                            return Err(
+                                "This tool may change something: you are always asked.".into()
+                            );
+                        }
+                        s.free.push(tool);
+                    }
+                    Ok(String::new())
+                });
+            }
+            FromUi::McpRemove { id } => {
+                if self.change_servers(&id, |all| {
+                    all.retain(|s| s.id != id);
+                    Ok(String::new())
+                }) {
+                    let name = servers::key_name(&id);
+                    self.vault.run(move |_| {
+                        if let Err(e) = vault::secrets::delete(&name) {
+                            eprintln!("The key of a removed server: {e}");
+                        }
+                    });
+                }
             }
             FromUi::CheckUpdates => self.begin_update_check(false),
             FromUi::InstallUpdate => self.begin_update_download(),
@@ -5249,6 +5738,7 @@ impl Shell {
                 }
             }
             FromUi::ChatSwitchAlt { id, at, to } => {
+                self.ai_cancel.store(true, Ordering::Relaxed);
                 if !self.is_private {
                     let _ = chats::switch_alt(&profile_dir(), &id, at, to);
                 }
@@ -5260,6 +5750,7 @@ impl Shell {
                 engine.send_to_ui(&bridge::to_json(&ToUi::ChatData { chat }));
             }
             FromUi::ChatSwitchVariant { id, index, to } => {
+                self.ai_cancel.store(true, Ordering::Relaxed);
                 if !self.is_private {
                     let _ = chats::switch_variant(&profile_dir(), &id, index, to);
                 }
@@ -5395,6 +5886,7 @@ impl Shell {
                 engine.send_to_ui(&bridge::to_json(&msg));
             }
             FromUi::ChatDelete { id } => {
+                self.ai_cancel.store(true, Ordering::Relaxed);
                 if !self.is_private {
                     let _ = chats::delete(&profile_dir(), &id);
                 }
@@ -5407,6 +5899,7 @@ impl Shell {
                 }));
             }
             FromUi::ChatClearAll => {
+                self.ai_cancel.store(true, Ordering::Relaxed);
                 if !self.is_private {
                     chats::clear(&profile_dir());
                 }
@@ -5568,6 +6061,7 @@ fn connect(
             (!is_private).then(|| profile_dir().join("downloads.json")),
         ),
         bookmarks: bookmarks::Bookmarks::load(profile_dir().join("bookmarks.json"), is_private),
+        notes: notes::Notes::new(profile_dir().join("notes")),
         ..Shell::default()
     }));
 
@@ -5849,6 +6343,7 @@ fn connect(
                 Some(url) => s.keep_privately(*view, url.clone()),
                 None => s.find_film(*view, ""),
             },
+            engine_api::Event::NotePressed { view, words } => s.note_from_page(*view, words),
             engine_api::Event::Login { view, page, what } => s.on_login(*view, page, what),
             #[cfg(target_os = "linux")]
             engine_api::Event::LocationWanted { views, exact } => {
@@ -6088,6 +6583,7 @@ fn connect(
                 | engine_api::Event::AudioChanged { .. }
                 | engine_api::Event::PageLive { .. }
                 | engine_api::Event::KeepPressed { .. }
+                | engine_api::Event::NotePressed { .. }
                 | engine_api::Event::Download(_)
                 | engine_api::Event::FormInputChanged { .. }
                 | engine_api::Event::Login { .. }
@@ -6340,7 +6836,6 @@ pub fn main() {
     }
     engine_cef::set_translation_models(translate_models::folder());
     playing::start(is_private);
-    playing::clear_coming();
     let result = engine_cef::run(
         move || engine_cef::StartOptions {
             // Self-tests use a throwaway profile so they never touch real data.
@@ -6387,6 +6882,9 @@ pub fn main() {
             ),
         },
         move |engine| {
+            // Only here: a helper, or a start that hands over to an open copy, would delete what that one is
+            // fetching.
+            playing::clear_coming(&profile_dir().join(privacy::UNFINISHED));
             if engine_selftest {
                 selftest::start(engine);
             } else {
@@ -6416,6 +6914,11 @@ pub fn main() {
                 }
             }
         },
+        move || {
+            if managed {
+                privacy::mark_closing(&profile_dir());
+            }
+        },
     );
     match result {
         Ok(engine_cef::Role::Helper(code)) => std::process::exit(code),
@@ -6430,7 +6933,7 @@ pub fn main() {
             if is_private {
                 remove_private_folder(&dirs::private_session());
             }
-            if managed {
+            if managed && privacy::holds(&profile_dir()) {
                 let profile = profile_dir();
                 let flags =
                     privacy::Flags::from_settings(&load_settings_or_default(&dirs::config()));
@@ -7071,6 +7574,41 @@ mod tests {
         }
         // The UI shows a stored key without it having been read.
         assert!(ai::AiSettingsUi::from(&current).has_key);
+    }
+
+    #[test]
+    fn an_old_key_of_an_unknown_server_goes_to_none() {
+        let cloud = |endpoint: &str| ai::AiConfig {
+            provider: ai::ProviderKind::Cloud,
+            endpoint: endpoint.into(),
+            ..ai::AiConfig::default()
+        };
+        // From before it was noted whose it is, and last the models were on this computer.
+        for key_stored in [Some(true), None] {
+            let current = ai::AiConfig {
+                key_stored,
+                api_key: Some("sk-old".into()),
+                provider: ai::ProviderKind::Local,
+                ..ai::AiConfig::default()
+            };
+            let (moved, _) = apply_ai_config(&current, cloud("https://new.example/v1"));
+            assert_eq!(moved.api_key, None);
+            assert_eq!(moved.key_for.as_deref(), Some(""));
+        }
+        // Used with a server right now: it is that one's, and stays so.
+        let current = ai::AiConfig {
+            key_stored: Some(true),
+            ..cloud("https://one.example/v1")
+        };
+        let (moved, _) = apply_ai_config(&current, cloud("https://new.example/v1"));
+        assert_eq!(moved.key_for.as_deref(), Some("https://one.example"));
+        // None at all: nothing to ask for.
+        let none = ai::AiConfig {
+            key_stored: Some(false),
+            ..ai::AiConfig::default()
+        };
+        let (moved, _) = apply_ai_config(&none, cloud("https://new.example/v1"));
+        assert_eq!(with_key(moved).unwrap().api_key, None);
     }
 
     #[test]

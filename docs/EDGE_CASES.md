@@ -255,6 +255,8 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A key or token goes only to the server it was entered for; after a change of address it is not sent, and the message says whose it is (`an_ai_key_is_only_for_the_server_it_was_entered_for`, phone test `token`).
 - A name, a redirect or an odd spelling of an address that leads into the home network or this computer is refused for the AI's web reading (unit tests in `agent.rs`, `AddressTest`).
 - A page that writes our own console marks is not believed (`page_reach.py`).
+- The assistant follows a link, a form or "back" to a page in the home network: it is not read, shown or touched, unless the person was on that server when they asked (`a_page_at_home_is_not_read_unless_the_person_was_on_it`). A proxy that itself stands at home still works.
+- An old key whose server is not known goes to none (`an_old_key_of_an_unknown_server_goes_to_none`).
 
 ## §11b Saved passwords and keys (the system keyring on Linux)
 
@@ -430,6 +432,14 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - A list on the web that points at this computer or its network: refused.
 - Paused before the last piece (it must not finish by itself), cancelled while it is put together, the line is gone for long (it waits, paused), the browser is closed (nothing is left), the link has run out (open the page again).
 - Private: never in Downloads, in the list on the disk or under its name anywhere; the password store is locked or the question who it is was cancelled; harmful (deleted); a crash in between (cleared at the next start); a private window.
+- Private and large: no note of it while it loads; a second start, a helper program or a start while the last one still closes leaves it alone; a link that works once; a site that wants a name and password; a proxy in the system's settings (`private_large.py`).
+
+The player and what opens over it (F5):
+
+- From the moment something else comes to the front the player gets no finger, swipe, key or focus: also while it fades, for a finger that lay on it already, with animations slowed down or off, and for a screen reader.
+- What plays goes on under the phone's pages and under the computer's cards; another page on the computer ends it, as before. Back: the same point, speed and sound; buttons, subtitles, full picture and the turned screen with it.
+- Several pages over it, closed one by one; opened from Downloads and covered by Downloads again; another film opened from the page that lies over it; its tab closed; a link from another app or from History; the site leaves full screen meanwhile; the phone turned; the app left (no small window of a player nobody sees); the private folder (nothing kept).
+- A layer on its way out lets a new finger through at once. On the computer a card that is going keeps its hole in the page for the 0.15 s it needs: a click there goes nowhere. Not handled: the system gives the hole's place to our window.
 
 ## §13d Glass and springs (B8)
 
@@ -445,6 +455,38 @@ The rule of thumb: the browser must never lose the user's data, never freeze the
 - What plays shows its title only while the app is away, never from a private tab, and never when the app is hidden in the list of open apps. It goes when the sound ends or the app is stopped.
 - The app not running: every button still does its work.
 - Glass off, each theme, the accent of a space.
+
+## §13f Settings (H7)
+
+- Search: nothing typed, only spaces, a word nothing has, several words, a word that is only inside another ("star" in "restart": the real one comes first), a very long text (cut at 80). Changing something found keeps the search and the keyboard in it; Escape and opening a section end it; opened anew there is none.
+- A section drawn only for the search asks the system for nothing.
+- Live preview: it belongs to the page on the screen only (a change draws the window anew while the old page still runs). Reduced motion and low power: there at once. No room: gone. Wallpaper, no clock, no greeting, light themes.
+- Groups: fewer than two, none beside the page. The last one is lit at the very end even when it can't reach the top.
+- Phone: the card stays at the top only above 560 dp; what gets the focus is never under it.
+
+## §13g Notes (H8)
+
+- Files: one that can't be read stays and takes only itself away, and then no picture is deleted; ids and picture names from the interface never leave the folder; a private and a normal window at the same time; too long (400 KB) is said and the words stay on the page.
+- Pictures go with the last note that shows them, trash included; one just added is safe for a day.
+- Writing: input methods, emoji, whole words, lists (Enter on an empty entry ends it, Backspace takes the sign first), code stays as it is, pasted markup stays words, a link pasted over words; the window drawn anew meanwhile; undo to the very start and back.
+- Empty notes are never kept. A note open while another window changes it: what is being written here wins.
+- Private windows: nothing written before a yes, and the shell checks it itself.
+
+## §13h The AI page (H9)
+
+- A low window: the beginnings go first, the field stays and is clear of the Helm. A narrow one: the chat list lies over the page and can't be reached by Tab while it is away.
+- Menus at the field open upwards where there is no room below, and scroll when neither side has enough; arrows, Esc, a click beside them.
+- The first message while the field is still moving; New chat again straight after; reduced motion; nothing to summarise because no page is open.
+
+## §13i What the assistant sees, uses and keeps (I)
+
+- **Seen**: a piece that was taken out is never sent again, also after a restart, and can come back; a picture of an earlier version of an answer stays as long as that version. Unknown size of the model: no share is shown, only about how many tokens. Too long: the oldest messages go and the answer says so; the last question always stays.
+- **Model**: another one chosen while the answer about the first is on its way; a server that doesn't say what it can do; an old server that answers 404; a tab for pictures goes when the model can't make them; sound or film for a model that takes none is refused before it is read.
+- **Sources**: a number without a source stays plain text; numbers inside code are left alone; the same address twice has one number; more than eight.
+- **Tool servers**: no or a wrong key; an address on the internet without https; a name that looks like home but leads out; a redirect (the key never goes along); old and new versions of the protocol; no server at that address; an answer that never ends or is too large; a broken connection (never sent a second time); tools with the same name, with names that could not stand in a header, with words that give orders or invisible signs; a tool that calls itself harmless; "no"; Stop while the question is open; the server switched off or removed meanwhile; tools switched off as a whole; changes refused in private windows (PC).
+- **Private things carried away**: a page, a file or a tool's answer tells the assistant to open an address with what it has read in it: asked about, with the whole address. Enter in a field of a messenger, a form without a telling word: asked about.
+- **Conversations**: deleted while an answer comes (it does not come back); an older answer that arrives late never ends up in the next one; stopped half way (what came is kept); the connection broke; the app was closed before the answer (phone: "Ask again"); "Ask again" that fails (the old answer comes back); changing a question removes what came after it; a branch shares pictures, and deleting one leaves those of the other; a private one is never written down and goes with the last private tab; a file that can't be read is left where it is.
+- **Pictures and films**: nothing comes back, or something else than announced; stopped after it was ordered (it may cost all the same, and it says so); films not in private windows.
 
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 

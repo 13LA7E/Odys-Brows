@@ -223,10 +223,12 @@ export function renderPromptCard(prompt, onAnswer) {
     certificate: () => "This connection isn't private",
     'save-login': () => `${prompt.update ? 'Update' : 'Save'} password for ${prompt.host}?`,
     'fill-choice': () => (prompt.logins.length === 1 && prompt.logins[0].username ? `Sign in to ${prompt.host} as ${prompt.logins[0].username}?` : `Sign in to ${prompt.host} with a saved login?`),
-    'agent-confirm': () => prompt.text,
+    'agent-confirm': () => prompt.text.split('\n')[0],
     'vault-error': () => prompt.text,
     arrived: () => prompt.title || prompt.url,
     'many-deleted': () => `${prompt.count} bookmarks were deleted on ${prompt.name}. Delete them here too?`,
+    'note-kept': () => (prompt.error ? prompt.error : `“${prompt.title}” is in your notes.`),
+    'note-ask': () => `Keep “${prompt.title}” in your notes? This window is private, but the note and its link stay on this computer.`,
     'run-file': () => `“${prompt.name}” can run code on this computer. Open it?`,
   };
   const title = el('div', null, heading[prompt.kind]());
@@ -250,6 +252,13 @@ export function renderPromptCard(prompt, onAnswer) {
     card.append(body);
   }
 
+  // Everything a tool is given stands there before you say yes.
+  if (prompt.kind === 'agent-confirm' && prompt.text.includes('\n')) {
+    const given = el('div', 'confirm-given', prompt.text.split('\n').slice(1).join('\n'));
+    given.tabIndex = 0;
+    card.append(given);
+  }
+
   const row = el('div');
   row.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap;';
   const btn = (label, accent, answer) => {
@@ -262,6 +271,13 @@ export function renderPromptCard(prompt, onAnswer) {
     row.append(btn('OK', true, null));
   } else if (prompt.kind === 'arrived') {
     row.append(btn('Discard', false, 'discard'), btn('Keep in the trail', false, 'keep'), btn('Open now', true, 'open'));
+  } else if (prompt.kind === 'note-kept') {
+    title.style.overflowWrap = 'anywhere';
+    row.append(btn('OK', !!prompt.error, null));
+    if (!prompt.error) row.append(btn('Open it', true, true));
+  } else if (prompt.kind === 'note-ask') {
+    title.style.overflowWrap = 'anywhere';
+    row.append(btn('Keep it', false, true), btn('Don’t keep', true, false));
   } else if (prompt.kind === 'many-deleted') {
     row.append(btn('Delete them', false, true), btn('Keep them everywhere', true, false));
   } else if (prompt.kind === 'run-file') {

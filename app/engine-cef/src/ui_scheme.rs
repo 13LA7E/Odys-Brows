@@ -247,7 +247,7 @@ impl Body {
 /// files and pictures are written into the page and inherit this.
 const POLICY: &str = "default-src 'self' data: blob:; \
     script-src 'self' data: blob: 'unsafe-inline' 'wasm-unsafe-eval'; \
-    style-src 'self' 'unsafe-inline'; img-src * data: blob:; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
     object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 wrap_resource_handler! {

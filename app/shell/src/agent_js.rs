@@ -2,8 +2,8 @@
 //! the user is looking at when the assistant asks (and only then).
 //!
 //! Each call is `LIB` plus a line that runs one action and reports the answer through the console
-//! (`__ody_agent__:<id>:<json>`), which the engine turns into an `AgentResult` event. The page gets
-//! no function it can call to reach us. Passwords, card numbers and one-time codes are refused
+//! (`__ody_agent__:<id>:<json>`), which the engine turns into an `AgentResult` event. It runs in a
+//! world of its own (`run_page_script_apart`), so the page's scripts neither see nor change it. Passwords, card numbers and one-time codes are refused
 //! here, and `peek` marks elements whose label sounds like buying, sending, deleting and so on so
 //! the shell can ask you first.
 
@@ -68,7 +68,25 @@ function snapshot(){
  var text=clean(document.body?document.body.innerText:'',3500);
  return 'PAGE SNAPSHOT\nURL: '+location.href+'\nTitle: '+clean(document.title,100)+'\nScroll: '+Math.round(window.scrollY)+' of '+Math.round(document.documentElement.scrollHeight)+' (window height '+vh+')\nElements:\n'+(lines.join('\n')||'(nothing to click or fill)')+'\nPage text:\n'+text;
 }
+function finds(e){return e.type==='search'||e.getAttribute('role')==='searchbox'||!!e.closest('[role=search],search');}
+// Whether sending from here may change something: everything but a search, or a plain form that only asks for a page.
+function sends(e){
+ if(finds(e))return false;
+ var f=e.form;if(!f||!f.querySelector)return true;
+ if(f.querySelector('input[type=password]')||f.getAttribute('action')===null)return true;
+ return (f.getAttribute('method')||'get').toLowerCase()!=='get'||RISKY.test(clean(f.innerText,200));
+}
+function pushes(e,l){
+ var t=(e.type||'').toLowerCase();var sub=!!e.form&&(t==='submit'||t==='image');
+ return RISKY.test(l)||(sub&&sends(e))||!!(e.form&&e.tagName==='BUTTON'&&e.form.querySelector&&e.form.querySelector('input[type=password]'));
+}
 function peek(a){
+ if(a.action==='press'){
+  var f=document.activeElement;var k=String(a.key||'');var out={label:f?(label(f)||kind(f)):'the page',host:location.host,risky:false};
+  if(!f||f===document.body||(k!=='Enter'&&k!==' '))return out;
+  out.risky=textual(f)?(k==='Enter'&&sends(f)):f.tagName==='IFRAME'||pushes(f,out.label);
+  return out;
+ }
  var e=get(a.ref);if(!e)return {error:'That element is gone. Take a new snapshot.'};
  var l=label(e);var o={label:l||kind(e),host:location.host,tag:e.tagName.toLowerCase(),risky:false};
  if(a.action==='type'&&!textual(e))return {error:'That is a '+kind(e)+', not a place to type. Pick a text field.'};
@@ -78,11 +96,9 @@ function peek(a){
   if(e.disabled||e.readOnly)return {error:'That field is read only.'};
  }
  if(a.action==='click'){
-  var t=(e.type||'').toLowerCase();
-  o.risky=RISKY.test(l)||(t==='submit'&&RISKY.test(l+' '+(e.form?clean(e.form.innerText,60):'')));
-  if(e.form&&e.form.querySelector&&e.form.querySelector('input[type=password]')&&(t==='submit'||e.tagName==='BUTTON'))o.risky=true;
+  o.risky=pushes(e,l);
  }
- if(a.action==='type'&&a.submit){o.risky=!!(e.form&&e.form.querySelector&&e.form.querySelector('input[type=password]'));}
+ if(a.action==='type'&&a.submit)o.risky=sends(e);
  return o;
 }
 function click(a){

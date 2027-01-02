@@ -74,6 +74,8 @@ class LiveCard(c: Context, behind: () -> Backdrop?, private val more: () -> Unit
         visibility = INVISIBLE; alpha = 0f; tag = false
     }
 
+    override fun dispatchTouchEvent(e: android.view.MotionEvent) = finds(tag != false, e) && super.dispatchTouchEvent(e)
+
     fun fill(all: List<Live>) {
         val now = all.map { it.looks() }
         if (now != shown) {

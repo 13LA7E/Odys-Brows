@@ -25,7 +25,7 @@ object Net {
         c.instanceFollowRedirects = false
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile)") // Android's own would name the phone
         for ((k, v) in heads) c.setRequestProperty(k, v)
-        if (body != null) { c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(body) } }
+        if (body != null) { c.requestMethod = "POST"; c.doOutput = true; c.setFixedLengthStreamingMode(body.size) /* so that it is never sent a second time by itself */; c.outputStream.use { it.write(body) } }
         return c
     }
 
@@ -35,7 +35,7 @@ object Net {
         repeat(6) {
             if (!ok(at)) throw IOException("not asked: $at")
             // What only one server may see does not go along to another.
-            val c = open(at, if (Address.host(at) == Address.host(url)) heads else emptyMap(), wait = wait)
+            val c = open(at, if (Address.origin(at) == Address.origin(url)) heads else emptyMap(), wait = wait)
             try {
                 val code = c.responseCode
                 if (code in 300..399) { at = URL(URL(at), c.getHeaderField("Location") ?: throw IOException("status $code")).toString(); return@repeat }
