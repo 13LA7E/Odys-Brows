@@ -4,6 +4,7 @@
 # Safe to stop and run again: it goes on where it stopped. The log is <folder>/logs/build.log, its last
 # line says REAL-EXIT: <code>. CEF_CPUS=0-11 leaves some processor threads free (default: all).
 set -uo pipefail
+patch="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/film-colours.patch"
 base="${1:-$HOME/cef-build}"
 branch=8127
 commit=8900448 # the very CEF that the `cef` crate in Cargo.toml is made from
@@ -36,6 +37,9 @@ if [[ ! -f "$base/sources-ready-$commit" ]]; then
         --depot-tools third_party/depot_tools --check-v8-revision) >> "$base/logs/download.log" 2>&1 || exit 1
     touch "$base/sources-ready-$commit"
 fi
+
+# Our own change: HD films that the graphics chip decodes keep their colours (README.md).
+git -C "$src" apply --reverse --check "$patch" 2>/dev/null || git -C "$src" apply "$patch" || exit 1
 
 export DEPOT_TOOLS_UPDATE=0
 # If memory runs out, the kernel stops this first.

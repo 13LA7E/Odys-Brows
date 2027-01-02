@@ -41,23 +41,6 @@ def go(page):
     return w
 
 
-def apart(w, js):
-    """In the world of our own scripts: the page's world sees nothing of the reading view."""
-    s = cdp.ws_connect(w)
-    def ask(i, method, params):
-        cdp.send(s, {'id': i, 'method': method, 'params': params})
-        while True:
-            m = cdp.recv(s)
-            if m.get('id') == i: return m.get('result', {})
-    try:
-        frame = ask(1, 'Page.getFrameTree', {})['frameTree']['frame']['id']
-        world = ask(2, 'Page.createIsolatedWorld', {'frameId': frame, 'worldName': 'constellations'})['executionContextId']
-        r = ask(3, 'Runtime.evaluate', {'expression': js, 'contextId': world, 'returnByValue': True, 'awaitPromise': True})
-        return r['result'].get('value', r)
-    finally:
-        s.close()
-
-
 def visits():
     ui('window.__uiState.history = null; 1')
     bridge({'type': 'query-history'})
@@ -80,6 +63,8 @@ try:
     if not WINDOWS: host.capture(os.path.join(ROOT, 'out', 'live', 'reading-view'), 1)
     menu('Reading view')
     check('the same again closes it', apart(w, "!window.__layer.host.isConnected") is True)
+    ev(w, 'setTimeout(()=>{const t=Date.now();while(Date.now()-t<3500);},300);1'); menu('Reading view')
+    check('a page that is busy for a while gets it afterwards', wait(lambda: apart(w, "!!window.__layer && window.__layer.host.isConnected") is True, 12, .3)); menu('Reading view')
     w = go('b.html'); apart(w, SPY); menu('Reading view')
     check('a page with no article says so', 'no article' in apart(w, "window.__layer.querySelector('.column').innerText"))
     ev(w, "window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); 1")

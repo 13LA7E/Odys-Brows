@@ -53,11 +53,21 @@ jobs:
           .\tools\windows_sandbox.ps1
           "CONSTELLATIONS_EXE=$env:GITHUB_WORKSPACE\target\debug\sandboxed\constellations.exe" | Out-File $env:GITHUB_ENV -Append -Encoding ascii
 
+      # 1024x768 is too small for some checks; where it can't be changed they run as before.
+      - name: A larger screen
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.ToString()
+
       - name: Run the live checks
         shell: bash
         env:
           PART: ${{ matrix.part }}
           ONLY: ${{ inputs.only }}
+          PYTHONUTF8: 1
         run: |
           mkdir -p out/live
           {
@@ -74,6 +84,7 @@ jobs:
             if grep -q '^FAIL ' "out/live/$s.log"; then r="FAIL ($(grep -c '^FAIL ' "out/live/$s.log") lines)"; fi
             tail -n 6 "out/live/$s.log"
             echo "::endgroup::"
+            case "$r" in PASS) ;; *) echo "::warning title=Live check failed::$s $r" ;; esac
             last="$(grep -E 'passed|SUMMARY' "out/live/$s.log" | tail -n 1 | tr -d '|' || true)"
             echo "| $s | $r | ${last:-(no summary line)} |" >> out/live/summary.md
             taskkill //F //IM constellations.exe >/dev/null 2>&1 || true

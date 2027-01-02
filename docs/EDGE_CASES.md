@@ -480,6 +480,7 @@ The player and what opens over it (F5):
 
 ## §13i What the assistant sees, uses and keeps (I)
 
+- A page that is busy for longer than we wait (long tasks, a big page still loading): what only reads arrives afterwards, what acts on the page doesn't (`tab_more`, `translate_offline`).
 - **Seen**: a piece that was taken out is never sent again, also after a restart, and can come back; a picture of an earlier version of an answer stays as long as that version. Unknown size of the model: no share is shown, only about how many tokens. Too long: the oldest messages go and the answer says so; the last question always stays.
 - **Model**: another one chosen while the answer about the first is on its way; a server that doesn't say what it can do; an old server that answers 404; a tab for pictures goes when the model can't make them; sound or film for a model that takes none is refused before it is read.
 - **Sources**: a number without a source stays plain text; numbers inside code are left alone; the same address twice has one number; more than eight.
@@ -502,3 +503,4 @@ The player and what opens over it (F5):
 - `OpenUrl`: `file:`, `javascript:`, `data:`, our own pages, extension pages, user name and password in the address, line breaks, letters that look like others; while the browser is starting or closing, or a dialog is open.
 - A switch is turned off while a program is connected: it takes effect at the next call.
 - The shared look (S-06): the service is missing, silent, answers nonsense, keeps crashing, is started again, or knows values that we do not; the browser crashes or another setting is saved while it is on; the switch is flipped quickly; a theme with a dark accent, the theme editor, a space with its own colour; a private window beside it. The user's own settings in the file must be the same before, during and after.
+- **A laptop with two graphics chips** (E13): the chip that draws also decodes films; sent to the NVIDIA chip by hand, films still play; started again by itself, the choice stays; the picture has its colours.

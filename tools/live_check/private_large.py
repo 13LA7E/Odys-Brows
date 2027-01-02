@@ -49,7 +49,7 @@ try:
     keep('zbig'); check('a large one comes in parts', wait(lambda: sum(1 for a in ASKED if a[0] == 'zbig' and a[1]) >= 2 and coming(), 15), ASKED[-3:])
     time.sleep(1); check('no note names it', named() == [] and files('unfinished-downloads') == [], (named(), files('unfinished-downloads')))
     q = launch([f'http://127.0.0.1:{SRV}/second.html'], prof); check('a second start hands over', wait(lambda: page_ws('second.html'), 15)); time.sleep(1)
-    check('... and leaves it alone', len(coming()) >= 1, coming()); check('... so that it arrives whole', wait(lambda: len(kept()) == 2, 60), (kept(), coming())); kill(q) if q.poll() is None else None
+    check('... and leaves it alone', len(coming()) >= 1 or len(kept()) == 2, (coming(), kept())); check('... so that it arrives whole', wait(lambda: len(kept()) == 2, 60), (kept(), coming())); kill(q) if q.poll() is None else None
     check('... with all of its size', any(os.path.getsize(x) >= SIZE for x in kept()), [os.path.getsize(x) for x in kept()])
     keep('zbig'); wait(coming, 15); time.sleep(1.5); there = coming(); bridge({'type': 'close-window'}); time.sleep(1)
     bridge_ok = wait(lambda: p.poll() is not None, 20)

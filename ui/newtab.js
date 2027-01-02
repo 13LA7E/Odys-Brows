@@ -131,11 +131,15 @@ export function layoutConstellation(tabs = [], activeTabId = null, bounds = {}) 
     return best;
   };
 
+  // Pinned tabs and those of the shortcuts are free stars, as in the rail: no line but to a tab they opened or came from.
+  const free = (t) => !!(t.pinned || t.app);
   let last = null; // the star the next one follows
   tabs.forEach((tab, i) => {
     const random = numbers(i + 11);
-    const parent = tab.parent != null && tab.parent !== tab.id ? at.get(tab.parent) : undefined;
-    let from = parent ?? last;
+    let parent = tab.parent != null && tab.parent !== tab.id ? at.get(tab.parent) : undefined;
+    if (parent !== undefined && free(tab) && free(tabs[parent])) parent = undefined;
+    const alone = parent === undefined && (free(tab) || last == null);
+    let from = parent ?? last ?? (i ? i - 1 : null);
     let p = null;
     if (from == null) {
       p = total === 1
@@ -146,7 +150,7 @@ export function layoutConstellation(tabs = [], activeTabId = null, bounds = {}) 
       if (!p) {
         // No room there: go on from the closest star that has some.
         const others = points.map((q, k) => [Math.hypot(q.x - points[from].x, q.y - points[from].y), k])
-          .sort((a, b) => a[0] - b[0]).slice(1, 14);
+          .sort((a, b) => a[0] - b[0]).slice(1).filter(([, k]) => alone || !free(tabs[k])).slice(0, 13);
         for (const [, k] of others) {
           p = near(k, random, 0.8);
           if (p) { from = k; break; }
@@ -179,7 +183,9 @@ export function layoutConstellation(tabs = [], activeTabId = null, bounds = {}) 
       showLabel: false,
       opacity: total > 24 ? Math.max(0.4, 0.92 - (total - 1 - i) * 0.01) : 0.92,
     });
-    if (from != null) edges.push([from, i]);
+    if (from != null && !alone) edges.push([from, i]);
+    if (free(tab)) return;
+    for (let k = 0; k < i; k++) if (free(tabs[k]) && tabs[k].parent === tab.id) edges.push([k, i]);
     if (parent === undefined || last == null) last = i;
   });
 

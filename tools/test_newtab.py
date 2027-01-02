@@ -59,8 +59,19 @@ def test_newtab():
                 const dEvening = new Date('2026-11-19T19:45:00');
                 const dNight = new Date('2026-11-19T23:10:00');
 
+                // Free stars have no line but to what they opened or came from.
+                const lines = (tabs) => layoutConstellation(tabs, 9).edges.map(([a, b]) => [tabs[a].id, tabs[b].id].sort().join('-')).sort().join(' ');
+                const free = [
+                    lines([{ id: 1, pinned: true }, { id: 2 }, { id: 3 }, { id: 4, app: 'Mail' }, { id: 5 }]),
+                    lines([{ id: 1, pinned: true }, { id: 2 }, { id: 3, parent: 1 }]),
+                    lines([{ id: 1, pinned: true, parent: 3 }, { id: 2 }, { id: 3 }]),
+                    lines([{ id: 1, pinned: true }, { id: 2, pinned: true, parent: 1 }]),
+                ];
+                const crowd = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, pinned: i < 20 }));
+                const tied = layoutConstellation(crowd, 60).edges.some(([a, b]) => a < 20 || b < 20);
+
                 return {
-                    identical,
+                    identical, free, tied,
                     morning: getGreeting(dMorning),
                     afternoon: getGreeting(dAfternoon),
                     evening: getGreeting(dEvening),
@@ -71,6 +82,8 @@ def test_newtab():
             }""")
 
             assert det_check["identical"], "Constellation layout should be strictly deterministic across calls"
+            assert det_check["free"] == ["2-3 3-5", "1-3", "1-3 2-3", ""], det_check["free"]
+            assert not det_check["tied"], "A pinned tab among many is tied to the trail"
             assert det_check["morning"] == "Good morning"
             assert det_check["afternoon"] == "Good afternoon"
             assert det_check["evening"] == "Good evening"

@@ -20,10 +20,15 @@ try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30); time.sleep(2)
     page('downloads'); button('Add files'); wait(lambda: ui("!!document.querySelector('.downloads-row')"), 10); time.sleep(.5)
     play(); check('the player is in front', front() and answers('.rail') != True, answers('.rail'))
+    # What arrived, for a failure on a computer that can't be looked at.
+    ui("(()=>{window.__seen=[];for(const t of ['keydown','focus','blur'])window.addEventListener(t,e=>{if(e.target===window||t==='keydown')__seen.push([Math.round(performance.now()),t,e.key||'',e.ctrlKey||false,e.target.localName||'window'])},true);const to=window.odysseyBridge;window.odysseyBridge=m=>{if(/run-command|focus/.test(m))__seen.push([Math.round(performance.now()),'sent',m]);return to(m)};return 1})()")
+    host.focus(); time.sleep(.5); print('before the keys:', V('[document.hasFocus(), document.activeElement?.localName, performance.now()]'), flush=True)
     for combo, what, css in (('ctrl+l', 'the address', '.helm-input'), ('ctrl+f', 'the search in the page', '.find-bar input'), ('ctrl+j', 'a question to the assistant', '.helm')):
-        at = film('v.currentTime'); keys(combo); has = V("document.activeElement?.className + ' ' + document.activeElement?.localName")
+        at = film('v.currentTime'); keys(combo); wait(lambda: not front(), 6, .1); time.sleep(.3); has = V("document.activeElement?.className + ' ' + document.activeElement?.localName")
         check('%s over the player answers and has the keyboard' % what, not front() and answers(css) is True and ('input' in has or 'textarea' in has), (front(), answers(css), has))
-        host.press('space'); time.sleep(.6); now = film('[v.paused, v.currentTime]')
+        if front():
+            print('seen:', V('__seen'), V('document.hasFocus()'), flush=True); host.press(combo); time.sleep(2); print('a second time:', front(), V('__seen.slice(-6)'), flush=True)
+        host.press('space'); wait(lambda: film('v.currentTime') > at + .5, 4, .1); now = film('[v.paused, v.currentTime]')
         check('... and the film goes on, its keys are not heard', now and now[0] is False and now[1] > at, (at, now))
         if combo == 'ctrl+f' or combo == 'ctrl+j': keys(combo)
         else: keys('Escape')

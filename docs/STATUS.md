@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Phase | **Phase L: Linux** (PHASES.md). Phases 0 to 9 are **not** finished. |
-| Current task | **Windows on the owner's own PC: [WINDOWS_TEST.md](WINDOWS_TEST.md)** (24 Dec): parts 1 to 3 done but `download_safety`; Q-43 (lost tabs) and parts 4 and 5 are open. Q-42 (half-done Windows updates) is released in 0.1.10. Linux: **L-21** is the last open task (AppArmor profile and a project licence need the owner); L-14 lacks only a **real microphone**. |
+| Current task | **The work list of 1 January 2027 ([WORKLIST.md](WORKLIST.md)) is built and lies on `test-0101`**, not merged into `Constellations` and not released. It waits for the owner: trying the test versions (`out/morning/` on the owner's computer), the choices in WORKLIST, and the engine release (`engine-158`). Open before that: [WINDOWS_TEST.md](WINDOWS_TEST.md) parts 4 and 5, Q-43, and **L-21** |
 | State | The app starts on CachyOS under **XWayland** and both self-tests pass. Over a web page the Helm, notch and cards show (L-05, L-06); extensions work (L-13). Chromium's sandbox is **on** on Linux; on Windows from Q-16 on, in the installed program (v0.1.5 and `run-dev.ps1` run without it). Not ready for daily use. |
 | Earlier claims | The earlier "Phases 0 to 9 finished, checks pass" was wrong (Gate 0 not met, Linux never built, several Owner OK items ticked without OK, Phases 5 to 9 partly placeholders). Reopened tasks are marked in PHASES. |
 | Branch | `Constellations` on `13LA7E/Odys-Brows`. Never `main`. |
@@ -123,7 +123,7 @@ Facts the next agent must know (all in DECISIONS/STATUS log too):
 - **ClamAV's service has limits of its own** (100 MB a file, 400 MB unpacked, unless changed) and does not say when something is over them. We ask it only for files up to 95 MB; a small archive that unpacks to more than its limit can still be called clean. Off on the owner's laptop, where `clamscan` does it all (about 6 s and 1 GB of memory a scan).
 - ClamAV 1.5.5 missed the EICAR file in a zip whose first entry is it and whose next one has a zip64 header (exit code 0, an error on stderr). Ordinary zips of the same size are fine. Its fault, not ours.
 - **Linux, file dialog without a desktop portal:** in the GTK dialog Chromium then shows, Enter closes it with nothing chosen; the Open and Save buttons work. Cause **unverified** (we have no dialog code). With a portal (KDE, GNOME) the desktop's own dialog is used; that one is **untested** (the test session can't run a portal).
-- **Linux, no hardware video decoding** (VP8, VP9, AV1 all in software) on either GPU, although VA-API works on the Intel one; cause unknown (BENCHMARKS.md, GPU on Linux).
+- **Linux, films on the NVIDIA chip** (`--gpu=dedicated`) are decoded in software; on the Intel or AMD chip the chip does it since E13, with HD reds a little too dark, as in Chrome and Brave (BENCHMARKS.md).
 - **Linux, not tried:** a real microphone, a real printer (no CUPS). IME was tried on 15 Dec (`linux_ime.py`, fcitx5 + Pinyin, 6/6).
 - **`tools/test_helm.py` fails at its last step** ("Navigation event was not fired"), with and without L-11. The input classification part passes. Not looked into.
 - **Only one private window at a time:** asking again brings the open one forward instead of opening a second (seen on Linux; older than AUDIT-45).
@@ -219,6 +219,23 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02 · Claude Code / Opus 5.6 · A page that is busy for more than a second (branch `e-speed`, in `test-0101`)
+- **A real fault, from the review of part D (8):** our scripts reach a page through two questions to Chromium, and each was given up after one second. A page busy for longer never got the script: the translation stopped half way, the reading view did not open, without a word. Now translation and the reading view wait up to a minute. **The assistant still gives up after a second**, on purpose: what acts on a page must not arrive when it may be another one.
+- **Why it was not seen:** `translate_offline` needs the internet, which the sealed-off session has not, and its failures had been put down to that. On Windows it failed in every run for another reason (the test listened in the page's script world; ours is a separate one since D). Corrected; `tab_more` has a busy page now.
+- Full Windows run at 5f7ff75: **111 of 112**, the last one being `translate_offline`.
+
+### 2027-01-02 · Claude Code / Opus 5.6 · G5 on the new tab page, test versions (branch `e-speed`, in `test-0101`)
+- **Found while filming:** on the new tab page a pinned tab was still tied to the trail; only the rail had it right. Now the same rule there: a line only to what it opened or came from. `test_newtab.py` has the cases, `free_stars` 35/35, `newtab_options` 27/27, `own_pages` 57/57 and seven others passed; the visual check passes.
+- **Test versions** in `out/morning/` (not in the repository): the phone app that installs beside the real one, and the PC program with a starter, marked TEST, with its own profile. The PC one was started in the private session; the phone one is signed and was **not** started (the simulator has another processor).
+- **Correction:** "all green" for the Windows live checks in the entries of 1 and 2 January was wrong. The run says success also when checks fail; at 3d4e042 **9 of 112** had failed. Now every failed check is a warning on the run. Causes: GitHub's screen of 1024x768 (`own_pages`, `settings_page`), less motion asked for by Windows Server (`glass`), a scale that only the engine is told (`corners_sizes`, now only at 100% on Windows: **a scaled Windows screen is not covered there**), Windows' own line around the window, text that could not be printed (`notes`), fixed waiting times, and simulated keys without their place on the keyboard (`player_layers`). All were faults of the tests; the browser was not changed for them.
+- Here also `restore` 8/8, `restore_sign_in` 4/4, `shields_restored` 10/10, `sleep_session` 6/6.
+
+### 2027-01-02 · Claude Code / Opus 5.6 · E13: speed against Brave, and films on the graphics chip (branch `e-speed`, not released)
+- **Checks (Linux):** `tools/check.sh` passed; 147 of 154 live checks, the other seven are the known ones (Windows, internet, a missing module, the source folder).
+- **Measured** with the new `tools/bench/compare.py` (table in BENCHMARKS.md): we start faster than Brave and need less memory for one page, a little more for ten tabs; scrolling is level; the glass costs next to nothing.
+- **The biggest cost was films:** 105 % of a core against 43 %. The cause, unknown since L-16: on X11 Chromium looks for a decoder on the NVIDIA chip only. Now 45 %. `linux_film_chip.py` is new (who decodes, the colours, the NVIDIA chip).
+- **Looked at and left:** 75 ms more for a very heavy page (in the engine, not the blocker); 0.5 % of a core at rest.
+- **Not verified:** battery (the differences were smaller than what ran beside it), Chrome and Firefox (not installed), a computer with an AMD chip, H.264 films on the chip.
 ### 2027-01-02 · Claude Code / Opus 5.6 · D11: the engine, CEF 158 (branch `engine-158`, not merged)
 - **What:** `cef` 158.1.1 (Chromium 158.0.8127.108) instead of 156; our own build of it with H.264 and AAC lies in `out/engine/` on the owner's computer, its SHA-256 is pinned. No change to our code was needed.
 - **Checked (Linux, with our own build):** the same live checks pass as with 156 (146 of 153, the rest as before: Windows, internet, a missing module, one that only runs in the source folder); `linux_codecs.py` is new: a film in H.264 with AAC plays to its end, 75 frames, with sound.

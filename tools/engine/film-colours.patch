@@ -1,0 +1,22 @@
+diff --git a/ui/ozone/common/native_pixmap_egl_binding.cc b/ui/ozone/common/native_pixmap_egl_binding.cc
+index f4f170f73ec21..f773a5372ae4f 100644
+--- a/ui/ozone/common/native_pixmap_egl_binding.cc
++++ b/ui/ozone/common/native_pixmap_egl_binding.cc
+@@ -160,13 +160,10 @@ bool NativePixmapEGLBinding::InitializeFromNativePixmap(
+         attrs.push_back(EGL_ITU_REC2020_EXT);
+         break;
+       case gfx::ColorSpace::MatrixID::BT709:
+-        // Full-range frames are not promoted to overlays, so they don't need
+-        // the DRM/KMS BT.601 workaround below.
+-        if (color_space.GetRangeID() == gfx::ColorSpace::RangeID::FULL) {
+-          attrs.push_back(EGL_ITU_REC709_EXT);
+-          break;
+-        }
+-        [[fallthrough]];
++        // Constellations: a browser window on a desktop hands no film to the
++        // display hardware by itself, so HD films keep their own colours.
++        attrs.push_back(EGL_ITU_REC709_EXT);
++        break;
+       default:
+         attrs.push_back(EGL_ITU_REC601_EXT);
+     }

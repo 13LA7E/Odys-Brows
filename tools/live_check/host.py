@@ -438,10 +438,10 @@ def key_now(combo):
             keys.append(0x6F + int(low[1:]))
         else:
             keys.append(ord(part.upper()))
-    for k in keys:
-        u.keybd_event(k, 0, 0, 0); time.sleep(0.03)
-    for k in reversed(keys):
-        u.keybd_event(k, 0, 2, 0); time.sleep(0.03)
+    # With the place on the keyboard, as real keys have it: our interface's shortcuts go by that.
+    # The arrows are "extended" keys; without that mark they are those of the number pad.
+    for k, up in [(k, 0) for k in keys] + [(k, 2) for k in reversed(keys)]:
+        u.keybd_event(k, u.MapVirtualKeyW(k, 0), up | (1 if k in (0x26, 0x28) else 0), 0); time.sleep(0.03)
 
 
 def type_now(text):
