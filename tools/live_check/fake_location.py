@@ -5,7 +5,7 @@ run on private buses, so no check can read the real networks or the real place. 
     python3 fake_location.py STATE_DIR      (DBUS_SYSTEM_BUS_ADDRESS and DBUS_SESSION_BUS_ADDRESS: private ones)
 
 STATE_DIR/place (JSON: Latitude, Longitude, Accuracy) is another place from then on. STATE_DIR/mood:
-`silent` (never answers) or `refuse`.
+`silent` (never answers), `refuse`, `slow` (5 s), `lost` (begins, but finds no place) or `crash` (ends when asked).
 
 STATE_DIR/calls gets one line for each time somebody asks. STATE_DIR/round (a number) names other
 networks: Chromium keeps the answer for a list it has seen.
@@ -110,10 +110,15 @@ def on_call(connection, sender, path, interface, method, args, invocation):
             return True
         mood = kept('mood')
         if mood == 'silent': return
+        if mood == 'crash':
+            GLib.timeout_add(100, lambda: os._exit(1)); return
+        if mood == 'lost':
+            open_sessions[session] = {}; GLib.timeout_add(50, lambda: respond(0)); return
         if mood == 'refuse':
             GLib.timeout_add(50, lambda: respond(2)); return
         open_sessions[session] = None
-        GLib.timeout_add(50, answer)
+        # The first time after the wait, then as often as always.
+        GLib.timeout_add(5000, lambda: GLib.timeout_add(50, answer) and False) if mood == 'slow' else GLib.timeout_add(50, answer)
 
 
 def register(connection, path, *names):

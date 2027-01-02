@@ -246,7 +246,7 @@ class Site(BaseHTTPRequestHandler):
         asked.append(q)
         last = q["messages"][-1]["content"]
         last = last if isinstance(last, str) else last[-1]["text"]
-        words = '{"tool":"read_page","url":"http://192.168.1.1/"}' if "router" in last and "Tool result" not in last else '{"tool":"mcp","server":"Desk","name":"add_note","args":{"text":"buy milk"}}' if "jot" in last and "Tool result" not in last else "Mars is red [2]." if "mars" in last else "one two three four five six seven eight nine ten" if "slowly" in last else "**Orion** is a constellation." if "Tool result" not in last else "It said: " + last.splitlines()[1]
+        words = '{"tool":"read_page","url":"http://192.168.1.1/"}' if "router" in last and "Tool result" not in last else '{"tool":"mcp","server":"Desk","name":"add_note","args":{"text":"buy milk"}}' if "jot" in last and "Tool result" not in last else "Mars is red [2]." if "mars" in last else "one two " + "three " * 30 + "ten" if "slowly" in last else "**Orion** is a constellation." if "Tool result" not in last else "It said: " + last.splitlines()[1]
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers()
         if "mars" in last: self.wfile.write(b'data: {"sources":[{"title":"First","url":"https://one.example/"},{"title":"Red planet","url":"https://two.example/"}]}\n\n')
         for w in re.findall(r"\S+\s*", words):
