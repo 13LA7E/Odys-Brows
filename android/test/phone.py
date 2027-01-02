@@ -2032,7 +2032,7 @@ def t_upgrade():
         go("/login"); f = see("Enter"); sh("input tap %d %d" % (W * .4, f[2] - 180 * D)); time.sleep(1); sh("input text captain")
         sh("input keyevent TAB"); time.sleep(.4); sh("input text s3cret-Star"); time.sleep(.4); sh("input keyevent ENTER"); kept = see("Keep this password?", 8); tap("Save"); see("Saved", 12); time.sleep(2.5)
         # A busy simulator can mix up the letters: what counts is that the new one gives back what the old one was given.
-        typed = next((x for x in reversed(said) if "word=" in x), ""); check("a login is typed into the old one", "word=s3cret-Star name=" in typed, typed)
+        sent = re.search(r"^sent name=(\w+)&word=(\S+)$", "\n".join(said), re.M); check("a login is typed into the old one", sent, said)
         go("/two"); go("/tall"); time.sleep(2); made = open_tabs()
         # A plain restart of the old one: by default the app begins with a new tab beside those that were open.
         sh("am force-stop " + APP); start(); see("Open the trail", 15); before = open_tabs(); had = files()
@@ -2049,7 +2049,7 @@ def t_upgrade():
         go("/sign"); check("still signed in on the site, and its own store is there", heard("was sign=7|8|") or any("sign=7" in x and "|8|" in x for x in said), said)
         open_page("Passwords"); check("the kept password is in the list", kept and see("127.0.0.1", 6), kept); leave()
         go("/login"); time.sleep(1); f = see("Enter"); sh("input tap %d %d" % (W * .4, f[2] - 180 * D)); tap("Fill with fingerprint", 8); time.sleep(2); sh("input text 1111"); sh("input keyevent ENTER")
-        check("... and still opens with the screen lock, the same name and password", typed and heard(typed, 10) == typed, (typed, said[-2:])); time.sleep(1); back()
+        check("... and still opens with the screen lock, the same name and password", sent and heard("word=%s name=%s" % (sent[2], sent[1]), 10) == "word=%s name=%s" % (sent[2], sent[1]), (sent and sent[0], said[-2:])); time.sleep(1); back()
         sh("am force-stop " + APP); start(); check("and it starts a second time", see("Open the trail", 15))
     finally:
         sh("locksettings clear --old 1111")
