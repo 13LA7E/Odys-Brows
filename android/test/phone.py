@@ -1662,6 +1662,57 @@ def t_brain():
     open_page("AI and Odysseus", "Who answers"); tap("Nobody"); time.sleep(.4); leave()
 
 
+def t_notes():
+    """H8: writing, ticking, steps back, folders, looking, the trash, keeping a page; asked for in a private tab."""
+    def kept(): return [json.loads(x) for x in sh("run-as %s sh -c 'for f in files/notes/*.json; do cat $f; echo; done'" % APP).splitlines() if x.startswith("{")]
+    def write(*lines):
+        for i, l in enumerate(lines):
+            if i: sh("input keyevent 66")
+            sh("input text '%s'" % l.replace(" ", "%s"))
+        time.sleep(1.2)
+    def open_notes(): go("/two"); tap("Page menu"); scroll_to("Notes"); tap_exact("Notes"); time.sleep(.8)
+    def text_of(start): return next((n["text"] for n in kept() if n["text"].startswith(start)), None)
+    sh("am force-stop %s; run-as %s rm -rf files/notes" % (APP, APP))
+    open_notes(); check("an empty page says what it is for", see("Write something down") and see("New note")); picture("notes-empty")
+    tap("New note"); time.sleep(1); write("Star party"); write(""); sh("input keyevent 66"); tap("Checklist"); write("Red torch", "Warm socks")
+    check("a list goes on with the next line", text_of("Star party") and text_of("Star party").endswith("- [ ] Red torch\n- [ ] Warm socks"), text_of("Star party"))
+    check("what is written is saved by itself", see("Saved")); picture("notes-writing")
+    bar, keys = see("Checklist"), re.search(r"mInputShown=true", sh("dumpsys input_method"))
+    check("the tools stand above the keyboard", bar and (not keys or bar[2] < H * .7), (bar, bool(keys)))
+    tap("Undo"); time.sleep(1.2); less = text_of("Star party"); tap("Redo"); time.sleep(1.2)
+    check("a step back and forth again", less and "Warm socks" not in less and "Warm socks" in text_of("Star party"), less)
+    hide(); back(); time.sleep(.8); check("it stands in the list with its first line", see("Star party") or see("Pinned, Star party"), [n[0] for n in names()][:9])
+    tap("New note"); time.sleep(1); write("Moon map"); hide(); back(); time.sleep(.8)
+    tap("New note"); time.sleep(1); hide(); back(); time.sleep(.8); check("an empty note leaves nothing", len(kept()) == 2, len(kept()))
+    def more(name): n = see(name); hold(n[1], n[2]); time.sleep(.8)
+    more("Star party"); tap("Pin to the top"); time.sleep(.8); a, b = see("Pinned, Star party"), see("Moon map"); check("a pinned one stands first", a and b and a[2] < b[2], (a, b))
+    more("Moon map"); tap("Folder"); see("Name of the folder"); sh("input text 'Sky'"); tap("Move there"); time.sleep(.8)
+    tap("Sky"); time.sleep(.6); check("a folder shows only its notes", see("Sky, chosen") and see("Moon map") and not see("Pinned, Star party", 0)); tap_exact("All")
+    tap("Search notes"); write("torch"); check("looking finds words inside", see("Pinned, Star party") and not see("Moon map", 0)); hide(); picture("notes-list"); sh("input keycombination 113 29"); sh("input keyevent 67"); hide()
+    more("Moon map"); tap("Move to the trash"); check("the trash can be taken back", see("Undo")); time.sleep(5); tap("Trash"); time.sleep(.6); tap("Moon map"); tap("Put back"); time.sleep(.8); check("... later too", not any(n["trashed"] for n in kept()))
+    leave(); go("/article"); tap("Page menu"); scroll_to("Save to Notes"); tap("Save to Notes"); check("a page is kept with its link", see("In your notes") and any("/article" in n["text"] for n in kept()), [n["text"][-80:] for n in kept()])
+    sh("am force-stop " + APP); open_notes(); check("after a restart all are there", see("Pinned, Star party") and see("Moon map")); leave()
+    home_tab = len(kept()); go("/two"); tap("Open the trail"); tap("New private tab"); time.sleep(1.5); tap("Page menu"); scroll_to("Notes"); tap_exact("Notes"); time.sleep(.8)
+    check("in a private tab it says so", see("You are in a private tab")); tap("New note"); check("... and asks before anything is written", see("Write in a private tab?")); tap("Cancel"); check("... and a no writes nothing", len(kept()) == home_tab)
+    leave(); tap("Open the trail"); tap("Close private tabs", 1); leave()
+
+
+def t_talk():
+    """H9: the page for questions begins with the field in the middle; the rest is behind "More"."""
+    answers("local", BASE, "little"); go("/two"); tap("Page menu"); scroll_to("Ask about this page"); tap("Ask about this page"); time.sleep(2)
+    hello, f, go_on = see("Good "), see("Ask anything"), see("Summarise the page")
+    check("greeting, field and beginnings in this order", hello and f and go_on and hello[2] < f[2] < go_on[2], (hello, f, go_on))
+    check("the page goes along, and can be left out", see("Page two") and see("Page two")[0].endswith("Take it away"), [n[0] for n in names()][:12]); hide(); time.sleep(.6); picture("talk-start")
+    n = see("Ask anything"); check("the field is about in the middle", n and H * .3 < n[2] < H * .65, n)
+    tap("More"); check("the other things are in one place", see("May look things up") and see("AI settings")); picture("talk-more"); back(); time.sleep(.6)
+    n = next((t for t in names() if t[0].endswith("Take it away")), None); n and sh("input tap %d %d" % n[1:]); time.sleep(.8); check("the page is left out", not any(t[0].endswith("Take it away") for t in names()))
+    asked.clear(); tap("Explain how"); check("a beginning is asked at once", see("Orion is a constellation.", 8), [t[0] for t in names()][:9]); check("... without the page", asked and "Page two" not in json.dumps(asked[0]))
+    hide(); time.sleep(.6); n = see("Ask on"); check("the field is now at the lower edge", n and n[2] > H * .8, n); picture("talk-going")
+    for i in range(3): tap("Ask on"); sh("input text 'more%sabout%sstars'"); hide(); tap_exact("Ask"); time.sleep(2.5)
+    check("the newest words are in sight", see("Orion is a constellation.") and max(t[2] for t in names() if t[0].startswith("Orion")) < see("Ask on")[2])
+    tap("More"); tap("New conversation"); check("a new one begins with the greeting", see("Good ")); leave(); answers("none"); go("/two")
+
+
 def t_token():
     """A token goes to the server it was typed in for, and to no other."""
     def fill(label, words):

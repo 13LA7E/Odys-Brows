@@ -61,7 +61,7 @@ Parts F to J were added by the owner on 1 Jan 2027, to be done after E in one ni
 
 - [x] **H7** Settings: search, clear groups, live previews, soft icons; the empty right side is used.
 - [ ] **H8** Notes (the page is blank now): quick notes, search, pin, folders, checklists, Markdown, pictures, saving by itself, undo, trash, export. A quotation or a page is saved with its link. Kept on this device; nothing from private windows without asking.
-- [ ] **H9** The AI page: a warmer start, with the extra tools tucked away.
+- [ ] **H9** The AI page: a warmer start, with the extra tools tucked away. (Built on both; the phone tests `notes` and `talk` still have to run.)
 
 ## I. What the AI can do (`i-ai`)
 
@@ -108,6 +108,8 @@ What works and what does not on phone and PC, pictures, a short film of each ani
 | H8 | A saved page is its name and link (and the words you selected), not a copy of the page | A copy goes out of date and is large; the reading view and PDF are there for that |
 | H8 | New note: Ctrl+Alt+N | Ctrl+N and its neighbours are taken |
 | H8 | Private windows can read the notes | As with bookmarks; they write nothing without a yes |
+| H9 | The model's name moved from the header into the question field | It belongs to the question, and the start has one thing to look at |
+| H9 | The chat list is closed at first in narrow windows | There it lies over the conversation |
 | H7 | On the phone, Passwords, Sites, Extensions and Devices are found by name, not searched inside | They ask for a fingerprint or other programs |
 | C9 | The widget's glass is a dark tint, without blur | Android gives a widget no picture of the wallpaper behind it |
 | C9 | What plays is on the widget, but not from private tabs, nor when the app hides itself in the list of open apps | The home screen is seen by others |

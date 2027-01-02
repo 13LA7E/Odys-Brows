@@ -108,3 +108,4 @@ private_large
 free_stars
 settings_page
 notes
+ai_start

@@ -219,6 +219,14 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02: Claude Code / Opus 5.6: H9, the AI page begins with one field (branch `h-pages`)
+- **The start, on the computer** (`ui/chat.js`, `ui/app.css`): a small constellation, the greeting and the question field in the middle, and four beginnings as a quiet trail below. With the first message the field goes down to its place with a spring (a plain change with reduced motion).
+- **Put away:** pictures and files, "The page you were on", both screenshots and the two permissions are behind one plus at the field. The page shows as a piece in the field only when it goes along. Pin moved to "More"; the model's name stands quietly in the field. Menus go by arrows, and Esc leads back to their button.
+- **Narrow windows:** under 860 the list of chats lies over the page, closed until it is asked for; Esc or a click beside it puts it away.
+- **The phone** (`Ask.kt`): the same start, the field at the lower edge once a conversation runs, the rest behind "More". Also H8 on the phone (`Notes.kt`, `Pen.kt`, `NotesPage.kt`).
+- `d-review` (with F5 and the security fixes) is merged into `h-pages`.
+- Verified: `ai_start` 19 of 19 (new; pictures `out/live/ai-start-*`), `chat_page` 48 of 48; the phone app builds and its unit tests pass. **Not verified yet:** the phone tests `notes` and `talk` are written and have not run: the simulator has to wait for the engine build. **Needs testing on:** Windows (`ai_start` is on its list).
+
 ### 2027-01-02: Claude Code / Opus 5.6: the computer ran out of memory at 02:12 (branch `d-review`)
 - What happened: `systemd-oomd` ended the terminal's tab, because memory and swap were over 90% full. The agent had run the engine build, all live checks, the phone simulator and a build of the phone app at the same time.
 - Lost: only running work. The sweep of the live checks stopped after 25, the phone simulator and one build of the phone app with it. The engine build went on by itself in its own unit. No file was damaged: `git fsck` and a look at every changed file found nothing; the open work was committed here and, as WIP, on `h-pages` (not pushed).

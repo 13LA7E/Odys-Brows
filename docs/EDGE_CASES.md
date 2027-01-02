@@ -472,6 +472,12 @@ The player and what opens over it (F5):
 - Empty notes are never kept. A note open while another window changes it: what is being written here wins.
 - Private windows: nothing written before a yes, and the shell checks it itself.
 
+## §13h The AI page (H9)
+
+- A low window: the beginnings go first, the field stays and is clear of the Helm. A narrow one: the chat list lies over the page and can't be reached by Tab while it is away.
+- Menus at the field open upwards where there is no room below, and scroll when neither side has enough; arrows, Esc, a click beside them.
+- The first message while the field is still moving; New chat again straight after; reduced motion; nothing to summarise because no page is open.
+
 ## §14 The desktop: file search and other programs (Phase S, Linux)
 
 - `star-index` missing, stopped, starting, slow, restarted during a search, of another version, or something else at its socket that answers nonsense, very much, or never.
