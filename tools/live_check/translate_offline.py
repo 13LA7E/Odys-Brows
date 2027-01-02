@@ -80,7 +80,7 @@ html = lambda i: page(f"document.getElementById('{i}').innerHTML")
 translate = lambda: bridge({'type': 'translate-page', 'view': V('window.__uiState.activeTab')})
 # The bar is closed to the page, so what it says is read where it is written.
 SPY = "(()=>{const d=Object.getOwnPropertyDescriptor(Node.prototype,'textContent');window.said=[];Object.defineProperty(Node.prototype,'textContent',{...d,set(v){if(this.localName==='span')if(said.at(-1)!==v)said.push(v);d.set.call(this,v)}});return 1})()"
-said = lambda: json.loads(page('JSON.stringify(window.said||[])'))
+said = lambda: json.loads(apart(page_ws(now['page']), 'JSON.stringify(window.said||[])'))   # the bar is drawn by our own scripts
 
 LOADED = "document.readyState === 'complete' && location.href.includes('%s')"
 
@@ -88,7 +88,7 @@ def go(name):
     now['page'] = name
     bridge({'type': 'navigate', 'view': V('window.__uiState.activeTab'), 'url': f'http://127.0.0.1:{SRV}/{name}?{time.time()}'})
     wait(lambda: page_ws(name) and page(LOADED % name) is True, 15, 0.1)
-    page(SPY)
+    apart(page_ws(now['page']), SPY)
 
 
 def shot(name):
@@ -100,7 +100,7 @@ try:
     wait(lambda: ui_ws() and ui('typeof window.__uiState') == 'object', 30)
     # A tab starts with an empty page, which is "complete" too.
     wait(lambda: page_ws('de.html') and page(LOADED % 'de.html') is True, 20)
-    page(SPY)
+    apart(page_ws(now['page']), SPY)
     before = page('document.body.innerHTML')
     ui("(()=>{const W=window.Worker;let n=0;window.used=new Set();window.Worker=function(u,o){const w=new W(u,o);const send=w.postMessage.bind(w);const no=++n;w.postMessage=(m)=>{used.add(no);if(window.broke===0){window.broke=1;w.terminate();setTimeout(()=>w.onerror({message:'broken'}),50)}else send(m)};return w};return 1})()")
     start = time.time()
@@ -163,7 +163,7 @@ try:
     ui('used.clear()')
     bridge({'type': 'navigate', 'view': V('window.__uiState.activeTab'), 'url': f'http://127.0.0.1:8774/slow.html?{time.time()}'})
     wait(lambda: page_ws('slow.html') and page("document.querySelectorAll('p').length") == 1, 15, 0.05)
-    page(SPY)
+    apart(page_ws(now['page']), SPY)
     translate()
     paragraphs = lambda: page("document.querySelectorAll('p').length")
     german = lambda: page("[...document.querySelectorAll('p')].filter(p=>/Verspätung|Windkraft|Heizung/.test(p.textContent)).length")

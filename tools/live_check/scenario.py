@@ -86,6 +86,22 @@ def ev(ws, expr, gesture=False):
 def ui(expr): return ev(ui_ws(), expr)
 # compact, as the UI's JSON.stringify writes it (the bridge picks a size limit from the first bytes)
 def bridge(obj): return ui(f"window.odysseyBridge({json.dumps(json.dumps(obj, separators=(',', ':')))}); 1")
+def apart(w, js):
+    """In the world of our own scripts: the page's world sees nothing of what they do."""
+    s = cdp.ws_connect(w)
+    def ask(i, method, params):
+        cdp.send(s, {'id': i, 'method': method, 'params': params})
+        while True:
+            m = cdp.recv(s)
+            if m.get('id') == i: return m.get('result', {})
+    try:
+        frame = ask(1, 'Page.getFrameTree', {})['frameTree']['frame']['id']
+        world = ask(2, 'Page.createIsolatedWorld', {'frameId': frame, 'worldName': 'constellations'})['executionContextId']
+        r = ask(3, 'Runtime.evaluate', {'expression': js, 'contextId': world, 'returnByValue': True, 'awaitPromise': True})
+        return r['result'].get('value', r)
+    finally:
+        s.close()
+
 def wait(fn, t=15, step=0.5):
     end = time.time() + t
     while time.time() < end:

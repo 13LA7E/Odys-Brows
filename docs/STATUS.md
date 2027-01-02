@@ -219,6 +219,11 @@ Copy this template for each session:
 - Commit: <hash> "<message>"  Pushed: yes/no (only finished tasks are pushed)
 ```
 
+### 2027-01-02 · Claude Code / Opus 5.6 · A page that is busy for more than a second (branch `e-speed`, in `test-0101`)
+- **A real fault, from the review of part D (8):** our scripts reach a page through two questions to Chromium, and each was given up after one second. A page busy for longer never got the script: the translation stopped half way, the reading view did not open, without a word. Now translation and the reading view wait up to a minute. **The assistant still gives up after a second**, on purpose: what acts on a page must not arrive when it may be another one.
+- **Why it was not seen:** `translate_offline` needs the internet, which the sealed-off session has not, and its failures had been put down to that. On Windows it failed in every run for another reason (the test listened in the page's script world; ours is a separate one since D). Corrected; `tab_more` has a busy page now.
+- Full Windows run at 5f7ff75: **111 of 112**, the last one being `translate_offline`.
+
 ### 2027-01-02 · Claude Code / Opus 5.6 · G5 on the new tab page, test versions (branch `e-speed`, in `test-0101`)
 - **Found while filming:** on the new tab page a pinned tab was still tied to the trail; only the rail had it right. Now the same rule there: a line only to what it opened or came from. `test_newtab.py` has the cases, `free_stars` 35/35, `newtab_options` 27/27, `own_pages` 57/57 and seven others passed; the visual check passes.
 - **Test versions** in `out/morning/` (not in the repository): the phone app that installs beside the real one, and the PC program with a starter, marked TEST, with its own profile. The PC one was started in the private session; the phone one is signed and was **not** started (the simulator has another processor).

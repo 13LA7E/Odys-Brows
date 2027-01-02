@@ -2186,8 +2186,9 @@ wrap_dev_tools_message_observer! {
     }
 }
 
-/// Asks Chromium's own tools about a page. `then` gets `null` without an answer within a second.
+/// Asks Chromium's own tools about a page. `then` gets `null` without an answer within `patience` ms.
 fn ask_tools(
+    patience: i64,
     view: Option<ViewId>,
     method: &'static str,
     params: &[(&str, &str)],
@@ -2217,7 +2218,7 @@ fn ask_tools(
             }
         });
     }
-    CefEngine.after(if view.is_some() { 1000 } else { 0 }, move || {
+    CefEngine.after(if view.is_some() { patience } else { 0 }, move || {
         let late = job.borrow_mut().take();
         if let Some(job) = late {
             job(serde_json::Value::Null);
@@ -2228,7 +2229,7 @@ fn ask_tools(
 /// Chromium's own name for a page (its DevTools target), which extensions with the `debugger`
 /// permission see beside the tab's number. Empty when there is no page or no answer within a second.
 fn target_name(view: Option<ViewId>, then: impl FnOnce(&str) + 'static) {
-    ask_tools(view, "Target.getTargetInfo", &[], |a| {
+    ask_tools(1000, view, "Target.getTargetInfo", &[], |a| {
         then(
             a.pointer("/targetInfo/targetId")
                 .and_then(|n| n.as_str())
@@ -3971,13 +3972,16 @@ impl CefEngine {
 
     /// A script of ours that reads or touches a page for the person. It runs in a world of its own: it
     /// sees the same page, but the page's scripts cannot change what it calls nor see what it says.
-    pub fn run_page_script_apart(&self, view: ViewId, script: String) {
-        ask_tools(Some(view), "Page.getFrameTree", &[], move |tree| {
+    /// A page that is busy for longer than `patience` ms never gets it. What acts on a page must not
+    /// wait long: by then it could be another page.
+    pub fn run_page_script_apart(&self, view: ViewId, script: String, patience: i64) {
+        ask_tools(patience, Some(view), "Page.getFrameTree", &[], move |tree| {
             let Some(frame) = tree.pointer("/frameTree/frame/id").and_then(|f| f.as_str()) else {
                 return;
             };
             let which = [("frameId", frame), ("worldName", "constellations")];
             ask_tools(
+                patience,
                 Some(view),
                 "Page.createIsolatedWorld",
                 &which,
